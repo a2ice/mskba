@@ -72,8 +72,11 @@
         </x-event-draft-panel>
         <x-event-draft-panel key="rental" title="Аренда" :summary="$draftEditor->summary($event,'rental')" :saved="in_array('rental',$savedSections)">
             @if($linkedBooking)
-                <p>Аренда уже оформлена. Для изменения места и времени сначала отмените или измените связанную аренду.</p>
+                <p>Статус аренды: {{ $linkedBooking->status->label() }}. Для изменения места и времени сначала отмените или измените связанную аренду.</p>
                 @if($event->sourceBooking)<a class="{{ $quickSecondary }}" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>@endif
+            @elseif(config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+                <a class="{{ $quickSecondary }}" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>
+                <p class="muted">Перед переходом примените изменения в остальных плашках.</p>
             @endif
             <p class="muted" data-draft-rental-description>Просмотр цен и выбор интервалов не создают бронь или заявку.</p>
             <button type="button" class="{{ $quickSecondary }}" data-draft-rental-preview data-draft-error-field="estimated_rental_minor" hidden>Посмотреть цены и расписание</button>

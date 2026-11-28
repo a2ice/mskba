@@ -350,6 +350,10 @@
                     <div><dt><i class="ti ti-ticket"></i>Стоимость</dt><dd>{{ $event->venue->requires_payment === true ? 'По условиям площадки' : ($event->venue->requires_payment === false ? 'Бесплатно' : 'Условия уточняются') }}</dd></div>
                     <div><dt><i class="ti ti-shield-check"></i>Бронирование</dt><dd>{{ $bookingLabel }}</dd></div>
                 </dl>
+                @if(auth()->user() && $event->organizerActor?->user?->canonical()->id === auth()->user()->canonical()->id && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+                    @if($event->sourceBooking)<a class="btn btn--secondary" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>
+                    @elseif(!$event->booking && $event->status === EventStatusEnum::PUBLISHED && $event->starts_at->isFuture())<a class="btn btn--secondary" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>@endif
+                @endif
                 @if($mapUrl)
                     <a class="event-details__map" href="{{ $mapUrl }}" target="_blank" rel="noopener">
                         <i class="ti ti-map-2" aria-hidden="true"></i>Открыть на карте
