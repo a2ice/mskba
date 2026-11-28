@@ -18,7 +18,8 @@
 @include('components.event-game-editor', ['editorId'=>'studio-game-editor'])
 <script type="module">
 {!! file_get_contents(resource_path('js/event-game-editor.js')) !!}
-{!! str_replace("import {gamePresets, mountEventGameEditor} from './event-game-editor.js';", '', file_get_contents(resource_path('js/event-game-plan.js'))) !!}
+{!! file_get_contents(resource_path('js/components/modal-help-tooltip.js')) !!}
+{!! str_replace(["import {gamePresets, mountEventGameEditor} from './event-game-editor.js';", "import {mountModalHelpTooltip} from './components/modal-help-tooltip.js';"], '', file_get_contents(resource_path('js/event-game-plan.js'))) !!}
 const parent=document.querySelector('[data-studio-event]');
 parent.after(document.querySelector('[data-game-plan-delete-dialog]'));
 const fixtureTeams=[{id:1,name:'MSKBA',logo_url:null},{id:2,name:'Basket Team',logo_url:null},{id:3,name:'Basket Moscow',logo_url:null}];

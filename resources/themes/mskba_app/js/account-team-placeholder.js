@@ -1,3 +1,4 @@
+import {mountModalHelpTooltip} from '../../../js/components/modal-help-tooltip.js';
 // Task 023: safe demo flow. Domain mutations remain disabled until approved.
 const root = document.querySelector('[data-app-team-actions]');
 
@@ -44,57 +45,7 @@ if (root) {
     // Native Escape also emits 'close'.
     placeholder?.addEventListener('close', restorePlaceholderFocus);
 
-    // Keep the help bubble in the dialog top layer, but out of its scrollable body.
-    // Calculate placement relative to the ? control, without shifting any content.
-    function positionGateTooltip() {
-        if (!gate?.open || !gateTooltip || gateTooltip.hidden || !gateHelpTrigger) return;
-
-        const anchor = gateHelpTrigger.getBoundingClientRect();
-        const dialogRect = gate.getBoundingClientRect();
-        const bubble = gateTooltip.getBoundingClientRect();
-        const left = Math.min(
-            Math.max(12, anchor.left + anchor.width / 2 - dialogRect.left - bubble.width / 2),
-            Math.max(12, dialogRect.width - bubble.width - 12),
-        );
-        const top = Math.max(12, anchor.top - dialogRect.top - bubble.height - 8);
-        gateTooltip.style.left = left + 'px';
-        gateTooltip.style.top = top + 'px';
-    }
-
-    function setGateTooltipVisible(visible) {
-        if (!gateHelpTrigger || !gateTooltip) return;
-        gateTooltip.hidden = !visible;
-        gateHelpTrigger.setAttribute('aria-expanded', String(visible));
-
-        if (visible) {
-            gateTooltip.style.visibility = 'hidden';
-            positionGateTooltip();
-            gateTooltip.style.visibility = '';
-        }
-    }
-
-    // Keep alignment with the icon on mobile orientation changes and modal scroll.
-    window.addEventListener('resize', positionGateTooltip);
-    gate?.querySelector('.mskba-modal__body')?.addEventListener('scroll', positionGateTooltip, { passive: true });
-
-    gateHelpTrigger?.addEventListener('mouseenter', () => setGateTooltipVisible(true));
-    gateHelpTrigger?.addEventListener('mouseleave', () => {
-        if (document.activeElement !== gateHelpTrigger) setGateTooltipVisible(false);
-    });
-    gateHelpTrigger?.addEventListener('focus', () => setGateTooltipVisible(true));
-    gateHelpTrigger?.addEventListener('blur', () => setGateTooltipVisible(false));
-    gateHelpTrigger?.addEventListener('click', () => setGateTooltipVisible(true));
-    gate?.addEventListener('pointerdown', event => {
-        if (!event.target.closest('[data-team-gate-help-trigger], [data-team-gate-tooltip]')) {
-            setGateTooltipVisible(false);
-        }
-    });
-    gate?.addEventListener('cancel', event => {
-        if (gateTooltip && !gateTooltip.hidden) {
-            event.preventDefault();
-            setGateTooltipVisible(false);
-        }
-    });
+    const gateHelp = mountModalHelpTooltip(gate, gateHelpTrigger, gateTooltip);
 
     function openGate(action, trigger) {
         if (!gate || gate.open) return;
@@ -106,7 +57,7 @@ if (root) {
                 ? 'Всего один простой шаг и мы вернем тебя к созданию команды.'
                 : 'Всего один простой шаг и мы вернем тебя к поиску команды.';
         }
-        setGateTooltipVisible(false);
+        gateHelp.hide();
         gateOverflow = document.body.style.overflow;
         gate.showModal();
         document.body.style.overflow = 'hidden';
@@ -116,7 +67,7 @@ if (root) {
     function cancelGate() {
         if (!gate?.open) return;
         gate.close();
-        setGateTooltipVisible(false);
+        gateHelp.hide();
         // Restore synchronously for the explicit Cancel / X controls.
         // Native Escape is handled by the 'close' listener below.
         document.body.style.overflow = gateOverflow;
@@ -130,7 +81,7 @@ if (root) {
     });
 
     gate?.addEventListener('close', () => {
-        setGateTooltipVisible(false);
+        gateHelp.hide();
         if (gateHandoff) {
             gateHandoff = false;
             return;
