@@ -4,7 +4,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     const footer=root.querySelector('[data-draft-footer]');
     const publishButton=footer.querySelector('[data-draft-publish]');
     const globalError=footer.querySelector('[data-draft-global-error]');
-    const controlSelector='input:not([type=hidden]),select,textarea';
+    const controlSelector='input:not([type=hidden]),select,textarea,button[data-draft-error-field]';
     let busy=false, errorSerial=0;
     const scrollOptions=()=>({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
     const errorKey=field=>field.dataset.draftErrorField||field.name||'';

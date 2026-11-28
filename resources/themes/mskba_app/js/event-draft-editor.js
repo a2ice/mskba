@@ -9,7 +9,21 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
     const priceLink=root.querySelector('[data-event-rent-price-open]');
     const rentEnabled=field('cost_inclusion_rent'), rentPrice=field('cost_inclusion_rent_price');
     const result=root.querySelector('[data-draft-rental-result]'), error=root.querySelector('[data-draft-rental-error]');
-    let preview=null, pending=null;
+    const priceVenues=new Set((JSON.parse(root.dataset.priceVenues||'[]')).map(String));
+    const requestButton=root.querySelector('[data-draft-rental-request]'), requestHint=root.querySelector('[data-draft-rental-request-hint]');
+    const estimateFields=['estimated_rental_minor','estimate_venue_id','estimate_court_id','estimate_starts_at','estimate_duration_minutes'];
+    const scheduleKey=()=>JSON.stringify([venue.value,court.value,starts.value,duration.value]);
+    let preview=null, pending=null, version=Number(root.dataset.version), savedSchedule='';
+    const hasBooking=root.dataset.hasBooking==='1';
+    function clearEstimate(){
+        if(!field('estimated_rental_minor').value)return;
+        for(const name of estimateFields)field(name).value='';
+        result.hidden=true;signalChange(field('estimated_rental_minor'));
+    }
+    function syncEstimate(){
+        if(field('estimated_rental_minor').value && JSON.stringify(estimateFields.slice(1).map(name=>field(name).value))!==scheduleKey())clearEstimate();
+        syncRental();
+    }
     const signalChange=control=>control.dispatchEvent(new Event('input',{bubbles:true}));
     function syncCourt(selected=court.value){
         const options=courts[venue.value]||[];
@@ -18,12 +32,16 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
         courtField.hidden=!venue.value;court.disabled=!venue.value;
     }
     function syncRental(){
-        rentalButton.hidden=!venue.value;
-        if(priceLink)priceLink.hidden=!(venue.value&&rentEnabled.value==='1'&&field('is_paid').value==='1');
+        rentalButton.hidden=hasBooking||!priceVenues.has(venue.value);
+        if(priceLink)priceLink.hidden=hasBooking||!(priceVenues.has(venue.value)&&rentEnabled.value==='1'&&field('is_paid').value==='1');
+        requestButton.hidden=hasBooking||!venue.value||!court.value||!starts.value;
+        requestButton.disabled=scheduleKey()!==savedSchedule;
+        requestHint.hidden=requestButton.hidden;
     }
-    syncCourt(court.dataset.selected||'');syncRental();
-    venue.addEventListener('change',()=>{pending?.abort();preview?.querySelectorAll('dialog[open]').forEach(node=>node.close());preview?.remove();preview=null;syncCourt();syncRental();result.hidden=true;});
+    syncCourt(court.dataset.selected||'');savedSchedule=scheduleKey();syncRental();
+    venue.addEventListener('change',()=>{pending?.abort();preview?.querySelectorAll('dialog[open]').forEach(node=>node.close());preview?.remove();preview=null;syncCourt();syncEstimate();});
     root.addEventListener('change',syncRental);
+    for(const control of [court,starts,duration])control.addEventListener('input',syncEstimate);
     function values(panel){
         const data={};
         const controls=[...panel.querySelectorAll('input[name],select[name],textarea[name]')];
@@ -46,7 +64,14 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
     }
     root.addEventListener('submit',event=>event.preventDefault());
     mountEventDraftPanels(root,{
-        saveSection(panel){return request(root.dataset.saveUrl.replace('__SECTION__',panel.dataset.draftPanel),'PATCH',values(panel));},
+        async saveSection(panel){
+            const response=await request(root.dataset.saveUrl.replace('__SECTION__',panel.dataset.draftPanel),'PATCH',values(panel));
+            if(!response.errors){
+                version=response.version;
+                if(panel.dataset.draftPanel==='schedule'){savedSchedule=scheduleKey();syncRental();}
+            }
+            return response;
+        },
         async publish(panels){
             const payload=await request(root.dataset.publishUrl,'POST',{sections:Object.fromEntries(panels.map(panel=>[panel.dataset.draftPanel,values(panel)]))});
             if(payload.event_url)location.assign(payload.event_url);
@@ -74,17 +99,29 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
             day.mountVenueDayBooking(dayDialog,{previewOnly:true});
             const picker=search.mountVenueRentalSearch(searchDialog,dayDialog,{onApplyPrice(minor,selection){
                 if(venue.value!==id||!Number.isSafeInteger(minor)||minor<0||!selection)return;
-                court.value=String(selection.venue_court_id);starts.value=selection.starts_at;duration.value=String(selection.duration_minutes);
+                court.value=String(selection.venue_court_id);starts.value=selection.starts_at;
+                if(![...duration.options].some(o=>o.value===String(selection.duration_minutes)))duration.add(new Option(selection.duration_minutes+' мин.',String(selection.duration_minutes)));
+                duration.value=String(selection.duration_minutes);
                 [court,starts,duration].forEach(signalChange);
+                [minor,id,selection.venue_court_id,selection.starts_at,selection.duration_minutes].forEach((value,i)=>field(estimateFields[i]).value=String(value));
+                signalChange(field('estimated_rental_minor'));
                 if(rentPrice){rentPrice.value=(minor/100).toFixed(2);signalChange(rentPrice);}
                 result.textContent='Выбрано: '+selection.starts_at.replace('T',' ')+' · '+selection.duration_minutes+' мин. · '+(minor/100).toLocaleString('ru-RU')+' руб.';
                 result.hidden=false;
                 root.querySelector('[data-draft-panel="schedule"]').open=true;
                 root.querySelector('[data-draft-panel="rental"] [data-draft-saved]').hidden=true;
             }});
-            picker.open();
+            picker.open(true,{date:starts.value.slice(0,10),time:starts.value.slice(11,16)});
         }catch(e){if(!controller.signal.aborted){error.textContent=e.message;error.hidden=false;}}
         finally{if(pending===controller){pending=null;rentalButton.disabled=false;if(priceLink)priceLink.disabled=false;}}
     }
     rentalButton.addEventListener('click',openPrices);priceLink?.addEventListener('click',openPrices);
+    requestButton.addEventListener('click',()=>{
+        if(requestButton.hidden||requestButton.disabled||scheduleKey()!==savedSchedule)return;
+        const form=document.createElement('form');form.method='POST';form.action=root.dataset.quoteUrl;form.target='_blank';form.setAttribute('rel','noopener');
+        const data={_token:field('_token').value,expected_version:version,rental_action:'select',
+            venue_court_id:court.value,starts_at:starts.value,duration_minutes:duration.value,scope:'whole'};
+        for(const [name,value] of Object.entries(data)){const input=document.createElement('input');input.type='hidden';input.name=name;input.value=String(value);form.append(input);}
+        document.body.append(form);form.submit();form.remove();
+    });
 }
