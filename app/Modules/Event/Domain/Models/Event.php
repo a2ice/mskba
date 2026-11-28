@@ -68,6 +68,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'draft_first',
     'draft_telegram_chat_ids',
     'draft_applied_sections',
+    'draft_rental_estimate',
 ])]
 class Event extends Model
 {
@@ -268,6 +269,7 @@ class Event extends Model
             'draft_first' => 'boolean',
             'draft_telegram_chat_ids' => 'array',
             'draft_applied_sections' => 'array',
+            'draft_rental_estimate' => 'array',
         ];
     }
 }

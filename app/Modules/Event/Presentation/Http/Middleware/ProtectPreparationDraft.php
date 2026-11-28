@@ -13,7 +13,7 @@ final class ProtectPreparationDraft
     public function handle(Request $request, Closure $next): Response
     {
         $identifier = $request->route('event');
-        if (is_string($identifier) && ! $request->routeIs('events.show', 'events.drafts.save', 'events.drafts.publish')) {
+        if (is_string($identifier) && ! $request->routeIs('events.show', 'events.drafts.save', 'events.drafts.publish', 'events.booking.quote', 'events.booking.store')) {
             $draft = Event::query()->whereRouteIdentifier($identifier)
                 ->where('draft_first', true)->where('status', EventStatusEnum::DRAFT->value)->exists();
             abort_if($draft, 404);

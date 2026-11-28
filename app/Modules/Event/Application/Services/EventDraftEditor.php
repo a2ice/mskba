@@ -34,7 +34,11 @@ final class EventDraftEditor
             'participants' => ['max_participants' => ['nullable', 'integer', 'between:2,500'],
                 'organizer_participates' => ['required', 'boolean']],
             'pricing' => [...EventParticipationPricing::rules(), 'is_paid' => ['required', 'boolean']],
-            'rental' => [],
+            'rental' => ['estimated_rental_minor' => ['nullable', 'integer', 'between:0,9999999999'],
+                'estimate_venue_id' => ['required_with:estimated_rental_minor', 'nullable', 'integer'],
+                'estimate_court_id' => ['required_with:estimated_rental_minor', 'nullable', 'integer'],
+                'estimate_starts_at' => ['required_with:estimated_rental_minor', 'nullable', 'date_format:Y-m-d\\TH:i'],
+                'estimate_duration_minutes' => ['required_with:estimated_rental_minor', 'nullable', 'integer', 'between:30,480', 'multiple_of:30']],
             'settings' => ['visibility' => ['required', Rule::enum(EventVisibilityEnum::class)],
                 'discussion_enabled' => ['required', 'boolean'], 'report_comments_enabled' => ['required', 'boolean'],
                 'publish_to_telegram' => ['sometimes', 'boolean'],
@@ -73,6 +77,15 @@ final class EventDraftEditor
                     ...app(EventTimeComment::class)->attributes($actor, $data, $draft),
                     'time_confirmed' => $local !== null && filter_var($data['time_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 ]);
+                if ($draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at'])) {
+                    if ($draft->booking_id !== null || $draft->booking()->exists()) {
+                        throw ValidationException::withMessages(['starts_at' => 'Сначала отмените или измените связанную заявку на аренду.']);
+                    }
+                    $draft->participation_confirmation_version++;
+                    $draft->draft_rental_estimate = null;
+                    $draft->participants()->where('role', EventParticipantRoleEnum::ORGANIZER->value)
+                        ->update(['confirmation_version' => $draft->participation_confirmation_version]);
+                }
                 $draft->unsetRelation('venue')->unsetRelation('court');
                 break;
             case 'participants':
@@ -87,6 +100,26 @@ final class EventDraftEditor
                 break;
             case 'pricing':
                 $draft->fill(app(EventParticipationPricing::class)->attributes($actor, [...$data, 'max_participants' => $draft->max_participants], $draft));
+                break;
+            case 'rental':
+                if (isset($data['estimated_rental_minor'])) {
+                    $option = $draft->proposed_time_options[0] ?? null;
+                    if ((int) $data['estimate_venue_id'] !== (int) $draft->venue_id
+                        || (int) $data['estimate_court_id'] !== (int) $draft->venue_court_id
+                        || $data['estimate_starts_at'] !== ($option['starts_at'] ?? null)
+                        || (int) $data['estimate_duration_minutes'] !== ($option['duration_minutes'] ?? null)) {
+                        throw ValidationException::withMessages(['estimated_rental_minor' => 'Сначала примените выбранное место и время.']);
+                    }
+                    $draft->draft_rental_estimate = [
+                        'minor' => (int) $data['estimated_rental_minor'],
+                        'venue_id' => (int) $data['estimate_venue_id'],
+                        'court_id' => (int) $data['estimate_court_id'],
+                        'starts_at' => $data['estimate_starts_at'],
+                        'duration_minutes' => (int) $data['estimate_duration_minutes'],
+                    ];
+                } else {
+                    $draft->draft_rental_estimate = null;
+                }
                 break;
             case 'settings':
                 $ids = filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN) ? ($data['telegram_chat_ids'] ?? []) : [];
@@ -140,6 +173,9 @@ final class EventDraftEditor
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+        if (($draft->draft_telegram_chat_ids ?? []) !== [] && $draft->visibility !== EventVisibilityEnum::PUBLIC) {
+            throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
+        }
         $draft->forceFill(['status' => EventStatusEnum::PUBLISHED])->save();
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
@@ -167,7 +203,8 @@ final class EventDraftEditor
                 $draft->starts_at?->setTimezone($draft->venue?->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i')])) ?: 'Не указано',
             'participants' => $draft->max_participants ? 'До '.$draft->max_participants.' участников' : 'Без ограничения',
             'pricing' => $draft->is_paid ? 'Платное мероприятие' : 'Бесплатное мероприятие',
-            'rental' => 'Заявка не отправлена',
+            'rental' => $draft->booking_id !== null || $draft->booking()->exists() ? 'Аренда оформлена' : (isset($draft->draft_rental_estimate['minor'])
+                ? 'Оценка аренды: '.number_format($draft->draft_rental_estimate['minor'] / 100, 2, ',', ' ').' руб.' : 'Заявка не отправлена'),
             'settings' => $draft->visibility->label(),
         };
     }

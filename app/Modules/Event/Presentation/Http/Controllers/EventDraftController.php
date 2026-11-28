@@ -22,7 +22,8 @@ final class EventDraftController extends Controller
             abort_unless($draft->isPreparationDraft(), 409);
             $before = $draft->draft_applied_sections ?? [];
             $summary = $editor->apply($draft, $actor, $section, $request->all());
-            return ['summary' => $summary, 'invalidated' => array_values(array_diff($before, $draft->draft_applied_sections ?? []))];
+            return ['summary' => $summary, 'invalidated' => array_values(array_diff($before, $draft->draft_applied_sections ?? [])),
+                'version' => $draft->participation_confirmation_version];
         }, 3);
 
         return response()->json($result)->header('Cache-Control', 'private, no-store');
@@ -53,6 +54,8 @@ final class EventDraftController extends Controller
         $user = $actor->user?->canonical();
         abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed()
             && $draft->organizerActor?->user?->canonical()->id === $user->id, 404);
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($user)
+            && app(\App\Modules\Identity\Application\Services\UserOperationalPermissionChecker::class)->allows($user, \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::CREATE_EVENT), 403);
         return $draft;
     }
 }

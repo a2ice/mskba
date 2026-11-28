@@ -103,6 +103,9 @@ final class EventVenueBookingController extends Controller
             $startsAt = $selection['starts'] ?? CarbonImmutable::instance($item->starts_at);
             $duration = $selection['duration'] ?? (int) $item->starts_at->diffInMinutes($item->ends_at);
             $court = $selection['court'] ?? $item->court;
+            if ($selection !== null && $item->isPreparationDraft() && $this->selectionChangesEvent($item, $selection)) {
+                throw new InvalidArgumentException('Сначала примените выбранное место и время в черновике.');
+            }
             if ($selection !== null) {
                 $this->assertFreshSelection($venue, $court, $startsAt, $startsAt->addMinutes($duration), $scope);
             }
@@ -192,6 +195,9 @@ final class EventVenueBookingController extends Controller
                         throw new InvalidArgumentException('Нельзя менять время предложения площадки.');
                     }
                     $selection = $this->rentalSelection($event, $validated);
+                    if ($event->isPreparationDraft() && $this->selectionChangesEvent($event, $selection)) {
+                        throw new InvalidArgumentException('Сначала примените выбранное место и время в черновике.');
+                    }
                     $start = $selection['starts'];
                     $end = $start->addMinutes($selection['duration']);
                     $quoteId = $validated['quote_id'] ?? null;
@@ -426,10 +432,13 @@ final class EventVenueBookingController extends Controller
         if (! $event->booking_deferred || $event->booking_id !== null || $event->booking()->exists()) {
             throw new InvalidArgumentException('Для этого мероприятия уже создана бронь или заявка.');
         }
-        $undated = $allowUndated && $event->status === EventStatusEnum::DRAFT
+        $undated = $allowUndated && ! $event->isPreparationDraft() && $event->status === EventStatusEnum::DRAFT
             && $event->starts_at === null && $event->ends_at === null
             && $event->organizerActor?->user?->canonical()?->id === $actor->user?->canonical()?->id;
-        if (! $undated && ($event->status !== EventStatusEnum::PUBLISHED || $event->ends_at === null || $event->ends_at->lessThanOrEqualTo(now()))) {
+        $preparation = $event->isPreparationDraft() && $event->venue_id !== null && $event->venue_court_id !== null
+            && $event->starts_at !== null && $event->ends_at !== null && $event->starts_at->isFuture()
+            && $event->organizerActor?->user?->canonical()?->id === $actor->user?->canonical()?->id;
+        if (! $undated && ! $preparation && ($event->status !== EventStatusEnum::PUBLISHED || $event->ends_at === null || $event->ends_at->lessThanOrEqualTo(now()))) {
             throw new InvalidArgumentException('Нельзя забронировать завершённое или не опубликованное мероприятие.');
         }
         if ($event->participation_confirmation_version !== $expectedVersion) {
