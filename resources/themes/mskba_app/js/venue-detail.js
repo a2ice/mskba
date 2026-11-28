@@ -417,7 +417,7 @@ if (dayBookingDialog) {
             && selectedIndexesAreContiguous();
         const canBook = !rentalSearch?.readOnly && !!response?.booking_enabled && enough;
         const requestOnly = !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
-        bookingButton.textContent = requestOnly ? 'Отправить заявку' : defaultBookingLabel;
+        bookingButton.textContent = requestOnly ? 'Уточнить аренду' : defaultBookingLabel;
         if (requestOnly && response.viewer_authenticated) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
         else bookingButton.removeAttribute('formaction');
         bookingButton.disabled = !canBook || (!!response?.occupancy_requires_confirmation && !requestOnly);

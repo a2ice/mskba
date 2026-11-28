@@ -74,7 +74,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertTrue(app(VenueRentalPreRequests::class)->can($owner, $pre, 'offer'));
         $this->assertHttpFailure(409, fn () => app(VenueRentalPreRequests::class)->create($actor, $venue,
             $venue->primaryCourt()->firstOrFail(), $pre->starts_at, 120, VenueBookingScopeEnum::WHOLE, $key));
-        $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Запрос на аренду']);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Уточнение аренды']);
         $notificationCount = \App\Modules\Notification\Domain\Models\UserNotification::query()->count();
         app(VenueRentalPreRequests::class)->notifyMessage($pre->conversation->messages()->firstOrFail()->id);
         $this->assertSame($notificationCount, \App\Modules\Notification\Domain\Models\UserNotification::query()->count());

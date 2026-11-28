@@ -51,15 +51,15 @@
                     <label class="form-label">Промокод <input class="form-control" name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
                 @endif
                 @if(!$venue->occupancy_requires_confirmation || !auth()->check())
-                     <button class="btn btn--primary btn--sm mt-3" type="submit" data-venue-rental-submit>{{ $venue->occupancy_requires_confirmation ? 'Отправить заявку' : 'Рассчитать' }}</button>
+                     <button class="btn btn--primary btn--sm mt-3" type="submit" data-venue-rental-submit>{{ $venue->occupancy_requires_confirmation ? 'Уточнить аренду' : 'Рассчитать' }}</button>
                  @endif
                 @auth
                     <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <label class="form-label">Комментарий к запросу на аренду (необязательно)<textarea class="form-control" name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
-                    <button class="{{ $venue->occupancy_requires_confirmation ? 'btn btn--primary btn--sm' : 'btn btn--secondary btn--sm' }}" type="submit" formaction="{{ route('venues.pre-requests.store', $venue) }}">{{ $venue->occupancy_requires_confirmation ? 'Отправить заявку' : 'Запрос на аренду' }}</button>
-                    <p>Запрос на аренду открывает переписку. Время не резервируется, оплата не требуется.</p>
+                    <label class="form-label">Комментарий к уточнению аренды (необязательно)<textarea class="form-control" name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
+                    <button class="{{ $venue->occupancy_requires_confirmation ? 'btn btn--primary btn--sm' : 'btn btn--secondary btn--sm' }}" type="submit" formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                    <p>Уточнение аренды открывает переписку по выбранному времени. Время не резервируется, оплата не требуется.</p>
                 @else
-                    <a class="btn btn--secondary btn--sm" href="{{ route('login') }}">Запрос на аренду · войти</a>
+                    <a class="btn btn--secondary btn--sm" href="{{ route('login') }}">Уточнить аренду · войти</a>
                 @endauth
             </form>
         </div></div>

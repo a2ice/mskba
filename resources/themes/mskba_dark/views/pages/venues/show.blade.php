@@ -419,7 +419,7 @@
                                             <div>
                                                 <span>Уточняется</span>
                                                 @if($timelineItem['bookable'] && in_array('whole', array_column($venue->rental['scopes'], 'value'), true))
-                                                    <a class="fc-link" href="{{ route('venues.pre-requests.prepare', ['venue' => $venue->id, 'venue_court_id' => $venue->rental['courtId'], 'starts_at' => $day['date'].'T'.$timelineItem['startsAt'], 'duration_minutes' => $venue->rental['minimumDurationMinutes'], 'scope' => 'whole']) }}">Отправить заявку</a>
+                                                    <a class="fc-link" href="{{ route('venues.pre-requests.prepare', ['venue' => $venue->id, 'venue_court_id' => $venue->rental['courtId'], 'starts_at' => $day['date'].'T'.$timelineItem['startsAt'], 'duration_minutes' => $venue->rental['minimumDurationMinutes'], 'scope' => 'whole']) }}">Уточнить аренду</a>
                                                 @endif
                                             </div>
                                         </article>
