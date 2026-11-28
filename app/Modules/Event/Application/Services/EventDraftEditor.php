@@ -204,7 +204,7 @@ final class EventDraftEditor
                 $draft->starts_at?->setTimezone($draft->venue?->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i')])) ?: 'Не указано',
             'participants' => $draft->max_participants ? 'До '.$draft->max_participants.' участников' : 'Без ограничения',
             'pricing' => $draft->is_paid ? 'Платное мероприятие' : 'Бесплатное мероприятие',
-            'rental' => $draft->booking_id !== null || $draft->booking()->exists() ? 'Аренда оформлена' : (isset($draft->draft_rental_estimate['minor'])
+            'rental' => ($draft->sourceBooking ?? $draft->booking)?->status?->label() ?? (isset($draft->draft_rental_estimate['minor'])
                 ? 'Оценка аренды: '.number_format($draft->draft_rental_estimate['minor'] / 100, 2, ',', ' ').' руб.' : 'Заявка не отправлена'),
             'settings' => ($draft->draft_visibility ?? EventVisibilityEnum::PUBLIC)->label(),
         };

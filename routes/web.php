@@ -822,12 +822,12 @@ Route::get('/users/{user:username}', [PublicUserProfileController::class, 'show'
 Route::get('/users/{user:username}/{role}', [PublicUserProfileController::class, 'show'])
     ->where('role', 'player|coach|referee|statistician|media|venue_related')->name('users.role');
 
+Route::get('/events', [EventController::class, 'index'])->name('events.index')->defaults('breadcrumb', 'Мероприятия');
+Route::post('/events', [EventController::class, 'store'])->middleware('auth')->name('events.store');
+
 Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middleware\ProtectPreparationDraft::class)->group(function () {
     Route::get('/quick-create/teams', \App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningTeamSearchController::class)
         ->middleware('throttle:60,1')->name('events.funnel.teams');
-    Route::get('/', [EventController::class, 'index'])
-        ->name('events.index')
-        ->defaults('breadcrumb', 'Мероприятия');
     Route::get('/{event}/games/{game}', [EventGameController::class, 'show'])
         ->whereNumber('game')
         ->name('events.games.show')
@@ -837,7 +837,6 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::get('/create', [EventController::class, 'create'])
             ->withoutMiddleware('auth')->name('events.create')
             ->defaults('breadcrumb', 'Новое мероприятие');
-        Route::post('/', [EventController::class, 'store'])->name('events.store');
         Route::post('/quick-create', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.funnel.store');
         Route::get('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'index'])->name('events.drafts.index');

@@ -205,6 +205,103 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertSame('Планы изменились.', $event->cancellation_reason);
     }
 
+    public function test_preparation_links_requested_and_held_rentals_from_both_pages_without_status_change(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        $venue = $this->venue();
+        $this->actingAs($user);
+        foreach ([VenueBookingStatusEnum::REQUESTED, VenueBookingStatusEnum::HELD] as $i => $status) {
+            $booking = $this->booking($venue, $user, $actor, $status, CarbonImmutable::now()->addDays($i + 1));
+            $draft = $this->preparation($actor, 'Draft '.$i);
+            $url = $i === 0
+                ? route('events.booking.attach', $draft->routeIdentifier())
+                : route('account.venue-bookings.event.attach', $booking);
+            $key = $i === 0 ? 'booking_id' : 'event_id';
+            $value = $i === 0 ? $booking->id : $draft->id;
+            $this->postJson($url, [$key => $value])->assertUnprocessable()->assertJsonValidationErrors('link');
+            $this->postJson($url, [$key => $value, 'adopt_schedule' => true])->assertOk();
+            $this->postJson($url, [$key => $value, 'adopt_schedule' => true])->assertOk();
+            $this->assertSame($status, $booking->fresh()->status);
+            $this->assertSame($booking->id, $draft->fresh()->booking_id);
+            $this->assertSame($draft->id, $booking->fresh()->event_id);
+            $this->assertTrue($draft->fresh()->isPreparationDraft());
+            $this->assertTrue($draft->fresh()->starts_at->equalTo($booking->starts_at));
+            $this->assertSame(0, $draft->games()->count());
+        }
+    }
+
+    public function test_linked_preparation_survives_confirmed_rental_cancellation_and_can_be_relinked(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        $venue = $this->venue();
+        $booking = $this->booking($venue, $user, $actor);
+        $draft = $this->preparation($actor, 'Independent draft');
+        $this->actingAs($user)->postJson(route('events.booking.attach', $draft->routeIdentifier()),
+            ['booking_id' => $booking->id, 'adopt_schedule' => true])->assertOk();
+
+        app(CancelVenueBookingHandler::class)->handle($booking->id, $actor, 'Планы изменились.');
+        $this->assertSame(VenueBookingStatusEnum::CANCELLED, $booking->fresh()->status);
+        $this->assertNull($booking->fresh()->event_id);
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+        $this->assertNull($draft->fresh()->booking_id);
+
+        $replacement = $this->booking($venue, $user, $actor, VenueBookingStatusEnum::REQUESTED, CarbonImmutable::now()->addDays(2));
+        $this->postJson(route('events.booking.attach', $draft->routeIdentifier()),
+            ['booking_id' => $replacement->id, 'adopt_schedule' => true])->assertOk();
+        $this->assertSame($replacement->id, $draft->fresh()->booking_id);
+        $this->assertDatabaseCount('event_venue_interests', 0);
+    }
+
+    public function test_existing_link_requires_ownership_future_active_records_and_does_not_replace_links(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        [$other, $otherActor] = $this->userAndActor();
+        $venue = $this->venue();
+        $booking = $this->booking($venue, $user, $actor);
+        $draft = $this->preparation($actor, 'Owner draft');
+        $otherDraft = $this->preparation($otherActor, 'Other draft');
+        $this->actingAs($other)->postJson(route('account.venue-bookings.event.attach', $booking),
+            ['event_id' => $otherDraft->id, 'adopt_schedule' => true])->assertNotFound();
+        $this->actingAs($user)->postJson(route('account.venue-bookings.event.attach', $booking),
+            ['event_id' => $otherDraft->id, 'adopt_schedule' => true])->assertNotFound();
+        $this->postJson(route('events.booking.attach', $draft->routeIdentifier()),
+            ['booking_id' => $booking->id, 'adopt_schedule' => true])->assertOk();
+        $second = $this->preparation($actor, 'Second draft');
+        $this->postJson(route('account.venue-bookings.event.attach', $booking),
+            ['event_id' => $second->id, 'adopt_schedule' => true])->assertUnprocessable();
+        $cancelled = $this->booking($venue, $user, $actor, VenueBookingStatusEnum::CANCELLED, CarbonImmutable::now()->addDays(3));
+        $this->postJson(route('events.booking.attach', $second->routeIdentifier()),
+            ['booking_id' => $cancelled->id, 'adopt_schedule' => true])->assertNotFound();
+        $this->assertNull($second->fresh()->booking_id);
+    }
+
+    public function test_published_event_links_matching_booking_without_automatic_reschedule(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        $venue = $this->venue();
+        $booking = $this->booking($venue, $user, $actor);
+        $event = $this->preparation($actor, 'Published event');
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+            'starts_at' => $booking->starts_at->addHour(), 'ends_at' => $booking->ends_at->addHour()])->save();
+        $url = route('events.booking.attach', $event->routeIdentifier());
+        $this->actingAs($user)->postJson($url, ['booking_id' => $booking->id, 'adopt_schedule' => true])->assertUnprocessable();
+        $this->assertTrue($event->fresh()->starts_at->equalTo($booking->starts_at->addHour()));
+        $event->forceFill(['starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at])->save();
+        $this->postJson($url, ['booking_id' => $booking->id])->assertOk();
+        $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+        app(CancelVenueBookingHandler::class)->handle($booking->id, $actor, 'Отмена аренды.');
+        $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+        $this->assertNull($event->fresh()->booking_id);
+    }
+
+    private function preparation(Actor $actor, string $title): \App\Modules\Event\Domain\Models\Event
+    {
+        return app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
+            'title' => $title, 'type' => 'game', 'visibility' => 'public',
+            'draft_first' => true, 'event_first_funnel' => true, 'is_paid' => false,
+        ]);
+    }
+
     private function booking(Venue $venue, User $user, Actor $actor, VenueBookingStatusEnum $status = VenueBookingStatusEnum::CONFIRMED, ?CarbonImmutable $startsAt = null): VenueBooking
     {
         $startsAt ??= CarbonImmutable::now()->addDay();

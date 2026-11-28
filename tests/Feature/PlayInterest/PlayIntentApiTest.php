@@ -81,7 +81,7 @@ final class PlayIntentApiTest extends TestCase
             ->assertSee('Создать мероприятие')
             ->assertSee('data-venue-play-dialog', false)
             ->assertSee('data-quick-event-form', false)
-            ->assertSee(route('events.funnel.store'), false)
+            ->assertSee(route('events.drafts.store'), false)
             ->assertDontSee('data-venue-create-event-link', false)
             ->assertDontSee('В разработке')
             ->assertSee('>Расписание</a>', false)
