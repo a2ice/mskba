@@ -65,6 +65,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'booking_deferred',
     'proposed_time_options',
     'creation_key',
+    'draft_first',
+    'draft_visibility',
+    'draft_telegram_chat_ids',
+    'draft_applied_sections',
+    'draft_rental_estimate',
 ])]
 class Event extends Model
 {
@@ -116,6 +121,11 @@ class Event extends Model
 
         return $this->organizerActor()->whereIn('user_id', $user->identityIds())->exists()
             || ($user->isConfirmed() && $user->system_role === \App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN);
+    }
+
+    public function isPreparationDraft(): bool
+    {
+        return $this->draft_first && $this->status === EventStatusEnum::DRAFT;
     }
 
     public function hasEnded(): bool
@@ -257,6 +267,11 @@ class Event extends Model
             'discussion_enabled' => 'boolean',
             'report_comments_enabled' => 'boolean',
             'proposed_time_options' => 'array',
+            'draft_first' => 'boolean',
+            'draft_visibility' => EventVisibilityEnum::class,
+            'draft_telegram_chat_ids' => 'array',
+            'draft_applied_sections' => 'array',
+            'draft_rental_estimate' => 'array',
         ];
     }
 }

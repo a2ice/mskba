@@ -45,7 +45,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null} = {
         to.disabled = toTime.disabled = !range.checked;
         range.setAttribute('aria-expanded', String(range.checked));
     }
-    function open(reset = true) {
+    function open(reset = true, prefill = {}) {
         field('[data-rental-search-title]').textContent = onApplyPrice ? 'Аренда площадки' : readOnly ? 'Занятость площадки' : 'Арендовать площадку';
         if (reset) {
             defaults = rentalDefaults(Date.now(), readOnly ? 0 : Number(dialog.dataset.lead), Number(dialog.dataset.step));
@@ -55,6 +55,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null} = {
             from.max = defaults.maxDate;
             from.value = defaults.date;
             fromTime.value = defaults.time;
+            if(onApplyPrice && prefill.date && prefill.date >= from.min && prefill.date <= from.max){from.value=prefill.date;if(prefill.time)fromTime.value=prefill.time;}
             range.checked = false;
             resetEnd();
             syncRange();

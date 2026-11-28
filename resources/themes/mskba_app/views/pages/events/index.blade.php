@@ -21,6 +21,7 @@
 @extends('theme::layouts.category')
 
 @section('category-heading-action')
+    @auth<a class="button secondary" href="{{ route('events.drafts.index') }}">Мои черновики</a>@endauth
     <a class="button primary" href="{{ route('events.create') }}" data-quick-event-open>+ Создать мероприятие</a>
 @endsection
 

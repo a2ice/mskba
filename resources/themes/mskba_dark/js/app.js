@@ -85,6 +85,7 @@ import '../../mskba_app/css/venue-description-rich.css';
 import '../../mskba_app/js/venue-play-funnel.js';
 import '../../mskba_app/js/event-quick-create.js';
 import '../../mskba_app/js/quick-event-venue-selector.js';
+import '../../mskba_app/js/event-draft-editor.js';
 import '../../mskba_app/js/venue-favorite-main.js';
 import './features/venue-heading-polish.js';
 import './features/venue-activity.js';

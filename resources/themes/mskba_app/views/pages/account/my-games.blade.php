@@ -12,6 +12,7 @@
         <div class="app-my-games__top">
             <h2 id="my-games-heading">Мои игры и игровые тренировки</h2>
             <a class="account-collection__action" href="{{ route('events.index', ['type' => 'games']) }}">Найти игру</a>
+            <a class="account-collection__action" href="{{ route('events.drafts.index') }}">Мои черновики</a>
             <a class="account-collection__action" href="{{ route('account.events.deleted') }}">Удалённые мероприятия</a>
         </div>
         <nav class="app-my-games__filters account-collection__tabs" aria-label="Фильтр участия">
@@ -41,7 +42,7 @@
                                     </div>
                                     <h4><a href="{{ route('events.show', $event->routeIdentifier()) }}">{{ $event->title }}</a></h4>
                                     <div class="app-my-games__meta">
-                                        <span>{{ $event->starts_at->timezone(config('app.timezone', 'Europe/Moscow'))->format('d.m.Y H:i') }}</span>
+                                        <span>{{ $event->starts_at?->timezone(config('app.timezone', 'Europe/Moscow'))->format('d.m.Y H:i') ?? 'Дата не указана' }}</span>
                                         @if($event->venue)<span>{{ $event->venue->name }}</span>@endif
                                     </div>
                                     <a class="button secondary account-collection__action" href="{{ route('events.show', $event->routeIdentifier()) }}">Открыть мероприятие</a>

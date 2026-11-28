@@ -77,6 +77,7 @@ final class ListEventsHandler
                     });
                 }
             })
+            ->where(fn ($query) => $query->where('draft_first', false)->orWhere('status', '!=', EventStatusEnum::DRAFT->value))
             ->when($status === 'not_cancelled', fn ($query) => $query->where('status', '!=', EventStatusEnum::CANCELLED->value))
             ->when($status === 'cancelled', fn ($query) => $query->where('status', EventStatusEnum::CANCELLED->value))
             ->when($types !== [], fn ($query) => $query->whereIn(

@@ -37,7 +37,17 @@ final class EventFirstCreationController extends Controller
         CreateEventHandler $events,
         EventVenueInterestService $interests,
     ): JsonResponse|RedirectResponse {
-        $input = $this->validated($request);
+        $draftFirst = $request->routeIs('events.drafts.store');
+        $input = $draftFirst ? $request->validate([
+            'event_request_id' => ['required', 'uuid'],
+            'title' => ['required', 'string', 'min:2', 'max:150'],
+            'type' => ['required', Rule::in(EventTypeEnum::creatableValues())],
+            'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
+            'venue_court_id' => ['nullable', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', (int) $request->input('venue_id'))],
+            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'duration_minutes' => ['nullable', 'integer', 'between:30,480', 'multiple_of:30'],
+            'games' => ['prohibited'], 'create_game' => ['prohibited'],
+        ]) : $this->validated($request);
         $actor = $actors->resolveForRequest($request);
         abort_if($actor === null || $actor->user_id === null, 403);
         $user = $actor->user?->canonical();
@@ -59,6 +69,26 @@ final class EventFirstCreationController extends Controller
         }
         $contacts->grantMissing($user);
         abort_unless(app(UserOperationalPermissionChecker::class)->allows($user, UserOperationalPermissionEnum::CREATE_EVENT), 403);
+
+        if ($draftFirst) {
+            try {
+                $event = DB::transaction(function () use ($user, $events, $actor, $input): Event {
+                    // Same canonical owner + key serializes retries across aliases/tabs.
+                    \App\Modules\Identity\Domain\Models\User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                    return $events->handle($actor, [...$input,
+                        'draft_first' => true, 'event_first_funnel' => true,
+                        'visibility' => EventVisibilityEnum::PUBLIC->value,
+                        'is_paid' => false, 'duration_minutes' => $input['duration_minutes'] ?? 90,
+                    ]);
+                }, 3);
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['event_request_id' => $exception->getMessage()]);
+            }
+            $url = route('events.show', $event->routeIdentifier());
+            return $request->expectsJson()
+                ? response()->json(['event_url' => $url, 'created_count' => 1], 201)
+                : redirect()->to($url);
+        }
 
         $slots = $this->validatedSlots($input, (int) $input['venue_id']);
         $separate = ($input['schedule_mode'] ?? 'alternatives') === 'separate';
@@ -134,11 +164,12 @@ final class EventFirstCreationController extends Controller
             'duration_minutes' => ['required', 'integer', 'between:30,480', 'multiple_of:30'],
             'time_confirmed' => ['sometimes', 'boolean'],
         ]);
+        abort_if($item->isPreparationDraft(), 409);
         $slots = $this->validatedSlots(['slots' => [$input]], (int) $item->venue_id);
         $first = $slots[0];
         DB::transaction(function () use ($item, $actor, $first, $interests, $input): void {
             $draft = Event::query()->lockForUpdate()->findOrFail($item->id);
-            abort_unless($draft->status === EventStatusEnum::DRAFT && $draft->starts_at === null, 409);
+            abort_unless(! $draft->isPreparationDraft() && $draft->status === EventStatusEnum::DRAFT && $draft->starts_at === null, 409);
             $tz = $draft->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
             $local = CarbonImmutable::parse($first['starts_at'], $tz);
             $dbTz = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');

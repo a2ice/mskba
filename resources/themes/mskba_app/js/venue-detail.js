@@ -471,7 +471,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         if (previewOnly) {
             event.preventDefault();
             if (!bookingButton.disabled && Number.isSafeInteger(previewMinor) && previewMinor >= 0 && rentalSearch?.applyPrice) {
-                rentalSearch.applyPrice(previewMinor);
+                rentalSearch.applyPrice(previewMinor, {
+                    venue_court_id:response.venue_court_id,
+                    starts_at:response.date+'T'+response.slots[selection[0]].starts_at,
+                    duration_minutes:selection.length*response.step_minutes,
+                });
                 close();
             }
             return;

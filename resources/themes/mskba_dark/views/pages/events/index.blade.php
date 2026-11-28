@@ -85,6 +85,7 @@
 @endsection
 
 @section('category-toolbar-actions')
+    @auth<a class="btn btn--secondary" href="{{ route('events.drafts.index') }}">Мои черновики</a>@endauth
     <a class="btn btn--primary default-category-toolbar__action-button" data-quick-event-open href="{{ $createRedirectUrl }}" aria-label="Создать мероприятие" title="Создать мероприятие" data-tooltip-variant="title"><i class="ti ti-plus" aria-hidden="true"></i></a>
 @endsection
 

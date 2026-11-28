@@ -78,6 +78,7 @@ final class EventGamePlanningService
         $row = $this->validatedRow($row);
         $game = DB::transaction(function () use ($event, $actor, $row): Game {
             $parent = $this->lockManageable($event, $actor, EventResponsibilityPermissionEnum::CREATE_MINI_GAME);
+            abort_if($parent->isPreparationDraft(), 409, 'Сначала опубликуйте мероприятие.');
             if ($parent->games()->where('uses_event_planning', true)->count() >= 50) {
                 throw ValidationException::withMessages(['games' => 'Можно добавить не более 50 игр.']);
             }

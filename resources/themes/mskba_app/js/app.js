@@ -59,6 +59,7 @@ import './event-quick-create.js';
 import './event-planned-games.js';
 import '../../../js/event-social-wall.js';
 import './quick-event-venue-selector.js';
+import './event-draft-editor.js';
 import './venue-favorite-main.js';
 import './venue-rental-review.js';
 import './venue-editor.js';

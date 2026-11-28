@@ -5,10 +5,9 @@ import { venuePlacemark } from '../../mskba_dark/js/core/venue-map-pins.js';
 import { renderVenueMapInfoCard } from '../../../js/components/venue-map-info-card.js';
 import { nearbyVenueBounds, NEARBY_ZOOM_MARGIN_PX } from './quick-event-venue-map-geo.js';
 
-(() => {
-    const dialog=document.querySelector('[data-quick-event-dialog]');
+function mountVenueSelector(dialog) {
     const selector=dialog?.querySelector('[data-quick-venue-selector]');
-    const mapDialog=document.querySelector('[data-quick-venue-map-dialog]');
+    const mapDialog=document.getElementById(dialog.dataset.venueMapId)||document.querySelector('[data-quick-venue-map-dialog]');
     if(!dialog||!selector||!mapDialog)return;
 
     const input=selector.querySelector('[data-quick-venue-search]');
@@ -37,7 +36,7 @@ import { nearbyVenueBounds, NEARBY_ZOOM_MARGIN_PX } from './quick-event-venue-ma
         message.textContent=value||'';message.hidden=!value;
     };
     const invalidate=()=>{
-        input.setCustomValidity('Выберите площадку из списка.');
+        input.setCustomValidity(input.value.trim()?'Выберите площадку из списка.':'');
     };
     function selected(venue){
         const item=normalize(venue);
@@ -417,4 +416,5 @@ import { nearbyVenueBounds, NEARBY_ZOOM_MARGIN_PX } from './quick-event-venue-ma
         outsidePointer=null;
     });
     mapDialog.addEventListener('pointercancel',()=>{outsidePointer=null;});
-})();
+}
+for(const root of document.querySelectorAll('[data-quick-event-dialog],[data-event-draft-venue-root]'))mountVenueSelector(root);
