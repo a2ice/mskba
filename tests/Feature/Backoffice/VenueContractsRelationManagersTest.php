@@ -24,7 +24,7 @@ final class VenueContractsRelationManagersTest extends TestCase
     {
         $admin = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED, 'system_role'=>Role::SUPERADMIN]);
         $admin->createProfile([]);
-        $manager = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED, 'system_role'=>Role::MANAGER]);
+        $manager = User::factory()->create(['username'=>null, 'status'=>UserStatusEnum::CONFIRMED, 'system_role'=>Role::MANAGER]);
         $venue = Venue::factory()->create();
         $other = Venue::factory()->create();
         $this->actingAs($admin);
