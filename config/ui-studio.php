@@ -9,6 +9,24 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'event-draft-editor' => [
+            'title' => 'Мероприятие — редактор черновика',
+            'issue' => 1175,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/event-draft-editor.blade.php',
+                'resources/views/components/event-draft-panel.blade.php',
+                'resources/views/components/event-draft-panel-styles.blade.php',
+                'resources/js/event-draft-panels.js',
+                'resources/views/components/event-participation-pricing-fields.blade.php',
+                'resources/views/components/event-cost-inclusion-fields.blade.php',
+                'resources/views/components/event-feedback-fields.blade.php',
+            ],
+            'kit_changes' => [],
+            'status' => 'Черновой UI-кандидат — не интегрирован',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Первый вход', 'multiple' => 'Несколько открытых блоков', 'saved' => 'После применения', 'error' => 'Ошибка публикации', 'paid' => 'Платное мероприятие'],
+        ],
         'event-game-planning' => [
             'title' => 'Мероприятие — планирование игр',
             'issue' => 1175,
