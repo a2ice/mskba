@@ -7,6 +7,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     const controlSelector='input:not([type=hidden]),select,textarea';
     let busy=false, errorSerial=0;
     const scrollOptions=()=>({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    const errorKey=field=>field.dataset.draftErrorField||field.name||'';
     const controls=panel=>[...panel.querySelectorAll(controlSelector)].filter(el=>!el.disabled&&!el.closest('[hidden]'));
     const clearError=field=>{
         const id=field.dataset.draftErrorId;
@@ -19,7 +20,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     const showError=(field,message)=>{
         clearError(field);
         const error=document.createElement('small');error.className='error';error.id='event-draft-error-'+(++errorSerial);error.textContent=message;
-        (field.closest('.field-group,.check-label')||field.parentElement).append(error);
+        (field.closest('.field-group,.check-label,.quick-event-dialog__field')||field.parentElement).append(error);
         field.dataset.draftErrorId=error.id;
         field.setAttribute('aria-invalid','true');
         field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));
@@ -48,7 +49,8 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         let first=null;
         for(const panel of panels){
             for(const field of controls(panel)){
-                const message=errors[field.name];if(!message)continue;
+                const key=errorKey(field).replace(/\[\]$/,'');
+                const message=key&&(errors[key]||Object.entries(errors).find(([name])=>name.startsWith(key+'.'))?.[1]);if(!message)continue;
                 showError(field,Array.isArray(message)?message[0]:message);saved(panel,false);first??={panel,field};
             }
             syncError(panel);
@@ -59,13 +61,19 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     }
     function setBusy(value){
         busy=value;
+        root.setAttribute('aria-busy',String(value));
         for(const button of root.querySelectorAll('[data-draft-apply],[data-draft-publish]'))button.disabled=value;
+        for(const panel of panels)panel.querySelector('.event-draft-panel__body').inert=value;
     }
     for(const [index,panel] of panels.entries()){
         const dirty=event=>{
             const field=event.target;
-            if(!field.matches?.(controlSelector))return;
-            clearError(field);syncError(panel);saved(panel,false);requestError(panel);
+            if(!field.matches?.('input,select,textarea'))return;
+            clearError(field);
+            for(const visible of controls(panel))if(errorKey(visible)===field.name)clearError(visible);
+            syncError(panel);saved(panel,false);requestError(panel);
+            if(panel.dataset.draftPanel==='schedule'){const rental=panels.find(p=>p.dataset.draftPanel==='rental');if(rental)saved(rental,false);}
+            if(field.name==='max_participants'){const pricing=panels.find(p=>p.dataset.draftPanel==='pricing');if(pricing&&root.querySelector('[name=is_paid]')?.value==='1'&&root.querySelector('[name=participant_cost_auto]')?.value==='1')saved(pricing,false);}
         };
         panel.addEventListener('input',dirty);panel.addEventListener('change',dirty);
         panel.querySelector('[data-draft-apply]').addEventListener('click',async()=>{
@@ -73,10 +81,12 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
             requestError(panel);
             const invalid=validate(panel);
             if(invalid){saved(panel,false);reveal(panel,invalid);return;}
-            setBusy(true);
             try{
-                const result=await saveSection(panel);
-                if(result?.errors){displayServerErrors(result.errors);return;}
+                const pending=saveSection(panel);
+                setBusy(true);
+                const result=await pending;
+                if(result?.errors){setBusy(false);displayServerErrors(result.errors);return;}
+                for(const key of (result?.invalidated||[])){const other=panels.find(p=>p.dataset.draftPanel===key);if(other)saved(other,false);}
                 if(result?.summary!==undefined)panel.querySelector('[data-draft-summary]').textContent=result.summary;
                 saved(panel,true);panel.open=false;
                 const next=panels[index+1];
@@ -90,8 +100,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         let first=null;
         for(const panel of panels){const field=validate(panel,true);if(field){saved(panel,false);first??={panel,field};}}
         if(first){reveal(first.panel,first.field);return;}
-        setBusy(true);
-        try{const result=await publish(panels);if(result?.errors)displayServerErrors(result.errors);}
+        try{const pending=publish(panels);setBusy(true);const result=await pending;if(result?.errors){setBusy(false);displayServerErrors(result.errors);}}
         catch{globalMessage('Не удалось опубликовать мероприятие. Повторите попытку.');}
         finally{setBusy(false);}
     });

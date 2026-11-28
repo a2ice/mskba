@@ -17,13 +17,15 @@ final class EventDraftController extends Controller
     public function save(Request $request, string $event, string $section, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
     {
         $actor = $actors->resolveForRequest($request) ?? abort(403);
-        $summary = DB::transaction(function () use ($event, $section, $actor, $request, $editor): string {
+        $result = DB::transaction(function () use ($event, $section, $actor, $request, $editor): array {
             $draft = $this->owned($event, $actor);
             abort_unless($draft->isPreparationDraft(), 409);
-            return $editor->apply($draft, $actor, $section, $request->all());
+            $before = $draft->draft_applied_sections ?? [];
+            $summary = $editor->apply($draft, $actor, $section, $request->all());
+            return ['summary' => $summary, 'invalidated' => array_values(array_diff($before, $draft->draft_applied_sections ?? []))];
         }, 3);
 
-        return response()->json(['summary' => $summary])->header('Cache-Control', 'private, no-store');
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
     public function publish(Request $request, string $event, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
