@@ -51,7 +51,7 @@ export function mountModalHelpTooltip(dialog, trigger, bubble) {
         timer = setTimeout(show, 200);
     };
     trigger.addEventListener('pointerenter', event => { if (hover.matches && event.pointerType !== 'touch') schedule(); });
-    trigger.addEventListener('pointerleave', () => { if (!trigger.matches(':focus-visible')) hide(); });
+    trigger.addEventListener('pointerleave', event => { if (hover.matches && event.pointerType !== 'touch' && !trigger.matches(':focus-visible')) hide(); });
     trigger.addEventListener('focus', () => { if (trigger.matches(':focus-visible')) schedule(); });
     trigger.addEventListener('blur', hide);
     trigger.addEventListener('click', () => { if (bubble.hidden) show(); else if (!hover.matches || trigger.matches(':focus-visible')) hide(); });
