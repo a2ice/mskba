@@ -776,7 +776,7 @@ test('event creation uses predictive venue search, map selection, and location-b
     assert.match(tpl, /data-quick-venue-selector/);
     assert.match(tpl, /data-quick-venue-search/);
     assert.match(tpl, /data-quick-venue-results/);
-    assert.match(tpl, /data-quick-venue-map-open>На карте/);
+    assert.match(tpl, /data-quick-venue-map-open>Выбрать на карте/);
     assert.match(tpl, /data-quick-venue-map-dialog/);
     assert.doesNotMatch(tpl, /<select name="venue_id"/);
     assert.match(tpl, /EventTypeEnum::creatable\(\)/);
