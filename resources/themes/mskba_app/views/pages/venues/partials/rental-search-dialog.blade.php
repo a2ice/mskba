@@ -1,15 +1,17 @@
 @php
+    $rentalPricePreview = $rentalPricePreview ?? false;
+    $rentalId = $rentalPricePreview ? 'event-price-rental' : 'rental-search';
     $availabilitySearchCourts = collect($venue->courts)->map(fn ($court) => ['id' => $court['id'], 'name' => $court['name']])->values()->all();
 @endphp
-<dialog class="mskba-modal app-rental-search-dialog" data-rental-search-dialog
+<dialog class="mskba-modal app-rental-search-dialog" data-rental-search-dialog @if($rentalPricePreview) data-event-rental-price-preview @endif
     data-venue-id="{{ $venue->id }}"
     data-availability-courts='@json($availabilitySearchCourts, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-courts='@json($rentalSearchCourts, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-lead="{{ $rentalSearchPolicy['minimum_lead_time_minutes'] ?? 0 }}"
     data-step="{{ $rentalSearchPolicy['time_step_minutes'] ?? 30 }}"
-    aria-labelledby="rental-search-title">
+    aria-labelledby="{{ $rentalId }}-title">
     <header class="mskba-modal__header">
-        <h2 id="rental-search-title">{{ $venue->isCourtPage ? (($venue->selectedCourt['environment'] ?? null) === 'outdoor' ? 'Арендовать корт' : 'Арендовать зал') : 'Арендовать площадку' }}</h2>
+        <h2 id="{{ $rentalId }}-title" data-rental-search-title>{{ $venue->isCourtPage ? (($venue->selectedCourt['environment'] ?? null) === 'outdoor' ? 'Арендовать корт' : 'Арендовать зал') : 'Арендовать площадку' }}</h2>
         <button type="button" class="icon-button" data-rental-search-close aria-label="Закрыть">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6l-12 12M6 6l12 12"/></svg>
         </button>
@@ -21,17 +23,17 @@
             <p class="wizard-step-hint">Укажи желаемую дату и время или задай диапазон.</p>
             <div class="wizard-step">
                 <div class="form-row">
-                    <div class="field-group"><label for="rental-search-from">Дата</label>
-                        <input id="rental-search-from" type="date" data-rental-from required></div>
-                    <div class="field-group"><label for="rental-search-start">Время от</label>
-                        <input id="rental-search-start" type="time" data-rental-from-time required></div>
+                    <div class="field-group"><label for="{{ $rentalId }}-from">Дата</label>
+                        <input id="{{ $rentalId }}-from" type="date" data-rental-from required></div>
+                    <div class="field-group"><label for="{{ $rentalId }}-start">Время от</label>
+                        <input id="{{ $rentalId }}-start" type="time" data-rental-from-time required></div>
                 </div>
-                <label class="check-label"><input type="checkbox" data-rental-range aria-controls="rental-search-end">Диапазон</label>
-                <div class="form-row" id="rental-search-end" data-rental-end-fields hidden>
-                    <div class="field-group"><label for="rental-search-to">Дата до</label>
-                        <input id="rental-search-to" type="date" data-rental-to disabled required></div>
-                    <div class="field-group"><label for="rental-search-finish">Время до</label>
-                        <input id="rental-search-finish" type="time" data-rental-to-time disabled required></div>
+                <label class="check-label"><input type="checkbox" data-rental-range aria-controls="{{ $rentalId }}-end">Диапазон</label>
+                <div class="form-row" id="{{ $rentalId }}-end" data-rental-end-fields hidden>
+                    <div class="field-group"><label for="{{ $rentalId }}-to">Дата до</label>
+                        <input id="{{ $rentalId }}-to" type="date" data-rental-to disabled required></div>
+                    <div class="field-group"><label for="{{ $rentalId }}-finish">Время до</label>
+                        <input id="{{ $rentalId }}-finish" type="time" data-rental-to-time disabled required></div>
                 </div>
                 <p class="mskba-wizard__form-error" data-rental-search-error role="alert" hidden></p>
             </div>

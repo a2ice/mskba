@@ -59,7 +59,7 @@
         aria-label="Предыдущий день" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
     </button>
-    <div class="app-venue-day-dialog__dates" data-venue-day-dates role="group" aria-label="Доступные даты">
+    <div class="app-venue-day-dialog__dates mskba-scroll" data-venue-day-dates role="group" aria-label="Доступные даты">
         @foreach($dayCalendarDates as $dayOption)
             @php
                 $dayDetail = $dayCalendarInfo[$dayOption->toDateString()] ?? ['hours' => '', 'occupancy' => null];

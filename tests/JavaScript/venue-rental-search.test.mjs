@@ -42,7 +42,7 @@ test('night and off-peak supply cannot trigger a prime-time congratulation',()=>
 test('rental CTA uses the new wizard even for one hall and preserves legacy quote',()=>{
     const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
     const js=read('resources/themes/mskba_app/js/venue-rental-search.js');
-    const view=read('resources/themes/mskba_app/views/pages/venues/show.blade.php');
+    const view=read('resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php');
     const wizard=read('resources/themes/mskba_app/views/pages/venues/partials/rental-search-dialog.blade.php');
     assert.match(js,/data-venue-rental-open/);
     assert.match(js,/back:\(\) => open\(false\)/);
@@ -110,4 +110,17 @@ test('unverified venue time can be requested without announcing confirmed availa
     assert.match(summarizeRental([data],range),/Занятость уточняется/);
     assert.equal(eligibleRuns({...data,stale:true},range).length,0);
     assert.equal(eligibleRuns(day([slot('18:00','18:30','unknown',true),slot('18:30','19:00','unknown',true)]),range).length,0);
+});
+
+test('price preview reuses both rental dialogs and cannot submit a reservation',()=> {
+    const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+    const template=read('resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php');
+    const quick=read('resources/themes/mskba_app/js/event-quick-create.js');
+    const detail=read('resources/themes/mskba_app/js/venue-detail.js');
+    assert.match(template,/@if\(\$rentalPricePreview\)\s*<form method="dialog"/);
+    assert.match(quick,/mountVenueDayBooking\(calendar,\{previewOnly:true\}\)/);
+    assert.match(quick,/rentPrice\.dispatchEvent\(new Event\('input',\{bubbles:true\}\)\)/);
+    assert.match(detail,/if \(previewOnly\) \{\s*event\.preventDefault\(\)/);
+    assert.match(detail,/price_preview_only/);
+    assert.doesNotMatch(detail,/button\.scrollIntoView/);
 });

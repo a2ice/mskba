@@ -16,9 +16,15 @@
         @endphp
         <div data-cost-inclusion-row style="display:grid;gap:12px">
             <input type="hidden" name="{{ $prefix }}" value="{{ $selected ? '1' : '0' }}" data-cost-inclusion-value>
-            <label class="check-label" style="display:flex;align-items:center;gap:8px">
-                <input type="checkbox" data-cost-inclusion-check @checked($selected)> {{ $label }}
-            </label>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+                <label class="check-label" style="display:flex;align-items:center;gap:8px">
+                    <input type="checkbox" data-cost-inclusion-check @checked($selected)> {{ $label }}
+                </label>
+                @if($key === 'rent' && ($eventRentalPriceLink ?? false))
+                    <button type="button" class="quick-event-dialog__venue-map-link" data-event-rent-price-open hidden>Показать цены</button>
+                    <small data-event-rent-price-error role="status" hidden></small>
+                @endif
+            </div>
             <div data-cost-inclusion-details style="display:grid;gap:12px" @if(!$selected) hidden @endif>
                 @if($key === 'custom')
                     <label class="field-group" style="display:grid;gap:8px;margin:0">

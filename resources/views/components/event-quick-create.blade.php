@@ -8,7 +8,12 @@
     // Fetch active venue policies in one query; court overrides are already loaded.
     $quickBookingPolicies = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()
         ->whereIn('venue_id', $quickVenues->modelKeys())->where('active_marker', true)
-        ->pluck('minimum_lead_time_minutes', 'venue_id');
+        ->get()->keyBy('venue_id');
+    $quickRentalPolicies = $quickBookingPolicies;
+    $quickBookingPolicies = $quickRentalPolicies->map->minimum_lead_time_minutes;
+    $quickCourtPolicy = app(\App\Modules\Venue\Application\Services\EffectiveCourtPolicy::class);
+    $quickPriceVenueIds = $quickVenues->filter(fn ($place) => $place->courts->contains(fn ($court) =>
+        $court->allowsScope(true) && $quickCourtPolicy->resolve($place, $court, $quickRentalPolicies->get($place->id))['rental_enabled']))->modelKeys();
     $quickBookingLead = $quickVenues->mapWithKeys(fn ($place) => [(string) $place->id =>
         (int) ($quickBookingPolicies->get($place->id) ?? 0)])->all();
     $quickSelectedVenue = (int) ($quickEventVenueId ?? 0);
@@ -30,6 +35,8 @@
 @endphp
 <dialog class="mskba-modal quick-event-dialog {{ $quickApp ? 'quick-event-dialog--app' : 'quick-event-dialog--dark' }}"
     data-quick-event-dialog data-authenticated="{{ auth()->check() ? '1' : '0' }}"
+    data-price-preview-venues='@json($quickPriceVenueIds)'
+    data-price-preview-url="{{ route('venues.show', '__VENUE__-preview') }}"
     data-game-team-search-url="{{ route('events.funnel.teams') }}"
     data-initial-court-id="{{ $quickSelectedCourt }}"
     data-schedule-day-template="{{ route('venues.schedule.day', '__VENUE__') }}"
@@ -80,7 +87,7 @@
             </div>
             <label class="quick-event-dialog__field"><span>Кол-во участников</span>
                 <input type="number" name="max_participants" min="2" max="500" placeholder="Без ограничения"></label>
-            @include('components.event-participation-pricing-fields')
+            @include('components.event-participation-pricing-fields', ['eventRentalPriceLink' => true])
             <label class="quick-event-dialog__field"><span>Видимость</span>
                 <span class="select-control"><select name="visibility" required>
                     <option value="public">Открытое для всех</option>

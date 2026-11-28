@@ -543,6 +543,25 @@ class VenueController extends Controller
             ]])->setStatusCode($status);
         }
 
+        if ($request->boolean('event_rental_preview')) {
+            // Reuse the two public rental dialogs without rendering an entire venue page.
+            // This branch has no booking, hold or pre-request action.
+            abort_unless($venue->statusSlug === 'confirmed'
+                && Venue::query()->findOrFail($venue->id)->isPubliclyVisible(), 404);
+            $bookableCourtIds = collect($venue->courtSchedules)->where('bookingEnabled', true)->pluck('id')->all();
+            $rentalSearchCourts = collect($venue->courts)->whereIn('id', $bookableCourtIds)->values()->map(
+                fn ($court) => ['id' => $court['id'], 'name' => $court['name']]
+            )->all();
+            abort_if($rentalSearchCourts === [], 404);
+            $rentalSearchPolicy = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()
+                ->where('venue_id', $venue->id)->where('active_marker', true)->first()?->only(
+                    ['minimum_lead_time_minutes', 'time_step_minutes']) ?? [];
+            $scheduledDays = collect($venue->about->scheduleDays)->take(9);
+            \Illuminate\Support\Facades\View::addNamespace('rental-preview', resource_path('themes/mskba_app/views/pages/venues/partials'));
+            return response()->view('components.event-rental-price-preview', compact('venue', 'rentalSearchCourts', 'rentalSearchPolicy', 'scheduledDays'))
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+        }
+
         $refreshFragment = $request->boolean('schedule_refresh_fragment');
         $scheduleRefresh = app(\App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh::class)
             ->forVenue($venue->id, enqueue: ! $refreshFragment && $request->isMethod('GET'));
