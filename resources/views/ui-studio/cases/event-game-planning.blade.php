@@ -7,12 +7,16 @@
         <h2 id="studio-event-title">Создать мероприятие</h2>
         <button type="button" class="icon-button" data-studio-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </header>
-    <div class="mskba-modal__body mskba-scroll event-game-editor__body">
+    <form class="mskba-modal__body mskba-scroll event-game-editor__body" data-studio-budget-form>
+        <label class="event-game-editor__field"><span>Название</span><input type="text" value="Игра на площадке"></label>
+        <label class="event-game-editor__field"><span>Описание</span><textarea rows="2"></textarea></label>
         <label class="event-game-editor__field"><span>Тип мероприятия</span><select><option>Игра</option><option>Тренировка</option></select></label>
         @include('components.event-game-plan-list', ['planId'=>'studio-game-plan'])
-        <label class="event-game-editor__field"><span>Название</span><input type="text" value="Игра на площадке"></label>
         <label class="event-game-editor__field"><span>Площадка</span><input type="text" value="ДелоСпорт"></label>
-    </div>
+        <label class="event-game-editor__field"><span>Кол-во участников</span><input type="number" name="max_participants" value="10"></label>
+        @include('components.event-participation-pricing-fields')
+        <label class="event-game-editor__field"><span>Видимость</span><select><option>Публичное</option><option>По приглашению</option></select></label>
+    </form>
     <footer class="mskba-modal__footer event-game-editor__footer"><button type="button" class="button primary" data-studio-close>Далее</button></footer>
 </dialog>
 @include('components.event-game-editor', ['editorId'=>'studio-game-editor'])
@@ -27,6 +31,15 @@ const plan=mountEventGamePlan(document.querySelector('[data-game-plan]'),documen
     searchTeams:async(query,exclude)=>fixtureTeams.filter(team=>team.id!==exclude&&team.name.toLowerCase().includes(query.toLowerCase())),
 });
 const state=@json($state);
+parent.querySelector('[data-studio-budget-form]').addEventListener('submit',event=>event.preventDefault());
+if(state==='budget'){
+    parent.querySelector('[data-event-paid]').click();
+    for(const [name,value] of [['cost_inclusion_rent_price','3080'],['cost_inclusion_organization_price','920']]){
+        const field=parent.querySelector('[name="'+name+'"]');
+        field.value=value;
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+}
 if(state==='multiple'||state==='teams'){
     plan.restore([
         {value:{title:'Стритбол 3×3',format:'streetball_3x3',recruitment_mode:'individual_draft',scoring_type:'streetball',timing_mode:'whole_game'},teams:{}},

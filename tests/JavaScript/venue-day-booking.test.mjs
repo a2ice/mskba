@@ -49,6 +49,7 @@ function node() {
 function mountDayBooking({
     previewFails = false, customSlots = null, personalDiscount = null,
     viewerAuthenticated = true, sessionStore = null, stale = false, calendarDays = null,
+    pricePreview = false, requiresConfirmation = false,
 } = {}) {
     const status = node();
     const heading = node();
@@ -80,6 +81,7 @@ function mountDayBooking({
         '[data-venue-day-summary]': summary,
         '[data-venue-day-minimum]': minimum,
     };
+    if (pricePreview) dialog.dataset.eventRentalPricePreview = '';
     dialog.querySelector = selector => fields[selector] || null;
     const eventDialog = node();
     const eventFields = {};
@@ -134,6 +136,7 @@ function mountDayBooking({
             slots,
             booking_enabled: true,
             viewer_authenticated: viewerAuthenticated,
+            occupancy_requires_confirmation: requiresConfirmation,
             step_minutes: 30,
             minimum_minutes: 60,
             maximum_minutes: 180,
@@ -172,12 +175,12 @@ function mountDayBooking({
     class CustomEvent {
         constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
     }
-    runInNewContext(dayBookingModule, {
+    runInNewContext(dayBookingModule + (pricePreview ? '\nmountVenueDayBooking(dayBookingDialog, {previewOnly:true});' : ''), {
         document, window, CustomEvent,
         AbortController, URL, fetch, displayClock, groupDayBookingSlots,
     }, { filename: 'venue-detail.js' });
     return {
-        dialog, eventDialog, eventFields, opener, grid, bookingButton, summary, minimum, inputs, requests, previous, next, dates,
+        dialog, form, eventDialog, eventFields, opener, grid, bookingButton, summary, minimum, inputs, requests, previous, next, dates,
         window, windowEvents, storage, status, searchNote, searchBack,
         async open(expectedCards = 2) {
             await opener.listeners.click();
@@ -773,7 +776,7 @@ test('event creation uses predictive venue search, map selection, and location-b
     assert.match(tpl, /data-quick-venue-selector/);
     assert.match(tpl, /data-quick-venue-search/);
     assert.match(tpl, /data-quick-venue-results/);
-    assert.match(tpl, /data-quick-venue-map-open>На карте/);
+    assert.match(tpl, /data-quick-venue-map-open>Выбрать на карте/);
     assert.match(tpl, /data-quick-venue-map-dialog/);
     assert.doesNotMatch(tpl, /<select name="venue_id"/);
     assert.match(tpl, /EventTypeEnum::creatable\(\)/);
@@ -1103,4 +1106,34 @@ test('event rental uses shared calendar and explicit planned-time choices', () =
     assert.match(page, /result\.status==='occupied'/);
     assert.match(page, /rentalCalendar\.dispatchEvent\(new CustomEvent\('mskba:choose-court'/);
     assert.match(page, /contactModal\.returnValue==='verified'/);
+});
+
+test('price-only calendar applies the server total without booking or auth and rejects unpriced selections', async () => {
+    const page = mountDayBooking({pricePreview:true, requiresConfirmation:true, viewerAuthenticated:false, customSlots:[
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+    ]});
+    const applied = [];
+    const detail={criteria:{from:'2026-11-15',to:'2026-11-15'},courts:[{id:13,name:'Зал 1'}],
+        courtId:13,date:'2026-11-15',note:'Только цена',
+        filterSlots:data=>data.slots,eligibleSlots:data=>data.slots,groupSlots:groupDayBookingSlots,
+        applyPrice:minor=>applied.push(minor),back:()=>{}};
+    page.dialog.listeners['mskba:rental-search']({detail});
+    const settle=()=>new Promise(resolve=>setImmediate(resolve));
+    await settle();
+    let prevented=0;
+    page.form.listeners.submit({preventDefault(){prevented++;}});
+    assert.deepEqual(applied,[]);
+    page.clickSlot(0);page.clickSlot(1);
+    await settle();
+    assert.equal(page.requests.at(-1).searchParams.get('price_preview_only'),'1');
+    assert.equal(page.bookingButton.textContent,'Применить цену');
+    assert.equal(page.bookingButton.disabled,false);
+    page.form.listeners.submit({preventDefault(){prevented++;}});
+    assert.deepEqual(applied,[715000]);
+    assert.equal(prevented,2);
+    assert.equal(page.dialog.open,false);
+    assert.equal(page.windowEvents.length,0);
+    page.form.listeners.submit({preventDefault(){}});
+    assert.deepEqual(applied,[715000]);
 });

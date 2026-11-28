@@ -7,7 +7,9 @@ function criteriaForDay(date, criteria) {
 
 const dialog = document.querySelector('[data-rental-search-dialog]');
 const result = document.querySelector('[data-venue-day-dialog]');
-if (dialog && result) {
+if (dialog && result && !('eventRentalPricePreview' in dialog.dataset)) mountVenueRentalSearch(dialog, result);
+
+export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null} = {}) {
     const field = selector => dialog.querySelector(selector);
     const form = field('[data-rental-search-form]'), from = field('[data-rental-from]'),
         fromTime = field('[data-rental-from-time]'), to = field('[data-rental-to]'),
@@ -44,7 +46,7 @@ if (dialog && result) {
         range.setAttribute('aria-expanded', String(range.checked));
     }
     function open(reset = true) {
-        dialog.querySelector('#rental-search-title').textContent = readOnly ? 'Занятость площадки' : 'Арендовать площадку';
+        field('[data-rental-search-title]').textContent = onApplyPrice ? 'Аренда площадки' : readOnly ? 'Занятость площадки' : 'Арендовать площадку';
         if (reset) {
             defaults = rentalDefaults(Date.now(), readOnly ? 0 : Number(dialog.dataset.lead), Number(dialog.dataset.step));
             from.min = defaults.today;
@@ -61,7 +63,7 @@ if (dialog && result) {
         if (!dialog.open) dialog.showModal();
         field('[data-rental-search-close]').focus({preventScroll:true});
     }
-    document.addEventListener('click', event => {
+    if (!onApplyPrice) document.addEventListener('click', event => {
         const availabilityButton = event.target.closest?.('[data-venue-availability-open]');
         if (availabilityButton) { event.preventDefault(); startAvailability(); return; }
         const button = event.target.closest?.('[data-venue-rental-open]');
@@ -140,8 +142,9 @@ if (dialog && result) {
             dialog.close();
             result.dispatchEvent(new CustomEvent('mskba:rental-search', {detail:{
                 criteria, readOnly, courts:results, courtId:first.id,
+                applyPrice:onApplyPrice,
                 date:first.days.find(day => eligibleRuns(day,criteria).length)?.date || criteria.from,
-                note:readOnly ? 'Занятость по выбранным датам. Просмотр расписания не создаёт бронь.' : summarizeRental(days,criteria,results.some(court => court.failed)),
+                note:onApplyPrice ? 'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.' : readOnly ? 'Занятость по выбранным датам. Просмотр расписания не создаёт бронь.' : summarizeRental(days,criteria,results.some(court => court.failed)),
                 // Outside the original dates, browse the entire day without
                 // changing the remembered request or its summary.
                 filterSlots:data => rangeSlots(data, criteriaForDay(data.date, criteria)),
@@ -155,4 +158,5 @@ if (dialog && result) {
             next.textContent = 'Далее';
         }
     });
+    return {open};
 }

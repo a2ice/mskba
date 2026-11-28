@@ -23,6 +23,8 @@
 @import './pages/account';
 @import './pages/section-sidebar';
 @import './pages/venue';
+@import '../../mskba_app/css/venue-detail.css';
+@import './event-rental-price-preview.css';
 @import '../../../css/venue-catalog-editorial.css';
 @import './pages/venue-nearby.css';
 @import './pages/admin';
