@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountEventDraftPanels} from '../../resources/js/event-draft-panels.js';
+import {mountEventDraftPanels,mountDraftStartFields} from '../../resources/js/event-draft-panels.js';
 
-function fixture(){
+function fixture(withNav=false){
     const nodes=new Map();
     const previous={document:globalThis.document,window:globalThis.window,requestAnimationFrame:globalThis.requestAnimationFrame};
     globalThis.document={createElement(){const node={remove(){nodes.delete(node.id)}};return node;},getElementById:id=>nodes.get(id)};
-    globalThis.window={matchMedia:()=>({matches:true})};
+    globalThis.window={matchMedia:()=>({matches:true}),addEventListener(){},innerHeight:800};
+    globalThis.document.querySelector=()=>null;
     globalThis.requestAnimationFrame=fn=>fn();
     function node(){return {hidden:false,disabled:false,dataset:{},listeners:{},attributes:{},
         addEventListener(type,fn){this.listeners[type]=fn;},setAttribute(name,value){this.attributes[name]=value;},
         getAttribute(name){return this.attributes[name]??null;},removeAttribute(name){delete this.attributes[name];},
         scrollIntoView(){this.scrolled=true;},focus(){this.focused=true;}};}
     function makePanel(key,open){
-        const panel={...node(),dataset:{draftPanel:key},open};
+        const panel={...node(),dataset:{draftPanel:key},open,getBoundingClientRect:()=>({top:200})};
         const field={...node(),name:key,value:'valid',checkValidity(){return this.value!=='invalid';},
             validationMessage:'Проверьте поле',matches(){return true;},closest(selector){return selector==='[hidden]'?null:{append(error){nodes.set(error.id,error);}};}};
         const saved={...node(),hidden:true},error={...node(),hidden:true},summary=node(),apply=node(),requestError=node(),body=node();
@@ -24,12 +25,14 @@ function fixture(){
         return {panel,field,saved,error,summary,apply};
     }
     const parts=[makePanel('base',true),makePanel('schedule',false),makePanel('settings',false)];
-    const publish=node(),globalError=node(),footer={...node(),querySelector:selector=>selector==='[data-draft-publish]'?publish:globalError};
-    const root={...node(),querySelector:selector=>selector==='[data-draft-footer]'?footer:null,
+    const publish=node(),globalError=node(),footer={...node(),getBoundingClientRect:()=>({top:700,bottom:750}),querySelector:selector=>selector==='[data-draft-publish]'?publish:globalError};
+    const links=parts.map(p=>({...node(),dataset:{draftNavTarget:p.panel.dataset.draftPanel}}));
+    const nav={...node(),querySelectorAll:()=>links,getBoundingClientRect:()=>({height:58,bottom:100}),scrollWidth:300,clientWidth:300};
+    const root={...node(),style:{setProperty(){}},querySelector:selector=>selector==='[data-draft-footer]'?footer:selector==='[data-draft-nav]'&&withNav?nav:null,
         querySelectorAll:selector=>selector==='[data-draft-panel]'?parts.map(p=>p.panel):[...parts.map(p=>p.apply),publish]};
     const calls=[];
     mountEventDraftPanels(root,{saveSection:async p=>{calls.push(p.dataset.draftPanel);return {summary:'Saved'};},publish:async()=>{calls.push('publish');return {};}});
-    return {parts,publish,calls,restore(){Object.assign(globalThis,previous);}};
+    return {parts,publish,calls,links,restore(){Object.assign(globalThis,previous);}};
 }
 test('applying closes only current, opens next and removes saved state on change',async()=>{
     const f=fixture();
@@ -66,5 +69,40 @@ test('publish remains available, opens first invalid collapsed section and valid
         third.field.value='valid';third.panel.listeners.input({target:third.field});
         await f.publish.listeners.click();
         assert.deepEqual(f.calls,['publish']);
+    }finally{f.restore();}
+});
+
+test('split date and time retain canonical starts_at, validate partial values and accept rental calendar selections',()=>{
+    const control=value=>({value,required:false,listeners:{},
+        addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},
+        dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);}
+    });
+    const date=control(''),time=control(''),start=control('2026-12-01T19:00');
+    const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start};
+    mountDraftStartFields({querySelector:()=>({querySelector:key=>selectors[key]})});
+    assert.equal(date.value,'2026-12-01');assert.equal(time.value,'19:00');
+    assert.equal(date.required,true);assert.equal(time.required,true);
+    time.value='';time.dispatchEvent(new Event('input'));
+    assert.equal(start.value,'');assert.equal(date.value,'2026-12-01');assert.equal(time.required,true);
+    time.value='20:30';time.dispatchEvent(new Event('change'));
+    assert.equal(start.value,'2026-12-01T20:30');
+    start.value='2026-12-02T18:15';start.dispatchEvent(new Event('input'));
+    assert.equal(date.value,'2026-12-02');assert.equal(time.value,'18:15');
+    date.value='';date.dispatchEvent(new Event('input'));
+    time.value='';time.dispatchEvent(new Event('input'));
+    assert.equal(start.value,'');assert.equal(date.required,false);assert.equal(time.required,false);
+});
+
+test('navigation opens the selected panel without closing independent open panels',()=>{
+    const f=fixture(true);
+    try{
+        const [first,second,third]=f.parts;
+        third.panel.open=true;
+        f.links[1].listeners.click({preventDefault(){}});
+        assert.equal(first.panel.open,true);
+        assert.equal(second.panel.open,true);
+        assert.equal(third.panel.open,true);
+        assert.equal(second.panel.scrolled,true);
+        assert.deepEqual(f.calls,[]);
     }finally{f.restore();}
 });

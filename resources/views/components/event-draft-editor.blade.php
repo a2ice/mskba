@@ -24,11 +24,11 @@
 @endphp
 @include('components.event-draft-panel-styles')
 @include('components.event-quick-create-styles')
-<section class="container app-account-section__inner" style="padding-block:24px">
+<section class="container app-account-section__inner event-draft-page" style="padding-block:24px">
     <header class="app-account-section__heading">
         <p><a href="{{ route('events.drafts.index') }}">← Мои черновики</a></p>
         <h1>{{ $event->title }}</h1>
-        <p class="notice">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
+        <p class="event-draft-notice" role="note">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
     </header>
     @if(session('status') || session('error'))<p role="status">{{ session('error') ?: session('status') }}</p>@endif
     <form class="event-draft-panels {{ $quickApp ? 'quick-event-dialog--app' : 'quick-event-dialog--dark' }}" data-draft-editor data-event-draft-venue-root
@@ -43,6 +43,7 @@
         data-venue-meta='@json($venueMeta, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
         data-venue-map-id="draft-event-venue-map">
         @csrf
+        @include('components.event-draft-section-nav')
         <x-event-draft-panel key="base" title="Основное" :summary="$draftEditor->summary($event,'base')" :open="true" :saved="in_array('base',$savedSections)">
             <div class="field-group"><label for="draft-title">Название</label><input id="draft-title" class="form-control" name="title" required minlength="2" maxlength="150" value="{{ $event->title }}"></div>
             <div class="field-group"><label for="draft-type">Тип мероприятия</label><span class="select-control"><select id="draft-type" name="type" required class="form-control">
@@ -54,12 +55,7 @@
             @include('components.event-predictive-venue-field',['venueSelectorId'=>'draft-event-venue','venueSelectorSelected'=>$event->venue,'venueSelectorSelectedId'=>$event->venue_id,'venuePublishRequired'=>true])
             <div class="field-group" data-draft-court-field @if(!$event->venue_id) hidden @endif><label for="draft-court">Зал или корт</label>
                 <span class="select-control"><select class="form-control" id="draft-court" name="venue_court_id" data-selected="{{ $event->venue_court_id }}"><option value="">Любой зал</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
-            <div class="form-row">
-                <div class="field-group"><label for="draft-date">Дата и время</label><input class="form-control" id="draft-date" name="starts_at" type="datetime-local" data-publish-required value="{{ $event->starts_at?->setTimezone($timezone)->format('Y-m-d\TH:i') }}"></div>
-                <div class="field-group"><label for="draft-duration">Продолжительность</label><span class="select-control"><select class="form-control" id="draft-duration" name="duration_minutes" required>
-                    @foreach(collect(range(30,480,30))->push($duration)->unique()->sort()->values() as $minutes)<option value="{{ $minutes }}" @selected($minutes===$duration)>{{ $minutes }} мин.</option>@endforeach
-                    </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
-            </div>
+            @include('components.event-draft-schedule-fields',['draftStart'=>$event->starts_at?->setTimezone($timezone)->format('Y-m-d\TH:i') ?? '', 'draftDuration'=>$duration])
             @include('components.event-time-comment-fields',['timeCommentEvent'=>$event])
         </x-event-draft-panel>
         <x-event-draft-panel key="participants" title="Участники" :summary="$draftEditor->summary($event,'participants')" :saved="in_array('participants',$savedSections)">
@@ -96,7 +92,7 @@
             @include('components.event-social-publication-fields',['socialEvent'=>$event])
         </x-event-draft-panel>
         <footer class="panel event-draft-panels__footer" data-draft-footer>
-            <div><span class="muted">Черновик мероприятия</span><p class="error" data-draft-global-error role="alert" hidden></p></div>
+            <p class="error" data-draft-global-error role="alert" hidden></p>
             <button type="button" class="{{ $quickPrimary }}" data-draft-publish>Опубликовать</button>
         </footer>
     </form>
