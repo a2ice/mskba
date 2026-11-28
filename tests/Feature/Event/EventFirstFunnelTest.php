@@ -35,6 +35,88 @@ final class EventFirstFunnelTest extends TestCase
         return $user;
     }
 
+    public function test_preparation_draft_can_be_created_without_venue_and_is_owner_only(): void
+    {
+        $owner = $this->verifiedOrganizer();
+        $other = $this->verifiedOrganizer();
+        $payload = ['event_request_id' => (string) Str::uuid(), 'type' => 'game', 'title' => 'Private preparation test'];
+
+        $created = $this->actingAs($owner)->postJson(route('events.drafts.store'), $payload)->assertCreated();
+        $draft = Event::query()->sole();
+        $this->assertTrue($draft->isPreparationDraft());
+        $this->assertSame('private', $draft->visibility->value);
+        $this->assertNull($draft->venue_id);
+        $this->assertNull($draft->starts_at);
+        $this->assertSame(0, $draft->games()->count());
+        $this->assertSame(0, $draft->venueInterests()->count());
+        $this->assertSame(0, $draft->booking()->count());
+        $this->postJson(route('events.drafts.store'), $payload)->assertCreated()
+            ->assertJsonPath('event_url', $created->json('event_url'));
+        $this->assertDatabaseCount('events', 1);
+
+        $url = route('events.show', $draft->routeIdentifier());
+        $this->get($url)->assertOk()->assertSee('Это черновик')->assertSee('Опубликовать')->assertDontSee('Пригласить команду');
+        $this->get(route('events.drafts.index'))->assertOk()->assertSee($draft->title);
+        $this->get(route('events.index'))->assertOk()->assertDontSee($draft->title);
+        $this->postJson(route('events.planned-games.store', $draft->routeIdentifier()), ['title' => 'Game'])->assertNotFound();
+        $this->postJson(route('events.games.store', $draft->routeIdentifier()), ['title' => 'Game'])->assertNotFound();
+        $this->postJson(route('events.drafts.store'), [...$payload, 'event_request_id' => (string) Str::uuid(), 'games' => [['title' => 'Game']]])->assertUnprocessable();
+        $this->actingAs($other)->get($url)->assertNotFound();
+        $this->get(route('events.drafts.index'))->assertOk()->assertDontSee($draft->title);
+        $this->patchJson(route('events.drafts.save', [$draft->routeIdentifier(), 'base']), ['title' => 'Changed', 'type' => 'game'])->assertNotFound();
+        $this->postJson(route('events.drafts.publish', $draft->routeIdentifier()), ['sections' => ['base' => ['title' => 'Changed', 'type' => 'game']]])->assertNotFound();
+    }
+
+    public function test_preparation_sections_and_publication_are_separate_and_publish_is_atomic(): void
+    {
+        $owner = $this->verifiedOrganizer();
+        $venue = $this->venue();
+        $start = $this->slots()[0]['starts_at'];
+        $this->actingAs($owner)->postJson(route('events.drafts.store'), [
+            'event_request_id' => (string) Str::uuid(), 'type' => 'game', 'title' => 'Preparation before publication',
+            'venue_id' => $venue->id, 'starts_at' => $start,
+        ])->assertCreated();
+        $draft = Event::query()->sole();
+        $this->assertTrue($draft->isPreparationDraft());
+        $this->assertNotNull($draft->starts_at);
+        $this->assertSame(0, $draft->games()->count());
+        $this->assertDatabaseCount('event_venue_interests', 0);
+        $identifier = $draft->routeIdentifier();
+        $this->patchJson(route('events.drafts.save', [$identifier, 'base']), [
+            'title' => 'Applied section', 'type' => 'game', 'description' => 'Applied description',
+        ])->assertOk()->assertJsonPath('summary', 'Игра · Applied section');
+        $this->assertContains('base', $draft->fresh()->draft_applied_sections);
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+
+        $this->postJson(route('events.drafts.publish', $identifier), ['sections' => [
+            'base' => ['title' => 'Must roll back', 'type' => 'game'],
+            'schedule' => ['venue_id' => null, 'starts_at' => null, 'duration_minutes' => 90],
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['venue_id', 'starts_at']);
+        $this->assertSame('Applied section', $draft->fresh()->title);
+        $this->assertNotNull($draft->fresh()->starts_at);
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+
+        $this->postJson(route('events.drafts.publish', $identifier), ['sections' => [
+            'base' => ['title' => 'Published event', 'type' => 'game', 'description' => null],
+            'schedule' => ['venue_id' => $venue->id, 'starts_at' => $start, 'duration_minutes' => 90],
+            'participants' => ['max_participants' => 10, 'organizer_participates' => true],
+            'pricing' => ['is_paid' => false],
+            'rental' => [],
+            'settings' => ['visibility' => 'public', 'discussion_enabled' => true, 'report_comments_enabled' => true],
+        ]])->assertOk();
+        $draft->refresh();
+        $this->assertSame(EventStatusEnum::PUBLISHED, $draft->status);
+        $this->assertSame('public', $draft->visibility->value);
+        $this->assertSame('Published event', $draft->title);
+        $this->assertSame(10, (int) $draft->max_participants);
+        $this->assertSame(0, $draft->games()->count());
+        $this->assertDatabaseCount('event_venue_interests', 0);
+        $this->assertSame(0, $draft->booking()->count());
+        $this->patchJson(route('events.drafts.save', [$identifier, 'base']), ['title' => 'Forbidden after publication', 'type' => 'game'])->assertConflict();
+        $this->postJson(route('events.drafts.publish', $identifier), ['sections' => ['base' => ['title' => 'Retry', 'type' => 'game']]])->assertOk();
+        $this->assertSame('Published event', $draft->fresh()->title);
+    }
+
     public function test_planning_team_search_only_returns_active_permanent_visible_teams(): void
     {
         $user = $this->verifiedOrganizer();

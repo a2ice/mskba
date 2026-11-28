@@ -1,5 +1,5 @@
             <div class="quick-event-dialog__field" data-quick-venue-field>
-                <label for="{{ $venueSelectorId }}-search">Площадка</label>
+                <label for="{{ $venueSelectorId }}-search">Площадка @unless($venuePublishRequired ?? false)<small>(необязательно)</small>@endunless</label>
                 <div class="quick-event-dialog__venue-selector predictive-search__input-wrap" data-quick-venue-selector data-search-url="{{ route('venues.search') }}" data-confirmed-only="1">
                     <input id="{{ $venueSelectorId }}-search" class="predictive-search__input" type="search" data-draft-error-field="venue_id" @if($venuePublishRequired ?? false) data-publish-required @endif autocomplete="off"
                         placeholder="Название, адрес или метро" role="combobox" aria-autocomplete="list"

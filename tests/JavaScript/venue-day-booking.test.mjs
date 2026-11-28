@@ -710,7 +710,7 @@ test('venue popup retains minimal event list and opens full inline event details
 test('event creation select controls reuse the branded native select, not custom compact fields', () => {
     const tpl = readFileSync(
         new URL('../../resources/views/components/event-quick-create.blade.php', import.meta.url), 'utf8',
-    );
+    ) + readFileSync(new URL('../../resources/views/components/event-quick-create-styles.blade.php', import.meta.url), 'utf8');
     assert.match(tpl, /mskba-modal quick-event-dialog/);
     assert.match(tpl, /mskba-modal__footer quick-event-dialog__actions/);
     assert.match(tpl, /min-height:48px/);
@@ -721,13 +721,13 @@ test('event creation select controls reuse the branded native select, not custom
     );
     // The format moved out of the parent wizard. All four editor selects
     // (format, recruitment, scoring and periods) must use the same primitive.
-    assert.equal((tpl.match(/<select\b/g) || []).length, 4);
-    assert.equal((tpl.match(/<use href="#chevron-down"\/>/g) || []).length, 4);
+    assert.equal((tpl.match(/<select\b/g) || []).length, 1);
+    assert.equal((tpl.match(/<use href="#chevron-down"\/>/g) || []).length, 1);
     assert.equal((editor.match(/<select\b/g) || []).length, 4);
     assert.equal((editor.match(/<use href="#chevron-down"\/>/g) || []).length, 4);
-    for (const source of [tpl, editor]) {
+    for (const [source, expected] of [[tpl, 1], [editor, 4]]) {
         const controls = [...source.matchAll(/<span class="select-control"><select\b[\s\S]*?<\/select><svg\b[\s\S]*?<use href="#chevron-down"\/>[\s\S]*?<\/svg><\/span>/g)];
-        assert.equal(controls.length, 4);
+        assert.equal(controls.length, expected);
     }
     assert.match(editor, /min-height:48px/);
     assert.match(editor, /border-radius:12px/);
@@ -772,7 +772,8 @@ test('rental court selection is a semantic standard select with branded arrow', 
 test('event creation uses predictive venue search, map selection, and location-based title', () => {
     const tpl = readFileSync(
         new URL('../../resources/views/components/event-quick-create.blade.php', import.meta.url), 'utf8',
-    );
+    ) + readFileSync(new URL('../../resources/views/components/event-predictive-venue-field.blade.php', import.meta.url), 'utf8')
+      + readFileSync(new URL('../../resources/views/components/event-venue-map-dialog.blade.php', import.meta.url), 'utf8');
     assert.match(tpl, /data-quick-venue-selector/);
     assert.match(tpl, /data-quick-venue-search/);
     assert.match(tpl, /data-quick-venue-results/);
@@ -799,10 +800,10 @@ test('event creation uses predictive venue search, map selection, and location-b
     );
     assert.match(wizard, /data-quick-venue-search/);
     assert.match(wizard, /place\?\.primary_metro/);
-    assert.match(wizard, /'на м\. '/);
+    assert.match(wizard, /на м\. /);
     assert.match(wizard, /'ул\. '/);
     assert.match(wizard, /if\(editingTitle\)return/);
-    assert.match(wizard, /const place=venueSearch\.value\.trim\(\)/);
+    assert.match(wizard, /venueSearch\.value\.trim\(\)\s*&&\s*!venue\.value/);
 });
 
 test('game_training remains a legacy readable type, but is not in creation UI', () => {
@@ -830,7 +831,7 @@ test('game_training remains a legacy readable type, but is not in creation UI', 
 
 test('venue map opens a preview card before selecting, with simplified instruction', () => {
     const tpl = readFileSync(
-        new URL('../../resources/views/components/event-quick-create.blade.php', import.meta.url), 'utf8',
+        new URL('../../resources/views/components/event-venue-map-dialog.blade.php', import.meta.url), 'utf8',
     );
     const source = readFileSync(
         new URL('../../resources/themes/mskba_app/js/quick-event-venue-selector.js', import.meta.url), 'utf8',
@@ -1117,7 +1118,7 @@ test('price-only calendar applies the server total without booking or auth and r
     const detail={criteria:{from:'2026-11-15',to:'2026-11-15'},courts:[{id:13,name:'Зал 1'}],
         courtId:13,date:'2026-11-15',note:'Только цена',
         filterSlots:data=>data.slots,eligibleSlots:data=>data.slots,groupSlots:groupDayBookingSlots,
-        applyPrice:minor=>applied.push(minor),back:()=>{}};
+        applyPrice:(minor,selection)=>applied.push([minor,selection.venue_court_id,selection.starts_at,selection.duration_minutes]),back:()=>{}};
     page.dialog.listeners['mskba:rental-search']({detail});
     const settle=()=>new Promise(resolve=>setImmediate(resolve));
     await settle();
@@ -1130,10 +1131,10 @@ test('price-only calendar applies the server total without booking or auth and r
     assert.equal(page.bookingButton.textContent,'Применить цену');
     assert.equal(page.bookingButton.disabled,false);
     page.form.listeners.submit({preventDefault(){prevented++;}});
-    assert.deepEqual(applied,[715000]);
+    assert.deepEqual(applied,[[715000,13,'2026-11-15T21:00',60]]);
     assert.equal(prevented,2);
     assert.equal(page.dialog.open,false);
     assert.equal(page.windowEvents.length,0);
     page.form.listeners.submit({preventDefault(){}});
-    assert.deepEqual(applied,[715000]);
+    assert.deepEqual(applied,[[715000,13,'2026-11-15T21:00',60]]);
 });
