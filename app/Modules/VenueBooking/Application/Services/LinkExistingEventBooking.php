@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Modules\VenueBooking\Application\Services;
+
+use App\Modules\Event\Application\Services\EventVenueInterestService;
+use App\Modules\Event\Domain\Enums\EventStatusEnum;
+use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
+use App\Modules\Event\Domain\Events\EventChanged;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\VenueBooking\Domain\Models\VenueBooking;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class LinkExistingEventBooking
+{
+    public function events(User $user): Builder
+    {
+        return Event::query()->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
+            ->whereIn('status', [EventStatusEnum::DRAFT->value, EventStatusEnum::PUBLISHED->value])
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '>', now()));
+    }
+
+    public function bookings(User $user): Builder
+    {
+        return VenueBooking::query()->whereIn('requester_user_id', $user->canonical()->identityIds())
+            ->where('flow', 'rental')->where('starts_at', '>', now())
+            ->whereIn('status', [VenueBookingStatusEnum::REQUESTED->value, VenueBookingStatusEnum::HELD->value, VenueBookingStatusEnum::CONFIRMED->value])
+            ->whereDoesntHave('eventIntent');
+    }
+
+    public function matches(Event $event, VenueBooking $booking): bool
+    {
+        return (int) $event->venue_id === (int) $booking->venue_id
+            && (int) $event->venue_court_id === (int) $booking->venue_court_id
+            && $event->starts_at?->equalTo($booking->starts_at)
+            && $event->ends_at?->equalTo($booking->ends_at);
+    }
+
+    public function handle(User $user, int $eventId, int $bookingId, bool $adoptSchedule = false): Event
+    {
+        $user = $user->canonical();
+        abort_if($user->isBlocked() || $user->trashed(), 403);
+        $reference = $this->bookings($user)->findOrFail($bookingId);
+
+        return DB::transaction(function () use ($user, $eventId, $bookingId, $reference, $adoptSchedule): Event {
+            // Same venue lock as the rental lifecycle. A draft can have no venue yet.
+            Venue::query()->whereKey($reference->venue_id)->lockForUpdate()->firstOrFail();
+            $event = $this->events($user)->lockForUpdate()->findOrFail($eventId);
+            $booking = $this->bookings($user)->lockForUpdate()->findOrFail($bookingId);
+            abort_unless($booking->venue_id === $reference->venue_id, 409);
+            if ((int) $event->booking_id === $bookingId && (int) $booking->event_id === $eventId) {
+                return $event;
+            }
+            if ($event->booking_id !== null || $event->booking()->exists() || $booking->event_id !== null
+                || Event::withTrashed()->where('booking_id', $bookingId)->exists()) {
+                throw ValidationException::withMessages(['link' => 'Мероприятие или аренда уже связаны с другой записью.']);
+            }
+            if ($event->trainingSession()->exists()) {
+                throw ValidationException::withMessages(['link' => 'Арендой связанного занятия нужно управлять через секцию.']);
+            }
+            if (! $this->matches($event, $booking)) {
+                if (! $adoptSchedule || ! $event->isPreparationDraft()) {
+                    throw ValidationException::withMessages(['link' => 'Место, зал или время не совпадают. Согласуйте расписание мероприятия перед привязкой.']);
+                }
+                $timezone = $booking->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+                $event->forceFill([
+                    'venue_id' => $booking->venue_id, 'venue_court_id' => $booking->venue_court_id,
+                    'starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at,
+                    'proposed_time_options' => [['starts_at' => $booking->starts_at->setTimezone($timezone)->format('Y-m-d\TH:i'),
+                        'duration_minutes' => (int) $booking->starts_at->diffInMinutes($booking->ends_at)]],
+                    'time_confirmed' => false,
+                    'participation_confirmation_version' => $event->participation_confirmation_version + 1,
+                    'draft_rental_estimate' => null,
+                    'draft_applied_sections' => array_values(array_diff($event->draft_applied_sections ?? [], ['schedule', 'rental'])),
+                ]);
+                $event->participants()->update(['confirmation_version' => $event->participation_confirmation_version]);
+            }
+            $event->forceFill([
+                'booking_id' => $booking->id,
+                'booking_deferred' => true,
+                'planned_booking_scope' => $booking->scope,
+                'booking_snapshot' => [
+                    'booking_public_id' => $booking->public_id,
+                    'venue_court_id' => $booking->venue_court_id,
+                    'scope' => $booking->scope?->value,
+                    'starts_at' => $booking->starts_at->toIso8601String(),
+                    'ends_at' => $booking->ends_at->toIso8601String(),
+                    'pricing' => data_get($booking->quote_snapshot, 'pricing'),
+                    'policy_version' => data_get($booking->quote_snapshot, 'policy.version'),
+                    'independent_link' => true,
+                ],
+            ])->save();
+            $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null])->save();
+            app(EventVenueInterestService::class)->withdraw($event);
+            DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+
+            return $event;
+        }, 3);
+    }
+}

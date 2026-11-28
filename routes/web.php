@@ -757,6 +757,10 @@ Route::prefix('account/venue-bookings')
             Route::get('/{venueBooking}/conversation/messages/{message}/attachment', [VenueBookingConversationController::class, 'download'])->middleware('throttle:60,1')->name('account.venue-bookings.conversation.attachment');
             Route::post('/{venueBooking}/conversation/{conversation}/read', [VenueBookingConversationController::class, 'read'])->middleware('throttle:60,1')->name('account.venue-bookings.conversation.read');
         });
+        Route::get('/{venueBooking}/event/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'fromBooking'])
+            ->middleware('venue-rental-feature:booking_events')->name('account.venue-bookings.event.link');
+        Route::post('/{venueBooking}/event/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromBooking'])
+            ->middleware(['venue-rental-feature:booking_events', 'throttle:10,1'])->name('account.venue-bookings.event.attach');
         Route::get('/{venueBooking}/event/create', [VenueBookingEventController::class, 'create'])
             ->middleware('venue-rental-feature:booking_events')
             ->name('account.venue-bookings.event.create');
@@ -855,6 +859,10 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('interest')->middleware('throttle:10,1')->name('events.interests.proposals.store');
         Route::post('/{event}/interests/{interest}/proposals/{proposal}/decline', [EventVenueInterestConversationController::class, 'decline'])
             ->whereNumber('interest')->whereNumber('proposal')->name('events.interests.proposals.decline');
+        Route::get('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'fromEvent'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
+        Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])
             ->middleware('throttle:20,1')->name('events.booking.quote');
         Route::post('/{event}/booking', [EventVenueBookingController::class, 'store'])
