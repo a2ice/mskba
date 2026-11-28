@@ -49,12 +49,15 @@ function node() {
 function mountDayBooking({
     previewFails = false, customSlots = null, personalDiscount = null,
     viewerAuthenticated = true, sessionStore = null, stale = false, calendarDays = null,
-    pricePreview = false, requiresConfirmation = false,
+    pricePreview = false, requiresConfirmation = false, preRequestUrl = null,
 } = {}) {
     const status = node();
     const heading = node();
     const grid = node();
     const bookingButton = node();
+    bookingButton.attributes = {};
+    bookingButton.setAttribute = (key, value) => { bookingButton.attributes[key] = value; };
+    bookingButton.removeAttribute = key => { delete bookingButton.attributes[key]; };
     const summary = node();
     const minimum = node();
     const inputs = {
@@ -63,6 +66,7 @@ function mountDayBooking({
         '[data-venue-day-duration]': node(),
     };
     const form = node();
+    if (preRequestUrl) form.dataset.preRequestUrl = preRequestUrl;
     form.querySelector = selector => inputs[selector] || null;
     grid.querySelectorAll = selector =>
         selector === 'button[data-slot-index]' ? grid.children : [];
@@ -1136,4 +1140,20 @@ test('price-only calendar applies the server total without booking or auth and r
     assert.equal(page.windowEvents.length,0);
     page.form.listeners.submit({preventDefault(){}});
     assert.deepEqual(applied,[715000]);
+});
+
+test('unknown occupancy inquiry keeps its own CTA and does not request a price-only quote', async () => {
+    const preRequestUrl = 'https://dev.mskba.ru/venues/26/pre-requests';
+    const page = mountDayBooking({requiresConfirmation:true, preRequestUrl, customSlots:[
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+    ]});
+    await page.open();
+    page.clickSlot(0);page.clickSlot(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(page.bookingButton.textContent,'Уточнить аренду');
+    assert.equal(page.bookingButton.attributes.formaction,preRequestUrl);
+    assert.equal(page.bookingButton.disabled,false);
+    assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
+    assert.ok(page.requests.every(url=>!url.searchParams.has('price_preview_only') && !url.searchParams.has('preview_start')));
 });

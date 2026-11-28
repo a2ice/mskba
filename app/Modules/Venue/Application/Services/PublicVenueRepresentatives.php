@@ -10,6 +10,9 @@ use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum as Privacy;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Domain\Models\VenueAgentAgreement;
+use App\Modules\Venue\Domain\Models\VenueAssignedManager;
+use App\Modules\Venue\Domain\Models\VenueCommissionPolicy;
 
 final readonly class PublicVenueRepresentatives
 {
@@ -22,39 +25,7 @@ final readonly class PublicVenueRepresentatives
     /** Anonymous public projection, independent of the current visitor. */
     public function forVenue(Venue $venue): array
     {
-        if (! $venue->isPubliclyVisible() || ! $venue->allowsOperationalChanges()) {
-            return [];
-        }
-
-        $people = [];
-        $policy = $venue->commissionPolicy()->first();
-        if ($policy?->selected_agent_id !== null && ! $policy->disable_all_commissions) {
-            $agreement = $venue->agentAgreements()->where('status', 'active')->where('active_marker', true)
-                ->where('commission_agent_id', $policy->selected_agent_id)
-                ->with(['user', 'commissionAgent', 'contract.membership', 'contract.verification'])->first();
-            $user = $agreement?->user;
-            $contract = $agreement?->contract;
-            $membership = $contract?->membership;
-            $agent = $agreement?->commissionAgent;
-            if ($this->eligible($user) && $agent?->is_active
-                && (int) $agent->venue_id === (int) $venue->id && (int) $agent->user_id === (int) $user->id
-                && $contract?->status === ContractStatusEnum::ACTIVE
-                && ($contract->starts_at === null || $contract->starts_at->lte(now()))
-                && ($contract->expires_at === null || $contract->expires_at->gt(now()))
-                && $contract->verification?->isValid()
-                && $membership?->scope_type === ContractMembershipScopeTypeEnum::VENUE
-                && (int) $membership->scope_id === (int) $venue->id
-                && (int) $membership->user_id === (int) $user->id
-                && $membership->invitation_status === TeamInvitationStatusEnum::ACCEPTED) {
-                $people[$user->id] = ['user' => $user, 'roles' => ['Агент']];
-            }
-        }
-
-        $manager = $this->managers->current($venue)?->user;
-        if ($this->eligible($manager)) {
-            $people[$manager->id] ??= ['user' => $manager, 'roles' => []];
-            $people[$manager->id]['roles'][] = 'Закреплённый менеджер MSKBA';
-        }
+        $people = $this->activePeople([$venue])[$venue->id] ?? [];
 
         return array_values(array_map(function (array $entry): array {
             $user = $entry['user'];
@@ -75,6 +46,80 @@ final readonly class PublicVenueRepresentatives
                 'is_portal_manager' => in_array('Закреплённый менеджер MSKBA', $entry['roles'], true),
             ];
         }, $people));
+    }
+
+    /** Only presence flags for the catalog. No profile lookup or personal data. */
+    public function flagsForVenues(iterable $venues): array
+    {
+        $flags = [];
+        foreach ($this->activePeople($venues) as $venueId => $people) {
+            $roles = array_merge(...array_column($people, 'roles'));
+            $flags[$venueId] = [
+                'agent' => in_array('Агент', $roles, true),
+                'manager' => in_array('Закреплённый менеджер MSKBA', $roles, true),
+            ];
+        }
+
+        return $flags;
+    }
+
+    /** Share eligibility rules between detail and catalog; eager-load once per batch. */
+    private function activePeople(iterable $venues): array
+    {
+        $ids = [];
+        foreach ($venues as $venue) {
+            if ($venue->isPubliclyVisible() && $venue->allowsOperationalChanges()) {
+                $ids[] = $venue->id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+
+        $people = [];
+        foreach (array_chunk(array_unique($ids), 500) as $batch) {
+            $policies = VenueCommissionPolicy::query()->whereIn('venue_id', $batch)
+                ->whereNotNull('selected_agent_id')->where('disable_all_commissions', false)
+                ->pluck('selected_agent_id', 'venue_id');
+            if ($policies->isNotEmpty()) {
+                $agreements = VenueAgentAgreement::query()->whereIn('venue_id', $policies->keys()->all())
+                    ->where('status', 'active')->where('active_marker', true)
+                    ->with(['user', 'commissionAgent', 'contract.membership', 'contract.verification'])->get();
+                foreach ($agreements as $agreement) {
+                    $venueId = (int) $agreement->venue_id;
+                    $user = $agreement->user;
+                    $contract = $agreement->contract;
+                    $membership = $contract?->membership;
+                    $agent = $agreement->commissionAgent;
+                    if ((int) $agreement->commission_agent_id === (int) $policies->get($venueId)
+                        && $this->eligible($user) && $agent?->is_active
+                        && (int) $agent->venue_id === $venueId && (int) $agent->user_id === (int) $user->id
+                        && $contract?->status === ContractStatusEnum::ACTIVE
+                        && ($contract->starts_at === null || $contract->starts_at->lte(now()))
+                        && ($contract->expires_at === null || $contract->expires_at->gt(now()))
+                        && $contract->verification?->isValid()
+                        && $membership?->scope_type === ContractMembershipScopeTypeEnum::VENUE
+                        && (int) $membership->scope_id === $venueId
+                        && (int) $membership->user_id === (int) $user->id
+                        && $membership->invitation_status === TeamInvitationStatusEnum::ACCEPTED) {
+                        $people[$venueId][$user->id] = ['user' => $user, 'roles' => ['Агент']];
+                    }
+                }
+            }
+
+            $assignments = VenueAssignedManager::query()->whereIn('venue_id', $batch)
+                ->where('active_marker', true)->whereNull('ended_at')->with('user')->get();
+            foreach ($assignments as $assignment) {
+                $manager = $assignment->user;
+                if ($this->managers->eligible($manager)) {
+                    $venueId = (int) $assignment->venue_id;
+                    $people[$venueId][$manager->id] ??= ['user' => $manager, 'roles' => []];
+                    $people[$venueId][$manager->id]['roles'][] = 'Закреплённый менеджер MSKBA';
+                }
+            }
+        }
+
+        return $people;
     }
 
     private function eligible(?User $user): bool

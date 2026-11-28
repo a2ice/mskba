@@ -14,6 +14,7 @@ use App\Modules\Venue\Application\Builders\ListVenuesBuilder;
 use App\Modules\Venue\Application\DTO\VenueListItemDTO;
 use App\Modules\Venue\Application\DTO\VenueMetroStationDTO;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
+use App\Modules\Venue\Application\Services\PublicVenueRepresentatives;
 use App\Modules\Venue\Application\Services\VenueProximityService;
 use App\Modules\Venue\Application\Services\VenueCourtDiscoveryAccess;
 use App\Modules\Venue\Application\Services\VenueTypeFilter;
@@ -168,6 +169,7 @@ final class ListVenuesHandler
             }
         }
         $statusFilter = $filters['operational_status'] ?? null;
+        $representativeFlags = app(PublicVenueRepresentatives::class)->flagsForVenues($venues);
 
         return $venues
             ->map(function (Venue $venue) use ($policies, $accessFilter, $environments, $passportTypes, $statusFilter, $configuredRentalOnly): array {
@@ -205,7 +207,7 @@ final class ListVenuesHandler
             ->filter(fn (array $row): bool => $row['eligible'])
             ->map(function (array $row) use (
                 $contractViewableVenueIds, $contractEditableVenueIds,
-                $contractScheduleEditableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds,
+                $contractScheduleEditableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $representativeFlags,
             ) {
                 /** @var Venue $venue */
                 $venue = $row['venue'];
@@ -216,6 +218,8 @@ final class ListVenuesHandler
 
                 return new VenueListItemDTO(
                     id: $venue->id,
+                    hasPublicAgent: $representativeFlags[$venue->id]['agent'] ?? false,
+                    hasPublicAssignedManager: $representativeFlags[$venue->id]['manager'] ?? false,
                     rating: $venue->published_reviews_avg_rating === null ? null : round((float) $venue->published_reviews_avg_rating, 1),
                     name: $venue->name,
                     alias: $venue->alias,

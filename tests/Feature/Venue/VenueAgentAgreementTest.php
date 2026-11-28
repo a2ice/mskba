@@ -167,6 +167,7 @@ final class VenueAgentAgreementTest extends TestCase
         $public = app(\App\Modules\Venue\Application\Services\PublicVenueRepresentatives::class);
         $record = $service->propose($venue, $agent, $admin, 'percent', '5', [Permission::VIEW], 'Согласованные условия сотрудничества.');
         $this->assertSame([], $public->forVenue($venue));
+        $this->assertSame([], $public->flagsForVenues([$venue]));
         $record = $service->accept($venue, $record, $agent, $record->terms_hash);
         $record = $service->verify($venue, $record, $admin, 'Договор №123', 'Проверены условия и основание договора.');
         $this->assertSame([], $public->forVenue($venue));
@@ -177,10 +178,14 @@ final class VenueAgentAgreementTest extends TestCase
         $this->assertSame(['Агент', 'Закреплённый менеджер MSKBA'], $rows[0]['roles']);
         $this->assertStringNotContainsString('private-login@example.test', json_encode($rows));
         $this->assertTrue($rows[0]['is_portal_manager']);
+        $other = Venue::factory()->create(['status' => \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED, 'is_published' => true]);
+        $this->assertSame([$venue->id => ['agent' => true, 'manager' => true]], $public->flagsForVenues([$venue, $other]));
         $service->deactivate($venue, $record, $admin, 'Завершено сотрудничество с агентом.');
         $this->assertSame(['Закреплённый менеджер MSKBA'], $public->forVenue($venue)[0]['roles']);
+        $this->assertSame([$venue->id => ['agent' => false, 'manager' => true]], $public->flagsForVenues([$venue]));
         $venue->forceFill(['is_published' => false])->save();
         $this->assertSame([], $public->forVenue($venue));
+        $this->assertSame([], $public->flagsForVenues([$venue]));
     }
 
     public function test_proposal_does_not_infer_financial_authority_or_allow_unsafe_permissions(): void
