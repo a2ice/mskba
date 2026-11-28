@@ -34,7 +34,8 @@ final class LinkExistingEventBooking
     public function matches(Event $event, VenueBooking $booking): bool
     {
         return (int) $event->venue_id === (int) $booking->venue_id
-            && (int) $event->venue_court_id === (int) $booking->venue_court_id
+            && ((int) $event->venue_court_id === (int) $booking->venue_court_id
+                || ($booking->venue_court_id === null && $booking->scope === \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::WHOLE))
             && $event->starts_at?->equalTo($booking->starts_at)
             && $event->ends_at?->equalTo($booking->ends_at);
     }
@@ -66,8 +67,12 @@ final class LinkExistingEventBooking
                     throw ValidationException::withMessages(['link' => 'Место, зал или время не совпадают. Согласуйте расписание мероприятия перед привязкой.']);
                 }
                 $timezone = $booking->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+                $courtId = $booking->venue_court_id;
+                if ($courtId === null && $booking->venue->courts()->count() === 1) {
+                    $courtId = $booking->venue->courts()->value('id');
+                }
                 $event->forceFill([
-                    'venue_id' => $booking->venue_id, 'venue_court_id' => $booking->venue_court_id,
+                    'venue_id' => $booking->venue_id, 'venue_court_id' => $courtId,
                     'starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at,
                     'proposed_time_options' => [['starts_at' => $booking->starts_at->setTimezone($timezone)->format('Y-m-d\TH:i'),
                         'duration_minutes' => (int) $booking->starts_at->diffInMinutes($booking->ends_at)]],
@@ -95,7 +100,9 @@ final class LinkExistingEventBooking
             ])->save();
             $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null])->save();
             app(EventVenueInterestService::class)->withdraw($event);
-            DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+            if (! $event->isPreparationDraft()) {
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+            }
 
             return $event;
         }, 3);

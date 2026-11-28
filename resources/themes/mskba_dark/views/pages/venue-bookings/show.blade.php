@@ -133,7 +133,7 @@
             </div>
         @endif
 
-        @if(config('features.venue_rental.booking_events') && ($booking->event || ($booking->flow === 'rental' && !$booking->status->isTerminal() && $booking->starts_at->isFuture())))
+        @if(config('features.venue_rental.booking_events') && ($booking->event || ($booking->flow === 'rental' && in_array($booking->status, [\App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::REQUESTED, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED], true) && $booking->starts_at->isFuture())))
             <div class="card mb-4"><div class="card-body">
                 <h2 class="h4">Мероприятие</h2>
                 @if($booking->event)
@@ -152,9 +152,7 @@
                         </form>
                     @endif
                 @elseif($isRequester && !$booking->eventIntent)
-                    @if($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
-                        <a class="btn btn--primary" href="{{ route('account.venue-bookings.event.create',$booking) }}">Создать мероприятие</a>
-                    @endif
+            <a class="btn btn--primary" href="{{ route('account.venue-bookings.event.draft.create',$booking) }}">Создать мероприятие</a>
                     <a class="btn btn--secondary" href="{{ route('account.venue-bookings.event.link',$booking) }}">Привязать существующее мероприятие</a>
                 @endif
             </div></div>
