@@ -12,7 +12,7 @@ return [
         'event-game-planning' => [
             'title' => 'Мероприятие — планирование игр',
             'issue' => 1175,
-            'revision' => 4,
+            'revision' => 5,
             'sources' => [
                 'resources/views/ui-studio/cases/event-game-planning.blade.php',
                 'resources/views/components/event-game-editor.blade.php',
@@ -21,6 +21,8 @@ return [
                 'resources/views/components/event-game-plan-styles.blade.php',
                 'resources/js/event-game-editor.js',
                 'resources/js/event-game-plan.js',
+                'resources/js/components/modal-help-tooltip.js',
+                'resources/views/components/modal-help-tooltip-styles.blade.php',
             ],
             'kit_changes' => [],
             'status' => 'Кандидат к визуальной приёмке',

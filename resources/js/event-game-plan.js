@@ -1,4 +1,5 @@
 import {gamePresets, mountEventGameEditor} from './event-game-editor.js';
+import {mountModalHelpTooltip} from './components/modal-help-tooltip.js';
 
 // Restore draft metadata separately from the server payload. Legacy drafts only
 // restore an actual opted-in game; opening the new wizard never creates a game.
@@ -32,6 +33,7 @@ export function mountEventGamePlan(root, editorDialog, deleteDialog, {searchTeam
     const add=root.querySelector('[data-game-plan-add]');
     const help=root.querySelector('[data-game-plan-help]');
     const helpText=root.querySelector('[data-game-plan-help-text]');
+    const tooltip=mountModalHelpTooltip(root.closest('dialog'),help,helpText);
     let games=[], nextKey=1, deleting=null;
     const label=row=>[gamePresets[row.value.format]?.label, row.value.format&&row.value.format!=='streetball_1x1'?(row.value.recruitment_mode==='preformed_teams'?'Между командами':'Из участников'):null].filter(Boolean).join(' · ');
     const teamsLabel=row=>[row.teams.a?.name,row.teams.b?.name].filter(Boolean).join(' — ');
@@ -52,7 +54,7 @@ export function mountEventGamePlan(root, editorDialog, deleteDialog, {searchTeam
     }
     function render(){
         first.checked=false;empty.hidden=games.length>0;add.hidden=!games.length;
-        if(games.length){helpText.hidden=true;help.setAttribute('aria-expanded','false');}
+        if(games.length)tooltip.hide();
         list.replaceChildren();
         for(const row of games){
             const item=document.createElement('div');item.className='event-game-plan__row';
@@ -65,9 +67,8 @@ export function mountEventGamePlan(root, editorDialog, deleteDialog, {searchTeam
             list.append(item);
         }
     }
-    first.addEventListener('change',()=>{first.checked=false;editor.open();});
+    first.addEventListener('change',()=>{first.checked=false;tooltip.hide();editor.open();});
     add.addEventListener('click',()=>editor.open());
-    help.addEventListener('click',()=>{helpText.hidden=!helpText.hidden;help.setAttribute('aria-expanded',String(!helpText.hidden));});
     deleteDialog.querySelectorAll('[data-game-plan-delete-cancel]').forEach(button=>button.addEventListener('click',()=>deleteDialog.close()));
     deleteDialog.querySelector('[data-game-plan-delete-confirm]').addEventListener('click',()=>{
         games=games.filter(row=>row.key!==deleting);deleteDialog.close();deleting=null;render();onChange();
