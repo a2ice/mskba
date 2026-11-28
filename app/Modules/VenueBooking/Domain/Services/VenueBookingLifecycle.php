@@ -58,7 +58,8 @@ final class VenueBookingLifecycle
         $this->transition($booking, VenueBookingStatusEnum::REJECTED, $actor, $reason, ['terminal_at' => $now]);
     }
 
-    public function cancel(VenueBooking $booking, Actor $actor, CarbonImmutable $now, ?string $reason = null, ?int $expectedVersion = null): void
+    /** Read-only guard shared by preview and the final lifecycle transition. */
+    public function assertCanCancel(VenueBooking $booking, CarbonImmutable $now, ?int $expectedVersion = null): void
     {
         $this->assertVersion($booking, $expectedVersion);
 
@@ -76,6 +77,11 @@ final class VenueBookingLifecycle
                 throw new VenueBookingTransitionException('Срок допустимой отмены подтверждённой брони истёк.', 'CANCELLATION_WINDOW_CLOSED');
             }
         }
+    }
+
+    public function cancel(VenueBooking $booking, Actor $actor, CarbonImmutable $now, ?string $reason = null, ?int $expectedVersion = null): void
+    {
+        $this->assertCanCancel($booking, $now, $expectedVersion);
 
         $this->transition($booking, VenueBookingStatusEnum::CANCELLED, $actor, $reason, [
             'terminal_at' => $now,

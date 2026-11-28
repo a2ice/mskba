@@ -78,6 +78,54 @@ final class VenueBookingLifecycleTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        [, $strangerActor] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, false);
+        $assessment = app(\App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment::class);
+
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $this->assertSame(1, $booking->transitions()->count());
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor, 1);
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor, 2)['mode']);
+        $this->assertSame('BOOKING_VERSION_CONFLICT', $assessment->handle($booking->id, $applicantActor, 1)['code']);
+
+        app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor, 2);
+        $result = $assessment->handle($booking->id, $applicantActor, 3);
+        $this->assertSame('request_cancellation', $result['mode']);
+        $this->assertSame(3, $booking->transitions()->count());
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->refresh()->status);
+
+        try {
+            $assessment->handle($booking->id, $strangerActor);
+            $this->fail('A stranger must not assess cancellation.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('BOOKING_FORBIDDEN', $exception->errorCode);
+        }
+
+        Carbon::setTestNow(CarbonImmutable::parse('2026-08-25 13:00:00', 'Europe/Moscow'));
+        $result = $assessment->handle($booking->id, $applicantActor);
+        $this->assertSame('unavailable', $result['mode']);
+        $this->assertSame('CANCELLATION_WINDOW_CLOSED', $result['code']);
+        $this->assertSame(3, $booking->transitions()->count());
+    }
+
+    public function test_customer_cancellation_assessment_does_not_withdraw_a_payment_under_review(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, true);
+        $held = app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+        $assessment = app(\App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment::class);
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $held->forceFill(['payment_state' => \App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState::CLAIMED])->save();
+        $this->assertSame('request_cancellation', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $this->assertSame(VenueBookingStatusEnum::HELD, $booking->refresh()->status);
+        $this->assertSame(2, $booking->transitions()->count());
+    }
+
     public function test_request_is_separate_from_event_and_same_quote_is_idempotent(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
