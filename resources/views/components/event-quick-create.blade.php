@@ -8,7 +8,15 @@
     // Fetch active venue policies in one query; court overrides are already loaded.
     $quickBookingPolicies = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()
         ->whereIn('venue_id', $quickVenues->modelKeys())->where('active_marker', true)
-        ->pluck('minimum_lead_time_minutes', 'venue_id');
+        ->get()->keyBy('venue_id');
+    $quickRentalPolicies = $quickBookingPolicies;
+    $quickBookingPolicies = $quickRentalPolicies->map->minimum_lead_time_minutes;
+    $quickPublicSchedule = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
+    $quickPriceVenueIds = $quickVenues->filter(function ($place) use ($quickRentalPolicies, $quickPublicSchedule) {
+        $policy = $quickRentalPolicies->get($place->id);
+        return $policy !== null && $place->courts->contains(fn ($court) =>
+            $quickPublicSchedule->bookingEnabled($place, $court, policy: $policy));
+    })->values()->modelKeys();
     $quickBookingLead = $quickVenues->mapWithKeys(fn ($place) => [(string) $place->id =>
         (int) ($quickBookingPolicies->get($place->id) ?? 0)])->all();
     $quickSelectedVenue = (int) ($quickEventVenueId ?? 0);
@@ -30,6 +38,8 @@
 @endphp
 <dialog class="mskba-modal quick-event-dialog {{ $quickApp ? 'quick-event-dialog--app' : 'quick-event-dialog--dark' }}"
     data-quick-event-dialog data-authenticated="{{ auth()->check() ? '1' : '0' }}"
+    data-price-preview-venues='@json($quickPriceVenueIds)'
+    data-price-preview-url="{{ route('venues.show', '__VENUE__-preview') }}"
     data-game-team-search-url="{{ route('events.funnel.teams') }}"
     data-initial-court-id="{{ $quickSelectedCourt }}"
     data-schedule-day-template="{{ route('venues.schedule.day', '__VENUE__') }}"
@@ -45,6 +55,12 @@
         @csrf
         <input type="hidden" name="event_request_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
         <section class="mskba-modal__body quick-event-dialog__body mskba-scroll" data-quick-step="base">
+            <label class="quick-event-dialog__field"><span>Название <small>можно изменить</small></span>
+                <input type="text" name="title" maxlength="150" minlength="2" placeholder="Например, играем 3×3" data-quick-title>
+            </label>
+            <label class="quick-event-dialog__field"><span>Описание</span>
+                <textarea name="description" rows="3" maxlength="5000"
+                    placeholder="Кого ждёшь и как будет проходить мероприятие?"></textarea></label>
             <label class="quick-event-dialog__field"><span>Тип мероприятия</span>
                 <span class="select-control"><select name="type" required data-quick-type>
                     <option value="" disabled selected>Выбери тип мероприятия</option>
@@ -56,9 +72,6 @@
             <div data-quick-game-plan hidden>
                 @include('components.event-game-plan-list', ['planId' => 'quick-event-game-plan', 'planApp' => $quickApp])
             </div>
-            <label class="quick-event-dialog__field"><span>Название <small>можно изменить</small></span>
-                <input type="text" name="title" maxlength="150" minlength="2" placeholder="Например, играем 3×3" data-quick-title>
-            </label>
             <div class="quick-event-dialog__field" data-quick-venue-field>
                 <label for="quick-event-venue-search">Площадка</label>
                 <div class="quick-event-dialog__venue-selector predictive-search__input-wrap" data-quick-venue-selector data-search-url="{{ route('venues.search') }}" data-confirmed-only="1">
@@ -73,20 +86,17 @@
                         data-quick-venue-results hidden></div>
                 </div>
                 <p class="quick-event-dialog__hint" data-quick-venue-message role="status" hidden></p>
-                <button type="button" class="quick-event-dialog__venue-map-link" data-quick-venue-map-open>На карте</button>
+                <button type="button" class="quick-event-dialog__venue-map-link" data-quick-venue-map-open>Выбрать на карте</button>
             </div>
+            <label class="quick-event-dialog__field"><span>Кол-во участников</span>
+                <input type="number" name="max_participants" min="2" max="500" placeholder="Без ограничения"></label>
+            @include('components.event-participation-pricing-fields', ['eventRentalPriceLink' => true])
             <label class="quick-event-dialog__field"><span>Видимость</span>
                 <span class="select-control"><select name="visibility" required>
                     <option value="public">Открытое для всех</option>
                     <option value="private">По приглашению</option>
                 </select><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-down"/></svg></span>
             </label>
-            <label class="quick-event-dialog__field"><span>Максимум участников</span>
-                <input type="number" name="max_participants" min="2" max="500" placeholder="Без ограничения"></label>
-            @include('components.event-participation-pricing-fields')
-            <label class="quick-event-dialog__field"><span>Описание</span>
-                <textarea name="description" rows="3" maxlength="5000"
-                    placeholder="Кого ждёшь и как будет проходить мероприятие?"></textarea></label>
             @include('components.event-feedback-fields')
             @include('components.event-social-publication-fields')
         </section>
@@ -323,6 +333,8 @@
 }
 .quick-event-dialog__venue-results>button:is(:hover,:focus-visible){background:var(--surface-raised,#edf0f2)}
 .quick-event-dialog__venue-results small{color:var(--muted,#707781);font-size:13px}
+.quick-event-dialog [data-event-rent-price-open][hidden]{display:none!important}
+.quick-event-dialog [data-event-rent-price-open]{min-height:24px;font-size:14px;font-weight:500}
 .quick-event-dialog__venue-map-link{
     justify-self:start;margin-top:0;padding:3px 0;min-height:44px;
     background:none;border:none;text-decoration:underline;text-underline-offset:3px;

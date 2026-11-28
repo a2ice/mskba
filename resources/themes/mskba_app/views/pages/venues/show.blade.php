@@ -548,47 +548,7 @@
     </div>
 </dialog>
 @include('components.venue-main-favorite-dialog')
-<dialog class="app-venue-overlay app-venue-day-dialog" data-venue-day-dialog
-    data-venue-name="{{ $venue->name }}"
-    data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
-    data-court-id="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['id'] : '' }}"
-    data-court-name="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['name'] : '' }}"
-    aria-labelledby="app-venue-day-dialog-title">
-    <div class="app-venue-overlay__header">
-        <h2 id="app-venue-day-dialog-title" data-venue-day-title>{{ $venue->name }}</h2>
-        <button type="button" class="icon-button" data-venue-overlay-close aria-label="Закрыть">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
-        </button>
-    </div>
-    <div data-rental-result-header hidden>
-        <div class="mskba-wizard__progress"><progress value="2" max="2" aria-label="Прогресс мастера"></progress><span>ШАГ 2 / 2</span></div>
-        <p class="app-rental-search__note" data-rental-result-note role="status"></p>
-        <div class="app-rental-search__tabs" data-rental-result-courts role="group" aria-label="Залы"></div>
-    </div>
-    @include('theme::pages.venues.partials.day-calendar')
-    <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
-        data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid" data-venue-day-slots aria-label="Интервалы бронирования"></div>
-    <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
-        class="app-venue-day-dialog__footer" data-venue-day-booking-form
-        data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}">
-        @csrf
-        <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-        <input type="hidden" name="venue_court_id" data-venue-day-court>
-        <input type="hidden" name="starts_at" data-venue-day-start>
-        <input type="hidden" name="duration_minutes" data-venue-day-duration>
-        <input type="hidden" name="scope" value="whole">
-        <div class="app-venue-day-dialog__selection">
-            <strong data-venue-day-summary>Выберите время</strong>
-            <span data-venue-day-minimum></span>
-        </div>
-        <button type="button" class="button secondary" data-rental-result-back hidden>Назад</button>
-        <button type="submit" class="button primary" data-venue-day-book disabled>
-            Забронировать
-        </button>
-    </form>
-</dialog>
+@include('theme::pages.venues.partials.rental-day-dialog')
 @include('theme::pages.venues.partials.day-event-dialog')
 @include('theme::pages.venues.partials.review-dialogs')
 @auth

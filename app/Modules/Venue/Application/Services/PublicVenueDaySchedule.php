@@ -75,6 +75,7 @@ final readonly class PublicVenueDaySchedule
         ?string $previewStart = null, ?int $previewDurationMinutes = null,
         ?User $viewer = null,
         ?Actor $viewerActor = null,
+        bool $pricePreviewOnly = false,
     ): array
     {
         if ($court->venue_id !== $venue->id || $court->trashed()) {
@@ -464,7 +465,7 @@ final readonly class PublicVenueDaySchedule
             $selected = $first === false ? [] : array_slice($slots, $first, $count);
             if (count($selected) !== $count || collect($selected)->contains(
                 static fn (array $slot): bool =>
-                    ! $slot['selectable'] || $slot['status'] !== 'available'
+                    ! $slot['selectable'] || ! in_array($slot['status'], $pricePreviewOnly ? ['available', 'requestable'] : ['available'], true)
                     || $slot['base_price_minor'] === null,
             )) {
                 throw new InvalidArgumentException('Выбранные интервалы недоступны для расчёта.');
