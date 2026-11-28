@@ -53,6 +53,9 @@ final class CreateEventHandler
         if (! empty($data['event_request_id'])) {
             $existing = Event::query()->where('creation_key', $data['event_request_id'])->first();
             if ($existing !== null) {
+                if ((bool) $existing->draft_first !== (bool) ($data['draft_first'] ?? false)) {
+                    throw new InvalidArgumentException('Идентификатор относится к другому сценарию создания. Откройте существующее мероприятие.');
+                }
                 if ($existing->organizerActor?->user?->canonical()->id !== $actor->user?->canonical()->id) {
                     throw new InvalidArgumentException('Идентификатор создания уже использован другим организатором.');
                 }
@@ -159,7 +162,8 @@ final class CreateEventHandler
                 'status' => $draftFirst || $startsAt === null ? EventStatusEnum::DRAFT
                     : ($bookingDeferred || $bookingStatus === VenueBookingStatusEnum::CONFIRMED
                         ? EventStatusEnum::PUBLISHED : EventStatusEnum::DRAFT),
-                'visibility' => EventVisibilityEnum::from($data['visibility']),
+                'visibility' => $draftFirst ? EventVisibilityEnum::PRIVATE : EventVisibilityEnum::from($data['visibility']),
+                'draft_visibility' => $draftFirst ? EventVisibilityEnum::from($data['visibility']) : null,
                 'description' => $data['description'] ?? null,
                 'discussion_enabled' => (bool) ($data['discussion_enabled'] ?? true),
                 'report_comments_enabled' => (bool) ($data['report_comments_enabled'] ?? true),

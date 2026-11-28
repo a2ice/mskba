@@ -1,5 +1,6 @@
 @props(['key', 'title', 'summary' => '', 'open' => false, 'saved' => false])
-<details class="panel event-draft-panel" data-draft-panel="{{ $key }}" @if($open) open @endif>
+@php($panelApp = app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app')
+<details class="panel event-draft-panel {{ $panelApp ? '' : 'card' }}" data-draft-panel="{{ $key }}" @if($open) open @endif>
     <summary class="event-draft-panel__heading">
         <span class="event-draft-panel__heading-copy">
             <span class="event-draft-panel__title">{{ $title }}</span>
@@ -14,7 +15,7 @@
     <div class="event-draft-panel__body">
         {{ $slot }}
         <div class="event-draft-panel__actions">
-            <button type="button" class="button primary" data-draft-apply>Применить</button>
+            <button type="button" class="{{ $panelApp ? 'button primary' : 'btn btn--primary' }}" data-draft-apply>Применить</button>
         </div>
         <p class="error" role="alert" data-draft-request-error hidden></p>
     </div>

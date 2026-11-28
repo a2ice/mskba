@@ -12,6 +12,7 @@ return new class extends Migration
         Schema::table('events', function (Blueprint $table): void {
             $table->unsignedBigInteger('venue_id')->nullable()->change();
             $table->boolean('draft_first')->default(false);
+            $table->string('draft_visibility', 24)->nullable();
             $table->json('draft_telegram_chat_ids')->nullable();
             $table->json('draft_applied_sections')->nullable();
             $table->json('draft_rental_estimate')->nullable();
@@ -26,7 +27,7 @@ return new class extends Migration
 
         Schema::table('events', function (Blueprint $table): void {
             $table->unsignedBigInteger('venue_id')->nullable(false)->change();
-            $table->dropColumn(['draft_first', 'draft_telegram_chat_ids', 'draft_applied_sections', 'draft_rental_estimate']);
+            $table->dropColumn(['draft_first', 'draft_visibility', 'draft_telegram_chat_ids', 'draft_applied_sections', 'draft_rental_estimate']);
         });
     }
 };

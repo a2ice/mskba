@@ -14,6 +14,16 @@ use Illuminate\Support\Facades\DB;
 
 final class EventDraftController extends Controller
 {
+    public function index(Request $request): \Illuminate\Http\Response
+    {
+        $user = $request->user()->canonical();
+        $drafts = Event::query()->where('draft_first', true)->where('status', EventStatusEnum::DRAFT->value)
+            ->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $user->identityIds()))
+            ->with('venue:id,name')->latest('updated_at')->paginate(15);
+        return \App\Presentation\Theming\ThemeResolver::page('events.drafts', ['drafts' => $drafts])
+            ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
     public function save(Request $request, string $event, string $section, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
     {
         $actor = $actors->resolveForRequest($request) ?? abort(403);

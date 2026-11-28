@@ -26,6 +26,7 @@
 @include('components.event-quick-create-styles')
 <section class="container app-account-section__inner" style="padding-block:24px">
     <header class="app-account-section__heading">
+        <p><a href="{{ route('events.drafts.index') }}">← Мои черновики</a></p>
         <h1>{{ $event->title }}</h1>
         <p class="notice">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
     </header>
@@ -86,7 +87,7 @@
         </x-event-draft-panel>
         <x-event-draft-panel key="settings" title="Настройки" :summary="$draftEditor->summary($event,'settings')" :saved="in_array('settings',$savedSections)">
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" class="form-control" name="visibility" required>
-                @foreach(\App\Modules\Event\Domain\Enums\EventVisibilityEnum::cases() as $visibility)<option value="{{ $visibility->value }}" @selected($event->visibility === $visibility)>{{ $visibility->label() }}</option>@endforeach
+                @foreach(\App\Modules\Event\Domain\Enums\EventVisibilityEnum::cases() as $visibility)<option value="{{ $visibility->value }}" @selected(($event->draft_visibility ?? \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC) === $visibility)>{{ $visibility->label() }}</option>@endforeach
                 </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
             @include('components.event-feedback-fields',['feedbackEvent'=>$event])
             @include('components.event-social-publication-fields',['socialEvent'=>$event])

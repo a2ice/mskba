@@ -126,7 +126,7 @@ final class EventDraftEditor
                 if ($ids !== [] && $data['visibility'] !== EventVisibilityEnum::PUBLIC->value) {
                     throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
                 }
-                $draft->fill(['visibility' => $data['visibility'], 'discussion_enabled' => $data['discussion_enabled'],
+                $draft->fill(['draft_visibility' => $data['visibility'], 'discussion_enabled' => $data['discussion_enabled'],
                     'report_comments_enabled' => $data['report_comments_enabled'], 'draft_telegram_chat_ids' => $ids]);
                 break;
         }
@@ -173,10 +173,11 @@ final class EventDraftEditor
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
-        if (($draft->draft_telegram_chat_ids ?? []) !== [] && $draft->visibility !== EventVisibilityEnum::PUBLIC) {
+        $visibility = $draft->draft_visibility ?? EventVisibilityEnum::PUBLIC;
+        if (($draft->draft_telegram_chat_ids ?? []) !== [] && $visibility !== EventVisibilityEnum::PUBLIC) {
             throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
         }
-        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED])->save();
+        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility])->save();
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {
@@ -205,7 +206,7 @@ final class EventDraftEditor
             'pricing' => $draft->is_paid ? 'Платное мероприятие' : 'Бесплатное мероприятие',
             'rental' => $draft->booking_id !== null || $draft->booking()->exists() ? 'Аренда оформлена' : (isset($draft->draft_rental_estimate['minor'])
                 ? 'Оценка аренды: '.number_format($draft->draft_rental_estimate['minor'] / 100, 2, ',', ' ').' руб.' : 'Заявка не отправлена'),
-            'settings' => $draft->visibility->label(),
+            'settings' => ($draft->draft_visibility ?? EventVisibilityEnum::PUBLIC)->label(),
         };
     }
 }

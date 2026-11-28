@@ -71,11 +71,19 @@ final class EventFirstCreationController extends Controller
         abort_unless(app(UserOperationalPermissionChecker::class)->allows($user, UserOperationalPermissionEnum::CREATE_EVENT), 403);
 
         if ($draftFirst) {
-            $event = $events->handle($actor, [...$input,
-                'draft_first' => true, 'event_first_funnel' => true,
-                'visibility' => EventVisibilityEnum::PUBLIC->value,
-                'is_paid' => false, 'duration_minutes' => $input['duration_minutes'] ?? 90,
-            ]);
+            try {
+                $event = DB::transaction(function () use ($user, $events, $actor, $input): Event {
+                    // Same canonical owner + key serializes retries across aliases/tabs.
+                    \App\Modules\Identity\Domain\Models\User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                    return $events->handle($actor, [...$input,
+                        'draft_first' => true, 'event_first_funnel' => true,
+                        'visibility' => EventVisibilityEnum::PUBLIC->value,
+                        'is_paid' => false, 'duration_minutes' => $input['duration_minutes'] ?? 90,
+                    ]);
+                }, 3);
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['event_request_id' => $exception->getMessage()]);
+            }
             $url = route('events.show', $event->routeIdentifier());
             return $request->expectsJson()
                 ? response()->json(['event_url' => $url, 'created_count' => 1], 201)

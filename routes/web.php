@@ -832,6 +832,7 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::post('/', [EventController::class, 'store'])->name('events.store');
         Route::post('/quick-create', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.funnel.store');
+        Route::get('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'index'])->name('events.drafts.index');
         Route::post('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.drafts.store');
         Route::patch('/{event}/draft/{section}', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'save'])
