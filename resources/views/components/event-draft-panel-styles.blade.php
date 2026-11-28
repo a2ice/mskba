@@ -12,10 +12,12 @@
 .event-draft-panel__chevron{color:var(--muted)}
 .event-draft-panel[open] .event-draft-panel__chevron{transform:rotate(180deg)}
 .event-draft-panel__body{display:grid;gap:20px;padding:16px;border-top:1px solid var(--line)}
+.event-draft-panel :is(input,select,textarea){scroll-margin-top:calc(var(--app-sticky-offset,var(--header-height,64px)) + 15px);scroll-margin-bottom:calc(var(--event-draft-bottom-offset,0px) + 100px)}
 .event-draft-panel__actions{display:flex;justify-content:flex-end}
 .event-draft-panel :is(input,select,textarea)[aria-invalid=true]{border-color:var(--danger)}
 .event-draft-panels [hidden]{display:none!important}
 .event-draft-panels__footer{position:sticky;bottom:var(--event-draft-bottom-offset,0px);z-index:10;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--surface)}
 .event-draft-panels__footer .button{flex-shrink:0}
+@media(max-width:1023px){.event-draft-panels[data-app-draft]{--event-draft-bottom-offset:calc(72px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:639px){.event-draft-panel__title{font-size:18px;line-height:24px}.event-draft-panels__footer{flex-wrap:wrap}.event-draft-panels__footer .button{width:100%}}
 </style>

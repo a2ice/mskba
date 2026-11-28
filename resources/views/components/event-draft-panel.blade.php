@@ -1,11 +1,11 @@
-@props(['key', 'title', 'summary' => '', 'open' => false])
+@props(['key', 'title', 'summary' => '', 'open' => false, 'saved' => false])
 <details class="panel event-draft-panel" data-draft-panel="{{ $key }}" @if($open) open @endif>
     <summary class="event-draft-panel__heading">
         <span class="event-draft-panel__heading-copy">
             <span class="event-draft-panel__title">{{ $title }}</span>
             <span class="muted event-draft-panel__summary" data-draft-summary>{{ $summary }}</span>
         </span>
-        <span class="event-draft-panel__status" data-draft-saved hidden>
+        <span class="event-draft-panel__status" data-draft-saved @if(!$saved) hidden @endif>
             <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#check"/></svg><span class="sr-only">Сохранено</span>
         </span>
         <span class="event-draft-panel__error error" data-draft-panel-error hidden>Проверьте данные</span>

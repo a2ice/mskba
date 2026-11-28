@@ -238,6 +238,11 @@ final class EventController extends Controller
             return redirect()->route('events.games.show', [$parent->routeIdentifier(), $legacyRoute->game_id], 301);
         }
         $item = $events->handle($event, $actor);
+        if ($item->isPreparationDraft()) {
+            abort_unless($actor?->user !== null && $actor->user->canonical()->id === $item->organizerActor?->user?->canonical()->id, 404);
+            return ThemeResolver::page('events.draft', ['event' => $item])
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        }
         $nativeEvent = app(ThemeResolver::class)->active() === 'mskba_app'
             && ($item->proposed_time_options !== null || $item->starts_at === null || $item->games->contains('uses_event_planning', true))
             && ! ($request->boolean('sport') && $item->starts_at !== null
