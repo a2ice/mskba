@@ -803,7 +803,7 @@ test('event creation uses predictive venue search, map selection, and location-b
     assert.match(wizard, /на м\. /);
     assert.match(wizard, /'ул\. '/);
     assert.match(wizard, /if\(editingTitle\)return/);
-    assert.match(wizard, /venueSearch\.value\.trim\(\)\s*&&\s*!venue\.value/);
+    assert.match(wizard, /field===venueSearch\s*&&\s*field\.value\.trim\(\)\s*&&\s*!venue\.value/);
 });
 
 test('game_training remains a legacy readable type, but is not in creation UI', () => {
