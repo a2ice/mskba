@@ -318,7 +318,7 @@ document.addEventListener('click', event => {
 // through MSKBA's existing quote/request flow. A server-wide five-minute
 // FindSport cooldown is enforced by the API, never by this browser code.
 const dayBookingDialog = document.querySelector('[data-venue-day-dialog]');
-if (dayBookingDialog && !dayBookingDialog.dataset.eventRentalPricePreview) mountVenueDayBooking(dayBookingDialog);
+if (dayBookingDialog && !('eventRentalPricePreview' in dayBookingDialog.dataset)) mountVenueDayBooking(dayBookingDialog);
 
 function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const status = dayBookingDialog.querySelector('[data-venue-day-status]');
@@ -421,7 +421,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             && duration <= (response?.maximum_minutes ?? 0)
             && selectedIndexesAreContiguous();
         const canBook = !rentalSearch?.readOnly && !!response?.booking_enabled && enough;
-        const requestOnly = !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
+        const requestOnly = !previewOnly && !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
         bookingButton.textContent = priceOnly ? 'Применить цену' : requestOnly ? 'Отправить заявку' : defaultBookingLabel;
         if (requestOnly && response.viewer_authenticated) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
         else bookingButton.removeAttribute('formaction');
@@ -432,7 +432,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             button.setAttribute('aria-pressed', String(active));
         });
         if (selection.length === 0) {
-            summary.textContent = requestOnly ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
+            summary.textContent = requestOnly || (priceOnly && response?.occupancy_requires_confirmation) ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
         } else {
             const start = response.slots[selection[0]];
             const end = response.slots[selection.at(-1)];
@@ -440,7 +440,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 duration, 'мин ·', requestOnly ? 'Занятость уточняется' : (canBook ? 'Рассчитываем стоимость…' : 'Выберите доступное время')].join(' ');
         }
         minimum.textContent = response?.booking_enabled
-            ? 'Минимум ' + required + ' мин · непрерывные слоты' + (requestOnly ? ' · время не резервируется' : '')
+            ? 'Минимум ' + required + ' мин · непрерывные слоты' + (requestOnly || priceOnly ? ' · время не резервируется' : '')
             : 'Бронирование пока не включено для этого зала';
         if (canBook && (!response.occupancy_requires_confirmation || requestOnly || priceOnly)) {
             form.querySelector('[data-venue-day-court]').value = String(response.venue_court_id);

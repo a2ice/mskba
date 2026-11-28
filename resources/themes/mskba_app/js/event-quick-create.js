@@ -78,7 +78,7 @@ import {gamePresets} from '../../../js/event-game-editor.js';
     const courts=(()=>{try{return JSON.parse(dialog.dataset.courts||'{}');}catch{return {};}})();
     const bookingLead=(()=>{try{return JSON.parse(dialog.dataset.bookingLead||'{}');}catch{return {};}})();
     const venueMeta=(()=>{try{return JSON.parse(dialog.dataset.venueMeta||'{}');}catch{return {};}})();
-    const priceVenues=new Set(JSON.parse(dialog.dataset.pricePreviewVenues||'[]').map(String));
+    const priceVenues=new Set(Object.values(JSON.parse(dialog.dataset.pricePreviewVenues||'[]')).map(String));
     const priceLink=form.querySelector('[data-event-rent-price-open]');
     const priceError=form.querySelector('[data-event-rent-price-error]');
     const rentEnabled=form.querySelector('[name=cost_inclusion_rent]');
@@ -86,7 +86,7 @@ import {gamePresets} from '../../../js/event-game-editor.js';
     let priceRequest=null, priceDialogs=null;
     const showPriceError=(message='')=>{if(priceError){priceError.textContent=message;priceError.hidden=!message;}};
     function syncPriceLink(){
-        if(priceLink)priceLink.hidden=!(priceVenues.has(venue.value)&&rentEnabled?.value==='1');
+        if(priceLink)priceLink.hidden=!(priceVenues.has(venue.value)&&rentEnabled?.value==='1'&&form.querySelector('[name=is_paid]').value==='1');
         showPriceError();
     }
     function disposePriceDialogs(){
@@ -106,7 +106,7 @@ import {gamePresets} from '../../../js/event-game-editor.js';
     dialog.addEventListener('close',disposePriceDialogs);
     priceLink?.addEventListener('click',async()=>{
         const venueId=venue.value;
-        if(!priceVenues.has(venueId)||rentEnabled?.value!=='1'||priceRequest)return;
+        if(!priceVenues.has(venueId)||rentEnabled?.value!=='1'||form.querySelector('[name=is_paid]').value!=='1'||priceRequest)return;
         disposePriceDialogs();
         const controller=new AbortController();priceRequest=controller;
         priceLink.disabled=true;showPriceError();
@@ -130,11 +130,11 @@ import {gamePresets} from '../../../js/event-game-editor.js';
                 if(!dialog.open||venue.value!==venueId||rentEnabled.value!=='1'||!Number.isSafeInteger(minor)||minor<0)return;
                 rentPrice.value=(minor/100).toFixed(2);
                 rentPrice.dispatchEvent(new Event('input',{bubbles:true}));
-                priceLink.focus({preventScroll:true});
+                requestAnimationFrame(()=>{if(dialog.open)priceLink.focus({preventScroll:true});});
             }});
             picker.open();
         }catch(error){if(!controller.signal.aborted){disposePriceDialogs();showPriceError(error.message||'Не удалось получить цены аренды.');}}
-        finally{if(priceRequest===controller)priceRequest=null;priceLink.disabled=false;}
+        finally{if(priceRequest===controller){priceRequest=null;priceLink.disabled=false;}}
     });
     syncPriceLink();
     const report=text=>{feedback.textContent=text;feedback.hidden=!text;};
@@ -504,7 +504,7 @@ import {gamePresets} from '../../../js/event-game-editor.js';
         document.querySelector('[data-venue-play-dialog][open]')?.close();
         document.querySelector('[data-venue-choice-dialog][open]')?.close();
         if(!dialog.open)dialog.showModal();
-        scheduleEnabled.checked=false;syncScheduleVisibility();setStep(0);type.focus();
+        scheduleEnabled.checked=false;syncScheduleVisibility();setStep(0);title.focus();
     });
     dialog.querySelectorAll('[data-quick-event-close]').forEach(button=>
         button.addEventListener('click',()=>dialog.close()));

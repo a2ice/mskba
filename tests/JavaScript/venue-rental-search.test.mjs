@@ -46,7 +46,7 @@ test('rental CTA uses the new wizard even for one hall and preserves legacy quot
     const wizard=read('resources/themes/mskba_app/views/pages/venues/partials/rental-search-dialog.blade.php');
     assert.match(js,/data-venue-rental-open/);
     assert.match(js,/back:\(\) => open\(false\)/);
-    assert.match(view,/\$venue->selectedCourt\['id'\]/);
+    assert.match(read('resources/themes/mskba_app/views/pages/venues/show.blade.php'),/\$venue->selectedCourt\['id'\]/);
     assert.match(view,/data-rental-result-back/);
     assert.match(view,/route\('venues.rental.quote'/);
     assert.match(wizard,/mskba-wizard__progress/);

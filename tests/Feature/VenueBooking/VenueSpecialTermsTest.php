@@ -430,6 +430,30 @@ final class VenueSpecialTermsTest extends TestCase
             ->assertJsonMissingPath('slots.0.pricing_breakdown');
     }
 
+    public function test_event_price_preview_is_read_only_even_when_occupancy_requires_confirmation(): void
+    {
+        [$admin, $venue, $court] = $this->scenario();
+        $venue->forceFill(['is_published' => true, 'occupancy_requires_confirmation' => true])->save();
+        $venue->schedule()->firstOrFail()->intervals()->create([
+            'day_of_week' => 3, 'starts_at' => '07:00', 'ends_at' => '23:59', 'sort_order' => 0,
+        ]);
+        $params = [
+            'venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => '2026-08-26',
+            'preview_start' => '12:00', 'preview_duration_minutes' => 120,
+        ];
+        $this->getJson(route('venues.schedule.day', $params))->assertUnprocessable();
+        $this->getJson(route('venues.schedule.day', [...$params, 'price_preview_only' => 1]))
+            ->assertOk()->assertJsonPath('price_preview.total_minor', 200000)
+            ->assertJsonPath('occupancy_requires_confirmation', true);
+        $this->get(route('venues.show', $venue->routeIdentifier()).'?event_rental_preview=1')
+            ->assertOk()->assertSee('data-event-rental-price-preview', false)
+            ->assertSee('Применить цену')->assertSee('method="dialog"', false)
+            ->assertDontSee('data-pre-request-url', false)
+            ->assertDontSee('method="POST"', false);
+        $this->assertSame(0, VenueBookingQuote::query()->count());
+        $this->assertSame(0, VenueBooking::query()->count());
+    }
+
     public function test_management_rejects_unconfirmed_recipients_foreign_courts_and_unsupported_funding(): void
     {
         [$admin, $venue] = $this->scenario();

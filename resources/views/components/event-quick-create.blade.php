@@ -11,9 +11,12 @@
         ->get()->keyBy('venue_id');
     $quickRentalPolicies = $quickBookingPolicies;
     $quickBookingPolicies = $quickRentalPolicies->map->minimum_lead_time_minutes;
-    $quickCourtPolicy = app(\App\Modules\Venue\Application\Services\EffectiveCourtPolicy::class);
-    $quickPriceVenueIds = $quickVenues->filter(fn ($place) => $place->courts->contains(fn ($court) =>
-        $court->allowsScope(true) && $quickCourtPolicy->resolve($place, $court, $quickRentalPolicies->get($place->id))['rental_enabled']))->modelKeys();
+    $quickPublicSchedule = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
+    $quickPriceVenueIds = $quickVenues->filter(function ($place) use ($quickRentalPolicies, $quickPublicSchedule) {
+        $policy = $quickRentalPolicies->get($place->id);
+        return $policy !== null && $place->courts->contains(fn ($court) =>
+            $quickPublicSchedule->bookingEnabled($place, $court, policy: $policy));
+    })->values()->modelKeys();
     $quickBookingLead = $quickVenues->mapWithKeys(fn ($place) => [(string) $place->id =>
         (int) ($quickBookingPolicies->get($place->id) ?? 0)])->all();
     $quickSelectedVenue = (int) ($quickEventVenueId ?? 0);
@@ -330,6 +333,8 @@
 }
 .quick-event-dialog__venue-results>button:is(:hover,:focus-visible){background:var(--surface-raised,#edf0f2)}
 .quick-event-dialog__venue-results small{color:var(--muted,#707781);font-size:13px}
+.quick-event-dialog [data-event-rent-price-open][hidden]{display:none!important}
+.quick-event-dialog [data-event-rent-price-open]{min-height:24px;font-size:14px;font-weight:500}
 .quick-event-dialog__venue-map-link{
     justify-self:start;margin-top:0;padding:3px 0;min-height:44px;
     background:none;border:none;text-decoration:underline;text-underline-offset:3px;

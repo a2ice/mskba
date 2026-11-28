@@ -7,7 +7,7 @@ function criteriaForDay(date, criteria) {
 
 const dialog = document.querySelector('[data-rental-search-dialog]');
 const result = document.querySelector('[data-venue-day-dialog]');
-if (dialog && result && !dialog.dataset.eventRentalPricePreview) mountVenueRentalSearch(dialog, result);
+if (dialog && result && !('eventRentalPricePreview' in dialog.dataset)) mountVenueRentalSearch(dialog, result);
 
 export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null} = {}) {
     const field = selector => dialog.querySelector(selector);

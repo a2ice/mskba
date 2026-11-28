@@ -22,7 +22,7 @@
     @include($rentalPricePreview ? 'rental-preview::day-calendar' : 'theme::pages.venues.partials.day-calendar')
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots aria-label="Интервалы бронирования"></div>
+    <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots aria-label="{{ $rentalPricePreview ? 'Интервалы для расчёта стоимости' : 'Интервалы бронирования' }}"></div>
     @if($rentalPricePreview)
         <form method="dialog" class="app-venue-day-dialog__footer" data-venue-day-booking-form>
     @else
