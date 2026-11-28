@@ -814,7 +814,7 @@ Route::get('/users/{user:username}', [PublicUserProfileController::class, 'show'
 Route::get('/users/{user:username}/{role}', [PublicUserProfileController::class, 'show'])
     ->where('role', 'player|coach|referee|statistician|media|venue_related')->name('users.role');
 
-Route::prefix('events')->group(function () {
+Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middleware\ProtectPreparationDraft::class)->group(function () {
     Route::get('/quick-create/teams', \App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningTeamSearchController::class)
         ->middleware('throttle:60,1')->name('events.funnel.teams');
     Route::get('/', [EventController::class, 'index'])
@@ -832,6 +832,12 @@ Route::prefix('events')->group(function () {
         Route::post('/', [EventController::class, 'store'])->name('events.store');
         Route::post('/quick-create', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.funnel.store');
+        Route::post('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.drafts.store');
+        Route::patch('/{event}/draft/{section}', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'save'])
+            ->where('section', 'base|schedule|participants|pricing|rental|settings')->name('events.drafts.save');
+        Route::post('/{event}/draft/publish', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'publish'])
+            ->middleware('throttle:10,1')->name('events.drafts.publish');
         Route::post('/{event}/schedule-preferences', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'schedule'])
             ->middleware('throttle:10,1')->name('events.funnel.schedule');
         Route::get('/{event}/edit', [EventController::class, 'edit'])

@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Modules\Event\Presentation\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Event\Application\Services\EventDraftEditor;
+use App\Modules\Event\Domain\Enums\EventStatusEnum;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Application\Services\CurrentActorResolver;
+use App\Modules\Identity\Domain\Models\Actor;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+final class EventDraftController extends Controller
+{
+    public function save(Request $request, string $event, string $section, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
+    {
+        $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $summary = DB::transaction(function () use ($event, $section, $actor, $request, $editor): string {
+            $draft = $this->owned($event, $actor);
+            abort_unless($draft->isPreparationDraft(), 409);
+            return $editor->apply($draft, $actor, $section, $request->all());
+        }, 3);
+
+        return response()->json(['summary' => $summary])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function publish(Request $request, string $event, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
+    {
+        $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $published = DB::transaction(function () use ($event, $actor, $request, $editor): Event {
+            $draft = $this->owned($event, $actor);
+            if ($draft->status === EventStatusEnum::PUBLISHED) {
+                return $draft;
+            }
+            abort_unless($draft->isPreparationDraft(), 409);
+            $sections = $request->validate(['sections' => ['required', 'array:base,schedule,participants,pricing,rental,settings'],
+                'sections.*' => ['array']])['sections'];
+            $editor->publish($draft, $actor, $sections);
+            return $draft;
+        }, 3);
+
+        return response()->json(['event_url' => route('events.show', $published->routeIdentifier())])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function owned(string $identifier, Actor $actor): Event
+    {
+        $draft = Event::query()->whereRouteIdentifier($identifier)->where('draft_first', true)->lockForUpdate()->firstOrFail();
+        $user = $actor->user?->canonical();
+        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed()
+            && $draft->organizerActor?->user?->canonical()->id === $user->id, 404);
+        return $draft;
+    }
+}

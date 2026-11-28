@@ -84,13 +84,17 @@ final class CreateEventHandler
             ? array_values(array_unique($roles ?? [UserParticipationRoleEnum::PLAYER->value]))
             : [];
 
-        $event = DB::transaction(function () use ($actor, $data, $organizerParticipates, $roles): Event {
+        $draftFirst = (bool) ($data['draft_first'] ?? false);
+        $event = DB::transaction(function () use ($actor, $data, $organizerParticipates, $roles, $draftFirst): Event {
             // Единый порядок блокировок для бронирований: сначала venue, затем bookings/event.
-            $venue = Venue::query()->lockForUpdate()->findOrFail($data['venue_id']);
+            $venue = $draftFirst && empty($data['venue_id']) ? null : Venue::query()->lockForUpdate()->findOrFail($data['venue_id']);
+            if ($draftFirst && $venue !== null && ! $venue->isPubliclyVisible()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['venue_id' => 'Выберите доступную площадку.']);
+            }
             // Some verified venues (including the production -> dev fixture)
             // predate VenueCourt and have no court rows. NULL court_id means
             // the entire venue, as supported by the existing schema/availability.
-            $funnel = (bool) ($data['event_first_funnel'] ?? false);
+            $funnel = $draftFirst || (bool) ($data['event_first_funnel'] ?? false);
             $court = isset($data['venue_court_id'])
                 ? VenueCourt::query()
                     ->where('venue_id', $venue->id)
@@ -100,7 +104,10 @@ final class CreateEventHandler
             if (isset($data['venue_court_id']) && $court === null) {
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
             }
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            if ($draftFirst && $court === null && $venue !== null && $venue->courts()->count() === 1) {
+                $court = $venue->courts()->first();
+            }
+            $timezone = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
             // The event-first funnel may create an unscheduled draft. Other
             // creation flows retain their obligatory date/time requirement.
             $localStart = filled($data['starts_at'] ?? null)
@@ -108,6 +115,9 @@ final class CreateEventHandler
                 : null;
             if ($localStart === null && ! $funnel) {
                 throw new InvalidArgumentException('Выберите дату и время мероприятия.');
+            }
+            if ($draftFirst && $localStart !== null && $localStart->isPast()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['starts_at' => 'Выберите будущее время.']);
             }
             $durationMinutes = (int) ($data['duration_minutes'] ?? 90);
             if ($durationMinutes < 1 || $durationMinutes > 1440) {
@@ -130,13 +140,14 @@ final class CreateEventHandler
             }
 
             $bookingDeferred = $funnel || (bool) ($data['defer_booking'] ?? false);
-            $bookingStatus = $venue->hasFreeAccess()
+            $bookingStatus = $venue?->hasFreeAccess()
                 ? VenueBookingStatusEnum::CONFIRMED
                 : VenueBookingStatusEnum::PENDING;
 
             $event = Event::query()->create([
-                'venue_id' => $venue->id,
+                'venue_id' => $venue?->id,
                 'venue_court_id' => $court?->id,
+                'draft_first' => $draftFirst,
                 'organizer_actor_id' => $actor->id,
                 'participation_confirmation_version' => 1,
                 'creation_key' => $data['event_request_id'] ?? null,
@@ -145,7 +156,7 @@ final class CreateEventHandler
                 'title' => $data['title'],
                 'alias' => Str::slug($this->transliterator->transliterate($data['title'])),
                 'type' => EventTypeEnum::from($data['type']),
-                'status' => $startsAt === null ? EventStatusEnum::DRAFT
+                'status' => $draftFirst || $startsAt === null ? EventStatusEnum::DRAFT
                     : ($bookingDeferred || $bookingStatus === VenueBookingStatusEnum::CONFIRMED
                         ? EventStatusEnum::PUBLISHED : EventStatusEnum::DRAFT),
                 'visibility' => EventVisibilityEnum::from($data['visibility']),
@@ -154,7 +165,7 @@ final class CreateEventHandler
                 'report_comments_enabled' => (bool) ($data['report_comments_enabled'] ?? true),
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
-                'proposed_time_options' => $funnel ? ($data['proposed_time_options'] ?? []) : null,
+                'proposed_time_options' => $draftFirst ? ($localStart === null ? [] : [['starts_at' => $localStart->format('Y-m-d\TH:i'), 'duration_minutes' => $durationMinutes]]) : ($funnel ? ($data['proposed_time_options'] ?? []) : null),
                 'max_participants' => $data['max_participants'] ?? null,
                 ...app(\App\Modules\Event\Application\Services\EventParticipationPricing::class)->attributes($actor, $data),
                 ...app(\App\Modules\Event\Application\Services\EventTimeComment::class)->attributes($actor, $data),
@@ -185,7 +196,7 @@ final class CreateEventHandler
                 'confirmation_version' => $event->participation_confirmation_version,
             ]);
 
-            if ($organizerParticipates) {
+            if ($organizerParticipates && ! $draftFirst) {
                 $this->wall->appendSystem('event', $event->id, $actor->user, 'event_rsvp_changed', [
                     'from' => null,
                     'to' => EventParticipantStatusEnum::CONFIRMED->value,
@@ -197,9 +208,9 @@ final class CreateEventHandler
             // Legacy creation routes retain their previous automatic-game behavior;
             // the event-first wizard explicitly controls this optional child.
             $createGame = ! $funnel || (bool) ($data['create_game'] ?? true);
-            if ($funnel && array_key_exists('games', $data)) {
+            if (! $draftFirst && $funnel && array_key_exists('games', $data)) {
                 $this->gamePlanning->initialize($event, $actor, $data['games']);
-            } elseif ($event->type === EventTypeEnum::GAME && $createGame) {
+            } elseif (! $draftFirst && $event->type === EventTypeEnum::GAME && $createGame) {
                 $game = $this->standaloneGames->initialize(
                     $event,
                     $actor,
@@ -236,7 +247,9 @@ final class CreateEventHandler
             return $event->load(['venue', 'court', 'booking', 'participants.user']);
         });
 
-        event(new EventChanged($event->id));
+        if (! $draftFirst) {
+            event(new EventChanged($event->id));
+        }
 
         return $event;
     }
