@@ -30,6 +30,12 @@ final class AccountAgentAgreementTest extends TestCase
         $this->assertSame('5.25%', $item['rate_label']);
         $this->assertTrue($item['can_accept']);
         $this->assertArrayNotHasKey('evidence_reference', $item);
+        $this->actingAs($other)->get(route('account.contracts'))->assertOk()
+            ->assertDontSee('Индивидуальные условия тестового договора.');
+        $this->actingAs($recipient)->get(route('account.contracts'))->assertOk()
+            ->assertSee('Индивидуальные условия тестового договора.')
+            ->assertSee('Принять договор')->assertSee('check-label', false);
+        auth()->logout();
         $url = route('account.agent-agreements.accept', $record->id);
         $this->post($url, ['accepted' => 1, 'terms_hash' => $record->terms_hash])->assertRedirect(route('login'));
         $this->actingAs($other)->post($url, ['accepted' => 1, 'terms_hash' => $record->terms_hash])->assertNotFound();
@@ -38,6 +44,7 @@ final class AccountAgentAgreementTest extends TestCase
         $this->assertSame('proposed', $record->fresh()->status);
         $this->post($url, ['accepted' => 1, 'terms_hash' => $record->terms_hash])->assertRedirect(route('account.contracts'));
         $this->assertSame('accepted', $record->fresh()->status);
+        $this->get(route('account.contracts'))->assertOk()->assertSee('Ожидает проверки')->assertDontSee('Принять договор');
         $this->assertFalse($list->forRecipient($recipient)->items()[0]['can_accept']);
         $this->assertNull($record->fresh()->contract_id);
         $this->assertNull($record->fresh()->commission_agent_id);

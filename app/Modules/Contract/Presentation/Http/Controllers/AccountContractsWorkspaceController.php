@@ -8,6 +8,7 @@ use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
 use App\Modules\Identity\Application\Services\AccountCheckForPresentationService;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
+use App\Modules\Venue\Application\Services\AccountAgentAgreements;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,6 +20,7 @@ final class AccountContractsWorkspaceController extends Controller
         Request $request,
         AccountCheckForPresentationService $check,
         AccountContractsWorkspace $workspace,
+        AccountAgentAgreements $agentAgreements,
     ): Response {
         $filters = $request->validate([
             'type' => ['nullable', Rule::in(array_column(ContractMembershipScopeTypeEnum::cases(), 'value'))],
@@ -32,6 +34,7 @@ final class AccountContractsWorkspaceController extends Controller
 
         return ThemeResolver::page('account.contracts', [
             'contracts' => $workspace->contracts($user, $filters),
+            'agentAgreements' => $agentAgreements->forRecipient($user),
             'filters' => $filters,
             'contractTypes' => ContractMembershipScopeTypeEnum::cases(),
             'contractStatuses' => ContractStatusEnum::cases(),
