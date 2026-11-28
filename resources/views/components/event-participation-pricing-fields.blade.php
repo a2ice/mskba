@@ -1,7 +1,7 @@
 @php
     $pricingEvent = $pricingEvent ?? null;
     $pricingPaid = (bool) old('is_paid', $pricingEvent?->is_paid ?? false);
-    $pricingTotalAuto = (bool) old('total_cost_auto', $pricingEvent?->total_cost_auto ?? true);
+    $pricingTotalAuto = (bool) old('total_cost_auto', $pricingEvent?->is_paid ? $pricingEvent->total_cost_auto : true);
     $pricingAuto = (bool) old('participant_cost_auto', $pricingEvent?->participant_cost_auto ?? true);
     $pricingTotal = old('total_cost', $pricingEvent?->total_cost_minor === null ? '' : number_format($pricingEvent->total_cost_minor / 100, 2, '.', ''));
     $pricingShare = old('participant_cost', $pricingEvent?->participant_cost_minor === null ? '' : number_format($pricingEvent->participant_cost_minor / 100, 2, '.', ''));

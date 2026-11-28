@@ -112,8 +112,16 @@ final class EventParticipationPricing
             ? $this->inclusionAttributes($data, $event)
             : ($event === null || array_key_exists('cost_inclusions_present', $data) ? ['cost_inclusions' => []] : []);
         if (! array_key_exists('is_paid', $data)) {
-            if ($event?->is_paid && $event->participant_cost_auto && array_key_exists('max_participants', $data)) {
-                return [...$inclusions, 'participant_cost_minor' => $this->share($event->total_cost_minor, $data['max_participants'])];
+            if ($event?->is_paid) {
+                $total = $event->total_cost_minor;
+                if ($event->total_cost_auto && array_key_exists('cost_inclusions_present', $data)) {
+                    $total = $this->sumInclusions($inclusions['cost_inclusions'] ?? []);
+                    $inclusions['total_cost_minor'] = $total;
+                }
+                if ($event->participant_cost_auto && $total !== null && ($total !== $event->total_cost_minor || array_key_exists('max_participants', $data))) {
+                    $capacity = array_key_exists('max_participants', $data) ? $data['max_participants'] : $event->max_participants;
+                    $inclusions['participant_cost_minor'] = $this->share($total, $capacity);
+                }
             }
 
             return $inclusions;
