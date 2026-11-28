@@ -42,4 +42,13 @@
 .rental-studio .rs-slot:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
 .rental-studio .rs-status{font-weight:600;color:var(--accent)}
 @media(max-width:850px){.rental-studio .rs-workspace{display:grid;grid-template-columns:minmax(0,1fr)}.rental-studio .rs-rail{display:block}.rental-studio .rs-log{height:360px}.rental-studio .rs-controls{padding:10px}.rental-studio .rs-modal{max-width:calc(100% - 16px)}}
+.rental-studio .rs-group summary{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rental-studio .rs-group summary::before{content:'▸ ';color:var(--muted)}
+.rental-studio .rs-group[open] summary::before{content:'▾ '}
+.rental-studio .rs-slot[data-kind=busy][data-boundary=start]{border-top:2px solid var(--text)}
+.rental-studio .rs-slot[data-kind=busy][data-boundary=end]{border-bottom:2px solid var(--text)}
+.rental-studio .rs-slot[data-kind=held]{border-inline-color:var(--warning)}
+.rental-studio .rs-slot:disabled{cursor:not-allowed}
+.rental-studio .rs-grid-scroll[aria-busy=true]{opacity:.75}
+.rental-studio .rs-modal .mskba-modal__header h2{min-width:0;overflow-wrap:anywhere}
 </style>

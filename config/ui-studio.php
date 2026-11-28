@@ -12,7 +12,7 @@ return [
         'rental-workflow' => [
             'title' => 'Аренда — сквозной сценарий (#1062)',
             'issue' => 1062,
-            'revision' => 1,
+            'revision' => 2,
             'status' => 'Кандидат — проверка',
             'templates' => ['mskba_app'],
             'states' => ['normal' => 'Заявка на аренду', 'inquiry' => 'Уточнение аренды', 'conflict' => 'Конфликт интервала'],

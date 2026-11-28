@@ -9,11 +9,16 @@
             <label>Начальный сценарий
                 <select data-rs-mode><option value="booking">Заявка на аренду</option><option value="inquiry">Уточнить аренду</option></select>
             </label>
-            <button type="button" class="button secondary" data-rs-reset>Начать заново</button>
+            <label class="check-label"><input type="checkbox" data-rs-auto> Автовыставление счетов</label>
+<label>Условия оплаты <select data-rs-payment><option value="prepaid">Предоплата</option><option value="partial">Частичная оплата</option><option value="postpaid">Разрешена постоплата</option><option value="free">Бесплатно</option></select></label>
+<label>Аренда <select data-rs-scope><option value="whole">Весь зал</option><option value="half-a">Половина A</option><option value="half-b">Половина B</option></select></label>
+<button type="button" class="button secondary" data-rs-reset>Начать заново</button>
         </div>
         <div class="rs-role-row" data-rs-roles aria-label="Переключение роли"></div>
         <div class="rs-control-row">
-            <button type="button" class="button secondary" data-rs-race>Симулировать конфликт</button>
+            <button type="button" class="button secondary" data-rs-race>Конфликт другой заявки</button>
+<button type="button" class="button secondary" data-rs-same>Коллега обработал заявку</button>
+<button type="button" class="button secondary" data-rs-advance>+ 5 минут</button>
             <button type="button" class="button secondary" data-rs-expire>Истечение холда</button>
             <button type="button" class="button secondary" data-rs-mail>Email</button>
         </div>
