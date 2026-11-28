@@ -508,6 +508,12 @@
                     @include('components.venue-public-contact-list', ['contacts' => $venue->publicContacts])
                 </section>
             @endif
+            @if(!empty($venue->publicRepresentatives))
+                <section class="venue-show-section" aria-labelledby="venue-public-representatives-title">
+                    <div class="venue-show-section__heading"><h2 id="venue-public-representatives-title">Представители площадки</h2></div>
+                    @include('components.venue-public-representatives', ['representatives' => $venue->publicRepresentatives])
+                </section>
+            @endif
 
             <section id="address" class="venue-show-section">
                 <div class="venue-show-section__heading">

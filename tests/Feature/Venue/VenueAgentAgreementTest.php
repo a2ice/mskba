@@ -156,6 +156,33 @@ final class VenueAgentAgreementTest extends TestCase
             ->saveAgent($venue, $admin, $agent, 'percent', '9');
     }
 
+    public function test_public_representatives_exclude_pending_and_merge_active_roles_without_exposing_login(): void
+    {
+        config()->set('features.venue_rental.rental_flow', true);
+        $venue = Venue::factory()->create(['status' => \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED, 'is_published' => true]);
+        $admin = $this->user(Role::SUPERADMIN);
+        $agent = $this->user(Role::MANAGER);
+        $agent->forceFill(['username' => 'private-login@example.test'])->save();
+        $service = app(VenueAgentAgreementService::class);
+        $public = app(\App\Modules\Venue\Application\Services\PublicVenueRepresentatives::class);
+        $record = $service->propose($venue, $agent, $admin, 'percent', '5', [Permission::VIEW], 'Согласованные условия сотрудничества.');
+        $this->assertSame([], $public->forVenue($venue));
+        $record = $service->accept($venue, $record, $agent, $record->terms_hash);
+        $record = $service->verify($venue, $record, $admin, 'Договор №123', 'Проверены условия и основание договора.');
+        $this->assertSame([], $public->forVenue($venue));
+        $record = $service->activate($venue, $record, $admin);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $agent, $admin);
+        $rows = $public->forVenue($venue);
+        $this->assertCount(1, $rows);
+        $this->assertSame(['Агент', 'Закреплённый менеджер MSKBA'], $rows[0]['roles']);
+        $this->assertStringNotContainsString('private-login@example.test', json_encode($rows));
+        $this->assertTrue($rows[0]['is_portal_manager']);
+        $service->deactivate($venue, $record, $admin, 'Завершено сотрудничество с агентом.');
+        $this->assertSame(['Закреплённый менеджер MSKBA'], $public->forVenue($venue)[0]['roles']);
+        $venue->forceFill(['is_published' => false])->save();
+        $this->assertSame([], $public->forVenue($venue));
+    }
+
     public function test_proposal_does_not_infer_financial_authority_or_allow_unsafe_permissions(): void
     {
         $venue = Venue::factory()->create();
