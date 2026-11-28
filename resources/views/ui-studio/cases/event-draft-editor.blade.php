@@ -1,9 +1,10 @@
 {{-- Isolated UI candidate; no product requests or persistence. --}}
 @include('components.event-draft-panel-styles')
-<main class="container" style="padding-block:32px">
+<main class="container event-draft-page" style="padding-block:32px">
     <h2>Черновик мероприятия</h2>
-    <p class="section-description">Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
+    <p class="event-draft-notice" role="note">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
     <form data-draft-editor novalidate class="event-draft-panels" style="margin-block:20px">
+        @include('components.event-draft-section-nav')
         <x-event-draft-panel key="base" title="Основное" summary="Игра" :open="true">
             <div class="field-group"><label for="draft-title">Название</label><input id="draft-title" name="title" required maxlength="150" value="Игра"></div>
             <div class="field-group"><label for="draft-type">Тип мероприятия</label><span class="select-control"><select id="draft-type" name="type" required><option>Игра</option><option>Турнир</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
@@ -11,7 +12,8 @@
         </x-event-draft-panel>
         <x-event-draft-panel key="schedule" title="Место и время" summary="Не указано">
             <div class="field-group"><label for="draft-venue">Площадка</label><input id="draft-venue" name="venue" placeholder="Выберите площадку" data-publish-required></div>
-            <div class="field-group"><label for="draft-date">Предварительная дата и время</label><input id="draft-date" name="starts_at" type="datetime-local" data-publish-required></div>
+            @include('components.event-draft-schedule-fields',['draftStart'=>$state==='multiple'?'2026-12-01T19:00':''])
+            @include('components.event-time-comment-fields')
         </x-event-draft-panel>
         <x-event-draft-panel key="participants" title="Участники" summary="Без ограничения">
             <div class="field-group"><label for="draft-capacity">Максимальное число участников</label><input id="draft-capacity" name="max_participants" type="number" min="2" max="500" placeholder="Без ограничения"></div>
@@ -28,7 +30,7 @@
             @include('components.event-feedback-fields')
         </x-event-draft-panel>
         <footer class="panel event-draft-panels__footer" data-draft-footer>
-            <div><span class="muted">Черновик мероприятия</span><p class="error" data-draft-global-error role="alert" hidden></p><p class="muted" data-studio-result role="status" hidden></p></div>
+            <p class="error" data-draft-global-error role="alert" hidden></p><p class="muted" data-studio-result role="status" hidden></p>
             <button type="button" class="button primary" data-draft-publish>Опубликовать</button>
         </footer>
     </form>

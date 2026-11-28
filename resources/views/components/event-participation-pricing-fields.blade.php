@@ -35,8 +35,8 @@
             <textarea class="form-control" name="cost_comment" style="font-size:14px;font-weight:400;line-height:1.5" rows="3" maxlength="2000" @disabled(!$pricingPaid)>{{ old('cost_comment', $pricingEvent?->cost_comment ?? $pricingDefault) }}</textarea>
         </label>
         <input type="hidden" name="save_cost_comment_default" value="0">
-        <label style="display:flex;align-items:flex-start;gap:8px">
-            <input type="checkbox" data-event-cost-save-default @disabled(!$pricingPaid)> Использовать этот комментарий по умолчанию
+        <label class="check-label" style="display:flex;align-items:center;gap:8px">
+            <input type="checkbox" data-event-cost-save-default @disabled(!$pricingPaid)> <span>Использовать этот комментарий по умолчанию</span>
         </label>
     </div>
     @error('total_cost') <small role="alert">{{ $message }}</small> @enderror

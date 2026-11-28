@@ -1,5 +1,56 @@
+// Visible date/time controls share the existing starts_at API value.
+export function mountDraftStartFields(root){
+    const group=root.querySelector('[data-draft-schedule-fields]');
+    if(!group)return;
+    const date=group.querySelector('[data-draft-date]'),time=group.querySelector('[data-draft-time]'),start=group.querySelector('[data-draft-start-value]');
+    function requirements(){date.required=Boolean(time.value);time.required=Boolean(date.value);}
+    function fromStart(){date.value=start.value.slice(0,10);time.value=start.value.slice(11,16);requirements();}
+    function fromParts(){
+        requirements();
+        start.value=date.value&&time.value?date.value+'T'+time.value:'';
+        start.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    for(const control of [date,time]){control.addEventListener('input',fromParts);control.addEventListener('change',fromParts);}
+    // External calendar selection still writes the canonical starts_at field.
+    start.addEventListener('input',()=>{if(start.value||(!date.value&&!time.value))fromStart();});
+    fromStart();
+}
+
+function mountDraftNavigation(root,panels,footer,reveal){
+    const nav=root.querySelector('[data-draft-nav]');
+    if(!nav)return;
+    const links=[...nav.querySelectorAll('[data-draft-nav-target]')];
+    const targets=links.map(link=>panels.find(panel=>panel.dataset.draftPanel===link.dataset.draftNavTarget));
+    let scheduled=false;
+    function update(){
+        scheduled=false;
+        const bounds=nav.getBoundingClientRect();
+        root.style.setProperty('--draft-nav-height',Math.ceil(bounds.height)+'px');
+        const threshold=bounds.bottom+18;
+        let active=targets[0];
+        for(const panel of targets){if(panel&&panel.getBoundingClientRect().top<=threshold)active=panel;}
+        links.forEach((link,i)=>{if(targets[i]===active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
+        const link=links[targets.indexOf(active)];
+        if(link&&nav.scrollWidth>nav.clientWidth&&(link.offsetLeft<nav.scrollLeft||link.offsetLeft+link.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollTo({left:Math.max(0,link.offsetLeft-8),behavior:'auto'});
+        const rect=footer.getBoundingClientRect(),help=document.querySelector('[data-help-launcher]');
+        if(help){
+            const visible=rect.bottom>0&&rect.top<window.innerHeight;
+            help.style.setProperty('--draft-help-clearance',visible?Math.max(0,Math.ceil(window.innerHeight-rect.top+8))+'px':'0px');
+        }
+    }
+    function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(update);}}
+    links.forEach((link,i)=>link.addEventListener('click',event=>{if(!targets[i])return;event.preventDefault();reveal(targets[i]);}));
+    window.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule,{passive:true});
+    window.addEventListener('mskba:header-visibility',schedule);
+    for(const panel of panels)panel.addEventListener('toggle',schedule);
+    if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(schedule);observer.observe(nav);observer.observe(footer);observer.observe(root);}
+    update();
+}
+
 // Interaction only; caller owns persistence, authorization, and publication.
 export function mountEventDraftPanels(root,{saveSection,publish}){
+    mountDraftStartFields(root);
     const panels=[...root.querySelectorAll('[data-draft-panel]')];
     const footer=root.querySelector('[data-draft-footer]');
     const publishButton=footer.querySelector('[data-draft-publish]');
@@ -36,6 +87,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
             else panel.scrollIntoView(scrollOptions());
         });
     };
+    mountDraftNavigation(root,panels,footer,reveal);
     const validate=(panel,forPublication=false)=>{
         for(const field of controls(panel)){
             if(!field.checkValidity()||(forPublication&&field.dataset.publishRequired!==undefined&&!field.value.trim())){
