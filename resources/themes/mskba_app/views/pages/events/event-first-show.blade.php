@@ -149,6 +149,9 @@
                 </div>
             @else
                 <p class="muted">Площадка пока не забронирована.</p>
+                @if($owner && $editable && (!$event->starts_at || $event->starts_at->isFuture()) && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+                    <a class="button secondary" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>
+                @endif
                 @if($canStartRental)
                     @if(!app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact(auth()->user()))
                         @php

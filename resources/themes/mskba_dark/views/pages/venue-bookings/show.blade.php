@@ -133,12 +133,15 @@
             </div>
         @endif
 
-        @if(config('features.venue_rental.booking_events') && $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
+        @if(config('features.venue_rental.booking_events') && ($booking->event || ($booking->flow === 'rental' && in_array($booking->status, [\App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::REQUESTED, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED], true) && $booking->starts_at->isFuture())))
             <div class="card mb-4"><div class="card-body">
                 <h2 class="h4">Мероприятие</h2>
                 @if($booking->event)
-                    <a href="{{ route('events.show', $booking->event->routeIdentifier()) }}">Открыть созданное мероприятие «{{ $booking->event->title }}»</a>
-                    @if($isRequester && $booking->starts_at->isFuture())
+                    @if(!$booking->event->isPreparationDraft() || $isRequester)
+                        <p>{{ $booking->event->status->label() }}</p>
+                        <a href="{{ route('events.show', $booking->event->routeIdentifier()) }}">Открыть мероприятие «{{ $booking->event->title }}»</a>
+                    @else<p>Связано с черновиком мероприятия.</p>@endif
+                    @if($isRequester && $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED && $booking->starts_at->isFuture())
                         <form method="POST" action="{{ route('account.venue-bookings.event.reschedule', [$booking, $booking->event]) }}" class="row g-3 mt-2">
                             @csrf
                             <input type="hidden" name="venue_id" value="{{ $booking->venue_id }}">
@@ -149,13 +152,8 @@
                         </form>
                     @endif
                 @elseif($isRequester && !$booking->eventIntent)
-                    <form method="POST" action="{{ route('account.venue-bookings.event.store', $booking) }}" class="row g-3">
-                        @csrf
-                        <div class="col-md-5"><label class="form-label">Название</label><input class="form-control" name="title" maxlength="255" required></div>
-                        <div class="col-md-3"><label class="form-label">Тип</label><select class="form-control" name="type"><option value="training">Тренировка</option><option value="game_training">Игровая тренировка</option><option value="game">Игра</option></select></div>
-                        <div class="col-md-2"><label class="form-label">Видимость</label><select class="form-control" name="visibility"><option value="public">Публичное</option><option value="private">По приглашению</option></select></div>
-                        <div class="col-md-2 align-self-end"><button class="btn btn--primary btn--sm" type="submit">Создать</button></div>
-                    </form>
+            <a class="btn btn--primary" href="{{ route('account.venue-bookings.event.draft.create',$booking) }}">Создать мероприятие</a>
+                    <a class="btn btn--secondary" href="{{ route('account.venue-bookings.event.link',$booking) }}">Привязать существующее мероприятие</a>
                 @endif
             </div></div>
         @endif

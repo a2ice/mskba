@@ -94,7 +94,19 @@
     @elseif($booking->event)
         <div class="panel app-rental-inbox__summary">
             <h2>Мероприятие</h2>
-            <a href="{{ route('events.show', $booking->event->routeIdentifier()) }}">Открыть «{{ $booking->event->title }}»</a>
+            @if(!$booking->event->isPreparationDraft() || $isRequester)
+                <p>{{ $booking->event->status->label() }}</p>
+                <a href="{{ route('events.show', $booking->event->routeIdentifier()) }}">Открыть «{{ $booking->event->title }}»</a>
+            @else
+                <p>Связано с черновиком мероприятия.</p>
+            @endif
+        </div>
+    @elseif($isRequester && config('features.venue_rental.booking_events') && $booking->flow === 'rental' && $booking->starts_at->isFuture() && in_array($booking->status, [\App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::REQUESTED, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED], true))
+        <div class="panel app-rental-inbox__summary">
+            <h2>Мероприятие</h2>
+            <p class="muted">Мероприятие пока не привязано.</p>
+            <a class="button primary" href="{{ route('account.venue-bookings.event.draft.create',$booking) }}">Создать мероприятие</a>
+            <a class="button secondary" href="{{ route('account.venue-bookings.event.link',$booking) }}">Привязать существующее мероприятие</a>
         </div>
     @endif
 
