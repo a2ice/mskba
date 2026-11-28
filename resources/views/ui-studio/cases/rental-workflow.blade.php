@@ -2,17 +2,17 @@
 @include('ui-studio.cases.rental-workflow-styles')
 <main class="container rental-studio" data-rental-studio data-fixture="{{ $state }}">
     <section class="panel rs-controls" aria-label="Управление демонстрацией">
-        <h1>Аренда · UI Studio</h1>
-        <div class="rs-control-row">
+        <h3 class="rs-controls-title">Аренда · UI Studio</h3>
+        <div class="rs-check-row">
             <label class="check-label"><input type="checkbox" data-rs-agent checked> Агент</label>
             <label class="check-label"><input type="checkbox" data-rs-venue checked> Представитель площадки</label>
-            <label>Начальный сценарий
-                <select data-rs-mode><option value="booking">Заявка на аренду</option><option value="inquiry">Уточнить аренду</option></select>
-            </label>
             <label class="check-label"><input type="checkbox" data-rs-auto> Автовыставление счетов</label>
-<label>Условия оплаты <select data-rs-payment><option value="prepaid">Предоплата</option><option value="partial">Частичная оплата</option><option value="postpaid">Разрешена постоплата</option><option value="free">Бесплатно</option></select></label>
-<label>Аренда <select data-rs-scope><option value="whole">Весь зал</option><option value="half-a">Половина A</option><option value="half-b">Половина B</option></select></label>
-<button type="button" class="button secondary" data-rs-reset>Начать заново</button>
+        </div>
+        <div class="rs-fields">
+            <label class="field-group"><span>Начальный сценарий</span><span class="select-control"><select data-rs-mode><option value="booking">Заявка на аренду</option><option value="inquiry">Уточнить аренду</option></select><svg aria-hidden="true"><use href="#chevron-down"/></svg></span></label>
+            <label class="field-group"><span>Условия оплаты</span><span class="select-control"><select data-rs-payment><option value="prepaid">Предоплата</option><option value="partial">Частичная оплата</option><option value="postpaid">Разрешена постоплата</option><option value="free">Бесплатно</option></select><svg aria-hidden="true"><use href="#chevron-down"/></svg></span></label>
+            <label class="field-group"><span>Аренда</span><span class="select-control"><select data-rs-scope><option value="whole">Весь зал</option><option value="half-a">Половина A</option><option value="half-b">Половина B</option></select><svg aria-hidden="true"><use href="#chevron-down"/></svg></span></label>
+            <button type="button" class="button secondary" data-rs-reset>Начать заново</button>
         </div>
         <div class="rs-role-row" data-rs-roles aria-label="Переключение роли"></div>
         <div class="rs-control-row">
@@ -26,8 +26,13 @@
     </section>
     <div class="app-message-workspace rs-workspace">
         <aside class="panel app-messages__rail rs-rail" aria-label="Сообщения">
-            <header class="app-messages__rail-header"><strong>Сообщения</strong><span>Заявки и обращения</span></header>
-            <nav class="app-messages__rail-list" data-rs-rail aria-label="Диалоги по аренде"></nav>
+            <header class="app-messages__rail-header"><strong>Сообщения</strong><span class="rs-muted">Все</span></header>
+            <nav class="app-messages__rail-list" aria-label="Диалоги по аренде">
+                <details class="app-messages__rail-group" open>
+                    <summary class="app-messages__rail-group-summary"><span class="app-messages__rail-group-label">Заявки и обращения <span class="app-messages__group-count" data-rs-count></span></span><span class="app-messages__unread" data-rs-unread hidden></span><span class="app-messages__group-chevron" aria-hidden="true"></span></summary>
+                    <div class="app-messages__rail-group-items" data-rs-rail></div>
+                </details>
+            </nav>
         </aside>
         <section class="app-messages app-messages--thread rs-thread" aria-label="Переписка по аренде">
             <header class="panel app-messages__thread-header">

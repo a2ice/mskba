@@ -12,7 +12,7 @@ return [
         'rental-workflow' => [
             'title' => 'Аренда — сквозной сценарий (#1062)',
             'issue' => 1062,
-            'revision' => 2,
+            'revision' => 3,
             'status' => 'Кандидат — проверка',
             'templates' => ['mskba_app'],
             'states' => ['normal' => 'Заявка на аренду', 'inquiry' => 'Уточнение аренды', 'conflict' => 'Конфликт интервала'],
@@ -22,6 +22,8 @@ return [
                 'resources/views/ui-studio/cases/rental-workflow-fixture.blade.php',
                 'resources/themes/mskba_app/views/pages/account/partials/chat-actions-trigger.blade.php',
                 'resources/themes/mskba_app/css/account-messages.css',
+                'resources/themes/mskba_app/css/design-system.css',
+                'resources/themes/mskba_app/views/pages/account/partials/conversation-rail-items.blade.php',
                 'resources/views/ui-studio/frame.blade.php',
             ],
             'kit_changes' => [],
