@@ -3,16 +3,18 @@ export function mountDraftStartFields(root){
     const group=root.querySelector('[data-draft-schedule-fields]');
     if(!group)return;
     const date=group.querySelector('[data-draft-date]'),time=group.querySelector('[data-draft-time]'),start=group.querySelector('[data-draft-start-value]');
+    let updatingParts=false;
     function requirements(){date.required=Boolean(time.value);time.required=Boolean(date.value);}
     function fromStart(){date.value=start.value.slice(0,10);time.value=start.value.slice(11,16);requirements();}
     function fromParts(){
         requirements();
         start.value=date.value&&time.value?date.value+'T'+time.value:'';
-        start.dispatchEvent(new Event('input',{bubbles:true}));
+        updatingParts=true;
+        try{start.dispatchEvent(new Event('input',{bubbles:true}));}finally{updatingParts=false;}
     }
     for(const control of [date,time]){control.addEventListener('input',fromParts);control.addEventListener('change',fromParts);}
     // External calendar selection still writes the canonical starts_at field.
-    start.addEventListener('input',()=>{if(start.value||(!date.value&&!time.value))fromStart();});
+    start.addEventListener('input',()=>{if(!updatingParts)fromStart();});
     fromStart();
 }
 
