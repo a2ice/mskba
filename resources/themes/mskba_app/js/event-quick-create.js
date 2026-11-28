@@ -339,6 +339,8 @@ import {gamePresets} from '../../../js/event-game-editor.js';
             chat.checked=(saved.draft.telegram_chat_ids??[]).map(String).includes(chat.value);
         }
         if(publishTelegram?.checked) for(const details of form.querySelectorAll('.event-social-publication details, .event-social-publication')) if(details.tagName==='DETAILS') details.open=true;
+        // Legacy drafts stored a manually entered total and have no mode flag.
+        if(saved.draft.total_cost_auto===undefined && saved.draft.total_cost)form.elements.namedItem('total_cost_auto').value='0';
         form.dispatchEvent(new Event('mskba:event-pricing-restore'));
         editingTitle=true;
         if(venue.value)venue.dispatchEvent(new Event('change',{bubbles:true}));

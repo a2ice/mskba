@@ -18,7 +18,7 @@
         <div class="mskba-wizard__progress"><progress value="1" max="2" aria-label="Прогресс мастера"></progress><span>ШАГ 1 / 2</span></div>
         <div class="mskba-modal__body mskba-scroll mskba-wizard__body">
             <h3 class="wizard-step-title">Когда хочешь играть?</h3>
-            <p class="wizard-step-hint">Укажи желаемую дату и время или задай диапазон. Время московское.</p>
+            <p class="wizard-step-hint">Укажи желаемую дату и время или задай диапазон.</p>
             <div class="wizard-step">
                 <div class="form-row">
                     <div class="field-group"><label for="rental-search-from">Дата</label>
