@@ -46,7 +46,19 @@ final class EventDraftEditor
                 'telegram_chat_ids.*' => ['integer', 'distinct', Rule::exists('telegram_chats', 'id')->where('is_active', true)->where('publishes_events', true)]],
             default => abort(404),
         };
-        $data = Validator::make($input, $rules)->validate();
+        $data = Validator::make($input, $rules, [
+            'title.required' => 'Укажите название мероприятия.',
+            'title.min' => 'Название должно содержать хотя бы два символа.',
+            'starts_at.date_format' => 'Укажите корректные дату и время.',
+            'max_participants.between' => 'Укажите от 2 до 500 участников или оставьте поле пустым.',
+            'cost_inclusion_custom_title.required_if' => 'Укажите название своего варианта расходов.',
+            'total_cost.regex' => 'Укажите корректную общую стоимость мероприятия.',
+            'participant_cost.regex' => 'Укажите корректную стоимость участия.',
+            'telegram_chat_ids.required_if' => 'Выберите хотя бы один чат для публикации.',
+            'telegram_chat_ids.min' => 'Выберите хотя бы один чат для публикации.',
+            'venue_court_id.exists' => 'Зал не относится к выбранной площадке.',
+            'venue_id.exists' => 'Выберите доступную площадку.',
+        ])->validate();
         switch ($section) {
             case 'base':
                 $draft->fill($data);
@@ -84,7 +96,7 @@ final class EventDraftEditor
                     ...app(EventTimeComment::class)->attributes($actor, $data, $draft),
                     'time_confirmed' => $local !== null && filter_var($data['time_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 ]);
-                if ($draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at', 'draft_date', 'draft_duration_minutes'])) {
+                if ($draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at', 'draft_date'])) {
                     if ($draft->booking_id !== null || $draft->booking()->exists()) {
                         throw ValidationException::withMessages(['starts_at' => 'Сначала отмените или измените связанную заявку на аренду.']);
                     }
