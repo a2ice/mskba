@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Modules\Identity\Application\Services;
+
+use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * A deliberately narrow deletion plan. Never rely on a blind cascade:
+ * every referencing row must be owned disposable data or an explicitly
+ * retained relation. Other dependencies fail closed with their table name.
+ */
+final class UserForceDeletionPreflight
+{
+    /** @return array<string, list<int|string>> */
+    public function plan(User $user): array
+    {
+        $id = (int) $user->id;
+        $plan = ['users' => [$id]];
+        foreach ([
+            'profiles', 'user_consents', 'user_participation_roles',
+            'user_privacy_settings', 'user_operational_permissions',
+            'user_fingerprint_user', 'player_profiles', 'telegram_accounts',
+            'vk_accounts',
+        ] as $table) {
+            $plan[$table] = $this->ids(DB::table($table)->where('user_id', $id));
+        }
+
+        $plan['player_profile_positions'] = $this->ids(DB::table('player_profile_positions')
+            ->whereIn('player_profile_id', $plan['player_profiles']));
+        $plan['player_self_assessments'] = $this->ids(DB::table('player_self_assessments')
+            ->whereIn('player_profile_id', $plan['player_profiles']));
+        $plan['user_privacy_setting_allowed_users'] = $this->ids(DB::table('user_privacy_setting_allowed_users')
+            ->whereIn('privacy_setting_id', $plan['user_privacy_settings'])->orWhere('allowed_user_id', $id));
+
+        $plan['contacts'] = $this->ids(DB::table('contacts')
+            ->whereIn('contactable_type', ['user', User::class])->where('contactable_id', $id));
+        $plan['contact_verifications'] = $this->ids(DB::table('contact_verifications')
+            ->whereIn('contact_id', $plan['contacts']));
+        $plan['personal_access_tokens'] = $this->ids(DB::table('personal_access_tokens')
+            ->whereIn('tokenable_type', ['user', User::class])->where('tokenable_id', $id));
+        $plan['sessions'] = $this->ids(DB::table('sessions')->where('user_id', $id));
+        $wallets = DB::table('wallets')->where('owner_type', 'user')->where('owner_id', $id);
+        if ((clone $wallets)->where(fn (Builder $q) => $q
+            ->where('real_balance_minor', '!=', 0)->orWhere('bonus_balance_minor', '!=', 0))->exists()) {
+            throw new UserCannotBeChangedException('Полное удаление недоступно: у пользователя есть средства в кошельке.');
+        }
+        $plan['wallets'] = $this->ids($wallets);
+
+        // Audit actors remain for the immutable audit trail. Their FK becomes
+        // NULL on deletion. Other business references to these actors block.
+        $actors = $this->ids(DB::table('actors')->where('user_id', $id));
+
+        $schema = DB::getDriverName() === 'pgsql'
+            ? DB::selectOne('SELECT current_schema() AS name')->name
+            : 'main';
+        $tables = Schema::getTableListing($schema, false);
+        foreach ($tables as $table) {
+            foreach (Schema::getForeignKeys($table) as $foreign) {
+                $parent = $foreign['foreign_table'];
+                $parentIds = $parent === 'actors' ? $actors : ($plan[$parent] ?? []);
+                if ($parentIds === []) {
+                    continue;
+                }
+                if ($foreign['foreign_columns'] !== ['id'] || count($foreign['columns']) !== 1) {
+                    throw new UserCannotBeChangedException('Полное удаление недоступно: непроверенная связь '.$table.'.');
+                }
+                $column = $foreign['columns'][0];
+                if ($parent === 'users' && $column === 'user_id'
+                    && in_array($table, ['actors', 'acquisition_visits'], true)
+                    && strtolower((string) $foreign['on_delete']) === 'set null') {
+                    continue;
+                }
+                if ($parent === 'actors' && $table === 'audit_logs' && $column === 'actor_id') {
+                    continue;
+                }
+                $this->assertNoUnplannedRows($table, DB::table($table)->whereIn($column, $parentIds), $plan);
+            }
+
+            // Legacy and polymorphic references may lack database constraints.
+            $columns = Schema::getColumnListing($table);
+            foreach ($columns as $column) {
+                if ($table !== 'audit_logs'
+                    && ($column === 'user_id' || str_ends_with($column, '_user_id'))
+                    && ! in_array($column, ['telegram_user_id', 'vk_user_id'], true)
+                    && ! ($column === 'user_id' && in_array($table, ['actors', 'acquisition_visits'], true))) {
+                    $this->assertNoUnplannedRows($table, DB::table($table)->where($column, $id), $plan);
+                }
+                if ($table !== 'audit_logs' && $actors !== []
+                    && ($column === 'actor_id' || str_ends_with($column, '_actor_id'))) {
+                    $this->assertNoUnplannedRows($table, DB::table($table)->whereIn($column, $actors), $plan);
+                }
+                if ($table !== 'audit_logs' && str_ends_with($column, '_type')) {
+                    $idColumn = substr($column, 0, -5).'_id';
+                    if (in_array($idColumn, $columns, true)) {
+                        $this->assertNoUnplannedRows($table, DB::table($table)
+                            ->whereIn($column, ['user', User::class])->where($idColumn, $id), $plan);
+                    }
+                }
+            }
+        }
+
+        return $plan;
+    }
+
+    /** @param array<string, list<int|string>> $plan */
+    private function assertNoUnplannedRows(string $table, Builder $query, array $plan): void
+    {
+        if (($plan[$table] ?? []) !== []) {
+            $query->whereNotIn('id', $plan[$table]);
+        }
+        if ($query->exists()) {
+            throw new UserCannotBeChangedException('Полное удаление недоступно: связанные данные в '.$table.'.');
+        }
+    }
+
+    /** @return list<int|string> */
+    private function ids(Builder $query): array
+    {
+        return $query->orderBy('id')->lockForUpdate()->pluck('id')->all();
+    }
+}
