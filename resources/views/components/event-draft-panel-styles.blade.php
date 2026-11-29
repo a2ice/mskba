@@ -18,8 +18,8 @@
 .event-draft-schedule-grid .field-group{margin:0}
 .event-draft-schedule-grid .select-control{display:block;width:100%}
 .event-draft-schedule-grid .field-group>label{white-space:normal}
-@media(max-width:639px){.event-draft-schedule-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.event-draft-schedule-grid>.field-group:nth-of-type(1){grid-column:1/-1}}
-@media(max-width:380px){.event-draft-schedule-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:639px){.event-draft-schedule-grid{grid-template-columns:minmax(0,1fr)}.event-draft-schedule-grid>.field-group{grid-column:1/-1}}
+.event-draft-schedule-grid :is(input[type=date],input[type=time],select){height:48px;min-height:48px;max-width:100%;box-sizing:border-box!important}
 .event-draft-panel{min-width:0;padding:0;scroll-margin-top:calc(var(--app-sticky-offset,var(--header-height,64px)) + var(--draft-nav-height) + 15px)}
 .event-draft-panel__heading{display:flex;align-items:center;gap:12px;padding:16px;min-height:44px;cursor:pointer;list-style:none;border-radius:inherit}
 .event-draft-panel__heading::-webkit-details-marker{display:none}

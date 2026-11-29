@@ -1,3 +1,5 @@
+import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from './components/section-scrollspy.js';
+
 // Visible date/time controls share the existing starts_at API value.
 export function mountDraftStartFields(root){
     const group=root.querySelector('[data-draft-schedule-fields]');
@@ -28,9 +30,8 @@ function mountDraftNavigation(root,panels,footer,reveal){
         scheduled=false;
         const bounds=nav.getBoundingClientRect();
         root.style.setProperty('--draft-nav-height',Math.ceil(bounds.height)+'px');
-        const threshold=bounds.bottom+18;
-        let active=targets[0];
-        for(const panel of targets){if(panel&&panel.getBoundingClientRect().top<=threshold)active=panel;}
+        const threshold=sectionActivationLine(bounds.bottom,visibleContentBottom(window,document,footer));
+        const active=activeSectionAt(targets,threshold,isDocumentEnd(window,document));
         links.forEach((link,i)=>{if(targets[i]===active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
         const link=links[targets.indexOf(active)];
         if(link&&nav.scrollWidth>nav.clientWidth&&(link.offsetLeft<nav.scrollLeft||link.offsetLeft+link.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollTo({left:Math.max(0,link.offsetLeft-8),behavior:'auto'});
@@ -44,7 +45,13 @@ function mountDraftNavigation(root,panels,footer,reveal){
     links.forEach((link,i)=>link.addEventListener('click',event=>{if(!targets[i])return;event.preventDefault();reveal(targets[i]);}));
     window.addEventListener('scroll',schedule,{passive:true});
     window.addEventListener('resize',schedule,{passive:true});
-    window.addEventListener('mskba:header-visibility',schedule);
+    let headerFrame=null;
+    window.addEventListener('mskba:header-visibility',()=>{
+        const deadline=performance.now()+340;
+        if(headerFrame!==null)cancelAnimationFrame(headerFrame);
+        function follow(){schedule();headerFrame=performance.now()<deadline?requestAnimationFrame(follow):null;}
+        headerFrame=requestAnimationFrame(follow);
+    });
     for(const panel of panels)panel.addEventListener('toggle',schedule);
     if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(schedule);observer.observe(nav);observer.observe(footer);observer.observe(root);}
     update();
