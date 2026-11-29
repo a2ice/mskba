@@ -718,6 +718,9 @@ Route::prefix('account/venue-bookings')
                 ->name('account.venue-bookings.timeline')
                 ->defaults('breadcrumb', 'История заявки');
         });
+        Route::get('/{venueBooking}/cancellation-assessment', [VenueBookingController::class, 'cancellationAssessment'])
+            ->middleware('throttle:30,1')
+            ->name('account.venue-bookings.cancellation-assessment');
         Route::get('/{venueBooking}/status', [VenueBookingController::class, 'status'])
             ->middleware('throttle:5,1')
             ->name('account.venue-bookings.status');

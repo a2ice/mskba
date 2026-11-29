@@ -13,6 +13,7 @@ use App\Modules\Venue\Application\Services\VenueUserRestrictionService;
 use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
 use App\Modules\Venue\Domain\Enums\VenueUserRestrictionTypeEnum;
 use App\Modules\VenueBooking\Application\Queries\GetBookingDetails;
+use App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment;
 use App\Modules\VenueBooking\Application\Services\VenueBookingActionState;
 use App\Modules\VenueBooking\Application\Services\VenueBookingAuthorization;
 use App\Modules\VenueBooking\Application\UseCases\AcceptVenueBookingHandler;
@@ -256,6 +257,31 @@ final class VenueBookingController extends Controller
         $actor = $actors->resolveForRequest($request);
 
         return $this->command($request, $venueBooking, $actor, fn () => $handler->handle($venueBooking->id, $actor, $validated['reason'] ?? null, $this->version($request), $key, $correlation), 'Заявка отклонена.');
+    }
+
+    public function cancellationAssessment(
+        Request $request,
+        VenueBooking $venueBooking,
+        CurrentActorResolver $actors,
+        RentalCancellationAssessment $assessment,
+    ): JsonResponse {
+        $validated = $request->validate(['version' => ['nullable', 'integer', 'min:1']]);
+
+        try {
+            $result = $assessment->handle(
+                $venueBooking->id,
+                $actors->resolveForRequest($request),
+                isset($validated['version']) ? (int) $validated['version'] : null,
+            );
+        } catch (VenueBookingTransitionException $exception) {
+            return response()->json([
+                'code' => $exception->errorCode,
+                'message' => $exception->getMessage(),
+            ], $exception->errorCode === 'BOOKING_FORBIDDEN' ? 403 : 409)
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
 
     public function cancel(Request $request, VenueBooking $venueBooking, CurrentActorResolver $actors, CancelVenueBookingHandler $handler): JsonResponse|RedirectResponse

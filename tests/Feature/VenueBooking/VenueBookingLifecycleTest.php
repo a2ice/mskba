@@ -560,6 +560,31 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('venue_booking_transitions', 2);
     }
 
+    public function test_cancellation_assessment_http_is_private_and_read_only(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        [$stranger] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, false);
+        $url = route('account.venue-bookings.cancellation-assessment', $booking);
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($stranger)->getJson($url)->assertForbidden();
+        $this->actingAs($owner)->getJson($url)->assertForbidden();
+        $response = $this->actingAs($applicant)->getJson($url)
+            ->assertOk()->assertJsonPath('mode', 'withdraw')->assertJsonPath('version', 1);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->getJson($url.'?version=invalid')->assertUnprocessable();
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor, 1);
+        app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor, 2);
+        $this->getJson($url.'?version=1')->assertOk()
+            ->assertJsonPath('mode', 'unavailable')->assertJsonPath('code', 'BOOKING_VERSION_CONFLICT');
+        $this->getJson($url.'?version=3')->assertOk()
+            ->assertJsonPath('mode', 'request_cancellation');
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->refresh()->status);
+        $this->assertSame(3, $booking->transitions()->count());
+    }
+
     public function test_status_api_returns_server_actions_and_blocks_idor(): void
     {
         [$owner, , $venue] = $this->ownedVenue();
