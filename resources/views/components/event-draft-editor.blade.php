@@ -3,6 +3,7 @@
     $quickPrimary = $quickApp ? 'button primary' : 'btn btn--primary';
     $quickSecondary = $quickApp ? 'button secondary' : 'btn btn--secondary';
     $draftEditor = app(\App\Modules\Event\Application\Services\EventDraftEditor::class);
+    $creating = ! $event->exists;
     $savedSections = $event->draft_applied_sections ?? [];
     $venues = \App\Modules\Venue\Domain\Models\Venue::query()->where('status','confirmed')->where('is_published',true)
         ->with(['courts','schedule','location.address','location.metroStations'])->orderBy('name')->get();
@@ -23,14 +24,23 @@
 <section class="container app-account-section__inner event-draft-page" style="padding-block:24px">
     <header class="app-account-section__heading">
         <p><a href="{{ route('account.my-events') }}">← Мои мероприятия</a></p>
-        <h1>{{ $event->title }}</h1>
-        <p class="event-draft-notice" role="note">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
+        <h1>{{ $creating ? 'Создать мероприятие' : $event->title }}</h1>
+        <div class="event-draft-notice" data-draft-notice data-state="info" role="status" aria-live="polite">
+            <p data-draft-notice-text>{{ $creating ? 'Заполните данные мероприятия. Можно сохранить черновик или сразу опубликовать.' : 'Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.' }}</p>
+            <ul data-draft-notice-errors hidden></ul>
+        </div>
     </header>
     @if(session('status') || session('error'))<p role="status">{{ session('error') ?: session('status') }}</p>@endif
     <form class="event-draft-panels {{ $quickApp ? 'quick-event-dialog--app' : 'quick-event-dialog--dark' }}" data-draft-editor data-event-draft-venue-root
         @if($quickApp) data-app-draft @endif novalidate
-        data-save-url="{{ route('events.drafts.save', ['event'=>$event->routeIdentifier(),'section'=>'__SECTION__']) }}"
-        data-publish-url="{{ route('events.drafts.publish',$event->routeIdentifier()) }}"
+        data-creating="{{ $creating ? '1' : '0' }}"
+        @if($creating)
+            data-create-url="{{ route('events.drafts.store') }}"
+        @else
+            data-save-url="{{ route('events.drafts.save', ['event'=>$event->routeIdentifier(),'section'=>'__SECTION__']) }}"
+            data-publish-url="{{ route('events.drafts.publish',$event->routeIdentifier()) }}"
+            data-check-url="{{ route('events.drafts.check',$event->routeIdentifier()) }}" data-check-on-load="{{ request()->boolean('check') ? '1' : '0' }}"
+        @endif
         data-price-venues='@json($priceVenueIds)' data-has-booking="{{ $linkedBooking ? '1' : '0' }}"
         data-version="{{ $event->participation_confirmation_version }}"
         data-price-preview-url="{{ route('venues.show', '__VENUE__-preview') }}"
@@ -38,6 +48,7 @@
         data-venue-meta='@json($venueMeta, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
         data-venue-map-id="draft-event-venue-map">
         @csrf
+        @if($creating)<input type="hidden" name="event_request_id" value="{{ $eventRequestId ?? (string) \Illuminate\Support\Str::uuid() }}">@endif
         @include('components.event-draft-section-nav')
         <x-event-draft-panel key="base" title="Основное" :summary="$draftEditor->summary($event,'base')" :open="true" :saved="in_array('base',$savedSections)">
             <div class="field-group"><label for="draft-title">Название</label><input id="draft-title" class="form-control" name="title" required minlength="2" maxlength="150" value="{{ $event->title }}"></div>
@@ -75,7 +86,10 @@
         </x-event-draft-panel>
         <footer class="panel event-draft-panels__footer" data-draft-footer>
             <p class="error" data-draft-global-error role="alert" hidden></p>
-            <button type="button" class="{{ $quickPrimary }}" data-draft-publish>Опубликовать</button>
+            <div class="event-draft-footer-actions">
+                @if($creating)<button type="button" class="{{ $quickSecondary }}" data-draft-save-all>Сохранить черновик</button>@endif
+                <button type="button" class="{{ $quickPrimary }}" data-draft-publish>Опубликовать</button>
+            </div>
         </footer>
     </form>
 </section>
