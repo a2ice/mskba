@@ -16,6 +16,7 @@
     <header class="app-venue-block__header"><h2 id="event-games-title">Игры</h2></header>
 <div class="event-game-plan" data-event-planned-games
     data-create-url="{{ route('events.planned-games.store', $event->routeIdentifier()) }}"
+    data-refresh-url="{{ route('events.show', $event->routeIdentifier()) }}"
     data-search-url="{{ route('events.funnel.teams') }}">
     <p data-planned-games-status role="status" hidden></p>
     <button class="event-game-plan__add" type="button" data-planned-games-refresh hidden>Обновить список игр</button>
