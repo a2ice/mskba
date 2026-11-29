@@ -3,6 +3,7 @@
 namespace App\Filament\Backoffice\Resources\BackofficeUsers\Pages;
 
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
+use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserDeletionActions;
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficePermissionGroups;
 use App\Modules\Identity\Application\Services\BackofficePermissionManager;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
@@ -104,6 +105,9 @@ final class EditBackofficeUser extends EditRecord
     {
         return [
             ...$this->contactManagementActions(),
+            BackofficeUserDeletionActions::softDelete()
+                ->extraAttributes(['style' => 'display:none'])
+                ->after(fn () => $this->redirect(BackofficeUserResource::getUrl('index'))),
             Action::make('setUserPassword')
                 ->label('Установить пароль')
                 ->icon('heroicon-o-key')
