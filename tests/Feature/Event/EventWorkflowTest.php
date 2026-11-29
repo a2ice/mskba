@@ -330,7 +330,7 @@ final class EventWorkflowTest extends TestCase
         $this->actingAs($user)
             ->get(route('events.create', ['type' => EventTypeEnum::TRAINING->value]))
             ->assertOk()
-            ->assertSee('Новая тренировка');
+            ->assertSee('Создать мероприятие')->assertSee('value="training" selected', false);
     }
 
     public function test_tournament_cannot_be_selected_or_created_as_an_event(): void
@@ -369,8 +369,9 @@ final class EventWorkflowTest extends TestCase
         $this->actingAs($user)
             ->get(route('events.create'))
             ->assertOk()
-            ->assertSee('value="2026-07-22T12:00"', false)
-            ->assertSee('min="2026-07-22T11:59"', false);
+            ->assertSee('data-draft-date', false)
+            ->assertSee('data-draft-time', false)
+            ->assertDontSee('value="2026-07-22T12:00"', false);
 
         $this->actingAs($user)
             ->from(route('events.create'))
