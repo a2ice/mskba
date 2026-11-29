@@ -115,12 +115,13 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         field.setAttribute('aria-invalid','true');
         field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),error.id].filter(Boolean).join(' '));
     };
-    const syncError=panel=>{panel.querySelector('[data-draft-panel-error]').hidden=!panel.querySelector('[data-draft-error-id]');};
+    const syncError=panel=>{panel.querySelector('[data-draft-panel-error]').hidden=!panel.querySelector('[data-draft-error-id]')&&panel.querySelector('[data-draft-request-error]').hidden;};
     const saved=(panel,yes)=>{panel.querySelector('[data-draft-saved]').hidden=!yes;};
-    const requestError=(panel,message='')=>{
+    const requestError=(panel,message='',scroll=true)=>{
+        if(message)panel.open=true;
         const node=panel.querySelector('[data-draft-request-error]');
-        node.textContent=message;node.hidden=!message;
-        if(message)requestAnimationFrame(()=>{
+        node.textContent=message;node.hidden=!message;syncError(panel);
+        if(message&&scroll)requestAnimationFrame(()=>{
             const rect=node.getBoundingClientRect?.(),footerRect=footer.getBoundingClientRect();
             const top=root.querySelector('[data-draft-nav]')?.getBoundingClientRect().bottom??0;
             if(rect&&(rect.top<top||rect.bottom>Math.min(window.innerHeight,footerRect.top>0?footerRect.top:window.innerHeight)))node.scrollIntoView({block:'center',behavior:scrollOptions().behavior});
@@ -147,19 +148,27 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     };
     function displayServerErrors(errors={},sourcePanel=null){
         let first=null;
-        for(const panel of panels){
+        const mapped=new Set();
+        for(const panel of (sourcePanel?[sourcePanel]:panels)){
             for(const field of controls(panel)){
                 const key=errorKey(field).replace(/\[\]$/,'');
-                const message=key&&(errors[key]||Object.entries(errors).find(([name])=>name.startsWith(key+'.'))?.[1]);if(!message)continue;
-                showError(field,Array.isArray(message)?message[0]:message);saved(panel,false);first??={panel,field};
+                const entry=key&&Object.entries(errors).find(([name])=>name===key||name.startsWith(key+'.'));
+                if(!entry)continue;
+                const [name,messages]=entry;
+                mapped.add(name);
+                showError(field,Array.isArray(messages)?messages[0]:messages);saved(panel,false);
+                panel.open=true;first??={panel,field};
             }
             syncError(panel);
         }
+        const allMessages=Object.values(errors).flat().filter(value=>typeof value==='string');
+        const unmapped=Object.entries(errors).filter(([name])=>!mapped.has(name)).flatMap(([,messages])=>messages).filter(value=>typeof value==='string');
+        if(sourcePanel){
+            saved(sourcePanel,false);
+            requestError(sourcePanel,[...new Set(unmapped.length?unmapped:allMessages)].join(' ')||'Проверьте форму и повторите попытку.',!first);
+        }else if(unmapped.length)globalMessage([...new Set(unmapped)].join(' '));
+        else if(!first)globalMessage('Проверьте форму и повторите попытку.');
         if(first)reveal(first.panel,first.field);
-        else {
-            const message=Object.values(errors).flat().find(value=>typeof value==='string')||'Проверьте форму и повторите попытку.';
-            if(sourcePanel){saved(sourcePanel,false);requestError(sourcePanel,message);}else globalMessage(message);
-        }
         return Boolean(first);
     }
     function setBusy(value){
@@ -183,7 +192,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
             if(busy)return;
             requestError(panel);
             const invalid=validate(panel);
-            if(invalid){saved(panel,false);reveal(panel,invalid);return;}
+            if(invalid){saved(panel,false);requestError(panel,document.getElementById(invalid.dataset.draftErrorId)?.textContent||'Проверьте выделенное поле.',false);reveal(panel,invalid);return;}
             try{
                 const pending=saveSection(panel);
                 setBusy(true);
@@ -201,7 +210,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     publishButton.addEventListener('click',async()=>{
         if(busy)return;globalMessage();
         let first=null;
-        for(const panel of panels){const field=validate(panel,true);if(field){saved(panel,false);first??={panel,field};}}
+        for(const panel of panels){const field=validate(panel,true);if(field){saved(panel,false);panel.open=true;first??={panel,field};}}
         if(first){reveal(first.panel,first.field);return;}
         try{const pending=publish(panels);setBusy(true);const result=await pending;if(result?.errors){setBusy(false);displayServerErrors(result.errors);}}
         catch(error){globalMessage(failureMessage(error,'Не удалось опубликовать мероприятие. Проверьте соединение и повторите попытку.'));}
