@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountEventDraftPanels,mountDraftStartFields,draftStartOneHourAhead} from '../../resources/js/event-draft-panels.js';
+import {mountEventDraftPanels,mountDraftStartFields,draftQuickDate} from '../../resources/js/event-draft-panels.js';
 
 function fixture(withNav=false){
     const nodes=new Map();
@@ -107,8 +107,31 @@ test('navigation opens the selected panel without closing independent open panel
     }finally{f.restore();}
 });
 
-test('today adds one real hour in event timezone including midnight rollover',()=>{
-    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T07:27:00Z'),'Europe/Moscow'),'2026-11-29T11:27');
-    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T20:45:00Z'),'Europe/Moscow'),'2026-11-30T00:45');
-    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T20:45:00Z'),'Asia/Yekaterinburg'),'2026-11-30T02:45');
+test('quick date switches at 23:30 in event timezone and handles month/year rollover',()=>{
+    assert.deepEqual(draftQuickDate(new Date('2026-11-29T20:29:59Z'),'Europe/Moscow'),{date:'2026-11-29',label:'Сегодня'});
+    assert.deepEqual(draftQuickDate(new Date('2026-11-29T20:30:00Z'),'Europe/Moscow'),{date:'2026-11-30',label:'Завтра'});
+    assert.deepEqual(draftQuickDate(new Date('2026-11-29T21:00:00Z'),'Europe/Moscow'),{date:'2026-11-30',label:'Сегодня'});
+    assert.deepEqual(draftQuickDate(new Date('2026-12-31T20:45:00Z'),'Europe/Moscow'),{date:'2027-01-01',label:'Завтра'});
+    assert.deepEqual(draftQuickDate(new Date('2026-11-29T20:45:00Z'),'Asia/Yekaterinburg'),{date:'2026-11-30',label:'Сегодня'});
+});
+
+test('quick date leaves time untouched, syncs starts_at and focuses time',()=>{
+    const control=value=>({value,required:false,listeners:{},
+        addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},
+        dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);},
+        focus(){this.focused=true;}
+    });
+    const date=control(''),time=control(''),start=control(''),button=control('');
+    const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start,'[data-draft-today]':button};
+    let now=new Date('2026-11-29T20:29:00Z');
+    mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'Europe/Moscow'},querySelector:key=>selectors[key]})},{now:()=>now});
+    assert.equal(button.textContent,'Сегодня');
+    button.dispatchEvent(new Event('click'));
+    assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'');assert.equal(time.required,true);assert.equal(time.focused,true);
+    time.value='18:15';time.dispatchEvent(new Event('input'));
+    now=new Date('2026-11-29T20:30:00Z');
+    button.dispatchEvent(new Event('focus'));
+    assert.equal(button.textContent,'Завтра');
+    button.dispatchEvent(new Event('click'));
+    assert.equal(date.value,'2026-11-30');assert.equal(time.value,'18:15');assert.equal(start.value,'2026-11-30T18:15');
 });
