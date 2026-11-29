@@ -1,8 +1,9 @@
 {{-- Isolated UI candidate; no product requests or persistence. --}}
 @include('components.event-draft-panel-styles')
+@include('components.event-quick-create-styles')
 <main class="container event-draft-page" style="padding-block:32px">
     <h2>Черновик мероприятия</h2>
-    <p class="event-draft-notice" role="note">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
+    <div class="event-draft-notice" data-draft-notice data-state="info" role="status"><p data-draft-notice-text>Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p><ul data-draft-notice-errors hidden></ul></div>
     <form data-draft-editor novalidate class="event-draft-panels" style="margin-block:20px">
         @include('components.event-draft-section-nav')
         <x-event-draft-panel key="base" title="Основное" summary="Игра" :open="true">
@@ -21,10 +22,7 @@
             <label class="check-label"><input type="checkbox" name="organizer_participates" checked><span>Я участвую в мероприятии</span></label>
         </x-event-draft-panel>
         <x-event-draft-panel key="pricing" title="Стоимость" summary="Бесплатное мероприятие">
-            @include('components.event-participation-pricing-fields')
-        </x-event-draft-panel>
-        <x-event-draft-panel key="rental" title="Аренда" summary="Заявка не отправлена">
-            <p class="muted">Выберите площадку и время, чтобы посмотреть условия аренды.</p>
+            @include('components.event-participation-pricing-fields',['draftPricing'=>true])
         </x-event-draft-panel>
         <x-event-draft-panel key="settings" title="Настройки" summary="Публичное мероприятие">
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" name="visibility"><option>Публичное</option><option>По приглашению</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
@@ -32,7 +30,7 @@
         </x-event-draft-panel>
         <footer class="panel event-draft-panels__footer" data-draft-footer>
             <p class="error" data-draft-global-error role="alert" hidden></p><p class="muted" data-studio-result role="status" hidden></p>
-            <button type="button" class="button primary" data-draft-publish>Опубликовать</button>
+            <div class="event-draft-footer-actions"><button type="button" class="button primary" data-draft-publish>Опубликовать</button></div>
         </footer>
     </form>
     <p class="muted">Конец контейнера редактора. Действия ниже не закрепляются вместе с ним.</p>
@@ -46,7 +44,7 @@ const field=name=>root.elements.namedItem(name);
 mountEventDraftPanels(root,{
     async saveSection(panel){
         const key=panel.dataset.draftPanel;
-        const summaries={base:()=>field('title').value,schedule:()=>[field('venue').value,field('starts_at').value.replace('T',' ')].filter(Boolean).join(' · ')||'Не указано',participants:()=>field('max_participants').value||'Без ограничения',pricing:()=>field('is_paid').value==='1'?'Платное мероприятие':'Бесплатное мероприятие',rental:()=> 'Заявка не отправлена',settings:()=>field('visibility').value};
+        const summaries={base:()=>field('title').value,schedule:()=>[field('venue').value,field('starts_at').value.replace('T',' ')].filter(Boolean).join(' · ')||'Не указано',participants:()=>field('max_participants').value||'Без ограничения',pricing:()=>field('is_paid').value==='1'?'Платное мероприятие':'Бесплатное мероприятие',settings:()=>field('visibility').value};
         return {summary:summaries[key]()};
     },
     async publish(){const result=root.querySelector('[data-studio-result]');result.hidden=false;result.textContent='Проверка пройдена (демо, публикации нет).';}
