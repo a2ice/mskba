@@ -416,9 +416,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         const enough = duration >= required
             && duration <= (response?.maximum_minutes ?? 0)
             && selectedIndexesAreContiguous();
-        const canBook = !rentalSearch?.readOnly && !!response?.booking_enabled && enough;
+        const canBook = !rentalSearch?.readOnly && (priceOnly ? !!response?.price_preview_enabled : !!response?.booking_enabled) && enough;
         const requestOnly = !previewOnly && !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
-        bookingButton.textContent = priceOnly ? 'Применить цену' : requestOnly ? 'Отправить заявку' : defaultBookingLabel;
+        bookingButton.textContent = priceOnly ? 'Применить цену и время' : requestOnly ? 'Отправить заявку' : defaultBookingLabel;
         if (requestOnly && response.viewer_authenticated) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
         else bookingButton.removeAttribute('formaction');
         bookingButton.disabled = !canBook || (!!response?.occupancy_requires_confirmation && !requestOnly && !priceOnly);
@@ -435,9 +435,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             summary.textContent = [displayClock(start.starts_at), '–', displayClock(end.ends_at), '·',
                 duration, 'мин ·', requestOnly ? 'Занятость уточняется' : (canBook ? 'Рассчитываем стоимость…' : 'Выберите доступное время')].join(' ');
         }
-        minimum.textContent = response?.booking_enabled
+        minimum.textContent = (priceOnly ? response?.price_preview_enabled : response?.booking_enabled)
             ? 'Минимум ' + required + ' мин · непрерывные слоты' + (requestOnly || priceOnly ? ' · время не резервируется' : '')
-            : 'Бронирование пока не включено для этого зала';
+            : previewOnly ? 'Расписание для просмотра. Выбор интервала недоступен.' : 'Бронирование пока не включено для этого зала';
         if (canBook && (!response.occupancy_requires_confirmation || requestOnly || priceOnly)) {
             form.querySelector('[data-venue-day-court]').value = String(response.venue_court_id);
             form.querySelector('[data-venue-day-start]').value =
@@ -601,7 +601,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 grid.appendChild(busy);
                 continue;
             }
-            if (rentalSearch && !rentalSearch.readOnly && ['available','requestable'].includes(slot.status) && !slot.selectable) continue;
+            if (rentalSearch && !previewOnly && !rentalSearch.readOnly && ['available','requestable'].includes(slot.status) && !slot.selectable) continue;
             const eventInfo = slot.booking_group?.event || null;
             const cell = document.createElement('button');
             cell.type = 'button';
@@ -807,7 +807,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             status.hidden = false;
             status.textContent = warning || (data.slots.some(slot => slot.status === 'unknown')
                 ? 'На этот день пока нет подтверждённого расписания. Выбери другой день или зал.'
-                : 'На этот день подходящих интервалов нет. Выбери другой день или зал либо вернись к условиям.');
+                : previewOnly ? 'Нет интервалов с доступным расчётом. Можно посмотреть расписание и известные цены.' : 'На этот день подходящих интервалов нет. Выбери другой день или зал либо вернись к условиям.');
         }
         if (!rentalSearch) updateDayOccupancy(data.date, data.slots, !!data.occupancy_requires_confirmation);
         const selectedDateButton = dateButtons.find(button => button.dataset.venueDayDate === data.date);
@@ -967,6 +967,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         try {
             const url = new URL(dayBookingDialog.dataset.dayUrl, window.location.href);
             url.searchParams.set('date', date);
+            if (previewOnly) url.searchParams.set('price_preview_only','1');
             if (dayBookingDialog.dataset.courtId) {
                 url.searchParams.set('venue_court_id', dayBookingDialog.dataset.courtId);
             }
