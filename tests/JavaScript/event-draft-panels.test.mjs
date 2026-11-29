@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountEventDraftPanels,mountDraftStartFields,draftQuickDate} from '../../resources/js/event-draft-panels.js';
 
-function fixture(withNav=false){
+function fixture(withNav=false,saveOverride=null){
     const nodes=new Map();
     const previous={document:globalThis.document,window:globalThis.window,requestAnimationFrame:globalThis.requestAnimationFrame};
     globalThis.document={createElement(){const node={remove(){nodes.delete(node.id)}};return node;},getElementById:id=>nodes.get(id)};
@@ -22,7 +22,7 @@ function fixture(withNav=false){
             '[data-draft-request-error]':requestError,'.event-draft-panel__body':body};
         panel.querySelector=selector=>selector==='[data-draft-error-id]'?(field.dataset.draftErrorId?field:null):map[selector]??null;
         panel.querySelectorAll=()=>[field];
-        return {panel,field,saved,error,summary,apply};
+        return {panel,field,saved,error,summary,apply,requestError};
     }
     const parts=[makePanel('base',true),makePanel('schedule',false),makePanel('settings',false)];
     const publish=node(),globalError=node(),footer={...node(),getBoundingClientRect:()=>({top:700,bottom:750}),querySelector:selector=>selector==='[data-draft-publish]'?publish:globalError};
@@ -31,7 +31,7 @@ function fixture(withNav=false){
     const root={...node(),style:{setProperty(){}},querySelector:selector=>selector==='[data-draft-footer]'?footer:selector==='[data-draft-nav]'&&withNav?nav:null,
         querySelectorAll:selector=>selector==='[data-draft-panel]'?parts.map(p=>p.panel):[...parts.map(p=>p.apply),publish]};
     const calls=[];
-    mountEventDraftPanels(root,{saveSection:async p=>{calls.push(p.dataset.draftPanel);return {summary:'Saved'};},publish:async()=>{calls.push('publish');return {};}});
+    mountEventDraftPanels(root,{saveSection:saveOverride|| (async p=>{calls.push(p.dataset.draftPanel);return {summary:'Saved'};}),publish:async()=>{calls.push('publish');return {};}});
     return {parts,publish,calls,links,restore(){Object.assign(globalThis,previous);}};
 }
 test('applying closes only current, opens next and removes saved state on change',async()=>{
@@ -134,4 +134,21 @@ test('quick date leaves time untouched, syncs starts_at and focuses time',()=>{
     assert.equal(button.textContent,'Завтра');
     button.dispatchEvent(new Event('click'));
     assert.equal(date.value,'2026-11-30');assert.equal(time.value,'18:15');assert.equal(start.value,'2026-11-30T18:15');
+});
+
+test('failed save keeps section open, clears saved mark and shows safe diagnostic next to apply',async()=>{
+    const error=new Error('Сессия истекла. Обновите страницу.');error.userFacing=true;
+    const f=fixture(false,async()=>{throw error;});
+    try{const first=f.parts[0];first.saved.hidden=false;await first.apply.listeners.click();
+        assert.equal(first.panel.open,true);assert.equal(first.saved.hidden,true);
+        assert.equal(first.requestError.hidden,false);assert.equal(first.requestError.textContent,error.message);
+        assert.equal(first.apply.disabled,false);
+    }finally{f.restore();}
+});
+test('unmapped validation error is visible in the section rather than only the global footer',async()=>{
+    const f=fixture(false,async()=>({errors:{venue_court_id:['Выберите доступный зал.']}}));
+    try{const first=f.parts[0];await first.apply.listeners.click();
+        assert.equal(first.panel.open,true);assert.equal(first.requestError.textContent,'Выберите доступный зал.');
+        assert.equal(first.requestError.hidden,false);
+    }finally{f.restore();}
 });
