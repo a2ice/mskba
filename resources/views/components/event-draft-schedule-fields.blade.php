@@ -2,11 +2,14 @@
     $draftStart = $draftStart ?? '';
     $draftDuration = $draftDuration ?? 90;
 @endphp
-<div class="event-draft-schedule-grid" data-draft-schedule-fields>
+<div class="event-draft-schedule-grid" data-draft-schedule-fields data-draft-timezone="{{ $timezone ?? config('app.timezone','Europe/Moscow') }}">
     <input type="hidden" name="starts_at" value="{{ $draftStart }}" data-draft-start-value>
     <div class="field-group">
         <label for="draft-date">Дата</label>
-        <input class="form-control" id="draft-date" type="date" data-draft-date data-draft-error-field="starts_at" data-publish-required value="{{ substr($draftStart,0,10) }}">
+        <div class="event-draft-date-row">
+            <input class="form-control" id="draft-date" type="date" data-draft-date data-draft-error-field="starts_at" data-publish-required value="{{ substr($draftStart,0,10) }}">
+            <button type="button" class="button secondary" data-draft-today>Сегодня</button>
+        </div>
     </div>
     <div class="field-group">
         <label for="draft-time">Время</label>
