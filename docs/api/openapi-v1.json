@@ -1110,33 +1110,13 @@
         "tags": [
           "Авторизация"
         ],
-        "summary": "Запрос кода восстановления собственного удалённого аккаунта",
+        "summary": "Самостоятельное восстановление аккаунта отключено",
         "operationId": "requestAccountRestoration",
-        "description": "Публичный запрос. Нужен ранее подтверждённый email. Bearer не требуется; ответ не раскрывает существование аккаунта. До 3 отправок в час на контакт, минимум 60 секунд между кодами. Только для самостоятельного удаления. SMS/Telegram-каналы пока не реализованы.",
+        "description": "Устаревший endpoint оставлен для совместимости адресов старых клиентов. Код не отправляется, аккаунт не восстанавливается. Ответ не зависит от существования аккаунта.",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreAccountRequest"
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Одинаковый ответ для найденного и неизвестного контакта",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreRequestResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Ошибка запроса или подтверждения",
+          "410": {
+            "description": "Самостоятельное восстановление недоступно",
             "content": {
               "application/json": {
                 "schema": {
@@ -1146,7 +1126,7 @@
             }
           },
           "429": {
-            "description": "Ошибка запроса или подтверждения",
+            "description": "Превышен лимит запросов",
             "content": {
               "application/json": {
                 "schema": {
@@ -1155,7 +1135,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/account/restore/confirm": {
@@ -1163,33 +1144,13 @@
         "tags": [
           "Авторизация"
         ],
-        "summary": "Подтвердить восстановление удалённого аккаунта",
+        "summary": "Самостоятельное восстановление аккаунта отключено",
         "operationId": "confirmAccountRestoration",
-        "description": "Не требует Bearer: подтверждение одноразовым кодом по ранее верифицированному email. 6 цифр, 10 минут, максимум 5 попыток. Восстанавливается canonical identity с aliases и прежним ID; новые токены не выдаются.",
+        "description": "Устаревший endpoint оставлен для совместимости адресов старых клиентов. Код не отправляется, аккаунт не восстанавливается. Ответ не зависит от существования аккаунта.",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreAccountConfirmRequest"
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Аккаунт восстановлен; войдите заново",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreAccountResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Ошибка запроса или подтверждения",
+          "410": {
+            "description": "Самостоятельное восстановление недоступно",
             "content": {
               "application/json": {
                 "schema": {
@@ -1199,7 +1160,7 @@
             }
           },
           "429": {
-            "description": "Ошибка запроса или подтверждения",
+            "description": "Превышен лимит запросов",
             "content": {
               "application/json": {
                 "schema": {
@@ -1208,7 +1169,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/internal/editorial-news": {
