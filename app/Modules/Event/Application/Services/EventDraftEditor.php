@@ -29,7 +29,7 @@ final class EventDraftEditor
                 'type' => ['required', Rule::in(EventTypeEnum::creatableValues())], 'description' => ['nullable', 'string', 'max:5000']],
             'schedule' => ['venue_id' => ['nullable', 'integer', 'exists:venues,id'],
                 'venue_court_id' => ['nullable', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', (int) ($input['venue_id'] ?? 0))],
-                'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+                'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i,Y-m-d'],
                 'duration_minutes' => ['required', 'integer', 'between:5,1440'], ...EventTimeComment::rules()],
             'participants' => ['max_participants' => ['nullable', 'integer', 'between:2,500'],
                 'organizer_participates' => ['required', 'boolean']],
@@ -64,20 +64,27 @@ final class EventDraftEditor
                     $court = $venue->courts()->first();
                 }
                 $tz = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
-                $local = isset($data['starts_at']) ? CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['starts_at'], $tz) : null;
+                $dateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) ($data['starts_at'] ?? ''));
+                $draftDate = $dateOnly ? $data['starts_at'] : null;
+                if ($draftDate !== null && $draftDate < CarbonImmutable::now($tz)->toDateString()) {
+                    throw ValidationException::withMessages(['starts_at' => 'Выберите сегодняшнюю или будущую дату.']);
+                }
+                $local = ! $dateOnly && isset($data['starts_at']) ? CarbonImmutable::createFromFormat('Y-m-d\TH:i', $data['starts_at'], $tz) : null;
                 if ($local?->isPast()) {
                     throw ValidationException::withMessages(['starts_at' => 'Выберите будущее время.']);
                 }
                 $dbTz = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
                 $draft->fill([
                     'venue_id' => $venue?->id, 'venue_court_id' => $court?->id,
+                    'draft_date' => $draftDate,
+                    'draft_duration_minutes' => (int) $data['duration_minutes'],
                     'starts_at' => $local?->setTimezone($dbTz),
                     'ends_at' => $local?->addMinutes((int) $data['duration_minutes'])->setTimezone($dbTz),
                     'proposed_time_options' => $local === null ? [] : [['starts_at' => $local->format('Y-m-d\TH:i'), 'duration_minutes' => (int) $data['duration_minutes']]],
                     ...app(EventTimeComment::class)->attributes($actor, $data, $draft),
                     'time_confirmed' => $local !== null && filter_var($data['time_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 ]);
-                if ($draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at'])) {
+                if ($draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at', 'draft_date', 'draft_duration_minutes'])) {
                     if ($draft->booking_id !== null || $draft->booking()->exists()) {
                         throw ValidationException::withMessages(['starts_at' => 'Сначала отмените или измените связанную заявку на аренду.']);
                     }
@@ -133,7 +140,7 @@ final class EventDraftEditor
         $sections = $draft->draft_applied_sections ?? [];
         // Changes to the schedule invalidate the rental confirmation; a new
         // capacity can also recalculate the already applied participant price.
-        if ($section === 'schedule' && $draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at'])) {
+        if ($section === 'schedule' && $draft->isDirty(['venue_id', 'venue_court_id', 'starts_at', 'ends_at', 'draft_date', 'draft_duration_minutes'])) {
             $sections = array_values(array_diff($sections, ['rental']));
         }
         if ($section === 'participants' && $draft->isDirty('participant_cost_minor')) {
@@ -177,7 +184,7 @@ final class EventDraftEditor
         if (($draft->draft_telegram_chat_ids ?? []) !== [] && $visibility !== EventVisibilityEnum::PUBLIC) {
             throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
         }
-        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility])->save();
+        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null])->save();
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {
@@ -201,7 +208,7 @@ final class EventDraftEditor
         return match ($section) {
             'base' => $draft->type->label().' · '.$draft->title,
             'schedule' => implode(' · ', array_filter([$draft->venue?->name, $draft->court?->name,
-                $draft->starts_at?->setTimezone($draft->venue?->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i')])) ?: 'Не указано',
+                $draft->starts_at?->setTimezone($draft->venue?->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i') ?? $draft->draft_date?->format('d.m.Y')])) ?: 'Не указано',
             'participants' => $draft->max_participants ? 'До '.$draft->max_participants.' участников' : 'Без ограничения',
             'pricing' => $draft->is_paid ? 'Платное мероприятие' : 'Бесплатное мероприятие',
             'rental' => ($draft->sourceBooking ?? $draft->booking)?->status?->label() ?? (isset($draft->draft_rental_estimate['minor'])
