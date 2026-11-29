@@ -411,6 +411,7 @@ final class BackofficeUserResource extends Resource
             ->recordActions([
                 BackofficeUserDeletionActions::softDelete(),
                 BackofficeUserDeletionActions::restore(),
+                BackofficeUserDeletionActions::forceDelete(),
                 EditAction::make()->label('Редактировать')->visible(fn (User $record): bool => self::canEdit($record)),
                 Action::make('editDenied')
                     ->label('Редактировать')
