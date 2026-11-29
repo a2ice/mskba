@@ -7,6 +7,8 @@ use App\Modules\Contact\Domain\Enums\ContactVerificationStatusEnum;
 use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Contact\Domain\Models\ContactVerification;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Telegram\Domain\Models\TelegramAccount;
+use App\Modules\Vk\Domain\Models\VkAccount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -29,6 +31,11 @@ final class UserDeletionContactRelease
         app(ContactOwnership::class)->lockMany(
             $contacts->map(fn (Contact $contact): array => [$contact->type, $contact->value])->all(),
         );
+
+        // Social authentication resolves these rows before locking users.
+        // Match that order when detaching an existing social account.
+        TelegramAccount::query()->whereIn('user_id', $identityIds)->orderBy('id')->lockForUpdate()->get();
+        VkAccount::query()->whereIn('user_id', $identityIds)->orderBy('id')->lockForUpdate()->get();
 
         return $this->snapshot($contacts);
     }
@@ -62,6 +69,15 @@ final class UserDeletionContactRelease
             'is_public' => false,
             'is_rental_contact' => false,
         ]);
+
+        TelegramAccount::query()->whereIn('user_id', $identityIds)->delete();
+        VkAccount::query()->whereIn('user_id', $identityIds)->delete();
+
+        if (config('session.driver') === 'database') {
+            DB::connection(config('session.connection'))
+                ->table(config('session.table', 'sessions'))
+                ->whereIn('user_id', $identityIds)->delete();
+        }
     }
 
     private function contacts(array $identityIds): Builder
