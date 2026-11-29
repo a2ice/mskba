@@ -16,6 +16,9 @@
 .event-draft-schedule-grid input:is([type=date],[type=time]){display:block;min-inline-size:0;inline-size:100%;font-weight:400}
 .event-draft-schedule-grid input:is([type=date],[type=time])::-webkit-date-and-time-value{text-align:left;min-width:0}
 .event-draft-schedule-grid .field-group{margin:0}
+.event-draft-date-row{display:flex;align-items:center;gap:8px;min-width:0}
+.event-draft-date-row input{flex:1 1 0;min-width:0;width:0!important}
+.event-draft-date-row button{flex:0 0 auto;min-height:48px;white-space:nowrap;padding-inline:10px}
 .event-draft-schedule-grid .select-control{display:block;width:100%}
 .event-draft-schedule-grid .field-group>label{white-space:normal}
 @media(max-width:639px){.event-draft-schedule-grid{grid-template-columns:minmax(0,1fr)}.event-draft-schedule-grid>.field-group{grid-column:1/-1}}
