@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature\Identity;
+
+use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
+use App\Modules\Contact\Domain\Models\Contact;
+use App\Modules\Identity\Application\UseCases\AdminBulkChangeUserDeletionStateHandler;
+use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
+use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class AdminUserDeletionLifecycleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => UserStatusEnum::CONFIRMED,
+            'password' => 'Secret#pass123',
+        ]);
+    }
+
+    public function test_admin_soft_delete_releases_contacts_and_restore_does_not_reconfirm(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $target->createToken('test');
+        $email = $target->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'restore-admin@example.org',
+            'verified_at' => now(),
+            'is_primary' => true,
+        ]);
+        $handler = app(AdminBulkChangeUserDeletionStateHandler::class);
+        $handler->delete($actor, [$target->id], 'Проверка удаления аккаунта.');
+        $this->assertSoftDeleted('users', ['id' => $target->id]);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertNull(Contact::withTrashed()->findOrFail($email->id)->verified_at);
+        $this->assertFalse(Contact::withTrashed()->findOrFail($email->id)->ownership_reserved);
+
+        $replacement = User::factory()->create();
+        $replacement->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => $email->value,
+            'verified_at' => now(),
+        ]);
+        $handler->restore($actor, [$target->id], 'Проверка восстановления аккаунта.');
+
+        $this->assertSame(UserStatusEnum::UNCONFIRMED, $target->fresh()->status);
+        $this->assertSame($target->username, $target->fresh()->username);
+        $this->assertNull($email->fresh()->verified_at);
+        $this->assertDatabaseHas('audit_logs', [
+            'auditable_id' => $target->id, 'event' => 'admin_user_restored',
+        ]);
+    }
+
+    public function test_permanent_deletion_removes_private_fixture_and_reserves_identifiers(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['username' => 'deletion_fixture']);
+        $target->createProfile([]);
+        $target->forceFill(['nickname' => 'fixture_guard'])->save();
+        $contact = $target->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'force-fixture@example.org',
+            'verified_at' => now(),
+        ]);
+        app(AdminBulkChangeUserDeletionStateHandler::class)->delete($actor, [$target->id]);
+        app(AdminForceDeleteUserHandler::class)->handle(
+            $actor, $target->id, $target->username, 'Secret#pass123', 'Удаление тестового аккаунта.',
+        );
+
+        $this->assertDatabaseMissing('users', ['id' => $target->id]);
+        $this->assertDatabaseMissing('profiles', ['user_id' => $target->id]);
+        $this->assertDatabaseMissing('contacts', ['id' => $contact->id]);
+        $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'deletion_fixture']);
+        $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'fixture_guard']);
+        $this->assertDatabaseHas('audit_logs', [
+            'auditable_id' => $target->id, 'event' => 'admin_user_force_deleted',
+        ]);
+    }
+
+    public function test_permanent_deletion_refuses_nonempty_wallet_and_leaves_everything_intact(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['username' => 'wallet_fixture']);
+        DB::table('wallets')->insert([
+            'owner_type' => 'user', 'owner_id' => $target->id,
+            'type' => 'main', 'currency' => 'RUB', 'real_balance_minor' => 100,
+            'bonus_balance_minor' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $target->delete();
+
+        try {
+            app(AdminForceDeleteUserHandler::class)->handle(
+                $actor, $target->id, $target->username, 'Secret#pass123', 'Проверка защиты средств.',
+            );
+            $this->fail('A user with protected funds must not be deleted.');
+        } catch (UserCannotBeChangedException $exception) {
+            $this->assertStringContainsString('кошельке', $exception->getMessage());
+        }
+
+        $this->assertSoftDeleted('users', ['id' => $target->id]);
+        $this->assertDatabaseHas('wallets', ['owner_id' => $target->id, 'real_balance_minor' => 100]);
+        $this->assertDatabaseMissing('reserved_usernames', ['identifier' => 'wallet_fixture']);
+    }
+
+    public function test_permanent_deletion_rejects_admin_and_active_target(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create();
+        $handler = app(AdminForceDeleteUserHandler::class);
+
+        try {
+            $handler->handle($actor, $target->id, $target->username, 'Secret#pass123', 'Проверка активного аккаунта.');
+            $this->fail('An active target must not be permanently deleted.');
+        } catch (UserCannotBeChangedException) {
+            $this->assertNotSoftDeleted('users', ['id' => $target->id]);
+        }
+
+        $ordinaryAdmin = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::ADMIN,
+            'status' => UserStatusEnum::CONFIRMED,
+            'password' => 'Secret#pass123',
+        ]);
+        $target->delete();
+        $this->expectException(UserCannotBeChangedException::class);
+        $handler->handle($ordinaryAdmin, $target->id, $target->username, 'Secret#pass123', 'Проверка полномочий аккаунта.');
+    }
+}
