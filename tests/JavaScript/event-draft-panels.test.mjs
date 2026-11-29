@@ -81,9 +81,9 @@ test('split date and time retain canonical starts_at, validate partial values an
     const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start};
     mountDraftStartFields({querySelector:()=>({querySelector:key=>selectors[key]})});
     assert.equal(date.value,'2026-12-01');assert.equal(time.value,'19:00');
-    assert.equal(date.required,true);assert.equal(time.required,true);
+    assert.equal(date.required,true);assert.equal(time.required,false);
     time.value='';time.dispatchEvent(new Event('input'));
-    assert.equal(start.value,'');assert.equal(date.value,'2026-12-01');assert.equal(time.required,true);
+    assert.equal(start.value,'2026-12-01');assert.equal(date.value,'2026-12-01');assert.equal(time.required,false);
     time.value='20:30';time.dispatchEvent(new Event('change'));
     assert.equal(start.value,'2026-12-01T20:30');
     start.value='2026-12-02T18:15';start.dispatchEvent(new Event('input'));
@@ -125,9 +125,9 @@ test('quick date leaves time untouched, syncs starts_at and focuses time',()=>{
     const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start,'[data-draft-today]':button};
     let now=new Date('2026-11-29T20:29:00Z');
     mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'Europe/Moscow'},querySelector:key=>selectors[key]})},{now:()=>now});
-    assert.equal(button.textContent,'Сегодня');
+    assert.equal(button.textContent,'Сегодня');assert.equal(button.hidden,false);
     button.dispatchEvent(new Event('click'));
-    assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'');assert.equal(time.required,true);assert.equal(time.focused,true);
+    assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'2026-11-29');assert.equal(time.required,false);assert.equal(time.focused,true);assert.equal(button.hidden,true);
     time.value='18:15';time.dispatchEvent(new Event('input'));
     now=new Date('2026-11-29T20:30:00Z');
     button.dispatchEvent(new Event('focus'));
