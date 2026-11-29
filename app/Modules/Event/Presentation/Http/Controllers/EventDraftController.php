@@ -43,14 +43,30 @@ final class EventDraftController extends Controller
                 return $draft;
             }
             abort_unless($draft->isPreparationDraft(), 409);
-            $sections = $request->validate(['sections' => ['required', 'array:base,schedule,participants,pricing,rental,settings'],
-                'sections.*' => ['array']])['sections'];
+            $sections = $request->validate(['sections' => ['sometimes', 'array:base,schedule,participants,pricing,rental,settings'],
+                'sections.*' => ['array']])['sections'] ?? [];
             $editor->publish($draft, $actor, $sections);
             return $draft;
         }, 3);
 
         return response()->json(['event_url' => route('events.show', $published->routeIdentifier())])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function check(Request $request, string $event, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
+    {
+        $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $sections = $request->validate(['sections' => ['sometimes', 'array:base,schedule,participants,pricing,settings'], 'sections.*' => ['array']])['sections'] ?? [];
+        // Simulate the same section application, roll back every write, never publish.
+        DB::beginTransaction();
+        try {
+            $draft = $this->owned($event, $actor);
+            abort_unless($draft->isPreparationDraft(), 409);
+            $errors = $editor->publicationErrors($draft, $editor->applySections($draft, $actor, $sections));
+        } finally {
+            DB::rollBack();
+        }
+        return response()->json(['errors' => $errors], $errors === [] ? 200 : 422)->header('Cache-Control', 'private, no-store');
     }
 
     private function owned(string $identifier, Actor $actor): Event
