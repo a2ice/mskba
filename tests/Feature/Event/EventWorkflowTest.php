@@ -412,12 +412,15 @@ final class EventWorkflowTest extends TestCase
         $this->actingAs($user)
             ->get(route('events.create'))
             ->assertOk()
-            ->assertSee('data-venue-selector', false)
-            ->assertSee('data-venue-selector-input', false)
-            ->assertSee('data-venue-selector-clear', false)
-            ->assertSee('data-venue-map-selector-open', false)
-            ->assertSee('data-venue-preview-open', false)
-            ->assertSee('Начните вводить название, улицу, метро или тег...');
+            ->assertSee('data-event-draft-venue-root', false)
+            ->assertSee('data-quick-venue-selector', false)
+            ->assertSee('data-quick-venue-search', false)
+            ->assertSee('data-quick-venue-clear', false)
+            ->assertSee('data-quick-venue-map-open', false)
+            ->assertSee('data-quick-venue-map-preview', false)
+            ->assertSee('Название, адрес или метро')
+            ->assertSee('data-draft-save-all', false)
+            ->assertSee('data-draft-publish', false);
 
         $this->actingAs($user)->post(route('events.store'), $payload)->assertRedirect();
 
