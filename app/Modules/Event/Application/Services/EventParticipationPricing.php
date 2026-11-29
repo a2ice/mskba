@@ -58,7 +58,7 @@ final class EventParticipationPricing
                 continue;
             }
             $price = $data[$prefix.'_price'] ?? null;
-            $comment = trim((string) ($data[$prefix.'_comment'] ?? ''));
+            $comment = trim((string) ($data[$prefix.'_comment'] ?? ($event?->cost_inclusions[$key]['comment'] ?? '')));
             $items[$key] = [
                 'price' => $price === null || $price === '' ? null : (string) $price,
                 'comment' => $comment === '' ? null : $comment,
