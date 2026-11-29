@@ -65,9 +65,24 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
         }
         return payload;
     }
+    const creating=root.dataset.creating==='1';
+    const sections=panels=>Object.fromEntries(panels.map(panel=>[panel.dataset.draftPanel,values(panel)]));
+    async function create(panels,publish){
+        const all=sections(panels);
+        const payload=await request(root.dataset.createUrl,'POST',{event_request_id:field('event_request_id').value,title:all.base.title,type:all.base.type,sections:all,publish});
+        if(payload.event_url)location.assign(payload.event_url);
+        return payload;
+    }
     root.addEventListener('submit',event=>event.preventDefault());
     mountEventDraftPanels(root,{
+        initialCheck:root.dataset.checkOnLoad==='1',
+        check:creating?null:panels=>request(root.dataset.checkUrl,'POST',{sections:sections(panels)}),
+        saveDraft:creating?panels=>create(panels,false):null,
         async saveSection(panel){
+            if(creating){
+                if(panel.dataset.draftPanel==='participants')root.dispatchEvent(new CustomEvent('mskba:event-capacity-applied',{detail:{capacity:values(panel).max_participants}}));
+                return {summary:'Заполнено · не сохранено на сервере'};
+            }
             const response=await request(root.dataset.saveUrl.replace('__SECTION__',panel.dataset.draftPanel),'PATCH',values(panel));
             if(!response.errors){
                 if(typeof response.summary!=='string'||!Number.isFinite(Number(response.version))){
@@ -79,7 +94,8 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
             return response;
         },
         async publish(panels){
-            const payload=await request(root.dataset.publishUrl,'POST',{sections:Object.fromEntries(panels.map(panel=>[panel.dataset.draftPanel,values(panel)]))});
+            if(creating)return create(panels,true);
+            const payload=await request(root.dataset.publishUrl,'POST',{sections:sections(panels)});
             if(payload.event_url)location.assign(payload.event_url);
             return payload;
         },
