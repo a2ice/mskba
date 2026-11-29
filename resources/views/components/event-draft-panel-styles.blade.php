@@ -45,7 +45,7 @@
 .event-draft-panel :is(input,select,textarea)[aria-invalid=true]{border-color:var(--danger)}
 .event-draft-panels [hidden]{display:none!important}
 .event-draft-panels__footer{position:sticky;bottom:var(--event-draft-bottom-offset);z-index:10;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;background:var(--surface);min-width:0}
-.event-draft-panels__footer>[data-draft-publish]{grid-column:2;grid-row:1;justify-self:center}
+.event-draft-panels__footer>.event-draft-footer-actions{grid-column:2;grid-row:1;justify-self:center}
 .event-draft-panels__footer>[role=alert],.event-draft-panels__footer>[role=status]{grid-column:1/-1;grid-row:2;min-width:0;margin:0;text-align:center;overflow-wrap:anywhere}
 .event-draft-panels__footer :is(.button,.btn){flex-shrink:0}
 @media(max-width:768px){
@@ -54,5 +54,10 @@
 }
 body:has(.event-draft-page) .app-context-help-launcher{bottom:max(var(--app-help-bottom),var(--draft-help-clearance,0px))}
 @media(prefers-reduced-motion:reduce){.event-draft-nav{transition:none}}
-@media(max-width:639px){.event-draft-panel__title{font-size:18px;line-height:24px}.event-draft-panel__actions{flex-wrap:wrap}.event-draft-panel__actions>[role=alert]{flex:0 0 100%;text-align:left}.event-draft-panels__footer{grid-template-columns:minmax(0,1fr)}.event-draft-panels__footer>[data-draft-publish]{grid-column:1}}
+@media(max-width:639px){.event-draft-panel__title{font-size:18px;line-height:24px}.event-draft-panel__actions{flex-wrap:wrap}.event-draft-panel__actions>[role=alert]{flex:0 0 100%;text-align:left}.event-draft-panels__footer{grid-template-columns:minmax(0,1fr)}.event-draft-panels__footer>.event-draft-footer-actions{grid-column:1}}
+
+.event-draft-notice>p{margin:0}.event-draft-notice>ul{margin:8px 0 0;padding-inline-start:24px}
+.event-draft-page .event-draft-notice[data-state=error]{border-color:var(--danger,#c52222);background:color-mix(in srgb,var(--danger,#c52222) 10%,var(--surface,#fff))}
+.event-draft-page .event-draft-notice[data-state=success]{border-color:var(--success,#23834a);background:color-mix(in srgb,var(--success,#23834a) 10%,var(--surface,#fff))}
+.event-draft-footer-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
