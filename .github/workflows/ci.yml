@@ -229,6 +229,10 @@ jobs:
         if: steps.change_scope.outputs.full_suite == 'true'
         run: node --test tests/JavaScript/venue-favorite-follow-dialogs.test.mjs tests/JavaScript/venue-cover-parallax.test.mjs
 
+      - name: Verify native date/time and shared sticky section navigation
+        if: steps.change_scope.outputs.full_suite == 'true'
+        run: node --test tests/JavaScript/event-draft-panels.test.mjs tests/JavaScript/section-scrollspy.test.mjs tests/JavaScript/venue-rental-search.test.mjs tests/JavaScript/native-datetime-controls.test.mjs
+
       - name: Validate dynamic Page Builder and theme-owned JavaScript syntax
         if: steps.change_scope.outputs.full_suite == 'true'
         run: |
