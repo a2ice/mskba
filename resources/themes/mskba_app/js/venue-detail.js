@@ -957,7 +957,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             ?.querySelector('strong')?.textContent || date;
         heading.textContent = dayBookingDialog.dataset.venueName
             ? [dayBookingDialog.dataset.venueName, dayBookingDialog.dataset.courtName].filter(Boolean).join(' · ')
-            : (rentalSearch?.readOnly ? 'Занятость · ' : rentalSearch ? 'Аренда · ' : 'Расписание · ')
+            : (previewOnly ? 'Расписание и цены · ' : rentalSearch?.readOnly ? 'Занятость · ' : rentalSearch ? 'Аренда · ' : 'Расписание · ')
             + (dayBookingDialog.dataset.courtName ? dayBookingDialog.dataset.courtName + ' · ' : '')
             + label;
         status.hidden = false;
@@ -1087,10 +1087,13 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         if (!rentalSearch || !searchHeader || !searchCourts) return;
         dayBookingDialog.classList.toggle('is-rental-search', true);
         searchHeader.hidden = false;
+        const progress=searchHeader.querySelector?.('.mskba-wizard__progress');
+        if(progress)progress.hidden=!!rentalSearch.direct;
         dayBookingDialog.classList.toggle('is-availability-view', !!rentalSearch.readOnly);
         bookingButton.hidden = !!rentalSearch.readOnly;
         searchNote.textContent = rentalSearch.note;
         searchBack.hidden = false;
+        searchBack.textContent=rentalSearch.direct?'Изменить дату':'Назад';
         markPreferredDates();
         alignPreference = true;
         searchCourts.replaceChildren();
