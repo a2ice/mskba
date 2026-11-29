@@ -117,7 +117,16 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
     };
     const syncError=panel=>{panel.querySelector('[data-draft-panel-error]').hidden=!panel.querySelector('[data-draft-error-id]');};
     const saved=(panel,yes)=>{panel.querySelector('[data-draft-saved]').hidden=!yes;};
-    const requestError=(panel,message='')=>{const node=panel.querySelector('[data-draft-request-error]');node.textContent=message;node.hidden=!message;};
+    const requestError=(panel,message='')=>{
+        const node=panel.querySelector('[data-draft-request-error]');
+        node.textContent=message;node.hidden=!message;
+        if(message)requestAnimationFrame(()=>{
+            const rect=node.getBoundingClientRect?.(),footerRect=footer.getBoundingClientRect();
+            const top=root.querySelector('[data-draft-nav]')?.getBoundingClientRect().bottom??0;
+            if(rect&&(rect.top<top||rect.bottom>Math.min(window.innerHeight,footerRect.top>0?footerRect.top:window.innerHeight)))node.scrollIntoView({block:'center',behavior:scrollOptions().behavior});
+        });
+    };
+    const failureMessage=(error,fallback)=>error?.userFacing?error.message:fallback;
     const globalMessage=(message='')=>{globalError.textContent=message;globalError.hidden=!message;};
     const reveal=(panel,field)=>{
         panel.open=true;
@@ -136,7 +145,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         syncError(panel);
         return panel.querySelector('[data-draft-error-id]');
     };
-    function displayServerErrors(errors={}){
+    function displayServerErrors(errors={},sourcePanel=null){
         let first=null;
         for(const panel of panels){
             for(const field of controls(panel)){
@@ -147,7 +156,10 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
             syncError(panel);
         }
         if(first)reveal(first.panel,first.field);
-        else globalMessage('Не удалось сохранить данные. Проверьте форму и повторите попытку.');
+        else {
+            const message=Object.values(errors).flat().find(value=>typeof value==='string')||'Проверьте форму и повторите попытку.';
+            if(sourcePanel){saved(sourcePanel,false);requestError(sourcePanel,message);}else globalMessage(message);
+        }
         return Boolean(first);
     }
     function setBusy(value){
@@ -176,13 +188,13 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
                 const pending=saveSection(panel);
                 setBusy(true);
                 const result=await pending;
-                if(result?.errors){setBusy(false);displayServerErrors(result.errors);return;}
+                if(result?.errors){setBusy(false);displayServerErrors(result.errors,panel);return;}
                 for(const key of (result?.invalidated||[])){const other=panels.find(p=>p.dataset.draftPanel===key);if(other)saved(other,false);}
                 if(result?.summary!==undefined)panel.querySelector('[data-draft-summary]').textContent=result.summary;
                 saved(panel,true);panel.open=false;
                 const next=panels[index+1];
                 if(next)reveal(next);else requestAnimationFrame(()=>{publishButton.focus({preventScroll:true});footer.scrollIntoView(scrollOptions());});
-            }catch{requestError(panel,'Не удалось сохранить данные. Повторите попытку.');}
+            }catch(error){setBusy(false);saved(panel,false);requestError(panel,failureMessage(error,'Не удалось сохранить данные. Проверьте соединение и повторите попытку.'));}
             finally{setBusy(false);}
         });
     }
@@ -192,7 +204,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         for(const panel of panels){const field=validate(panel,true);if(field){saved(panel,false);first??={panel,field};}}
         if(first){reveal(first.panel,first.field);return;}
         try{const pending=publish(panels);setBusy(true);const result=await pending;if(result?.errors){setBusy(false);displayServerErrors(result.errors);}}
-        catch{globalMessage('Не удалось опубликовать мероприятие. Повторите попытку.');}
+        catch(error){globalMessage(failureMessage(error,'Не удалось опубликовать мероприятие. Проверьте соединение и повторите попытку.'));}
         finally{setBusy(false);}
     });
 }
