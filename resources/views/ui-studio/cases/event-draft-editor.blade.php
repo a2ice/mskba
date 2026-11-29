@@ -37,7 +37,8 @@
     <p class="muted">Конец контейнера редактора. Действия ниже не закрепляются вместе с ним.</p>
 </main>
 <script type="module">
-{!! file_get_contents(resource_path('js/event-draft-panels.js')) !!}
+{!! file_get_contents(resource_path('js/components/section-scrollspy.js')) !!}
+{!! preg_replace('/^import[^\n]*\n/m', '', file_get_contents(resource_path('js/event-draft-panels.js'))) !!}
 const root=document.querySelector('[data-draft-editor]');
 root.addEventListener('submit',event=>event.preventDefault());
 const field=name=>root.elements.namedItem(name);

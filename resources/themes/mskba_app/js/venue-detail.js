@@ -1,3 +1,4 @@
+import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from '../../../js/components/section-scrollspy.js';
 import { displayClock } from './venue-time-label.js';
 import { groupDayBookingSlots } from './venue-day-booking-groups.js';
 export { mountVenueDayBooking };
@@ -92,13 +93,8 @@ if (sectionNav) {
 
     function updateActiveSection() {
         scheduled = false;
-        const threshold = navOffset() + 16;
-        const visibleSections = sections.filter(section => section && !section.hidden);
-        let active = visibleSections[0];
-        for (const section of visibleSections) {
-            if (section.getBoundingClientRect().top <= threshold) active = section;
-            else break;
-        }
+        const threshold = sectionActivationLine(navOffset(), visibleContentBottom(window, document));
+        const active = activeSectionAt(sections, threshold, isDocumentEnd(window, document));
         links.forEach((link, index) => {
             if (sections[index] === active) link.setAttribute('aria-current', 'location');
             else link.removeAttribute('aria-current');
