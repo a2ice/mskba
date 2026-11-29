@@ -11,8 +11,10 @@
     </header>
     <div class="mskba-modal__body mskba-scroll event-game-editor__body">
         <p>Вы уверены, что хотите удалить игру из мероприятия?</p>
+        @if($planShowGameDetails ?? true)
         <strong data-game-plan-delete-name></strong>
         <p class="event-game-editor__hint" data-game-plan-delete-info></p>
+        @endif
         <div data-game-cancel-options hidden>
             <p>На эту игру уже были отправлены приглашения или сформирован состав. Игра будет отменена, история сохранится.</p>
             <label class="check-label"><input type="checkbox" data-game-cancel-notify checked> Уведомить приглашённых участников</label>
