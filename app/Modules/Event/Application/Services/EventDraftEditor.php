@@ -151,7 +151,8 @@ final class EventDraftEditor
         return $this->summary($draft, $section);
     }
 
-    public function publish(Event $draft, Actor $actor, array $sections): void
+    /** Shared section validation for full-page creation and publication. */
+    public function applySections(Event $draft, Actor $actor, array $sections): array
     {
         $errors = [];
         foreach (['base', 'schedule', 'participants', 'pricing', 'rental', 'settings'] as $section) {
@@ -166,6 +167,18 @@ final class EventDraftEditor
                 $draft->refresh();
             }
         }
+        return $errors;
+    }
+
+    /** Validate the current aggregate without publication or side effects. */
+    public function publicationErrors(Event $draft, array $errors = []): array
+    {
+        if (mb_strlen(trim((string) $draft->title)) < 2 || mb_strlen((string) $draft->title) > 150) {
+            $errors['title'] ??= ['Укажите название мероприятия.'];
+        }
+        if (! in_array($draft->type?->value, EventTypeEnum::creatableValues(), true)) {
+            $errors['type'] ??= ['Выберите тип мероприятия.'];
+        }
         // Keep the existing published-event contract: scheduled, venue-backed
         // events. The creation dialog and section saves permit missing values.
         if ($draft->venue_id === null || ! $draft->venue?->isPubliclyVisible()) {
@@ -177,13 +190,23 @@ final class EventDraftEditor
         if ($draft->is_paid && (! $draft->total_cost_minor || ! $draft->participant_cost_minor)) {
             $errors['total_cost'] ??= ['Укажите стоимость платного мероприятия.'];
         }
+        $visibility = $draft->draft_visibility ?? EventVisibilityEnum::PUBLIC;
+        if (($draft->draft_telegram_chat_ids ?? []) !== [] && $visibility !== EventVisibilityEnum::PUBLIC) {
+            $errors['publish_to_telegram'] ??= ['Для публикации в соцсетях мероприятие должно быть открытым.'];
+        }
+        if ($draft->venue_court_id !== null && ! $draft->venue?->courts()->whereKey($draft->venue_court_id)->exists()) {
+            $errors['venue_court_id'] ??= ['Зал не относится к выбранной площадке.'];
+        }
+        return $errors;
+    }
+
+    public function publish(Event $draft, Actor $actor, array $sections): void
+    {
+        $errors = $this->publicationErrors($draft, $this->applySections($draft, $actor, $sections));
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
         $visibility = $draft->draft_visibility ?? EventVisibilityEnum::PUBLIC;
-        if (($draft->draft_telegram_chat_ids ?? []) !== [] && $visibility !== EventVisibilityEnum::PUBLIC) {
-            throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
-        }
         $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null])->save();
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
