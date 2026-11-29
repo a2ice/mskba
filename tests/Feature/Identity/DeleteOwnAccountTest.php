@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Identity;
 
+use App\Modules\Contact\Application\Services\ContactOwnership;
+use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
+use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -67,5 +70,46 @@ final class DeleteOwnAccountTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->get(route('users.id.show', $canonical->id))->assertNotFound();
         $this->get(route('users.show', 'removed_member'))->assertNotFound();
+    }
+
+    public function test_deletion_releases_verified_and_historical_email_claims_for_new_identity(): void
+    {
+        $canonical = User::factory()->create();
+        $alias = User::factory()->create(['canonical_user_id' => $canonical->id]);
+        $email = $canonical->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'deletion-release@example.org',
+            'verified_at' => now(),
+            'is_primary' => true,
+            'is_public' => true,
+        ]);
+        $historical = $alias->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'deletion-history@example.org',
+            'verified_at' => now(),
+        ]);
+        $historical->delete();
+        $newUser = User::factory()->create();
+
+        $this->actingAs($canonical)->delete(route('account.destroy'))
+            ->assertRedirect(route('welcome'));
+
+        foreach ([$email, $historical] as $contact) {
+            $saved = Contact::withTrashed()->findOrFail($contact->id);
+            $this->assertNull($saved->verified_at);
+            $this->assertFalse($saved->ownership_reserved);
+            $this->assertFalse($saved->is_primary);
+            $this->assertFalse($saved->is_public);
+            app(ContactOwnership::class)->assertAvailable(
+                ContactTypeEnum::EMAIL, $saved->value, [$newUser->id],
+            );
+        }
+        $this->assertSoftDeleted('contacts', ['id' => $historical->id]);
+        $replacement = $newUser->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => $email->value,
+        ]);
+        app(ContactOwnership::class)->claim($replacement);
+        $this->assertNotNull($replacement->refresh()->verified_at);
     }
 }
