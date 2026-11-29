@@ -169,7 +169,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
         if(!first){open(true,prefill);return;}
         const criteria={from:date,to:date,fromTime:prefill.time||'00:00',toTime:'23:59'};
         result.dispatchEvent(new CustomEvent('mskba:rental-search',{detail:{
-            criteria,readOnly,courts:choices,courtId:first.id,date,
+            criteria,readOnly,courts:choices,courtId:first.id,date,direct:true,
             applyPrice:allowApply?onApplyPrice:null,
             note:allowApply?'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.':'Просмотр расписания и цен.',
             filterSlots:data=>rangeSlots(data,criteriaForDay(data.date,criteria)),
