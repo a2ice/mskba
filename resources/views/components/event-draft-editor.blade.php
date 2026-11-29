@@ -14,8 +14,10 @@
     $courts = $venues->mapWithKeys(fn($place)=>[(string)$place->id=>$place->courts->map(fn($court)=>['id'=>$court->id,'name'=>$court->name])->values()]);
     $rentalPolicies = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->whereIn('venue_id',$venues->modelKeys())->where('active_marker',true)->get()->keyBy('venue_id');
     $scheduleService = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
-    $priceVenueIds = $venues->filter(fn($place)=>($policy=$rentalPolicies->get($place->id)) !== null
-        && $place->courts->contains(fn($court)=>$scheduleService->bookingEnabled($place,$court,policy:$policy)))->values()->modelKeys();
+    $priceVenueIds = $venues->filter(fn($place)=>$place->courts->isNotEmpty())->values()->modelKeys();
+    $bookingCourts = $venues->mapWithKeys(fn($place)=>[(string)$place->id => ($policy=$rentalPolicies->get($place->id)) !== null
+        ? $place->courts->filter(fn($court)=>$scheduleService->bookingEnabled($place,$court,policy:$policy))->values()->modelKeys()
+        : []]);
     $estimate = $event->draft_rental_estimate ?? [];
     $linkedBooking = $event->sourceBooking ?? $event->booking;
     $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
@@ -35,7 +37,7 @@
         @if($quickApp) data-app-draft @endif novalidate
         data-save-url="{{ route('events.drafts.save', ['event'=>$event->routeIdentifier(),'section'=>'__SECTION__']) }}"
         data-publish-url="{{ route('events.drafts.publish',$event->routeIdentifier()) }}"
-        data-price-venues='@json($priceVenueIds)' data-has-booking="{{ $linkedBooking ? '1' : '0' }}"
+        data-price-venues='@json($priceVenueIds)' data-booking-courts='@json($bookingCourts)' data-has-booking="{{ $linkedBooking ? '1' : '0' }}"
         data-version="{{ $event->participation_confirmation_version }}"
         data-quote-url="{{ route('events.booking.quote',$event->routeIdentifier()) }}"
         data-price-preview-url="{{ route('venues.show', '__VENUE__-preview') }}"
@@ -56,6 +58,11 @@
             <div class="field-group" data-draft-court-field @if(!$event->venue_id) hidden @endif><label for="draft-court">Зал или корт</label>
                 <span class="select-control"><select class="form-control" id="draft-court" name="venue_court_id" data-selected="{{ $event->venue_court_id }}"><option value="">Любой зал</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
             @include('components.event-draft-schedule-fields',['draftStart'=>$event->starts_at?->setTimezone($timezone)->format('Y-m-d\TH:i') ?? '', 'draftDuration'=>$duration])
+            <div class="field-group">
+                <button type="button" class="quick-event-dialog__venue-map-link" data-draft-schedule-preview hidden>Посмотреть расписание и цены</button>
+                <p class="error" role="alert" data-draft-schedule-preview-error hidden></p>
+                <p class="muted" role="status" data-draft-schedule-preview-result hidden></p>
+            </div>
             @include('components.event-time-comment-fields',['timeCommentEvent'=>$event])
         </x-event-draft-panel>
         <x-event-draft-panel key="participants" title="Участники" :summary="$draftEditor->summary($event,'participants')" :saved="in_array('participants',$savedSections)">
