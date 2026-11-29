@@ -116,8 +116,8 @@
 .form-control:is([type='date'], [type='time'], [type='datetime-local'])::-webkit-date-and-time-value {
     display: flex;
     align-items: center;
-    min-width: 100%;
-    min-height: 100%;
+    min-width: 0;
+    min-height: 1.5em;
     text-align: left;
 }
 

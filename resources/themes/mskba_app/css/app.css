@@ -59,6 +59,7 @@
 @import './mobile-context-filters.css';
 @import './site-search.css';
 @import './participants-catalog.css';
+@import '../../../css/native-datetime-controls.css';
 
 .app-shell { min-height: 100dvh; }
 
