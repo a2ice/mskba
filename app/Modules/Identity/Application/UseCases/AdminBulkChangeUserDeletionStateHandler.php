@@ -2,6 +2,8 @@
 
 namespace App\Modules\Identity\Application\UseCases;
 
+use App\Modules\Audit\Domain\Models\AuditLog;
+use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\UserDeletionContactRelease;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
@@ -12,12 +14,13 @@ use Illuminate\Support\Facades\DB;
 final class AdminBulkChangeUserDeletionStateHandler
 {
     /** @param array<int> $userIds */
-    public function delete(?User $actor, array $userIds): int
+    public function delete(?User $actor, array $userIds, ?string $reason = null): int
     {
-        $actor = $actor?->canonical();
+        $actor = $actor?->canonical()?->fresh();
         $this->assertSuperadmin($actor);
+        $reason = $this->reason($reason);
 
-        return DB::transaction(function () use ($actor, $userIds): int {
+        return DB::transaction(function () use ($actor, $userIds, $reason): int {
             $release = app(UserDeletionContactRelease::class);
             $snapshot = $release->lockOwnership($userIds);
             $users = User::query()->whereKey($userIds)->orderBy('id')->lockForUpdate()->get();
@@ -46,11 +49,12 @@ final class AdminBulkChangeUserDeletionStateHandler
 
             $release->releaseLocked($userIds, $snapshot);
 
-            $users->each(function (User $user): void {
+            $users->each(function (User $user) use ($actor, $reason): void {
                 // Administrative deletion never grants self-service restoration.
                 $user->forceFill(['self_deleted_at' => null, 'remember_token' => null])->save();
                 $user->tokens()->delete();
                 $user->delete();
+                $this->audit($actor, $user, 'admin_user_soft_deleted', $reason);
             });
 
             return $users->count();
@@ -58,12 +62,13 @@ final class AdminBulkChangeUserDeletionStateHandler
     }
 
     /** @param array<int> $userIds */
-    public function restore(?User $actor, array $userIds): int
+    public function restore(?User $actor, array $userIds, ?string $reason = null): int
     {
-        $actor = $actor?->canonical();
+        $actor = $actor?->canonical()?->fresh();
         $this->assertSuperadmin($actor);
+        $reason = $this->reason($reason);
 
-        return DB::transaction(function () use ($actor, $userIds): int {
+        return DB::transaction(function () use ($actor, $userIds, $reason): int {
             $users = User::query()->onlyTrashed()->whereKey($userIds)->orderBy('id')->lockForUpdate()->get();
             if ($users->count() !== count(array_unique(array_map('intval', $userIds)))) {
                 throw new UserCannotBeChangedException('Один из выбранных аккаунтов не найден.');
@@ -77,21 +82,50 @@ final class AdminBulkChangeUserDeletionStateHandler
                 }
             }
 
-            $users->each(function (User $user): void {
+            $users->each(function (User $user) use ($actor, $reason): void {
                 $user->forceFill([
                     'self_deleted_at' => null,
                     'status' => $user->isBlocked() ? UserStatusEnum::BLOCKED : UserStatusEnum::UNCONFIRMED,
                 ]);
                 $user->restore();
+                $this->audit($actor, $user, 'admin_user_restored', $reason);
             });
 
             return $users->count();
         });
     }
 
+    private function reason(?string $reason): string
+    {
+        if ($reason === null) {
+            return 'Административная операция через существующий интерфейс.';
+        }
+
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 10 || mb_strlen($reason) > 500) {
+            throw new UserCannotBeChangedException('Укажите основание от 10 до 500 символов.');
+        }
+
+        return $reason;
+    }
+
+    private function audit(User $actor, User $target, string $event, string $reason): void
+    {
+        AuditLog::query()->create([
+            'actor_id' => app(CurrentActorResolver::class)->resolve($actor, null)?->id,
+            'auditable_type' => User::class,
+            'auditable_id' => $target->id,
+            'event' => $event,
+            'old_values' => [],
+            'new_values' => [],
+            'metadata' => ['reason' => $reason, 'actor_user_id' => $actor->id],
+        ]);
+    }
+
     private function assertSuperadmin(?User $actor): void
     {
-        if (! $actor?->isConfirmed() || ! $actor->hasSystemRole(UserSystemRoleEnum::SUPERADMIN)) {
+        if (! $actor?->isConfirmed() || $actor->trashed() || $actor->isBlocked()
+            || ! $actor->hasSystemRole(UserSystemRoleEnum::SUPERADMIN)) {
             throw new UserCannotBeChangedException('Доступ запрещен.');
         }
     }
