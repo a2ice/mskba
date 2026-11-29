@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountEventDraftPanels,mountDraftStartFields} from '../../resources/js/event-draft-panels.js';
+import {mountEventDraftPanels,mountDraftStartFields,draftStartOneHourAhead} from '../../resources/js/event-draft-panels.js';
 
 function fixture(withNav=false){
     const nodes=new Map();
@@ -105,4 +105,10 @@ test('navigation opens the selected panel without closing independent open panel
         assert.equal(second.panel.scrolled,true);
         assert.deepEqual(f.calls,[]);
     }finally{f.restore();}
+});
+
+test('today adds one real hour in event timezone including midnight rollover',()=>{
+    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T07:27:00Z'),'Europe/Moscow'),'2026-11-29T11:27');
+    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T20:45:00Z'),'Europe/Moscow'),'2026-11-30T00:45');
+    assert.equal(draftStartOneHourAhead(new Date('2026-11-29T20:45:00Z'),'Asia/Yekaterinburg'),'2026-11-30T02:45');
 });
