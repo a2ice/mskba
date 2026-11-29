@@ -844,6 +844,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware('throttle:10,1')->name('events.drafts.store');
         Route::patch('/{event}/draft/{section}', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'save'])
             ->where('section', 'base|schedule|participants|pricing|rental|settings')->name('events.drafts.save');
+        Route::post('/{event}/draft/check', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'check'])
+            ->middleware('throttle:60,1')->name('events.drafts.check');
         Route::post('/{event}/draft/publish', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'publish'])
             ->middleware('throttle:10,1')->name('events.drafts.publish');
         Route::post('/{event}/schedule-preferences', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'schedule'])
