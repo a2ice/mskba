@@ -88,12 +88,15 @@ function mountDraftNavigation(root,panels,footer,reveal){
 }
 
 // Interaction only; caller owns persistence, authorization, and publication.
-export function mountEventDraftPanels(root,{saveSection,publish}){
+export function mountEventDraftPanels(root,{saveSection,publish,saveDraft=null,check=null,initialCheck=false}){
     mountDraftStartFields(root);
     const panels=[...root.querySelectorAll('[data-draft-panel]')];
     const footer=root.querySelector('[data-draft-footer]');
     const publishButton=footer.querySelector('[data-draft-publish]');
     const globalError=footer.querySelector('[data-draft-global-error]');
+    const saveDraftButton=root.querySelector('[data-draft-save-all]');
+    const notice=root.parentElement?.querySelector('[data-draft-notice]');
+    let checking=false, checkTimer, revision=0;
     const controlSelector='input:not([type=hidden]),select,textarea,button[data-draft-error-field]';
     let busy=false, errorSerial=0;
     const scrollOptions=()=>({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
@@ -146,7 +149,18 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         syncError(panel);
         return panel.querySelector('[data-draft-error-id]');
     };
-    function displayServerErrors(errors={},sourcePanel=null){
+    function updateNotice(messages=[]){
+        if(!notice)return;
+        checking=true;
+        const list=notice.querySelector('[data-draft-notice-errors]');
+        const text=notice.querySelector('[data-draft-notice-text]');
+        const unique=[...new Set(messages)];
+        notice.dataset.state=unique.length?'error':'success';
+        text.textContent=unique.length?'В черновике обнаружены ошибки или необходимые данные не заполнены:':'Черновик заполнен корректно, можно публиковать.';
+        list.replaceChildren(...unique.map(message=>{const li=document.createElement('li');li.textContent=message;return li;}));
+        list.hidden=!unique.length;
+    }
+    function displayServerErrors(errors={},sourcePanel=null,focus=true){
         let first=null;
         const mapped=new Set();
         for(const panel of (sourcePanel?[sourcePanel]:panels)){
@@ -163,18 +177,35 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         }
         const allMessages=Object.values(errors).flat().filter(value=>typeof value==='string');
         const unmapped=Object.entries(errors).filter(([name])=>!mapped.has(name)).flatMap(([,messages])=>messages).filter(value=>typeof value==='string');
+        if(!sourcePanel)updateNotice(allMessages);
         if(sourcePanel){
             saved(sourcePanel,false);
             requestError(sourcePanel,[...new Set(unmapped.length?unmapped:allMessages)].join(' ')||'Проверьте форму и повторите попытку.',!first);
         }else if(unmapped.length)globalMessage([...new Set(unmapped)].join(' '));
         else if(!first)globalMessage('Проверьте форму и повторите попытку.');
-        if(first)reveal(first.panel,first.field);
+        if(first&&focus)reveal(first.panel,first.field);
         return Boolean(first);
+    }
+    function scheduleCheck(immediate=false){
+        if(!checking||!check)return;
+        const current=++revision;
+        clearTimeout(checkTimer);
+        checkTimer=setTimeout(async()=>{
+            if(busy){scheduleCheck();return;}
+            try{
+                const result=await check(panels);
+                if(current!==revision)return;
+                for(const panel of panels){for(const field of controls(panel))clearError(field);syncError(panel);}
+                globalMessage();
+                if(Object.keys(result?.errors||{}).length)displayServerErrors(result.errors,null,immediate);
+                else updateNotice();
+            }catch(error){if(current===revision)updateNotice([failureMessage(error,'Не удалось проверить черновик. Повторите попытку.')]);}
+        },immediate?0:450);
     }
     function setBusy(value){
         busy=value;
         root.setAttribute('aria-busy',String(value));
-        for(const button of root.querySelectorAll('[data-draft-apply],[data-draft-publish]'))button.disabled=value;
+        for(const button of root.querySelectorAll('[data-draft-apply],[data-draft-publish],[data-draft-save-all]'))button.disabled=value;
         for(const panel of panels)panel.querySelector('.event-draft-panel__body').inert=value;
     }
     for(const [index,panel] of panels.entries()){
@@ -183,7 +214,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
             if(!field.matches?.('input,select,textarea'))return;
             clearError(field);
             for(const visible of controls(panel))if(errorKey(visible)===field.name)clearError(visible);
-            syncError(panel);saved(panel,false);requestError(panel);
+            syncError(panel);saved(panel,false);requestError(panel);scheduleCheck();
             if(panel.dataset.draftPanel==='schedule'){const rental=panels.find(p=>p.dataset.draftPanel==='rental');if(rental)saved(rental,false);}
             if(field.name==='max_participants'){const pricing=panels.find(p=>p.dataset.draftPanel==='pricing');if(pricing&&root.querySelector('[name=is_paid]')?.value==='1'&&root.querySelector('[name=participant_cost_auto]')?.value==='1')saved(pricing,false);}
         };
@@ -200,7 +231,7 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
                 if(result?.errors){setBusy(false);displayServerErrors(result.errors,panel);return;}
                 for(const key of (result?.invalidated||[])){const other=panels.find(p=>p.dataset.draftPanel===key);if(other)saved(other,false);}
                 if(result?.summary!==undefined)panel.querySelector('[data-draft-summary]').textContent=result.summary;
-                saved(panel,true);panel.open=false;
+                saved(panel,true);panel.open=false;scheduleCheck();
                 const next=panels[index+1];
                 if(next)reveal(next);else requestAnimationFrame(()=>{publishButton.focus({preventScroll:true});footer.scrollIntoView(scrollOptions());});
             }catch(error){setBusy(false);saved(panel,false);requestError(panel,failureMessage(error,'Не удалось сохранить данные. Проверьте соединение и повторите попытку.'));}
@@ -211,9 +242,23 @@ export function mountEventDraftPanels(root,{saveSection,publish}){
         if(busy)return;globalMessage();
         let first=null;
         for(const panel of panels){const field=validate(panel,true);if(field){saved(panel,false);panel.open=true;first??={panel,field};}}
-        if(first){reveal(first.panel,first.field);return;}
+        if(first){
+            const messages=panels.flatMap(panel=>controls(panel).filter(field=>field.dataset.draftErrorId).map(field=>document.getElementById(field.dataset.draftErrorId)?.textContent||'Заполните обязательные поля.'));
+            updateNotice(messages);reveal(first.panel,first.field);return;
+        }
         try{const pending=publish(panels);setBusy(true);const result=await pending;if(result?.errors){setBusy(false);displayServerErrors(result.errors);}}
         catch(error){globalMessage(failureMessage(error,'Не удалось опубликовать мероприятие. Проверьте соединение и повторите попытку.'));}
         finally{setBusy(false);}
     });
+    if(saveDraftButton&&saveDraft)saveDraftButton.addEventListener('click',async()=>{
+        if(busy)return;globalMessage();
+        let first=null;
+        for(const panel of panels){const field=validate(panel);if(field){panel.open=true;first??={panel,field};}}
+        if(first){reveal(first.panel,first.field);return;}
+        try{const pending=saveDraft(panels);setBusy(true);const result=await pending;if(result?.errors){setBusy(false);displayServerErrors(result.errors);}}
+        catch(error){globalMessage(failureMessage(error,'Не удалось сохранить черновик. Повторите попытку.'));}
+        finally{setBusy(false);}
+    });
+    if(initialCheck){checking=true;scheduleCheck(true);}
+
 }
