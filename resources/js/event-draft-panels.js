@@ -16,11 +16,11 @@ export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     if(!group)return;
     const date=group.querySelector('[data-draft-date]'),time=group.querySelector('[data-draft-time]'),start=group.querySelector('[data-draft-start-value]');
     let updatingParts=false;
-    function requirements(){date.required=Boolean(time.value);time.required=Boolean(date.value);}
+    function requirements(){date.required=Boolean(time.value);time.required=false;const button=group.querySelector('[data-draft-today]');if(button)button.hidden=Boolean(date.value);}
     function fromStart(){date.value=start.value.slice(0,10);time.value=start.value.slice(11,16);requirements();}
     function fromParts(){
         requirements();
-        start.value=date.value&&time.value?date.value+'T'+time.value:'';
+        start.value=date.value?(time.value?date.value+'T'+time.value:date.value):'';
         updatingParts=true;
         try{start.dispatchEvent(new Event('input',{bubbles:true}));}finally{updatingParts=false;}
     }
@@ -28,7 +28,7 @@ export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     const quickDate=group.querySelector('[data-draft-today]');
     if(quickDate){
         const choice=()=>draftQuickDate(now(),group.dataset?.draftTimezone||'Europe/Moscow');
-        const refresh=()=>{const current=choice();quickDate.textContent=current.label;return current;};
+        const refresh=()=>{const current=choice();quickDate.textContent=current.label;quickDate.hidden=Boolean(date.value);return current;};
         refresh();
         quickDate.addEventListener('click',()=>{
             date.value=refresh().date;
