@@ -37,9 +37,11 @@ final class DeleteOwnAccountHandler
 
             $users->each(function (User $account) use ($canonicalId): void {
                 // Preserve origin of the deletion, not a public restoration right.
+                $account->forceFill(['remember_token' => null]);
                 if ((int) $account->id === $canonicalId) {
-                    $account->forceFill(['self_deleted_at' => now()])->save();
+                    $account->forceFill(['self_deleted_at' => now()]);
                 }
+                $account->save();
                 $account->tokens()->delete();
                 $account->delete();
             });
