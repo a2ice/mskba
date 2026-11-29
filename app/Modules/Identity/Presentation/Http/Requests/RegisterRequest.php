@@ -214,7 +214,18 @@ class RegisterRequest extends FormRequest
     private function caseInsensitiveUniqueUsernameRule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail): void {
-            if (is_string($value) && ! app(UsernameSuggestionService::class)->isAvailable($value)) {
+            if (! is_string($value)) {
+                return;
+            }
+
+            try {
+                $normalized = UsernameVO::fromString($value)->value;
+            } catch (InvalidIdentityValueException) {
+                // Leave syntax validation to domainUsernameRule.
+                return;
+            }
+
+            if (! app(UsernameSuggestionService::class)->isAvailable($normalized)) {
                 $fail('Этот логин уже занят.');
             }
         };
