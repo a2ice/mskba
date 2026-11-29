@@ -12,13 +12,7 @@
         'latitude'=>$place->location?->address?->latitude,'longitude'=>$place->location?->address?->longitude,
     ]]);
     $courts = $venues->mapWithKeys(fn($place)=>[(string)$place->id=>$place->courts->map(fn($court)=>['id'=>$court->id,'name'=>$court->name])->values()]);
-    $rentalPolicies = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->whereIn('venue_id',$venues->modelKeys())->where('active_marker',true)->get()->keyBy('venue_id');
-    $scheduleService = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
     $priceVenueIds = $venues->filter(fn($place)=>$place->courts->isNotEmpty())->values()->modelKeys();
-    $bookingCourts = $venues->mapWithKeys(fn($place)=>[(string)$place->id => ($policy=$rentalPolicies->get($place->id)) !== null
-        ? $place->courts->filter(fn($court)=>$scheduleService->bookingEnabled($place,$court,policy:$policy))->values()->modelKeys()
-        : []]);
-    $estimate = $event->draft_rental_estimate ?? [];
     $linkedBooking = $event->sourceBooking ?? $event->booking;
     $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
     $duration = $event->starts_at && $event->ends_at ? (int)$event->starts_at->diffInMinutes($event->ends_at) : 90;
@@ -28,7 +22,7 @@
 @include('components.event-quick-create-styles')
 <section class="container app-account-section__inner event-draft-page" style="padding-block:24px">
     <header class="app-account-section__heading">
-        <p><a href="{{ route('events.drafts.index') }}">← Мои черновики</a></p>
+        <p><a href="{{ route('account.my-events') }}">← Мои мероприятия</a></p>
         <h1>{{ $event->title }}</h1>
         <p class="event-draft-notice" role="note">Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p>
     </header>
@@ -37,9 +31,8 @@
         @if($quickApp) data-app-draft @endif novalidate
         data-save-url="{{ route('events.drafts.save', ['event'=>$event->routeIdentifier(),'section'=>'__SECTION__']) }}"
         data-publish-url="{{ route('events.drafts.publish',$event->routeIdentifier()) }}"
-        data-price-venues='@json($priceVenueIds)' data-booking-courts='@json($bookingCourts)' data-has-booking="{{ $linkedBooking ? '1' : '0' }}"
+        data-price-venues='@json($priceVenueIds)' data-has-booking="{{ $linkedBooking ? '1' : '0' }}"
         data-version="{{ $event->participation_confirmation_version }}"
-        data-quote-url="{{ route('events.booking.quote',$event->routeIdentifier()) }}"
         data-price-preview-url="{{ route('venues.show', '__VENUE__-preview') }}"
         data-courts='@json($courts, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
         data-venue-meta='@json($venueMeta, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
@@ -67,29 +60,11 @@
         </x-event-draft-panel>
         <x-event-draft-panel key="participants" title="Участники" :summary="$draftEditor->summary($event,'participants')" :saved="in_array('participants',$savedSections)">
             <div class="field-group"><label for="draft-capacity">Максимальное число участников</label><input class="form-control" id="draft-capacity" type="number" name="max_participants" min="2" max="500" value="{{ $event->max_participants }}" placeholder="Без ограничения"></div>
-            <input type="hidden" name="organizer_participates" value="0">
-            <label class="check-label"><input type="checkbox" name="organizer_participates" value="1" @checked($organizerParticipates)><span>Я участвую в мероприятии</span></label>
+            <input type="hidden" name="organizer_participates" value="{{ $event->max_participants ? '0' : ($organizerParticipates ? '1' : '0') }}" data-draft-organizer-fallback>
+            <label class="check-label" data-draft-organizer-toggle @if(!$event->max_participants) hidden @endif><input type="checkbox" name="organizer_participates" value="1" @checked($organizerParticipates) @disabled(!$event->max_participants)><span>Я участвую в мероприятии</span></label>
         </x-event-draft-panel>
         <x-event-draft-panel key="pricing" title="Стоимость" :summary="$draftEditor->summary($event,'pricing')" :saved="in_array('pricing',$savedSections)">
-            @include('components.event-participation-pricing-fields',['pricingEvent'=>$event,'eventRentalPriceLink'=>true])
-        </x-event-draft-panel>
-        <x-event-draft-panel key="rental" title="Аренда" :summary="$draftEditor->summary($event,'rental')" :saved="in_array('rental',$savedSections)">
-            @if($linkedBooking)
-                <p>Статус аренды: {{ $linkedBooking->status->label() }}. Для изменения места и времени сначала отмените или измените связанную аренду.</p>
-                @if($event->sourceBooking)<a class="{{ $quickSecondary }}" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>@endif
-            @elseif(config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
-                <a class="{{ $quickSecondary }}" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>
-                <p class="muted">Перед переходом примените изменения в остальных плашках.</p>
-            @endif
-            <p class="muted" data-draft-rental-description>Просмотр цен и выбор интервалов не создают бронь или заявку.</p>
-            <button type="button" class="{{ $quickSecondary }}" data-draft-rental-preview data-draft-error-field="estimated_rental_minor" hidden>Посмотреть цены и расписание</button>
-            @foreach(['estimated_rental_minor'=>'minor','estimate_venue_id'=>'venue_id','estimate_court_id'=>'court_id','estimate_starts_at'=>'starts_at','estimate_duration_minutes'=>'duration_minutes'] as $name=>$key)
-                <input type="hidden" name="{{ $name }}" value="{{ $estimate[$key] ?? '' }}">
-            @endforeach
-            <p role="status" data-draft-rental-result @if(!isset($estimate['minor'])) hidden @endif>@if(isset($estimate['minor'])) Ориентировочная стоимость: {{ number_format($estimate['minor']/100,2,',',' ') }} руб. @endif</p>
-            <p class="muted" data-draft-rental-request-hint hidden>Примените место и время. Расчёт и подтверждение заявки откроются в новой вкладке, чтобы не потерять несохранённые данные черновика.</p>
-            <button type="button" class="{{ $quickSecondary }}" data-draft-rental-request hidden>Оформить заявку на аренду</button>
-            <p class="error" role="alert" data-draft-rental-error hidden></p>
+            @include('components.event-participation-pricing-fields',['pricingEvent'=>$event,'eventRentalPriceLink'=>true,'draftPricing'=>true])
         </x-event-draft-panel>
         <x-event-draft-panel key="settings" title="Настройки" :summary="$draftEditor->summary($event,'settings')" :saved="in_array('settings',$savedSections)">
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" class="form-control" name="visibility" required>
