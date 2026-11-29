@@ -12,7 +12,7 @@ return [
         'event-draft-editor' => [
             'title' => 'Мероприятие — редактор черновика',
             'issue' => 1175,
-            'revision' => 6,
+            'revision' => 7,
             'sources' => [
                 'resources/views/ui-studio/cases/event-draft-editor.blade.php',
                 'resources/views/components/event-draft-editor.blade.php',
@@ -23,6 +23,7 @@ return [
                 'resources/views/components/event-draft-panel-styles.blade.php',
                 'resources/views/components/event-draft-section-nav.blade.php',
                 'resources/views/components/event-draft-schedule-fields.blade.php',
+                'resources/views/components/event-preliminary-datetime.blade.php',
                 'resources/views/components/event-time-comment-fields.blade.php',
                 'resources/js/event-draft-panels.js',
                 'resources/js/components/section-scrollspy.js',
