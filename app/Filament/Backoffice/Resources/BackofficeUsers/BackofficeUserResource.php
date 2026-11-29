@@ -35,6 +35,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -86,7 +87,7 @@ final class BackofficeUserResource extends Resource
     {
         $actor = auth('web')->user();
 
-        return $actor !== null && $record instanceof User
+        return $actor !== null && $record instanceof User && ! $record->trashed()
             && (SuperadminSelfEditAccess::allows($actor, $record)
                 || (app(GlobalOperationalPermissionManager::class)->mayManage($actor, $record)
                     && app(UserOperationalPermissionChecker::class)->allows($actor, Permission::EDIT_USER_PERSONAL_DATA)));
@@ -116,6 +117,9 @@ final class BackofficeUserResource extends Resource
         $actor = auth('web')->user()?->canonical();
         $role = $actor?->system_role;
         if ($role === UserSystemRoleEnum::SUPERADMIN) {
+            if (BackofficeUserDeletionActions::canSeeDeleted()) {
+                $query->withTrashed();
+            }
             return $query->where(function (Builder $query) use ($actor): void {
                 $query->whereKey($actor->id)
                     ->orWhere('system_role', '!=', UserSystemRoleEnum::SUPERADMIN->value);
@@ -390,21 +394,29 @@ final class BackofficeUserResource extends Resource
                 ->badge()->formatStateUsing(fn ($record): string => $record->system_role->label()),
             TextColumn::make('staff_title')->label('Должность')->placeholder('—'),
             TextColumn::make('status')->label('Статус')
-                ->badge()->formatStateUsing(fn ($record): string => $record->status->label()),
+                ->badge()->formatStateUsing(fn (User $record): string => $record->trashed() ? 'Удалён' : $record->status->label()),
+            TextColumn::make('deleted_at')->label('Удалён')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true)
+                ->visible(fn (): bool => BackofficeUserDeletionActions::canSeeDeleted()),
             TextColumn::make('updated_at')->label('Изменён')->dateTime('d.m.Y H:i')->sortable(),
         ])
             ->filters([
+                ...(BackofficeUserDeletionActions::canSeeDeleted() ? [
+                    TrashedFilter::make()->label('Состояние аккаунта')->placeholder('Активные')
+                        ->trueLabel('Все')->falseLabel('Удалённые'),
+                ] : []),
                 TernaryFilter::make('is_test_account')->label('Тип аккаунта')
                     ->trueLabel('Тестовые')->falseLabel('Обычные')->placeholder('Все'),
             ])
             ->defaultSort('id', 'desc')
             ->recordActions([
+                BackofficeUserDeletionActions::softDelete(),
+                BackofficeUserDeletionActions::restore(),
                 EditAction::make()->label('Редактировать')->visible(fn (User $record): bool => self::canEdit($record)),
                 Action::make('editDenied')
                     ->label('Редактировать')
                     ->icon('heroicon-o-lock-closed')
                     ->color('gray')
-                    ->visible(fn (User $record): bool => ! self::canEdit($record))
+                    ->visible(fn (User $record): bool => ! $record->trashed() && ! self::canEdit($record))
                     ->modalHeading('Нет доступа к редактированию')
                     ->modalDescription('У вас нет права для редактирования пользователя.')
                     ->modalSubmitAction(false)
