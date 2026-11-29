@@ -56,15 +56,58 @@ final class EventFirstFunnelTest extends TestCase
 
         $url = route('events.show', $draft->routeIdentifier());
         $this->get($url)->assertOk()->assertSee('Это черновик')->assertSee('Опубликовать')->assertDontSee('Пригласить команду');
-        $this->get(route('events.drafts.index'))->assertOk()->assertSee($draft->title);
+        $this->get(route('account.my-events', ['status' => 'draft']))->assertOk()->assertSee($draft->title);
         $this->get(route('events.index'))->assertOk()->assertDontSee($draft->title);
         $this->postJson(route('events.planned-games.store', $draft->routeIdentifier()), ['title' => 'Game'])->assertNotFound();
         $this->postJson(route('events.games.store', $draft->routeIdentifier()), ['title' => 'Game'])->assertNotFound();
         $this->postJson(route('events.drafts.store'), [...$payload, 'event_request_id' => (string) Str::uuid(), 'games' => [['title' => 'Game']]])->assertUnprocessable();
         $this->actingAs($other)->get($url)->assertNotFound();
-        $this->get(route('events.drafts.index'))->assertOk()->assertDontSee($draft->title);
+        $this->get(route('account.my-events', ['status' => 'draft']))->assertOk()->assertDontSee($draft->title);
         $this->patchJson(route('events.drafts.save', [$draft->routeIdentifier(), 'base']), ['title' => 'Changed', 'type' => 'game'])->assertNotFound();
         $this->postJson(route('events.drafts.publish', $draft->routeIdentifier()), ['sections' => ['base' => ['title' => 'Changed', 'type' => 'game']]])->assertNotFound();
+    }
+
+
+    public function test_date_only_draft_stays_unscheduled_and_publication_check_is_non_mutating(): void
+    {
+        $owner = $this->verifiedOrganizer();
+        $venue = $this->venue();
+        $start = $this->slots()[0]['starts_at'];
+        $date = substr($start, 0, 10);
+        $this->actingAs($owner)->postJson(route('events.drafts.store'), [
+            'event_request_id' => (string) Str::uuid(), 'type' => 'game', 'title' => 'Date only draft',
+            'venue_id' => $venue->id, 'starts_at' => $date,
+        ])->assertCreated();
+        $draft = Event::query()->sole();
+        $this->assertSame($date, $draft->draft_date->format('Y-m-d'));
+        $this->assertNull($draft->starts_at);
+        $this->assertNull($draft->ends_at);
+        $id = $draft->routeIdentifier();
+        $this->postJson(route('events.drafts.publish', $id), ['sections' => []])->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+        $this->postJson(route('events.drafts.check', $id), ['sections' => [
+            'schedule' => ['venue_id' => $venue->id, 'starts_at' => $start, 'duration_minutes' => '90'],
+        ]])->assertOk()->assertJsonPath('errors', []);
+        $this->assertNull($draft->fresh()->starts_at);
+        $this->assertSame($date, $draft->fresh()->draft_date->format('Y-m-d'));
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
+    public function test_full_page_create_does_not_insert_until_explicit_save_and_publication_is_atomic(): void
+    {
+        $owner = $this->verifiedOrganizer();
+        $this->actingAs($owner)->get(route('events.create'))->assertOk()
+            ->assertSee('data-draft-save-all', false)->assertSee('data-draft-publish', false)
+            ->assertDontSee('data-draft-rental-preview', false);
+        $this->assertDatabaseCount('events', 0);
+        $payload = ['event_request_id' => (string) Str::uuid(), 'type' => 'game', 'title' => 'Full page draft',
+            'sections' => ['base' => ['title' => 'Full page draft', 'type' => 'game'],
+                'schedule' => ['venue_id' => null, 'starts_at' => null, 'duration_minutes' => '90']]];
+        $this->postJson(route('events.drafts.store'), [...$payload, 'publish' => true])->assertUnprocessable()
+            ->assertJsonValidationErrors(['venue_id', 'starts_at']);
+        $this->assertDatabaseCount('events', 0);
+        $this->postJson(route('events.drafts.store'), [...$payload, 'publish' => false])->assertCreated();
+        $this->assertTrue(Event::query()->sole()->isPreparationDraft());
     }
 
     public function test_preparation_sections_and_publication_are_separate_and_publish_is_atomic(): void

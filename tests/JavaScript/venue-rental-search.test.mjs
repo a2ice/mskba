@@ -85,7 +85,7 @@ test('compact event dialog has no wizard or mandatory venue and date, and never 
     const venue=read('resources/views/components/event-predictive-venue-field.blade.php');
     assert.match(view,/route\('events.drafts.store'\)/);
     assert.match(view,/name="title"[^>]*required[^>]*value="Игра"/);
-    assert.match(view,/name="starts_at" data-quick-starts-at/);
+    assert.match(view,/components.event-preliminary-datetime/);
     assert.doesNotMatch(view,/data-quick-step|data-quick-schedule-enabled|data-game-plan/);
     assert.doesNotMatch(venue,/type="search" required/);
     assert.match(js,/venue_id:venue.value\|\|null/);

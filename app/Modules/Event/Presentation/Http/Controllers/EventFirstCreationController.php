@@ -44,9 +44,11 @@ final class EventFirstCreationController extends Controller
             'type' => ['required', Rule::in(EventTypeEnum::creatableValues())],
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'venue_court_id' => ['nullable', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', (int) $request->input('venue_id'))],
-            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i,Y-m-d'],
             'duration_minutes' => ['nullable', 'integer', 'between:30,480', 'multiple_of:30'],
             'games' => ['prohibited'], 'create_game' => ['prohibited'],
+            'sections' => ['sometimes', 'array:base,schedule,participants,pricing,settings'],
+            'sections.*' => ['array'], 'publish' => ['sometimes', 'boolean'],
         ]) : $this->validated($request);
         $actor = $actors->resolveForRequest($request);
         abort_if($actor === null || $actor->user_id === null, 403);
@@ -75,11 +77,21 @@ final class EventFirstCreationController extends Controller
                 $event = DB::transaction(function () use ($user, $events, $actor, $input): Event {
                     // Same canonical owner + key serializes retries across aliases/tabs.
                     \App\Modules\Identity\Domain\Models\User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-                    return $events->handle($actor, [...$input,
+                    $event = $events->handle($actor, [...$input,
                         'draft_first' => true, 'event_first_funnel' => true,
                         'visibility' => EventVisibilityEnum::PUBLIC->value,
                         'is_paid' => false, 'duration_minutes' => $input['duration_minutes'] ?? 90,
                     ]);
+                    if ($event->isPreparationDraft() && array_key_exists('sections', $input)) {
+                        $editor = app(\App\Modules\Event\Application\Services\EventDraftEditor::class);
+                        if (filter_var($input['publish'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                            $editor->publish($event, $actor, $input['sections']);
+                        } else {
+                            $errors = $editor->applySections($event, $actor, $input['sections']);
+                            if ($errors !== []) throw ValidationException::withMessages($errors);
+                        }
+                    }
+                    return $event;
                 }, 3);
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['event_request_id' => $exception->getMessage()]);

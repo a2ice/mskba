@@ -79,6 +79,7 @@ final class AccountMenu implements MenuHandler
             'visible' => true,
         ];
         $items[] = $this->link('Мои команды', 'account.teams');
+        $items[] = $this->link('Мои мероприятия', 'account.my-events');
         if (config('features.sports_sections.enabled')) {
             $items[] = [
                 'label' => 'Мои секции',
@@ -109,18 +110,16 @@ final class AccountMenu implements MenuHandler
         // Navigation is an invitation to participate, not a report of existing relations.
         // Roles only control menu visibility; domain permissions are enforced by handlers.
         $roleSections = [
-            UserParticipationRoleEnum::PLAYER->value => ['teams', 'games', 'trainings'],
-            UserParticipationRoleEnum::COACH->value => ['sections', 'trainings', 'teams'],
+            UserParticipationRoleEnum::PLAYER->value => ['teams', 'events'],
+            UserParticipationRoleEnum::COACH->value => ['sections', 'events', 'teams'],
             UserParticipationRoleEnum::VENUE_RELATED->value => ['bookings', 'schedule'],
             UserParticipationRoleEnum::ORGANIZER->value => ['events', 'tournaments'],
-            UserParticipationRoleEnum::REFEREE->value => ['games', 'assignments'],
-            UserParticipationRoleEnum::STATISTICIAN->value => ['games', 'statistics'],
+            UserParticipationRoleEnum::REFEREE->value => ['events', 'assignments'],
+            UserParticipationRoleEnum::STATISTICIAN->value => ['events', 'statistics'],
             UserParticipationRoleEnum::MEDIA->value => ['materials', 'events'],
         ];
         $definitions = [
             'teams' => ['Мои команды', 'account.teams', 'account.teams'],
-            'games' => ['Мои игры', 'account.my-games', 'account.my-games'],
-            'trainings' => ['Мои тренировки', 'account.my-trainings', 'account.my-trainings'],
             'sections' => ['Мои секции', 'account.sports-sections.index', 'account.sports-sections.*'],
             'bookings' => ['Бронирования', 'account.my-bookings', 'account.my-bookings'],
             'schedule' => ['Расписание', 'account.venue-schedule', 'account.venue-schedule'],
@@ -192,6 +191,7 @@ final class AccountMenu implements MenuHandler
             }
         }
 
+        $sectionKeys['events'] = true;
         $children = [];
         foreach (array_keys($sectionKeys) as $key) {
             [$label, $route, $activePatterns] = $definitions[$key];

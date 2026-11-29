@@ -17,7 +17,7 @@ function fixture(withNav=false,saveOverride=null){
         const panel={...node(),dataset:{draftPanel:key},open,getBoundingClientRect:()=>({top:200})};
         const field={...node(),name:key,value:'valid',checkValidity(){return this.value!=='invalid';},
             validationMessage:'Проверьте поле',matches(){return true;},closest(selector){return selector==='[hidden]'?null:{append(error){nodes.set(error.id,error);}};}};
-        const saved={...node(),hidden:true},error={...node(),hidden:true},summary=node(),apply=node(),requestError=node(),body=node();
+        const saved={...node(),hidden:true},error={...node(),hidden:true},summary=node(),apply=node(),requestError={...node(),hidden:true},body=node();
         const map={'[data-draft-saved]':saved,'[data-draft-panel-error]':error,'[data-draft-summary]':summary,'[data-draft-apply]':apply,
             '[data-draft-request-error]':requestError,'.event-draft-panel__body':body};
         panel.querySelector=selector=>selector==='[data-draft-error-id]'?(field.dataset.draftErrorId?field:null):map[selector]??null;
@@ -72,7 +72,7 @@ test('publish remains available, opens first invalid collapsed section and valid
     }finally{f.restore();}
 });
 
-test('split date and time retain canonical starts_at, validate partial values and accept rental calendar selections',()=>{
+test('unified datetime supports a preliminary date without time and accepts calendar selections',()=>{
     const control=value=>({value,required:false,listeners:{},
         addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},
         dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);}
@@ -81,9 +81,9 @@ test('split date and time retain canonical starts_at, validate partial values an
     const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start};
     mountDraftStartFields({querySelector:()=>({querySelector:key=>selectors[key]})});
     assert.equal(date.value,'2026-12-01');assert.equal(time.value,'19:00');
-    assert.equal(date.required,true);assert.equal(time.required,true);
+    assert.equal(date.required,true);assert.equal(time.required,false);
     time.value='';time.dispatchEvent(new Event('input'));
-    assert.equal(start.value,'');assert.equal(date.value,'2026-12-01');assert.equal(time.required,true);
+    assert.equal(start.value,'2026-12-01');assert.equal(date.value,'2026-12-01');assert.equal(time.required,false);
     time.value='20:30';time.dispatchEvent(new Event('change'));
     assert.equal(start.value,'2026-12-01T20:30');
     start.value='2026-12-02T18:15';start.dispatchEvent(new Event('input'));
@@ -125,10 +125,11 @@ test('quick date leaves time untouched, syncs starts_at and focuses time',()=>{
     const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start,'[data-draft-today]':button};
     let now=new Date('2026-11-29T20:29:00Z');
     mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'Europe/Moscow'},querySelector:key=>selectors[key]})},{now:()=>now});
-    assert.equal(button.textContent,'Сегодня');
+    assert.equal(button.textContent,'Сегодня');assert.equal(button.hidden,false);
     button.dispatchEvent(new Event('click'));
-    assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'');assert.equal(time.required,true);assert.equal(time.focused,true);
+    assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'2026-11-29');assert.equal(time.required,false);assert.equal(time.focused,true);assert.equal(button.hidden,true);
     time.value='18:15';time.dispatchEvent(new Event('input'));
+    date.value='';date.dispatchEvent(new Event('input'));
     now=new Date('2026-11-29T20:30:00Z');
     button.dispatchEvent(new Event('focus'));
     assert.equal(button.textContent,'Завтра');
@@ -150,5 +151,16 @@ test('unmapped validation error is visible in the section rather than only the g
     try{const first=f.parts[0];await first.apply.listeners.click();
         assert.equal(first.panel.open,true);assert.equal(first.requestError.textContent,'Выберите доступный зал.');
         assert.equal(first.requestError.hidden,false);
+    }finally{f.restore();}
+});
+
+test('mapped save error opens its field and shows the same diagnostic beside apply',async()=>{
+    const f=fixture(false,async()=>({errors:{base:['Проверьте название.'],section:['Ошибка секции.']}}));
+    try{const first=f.parts[0];await first.apply.listeners.click();
+        assert.equal(first.panel.open,true);assert.equal(first.field.focused,true);
+        assert.equal(first.field.scrolled,true);assert.equal(first.field.attributes['aria-invalid'],'true');
+        assert.equal(first.requestError.textContent,'Ошибка секции.');assert.equal(first.saved.hidden,true);
+        first.field.value='corrected';first.panel.listeners.input({target:first.field});
+        assert.equal(first.requestError.hidden,true);assert.equal(first.error.hidden,true);
     }finally{f.restore();}
 });

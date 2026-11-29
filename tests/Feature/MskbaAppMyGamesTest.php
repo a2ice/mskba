@@ -53,7 +53,7 @@ final class MskbaAppMyGamesTest extends TestCase
         ]);
     }
 
-    public function test_game_training_application_immediately_appears_in_my_games_but_plain_training_does_not(): void
+    public function test_all_events_include_game_training_and_plain_training_with_type_filter(): void
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
@@ -66,16 +66,16 @@ final class MskbaAppMyGamesTest extends TestCase
         $this->participate($plainTraining, $user, EventParticipantStatusEnum::CONFIRMED->value);
         $this->participate($otherGame, $other, EventParticipantStatusEnum::CONFIRMED->value);
 
-        $this->actingAs($user)->get(route('account.my-games'))
+        $this->actingAs($user)->get(route('account.my-events'))
             ->assertOk()
             ->assertSee('Игровая тренировка — моя заявка')
             ->assertSee('Думаю / ожидаю решения')
-            ->assertDontSee('Обычная тренировка')
+            ->assertSee('Обычная тренировка')
             ->assertDontSee('Чужая игра');
 
-        $this->get(route('account.my-games', ['scope' => 'requests']))->assertOk()
+        $this->get(route('account.my-events', ['scope' => 'requests']))->assertOk()
             ->assertSee('Игровая тренировка — моя заявка');
-        $this->get(route('account.my-games', ['scope' => 'playing']))->assertOk()
+        $this->get(route('account.my-events', ['scope' => 'playing']))->assertOk()
             ->assertDontSee('Игровая тренировка — моя заявка');
     }
 
@@ -90,10 +90,10 @@ final class MskbaAppMyGamesTest extends TestCase
         $this->participate($game, $user, EventParticipantStatusEnum::CONFIRMED->value);
         $this->participate($past, $user, EventParticipantStatusEnum::CONFIRMED->value);
 
-        $this->actingAs($user)->get(route('account.my-games', ['scope' => 'playing']))
+        $this->actingAs($user)->get(route('account.my-events', ['scope' => 'playing']))
             ->assertOk()->assertSee('Текущая игра')->assertSee('Участвую')
             ->assertDontSee('Сыгранная тренировка');
-        $this->get(route('account.my-games', ['scope' => 'history']))
+        $this->get(route('account.my-events', ['scope' => 'history', 'from' => now()->subDays(4)->toDateString(), 'to' => now()->toDateString()]))
             ->assertOk()->assertSee('Сыгранная тренировка');
     }
 
@@ -103,10 +103,10 @@ final class MskbaAppMyGamesTest extends TestCase
         $alias = User::factory()->create(['canonical_user_id' => $canonical->id]);
         $game = Event::factory()->create(['type' => 'game_training', 'title' => 'Общая игровая тренировка']);
         $this->participate($game, $alias, EventParticipantStatusEnum::TENTATIVE->value);
-        $this->get(route('account.my-games'))->assertRedirect();
+        $this->get(route('account.my-events'))->assertRedirect();
 
-        $response = $this->actingAs($canonical)->get(route('account.my-games'))->assertOk();
+        $response = $this->actingAs($canonical)->get(route('account.my-events'))->assertOk();
         $this->assertSame(1, substr_count($response->getContent(), 'Общая игровая тренировка</a>'));
-        $this->get(route('account.my-games', ['scope' => 'wrong']))->assertSessionHasErrors('scope');
+        $this->get(route('account.my-events', ['scope' => 'wrong']))->assertSessionHasErrors('scope');
     }
 }

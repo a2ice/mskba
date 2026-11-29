@@ -14,14 +14,9 @@ use Illuminate\Support\Facades\DB;
 
 final class EventDraftController extends Controller
 {
-    public function index(Request $request): \Illuminate\Http\Response
+    public function index(Request $request): \Illuminate\Http\RedirectResponse
     {
-        $user = $request->user()->canonical();
-        $drafts = Event::query()->where('draft_first', true)->where('status', EventStatusEnum::DRAFT->value)
-            ->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $user->identityIds()))
-            ->with('venue:id,name')->latest('updated_at')->paginate(15);
-        return \App\Presentation\Theming\ThemeResolver::page('events.drafts', ['drafts' => $drafts])
-            ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        return redirect()->route('account.my-events', ['status' => 'draft']);
     }
 
     public function save(Request $request, string $event, string $section, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
@@ -48,14 +43,30 @@ final class EventDraftController extends Controller
                 return $draft;
             }
             abort_unless($draft->isPreparationDraft(), 409);
-            $sections = $request->validate(['sections' => ['required', 'array:base,schedule,participants,pricing,rental,settings'],
-                'sections.*' => ['array']])['sections'];
+            $sections = $request->validate(['sections' => ['sometimes', 'array:base,schedule,participants,pricing,rental,settings'],
+                'sections.*' => ['array']])['sections'] ?? [];
             $editor->publish($draft, $actor, $sections);
             return $draft;
         }, 3);
 
         return response()->json(['event_url' => route('events.show', $published->routeIdentifier())])
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function check(Request $request, string $event, CurrentActorResolver $actors, EventDraftEditor $editor): JsonResponse
+    {
+        $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $sections = $request->validate(['sections' => ['sometimes', 'array:base,schedule,participants,pricing,settings'], 'sections.*' => ['array']])['sections'] ?? [];
+        // Simulate the same section application, roll back every write, never publish.
+        DB::beginTransaction();
+        try {
+            $draft = $this->owned($event, $actor);
+            abort_unless($draft->isPreparationDraft(), 409);
+            $errors = $editor->publicationErrors($draft, $editor->applySections($draft, $actor, $sections));
+        } finally {
+            DB::rollBack();
+        }
+        return response()->json(['errors' => $errors], $errors === [] ? 200 : 422)->header('Cache-Control', 'private, no-store');
     }
 
     private function owned(string $identifier, Actor $actor): Event

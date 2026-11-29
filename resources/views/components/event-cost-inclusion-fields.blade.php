@@ -36,10 +36,12 @@
                     <span>Цена, руб. (необязательно)</span>
                     <input class="form-control" type="number" name="{{ $prefix }}_price" data-cost-inclusion-price min="0" max="99999999.99" step="0.01" inputmode="decimal" value="{{ old($prefix.'_price', $item['price'] ?? '') }}" @disabled(!$selected)>
                 </label>
+                @unless($draftPricing ?? false)
                 <label class="field-group" style="display:grid;gap:8px;margin:0">
                     <span>Комментарий (необязательно)</span>
                     <input class="form-control" type="text" name="{{ $prefix }}_comment" maxlength="250" value="{{ old($prefix.'_comment', $item['comment'] ?? '') }}" @disabled(!$selected)>
                 </label>
+                @endunless
                 @error($prefix.'_title') <small role="alert">{{ $message }}</small> @enderror
                 @error($prefix.'_price') <small role="alert">{{ $message }}</small> @enderror
                 @error($prefix.'_comment') <small role="alert">{{ $message }}</small> @enderror
