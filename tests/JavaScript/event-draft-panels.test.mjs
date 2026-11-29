@@ -17,7 +17,7 @@ function fixture(withNav=false,saveOverride=null){
         const panel={...node(),dataset:{draftPanel:key},open,getBoundingClientRect:()=>({top:200})};
         const field={...node(),name:key,value:'valid',checkValidity(){return this.value!=='invalid';},
             validationMessage:'Проверьте поле',matches(){return true;},closest(selector){return selector==='[hidden]'?null:{append(error){nodes.set(error.id,error);}};}};
-        const saved={...node(),hidden:true},error={...node(),hidden:true},summary=node(),apply=node(),requestError=node(),body=node();
+        const saved={...node(),hidden:true},error={...node(),hidden:true},summary=node(),apply=node(),requestError={...node(),hidden:true},body=node();
         const map={'[data-draft-saved]':saved,'[data-draft-panel-error]':error,'[data-draft-summary]':summary,'[data-draft-apply]':apply,
             '[data-draft-request-error]':requestError,'.event-draft-panel__body':body};
         panel.querySelector=selector=>selector==='[data-draft-error-id]'?(field.dataset.draftErrorId?field:null):map[selector]??null;
@@ -150,5 +150,16 @@ test('unmapped validation error is visible in the section rather than only the g
     try{const first=f.parts[0];await first.apply.listeners.click();
         assert.equal(first.panel.open,true);assert.equal(first.requestError.textContent,'Выберите доступный зал.');
         assert.equal(first.requestError.hidden,false);
+    }finally{f.restore();}
+});
+
+test('mapped save error opens its field and shows the same diagnostic beside apply',async()=>{
+    const f=fixture(false,async()=>({errors:{base:['Проверьте название.'],section:['Ошибка секции.']}}));
+    try{const first=f.parts[0];await first.apply.listeners.click();
+        assert.equal(first.panel.open,true);assert.equal(first.field.focused,true);
+        assert.equal(first.field.scrolled,true);assert.equal(first.field.attributes['aria-invalid'],'true');
+        assert.equal(first.requestError.textContent,'Ошибка секции.');assert.equal(first.saved.hidden,true);
+        first.field.value='corrected';first.panel.listeners.input({target:first.field});
+        assert.equal(first.requestError.hidden,true);assert.equal(first.error.hidden,true);
     }finally{f.restore();}
 });
