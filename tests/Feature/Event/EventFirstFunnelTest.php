@@ -534,6 +534,12 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertTrue($first->hasSportConfiguration());
         $this->assertSame(2, $first->periods()->count());
         $this->assertSame('Матч', $first->title);
+        $this->get(route('events.show', $event->routeIdentifier()))
+            ->assertOk()->assertSeeInOrder(['id="event-participants"', 'id="event-games"', 'id="event-discussion"'], false)
+            ->assertSee('id="planned-game-'.$firstId.'"', false)
+            ->assertSee('id="planned-game-'.$secondId.'"', false)
+            ->assertSee('Матч')->assertSee('id="event-management-title"', false)
+            ->assertDontSee('data-game-plan-delete-name', false);
 
         $this->actingAs($this->verifiedOrganizer())
             ->deleteJson(route('events.planned-games.destroy', [$event->routeIdentifier(), $firstId]))->assertForbidden();
@@ -541,9 +547,12 @@ final class EventFirstFunnelTest extends TestCase
             ->deleteJson(route('events.planned-games.destroy', [$event->routeIdentifier(), $firstId]))->assertOk();
         $this->assertSoftDeleted('games', ['id' => $firstId]);
         $this->assertSame((int) $secondId, (int) $event->fresh()->primary_game_id);
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertDontSee('id="planned-game-'.$firstId.'"', false)->assertSee('id="planned-game-'.$secondId.'"', false);
         $this->deleteJson(route('events.planned-games.destroy', [$event->routeIdentifier(), $secondId]))->assertOk();
         $this->assertNull($event->fresh()->primary_game_id);
         $this->assertSame(0, $event->games()->count());
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()->assertSee('Игр пока нет')->assertSee('data-planned-game-add', false);
         $this->assertDatabaseCount('events', 1);
     }
 
