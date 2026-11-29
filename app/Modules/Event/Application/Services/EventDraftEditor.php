@@ -72,7 +72,7 @@ final class EventDraftEditor
                 $draft->fill([
                     'venue_id' => $venue?->id, 'venue_court_id' => $court?->id,
                     'starts_at' => $local?->setTimezone($dbTz),
-                    'ends_at' => $local?->addMinutes($data['duration_minutes'])->setTimezone($dbTz),
+                    'ends_at' => $local?->addMinutes((int) $data['duration_minutes'])->setTimezone($dbTz),
                     'proposed_time_options' => $local === null ? [] : [['starts_at' => $local->format('Y-m-d\TH:i'), 'duration_minutes' => (int) $data['duration_minutes']]],
                     ...app(EventTimeComment::class)->attributes($actor, $data, $draft),
                     'time_confirmed' => $local !== null && filter_var($data['time_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN),

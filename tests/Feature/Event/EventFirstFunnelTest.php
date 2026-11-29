@@ -117,6 +117,35 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertSame('Published event', $draft->fresh()->title);
     }
 
+    public function test_preparation_schedule_applies_browser_payload_for_any_hall_on_multi_court_venue(): void
+    {
+        $owner = $this->verifiedOrganizer();
+        $venue = $this->venue();
+        $second = $venue->courts()->firstOrFail()->replicate();
+        $second->fill(['name' => 'Зал 2', 'alias' => 'zal-2', 'is_primary' => false, 'sort_order' => 20])->save();
+        $start = $this->slots()[0]['starts_at'];
+        $this->actingAs($owner)->postJson(route('events.drafts.store'), [
+            'event_request_id' => (string) Str::uuid(), 'type' => 'game', 'title' => 'Draft any hall',
+            'venue_id' => $venue->id,
+        ])->assertCreated();
+        $draft = Event::query()->sole();
+        $url = route('events.drafts.save', [$draft->routeIdentifier(), 'schedule']);
+        $this->patchJson($url, [
+            'venue_id' => (string) $venue->id, 'venue_court_id' => null,
+            'starts_at' => $start, 'duration_minutes' => '120', 'time_confirmed' => '0',
+            'time_comment' => 'Дата предварительная.',
+        ])->assertOk()->assertJsonStructure(['summary', 'version', 'invalidated']);
+        $draft->refresh();
+        $this->assertTrue($draft->isPreparationDraft());
+        $this->assertNull($draft->venue_court_id);
+        $this->assertNotNull($draft->starts_at);
+        $this->assertSame(120, (int) $draft->starts_at->diffInMinutes($draft->ends_at));
+        $this->assertSame('Дата предварительная.', $draft->time_comment);
+        $this->assertContains('schedule', $draft->draft_applied_sections);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('event_venue_interests', 0);
+    }
+
     public function test_planning_team_search_only_returns_active_permanent_visible_teams(): void
     {
         $user = $this->verifiedOrganizer();

@@ -15,8 +15,8 @@
     <div class="event-draft-panel__body">
         {{ $slot }}
         <div class="event-draft-panel__actions">
+            <p class="error" role="alert" data-draft-request-error hidden></p>
             <button type="button" class="{{ $panelApp ? 'button primary' : 'btn btn--primary' }}" data-draft-apply>Применить</button>
         </div>
-        <p class="error" role="alert" data-draft-request-error hidden></p>
     </div>
 </details>

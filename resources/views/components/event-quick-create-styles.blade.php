@@ -155,7 +155,8 @@
 .quick-event-venue-map__toolbar>[hidden]{display:none}
 .quick-event-venue-map__toolbar button{min-height:44px}
 .quick-event-venue-map__preview{
-    position:absolute;z-index:3;left:12px;right:12px;bottom:12px;
+    position:absolute;z-index:3;left:12px;bottom:12px;
+    width:min(340px,calc(100% - 24px));
     max-height:calc(100% - 24px);overflow-y:auto;border-radius:14px;
     box-shadow:0 12px 36px #0004;
 }
@@ -171,7 +172,7 @@
 }
 @media(max-width:540px){
     .quick-event-venue-map__canvas{height:48dvh;min-height:230px}
-    .quick-event-venue-map__preview{left:8px;right:8px;bottom:8px}
+    .quick-event-venue-map__preview{left:8px;bottom:8px;width:min(340px,calc(100% - 16px))}
 }
 
 </style>
