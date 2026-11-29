@@ -72,7 +72,7 @@ test('publish remains available, opens first invalid collapsed section and valid
     }finally{f.restore();}
 });
 
-test('split date and time retain canonical starts_at, validate partial values and accept rental calendar selections',()=>{
+test('unified datetime supports a preliminary date without time and accepts calendar selections',()=>{
     const control=value=>({value,required:false,listeners:{},
         addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},
         dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);}
@@ -129,6 +129,7 @@ test('quick date leaves time untouched, syncs starts_at and focuses time',()=>{
     button.dispatchEvent(new Event('click'));
     assert.equal(date.value,'2026-11-29');assert.equal(time.value,'');assert.equal(start.value,'2026-11-29');assert.equal(time.required,false);assert.equal(time.focused,true);assert.equal(button.hidden,true);
     time.value='18:15';time.dispatchEvent(new Event('input'));
+    date.value='';date.dispatchEvent(new Event('input'));
     now=new Date('2026-11-29T20:30:00Z');
     button.dispatchEvent(new Event('focus'));
     assert.equal(button.textContent,'Завтра');
