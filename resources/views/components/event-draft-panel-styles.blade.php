@@ -12,7 +12,7 @@
 .event-draft-panel__body :is(label,.check-label):has(>input[type=checkbox]){display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;font-size:14px;font-weight:500;line-height:20px;cursor:pointer}
 .event-draft-panel__body :is(label,.check-label)>input[type=checkbox]{box-sizing:border-box;width:20px;min-width:20px;max-width:20px;height:20px;min-height:20px;max-height:20px;flex:0 0 20px;padding:0;margin:0;accent-color:var(--accent)}
 .event-draft-panel__body :is(label,.check-label)>input[type=checkbox]+span{min-width:0;flex:0 1 auto}
-.event-draft-schedule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;min-width:0}
+.event-draft-schedule-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;min-width:0}
 .event-draft-schedule-grid input:is([type=date],[type=time]){display:block;min-inline-size:0;inline-size:100%;font-weight:400}
 .event-draft-schedule-grid input:is([type=date],[type=time])::-webkit-date-and-time-value{text-align:left;min-width:0}
 .event-draft-schedule-grid .field-group{margin:0}
