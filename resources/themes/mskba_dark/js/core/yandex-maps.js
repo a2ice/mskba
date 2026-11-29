@@ -70,9 +70,12 @@ function configureCooperativeInteractions(map, container) {
         return;
     }
 
-    // Page scrolling must win over an accidental map zoom. Deliberate desktop zoom
-    // remains available with Ctrl/Cmd + wheel and through the map's own controls.
-    map.behaviors.disable('scrollZoom');
+    // Embedded homepage maps must not capture page scrolling. Everywhere else
+    // use native Yandex wheel zoom (including mouse input on hybrid devices).
+    const preservePageScroll = element.dataset.mapWheelMode === 'cooperative'
+        || element.id === 'mskba-venues-map-canvas';
+    if (preservePageScroll) map.behaviors.disable('scrollZoom');
+    else map.behaviors.enable('scrollZoom');
 
     // One-finger panning is the default on touch devices. Individual maps may
     // explicitly opt into cooperative (two-finger) or static interactions.
@@ -143,10 +146,10 @@ function configureCooperativeInteractions(map, container) {
         }
     };
 
-    element.addEventListener('wheel', onWheel, { passive: false });
+    if (preservePageScroll) element.addEventListener('wheel', onWheel, { passive: false });
     element.dataset.mapCooperativeInteraction = hasTouchPrimaryPointer()
         ? (touchMode === 'cooperative' ? 'two-finger' : touchMode === 'static' ? 'static' : 'one-finger')
-        : 'modifier-wheel';
+        : (preservePageScroll ? 'modifier-wheel' : 'wheel');
 
     const cleanup = () => {
         element.removeEventListener('wheel', onWheel);
