@@ -160,5 +160,22 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
             next.textContent = 'Далее';
         }
     });
-    return {open};
+    function openDate(prefill){
+        const date=prefill.date;
+        const availableDates=[...result.querySelectorAll('[data-venue-day-date]')].map(node=>node.dataset.venueDayDate);
+        if(!onApplyPrice||!availableDates.includes(date)||!courts.length){open(true,prefill);return;}
+        const choices=readOnly?availabilityCourts:courts;
+        const first=choices.find(court=>String(court.id)===String(prefill.courtId))||choices[0];
+        if(!first){open(true,prefill);return;}
+        const criteria={from:date,to:date,fromTime:prefill.time||'00:00',toTime:'23:59'};
+        result.dispatchEvent(new CustomEvent('mskba:rental-search',{detail:{
+            criteria,readOnly,courts:choices,courtId:first.id,date,
+            applyPrice:allowApply?onApplyPrice:null,
+            note:allowApply?'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.':'Просмотр расписания и цен.',
+            filterSlots:data=>rangeSlots(data,criteriaForDay(data.date,criteria)),
+            eligibleSlots:data=>eligibleRuns(data,criteriaForDay(data.date,criteria)),
+            groupSlots:groupRentalSlots,back:()=>open(true,prefill),
+        }}));
+    }
+    return {open,openDate};
 }
