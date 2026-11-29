@@ -60,4 +60,5 @@ body:has(.event-draft-page) .app-context-help-launcher{bottom:max(var(--app-help
 .event-draft-page .event-draft-notice[data-state=error]{border-color:var(--danger,#c52222);background:color-mix(in srgb,var(--danger,#c52222) 10%,var(--surface,#fff))}
 .event-draft-page .event-draft-notice[data-state=success]{border-color:var(--success,#23834a);background:color-mix(in srgb,var(--success,#23834a) 10%,var(--surface,#fff))}
 .event-draft-footer-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.event-draft-page .event-draft-notice[hidden]{display:none!important}
 </style>
