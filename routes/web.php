@@ -1098,17 +1098,19 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
         Route::patch('/profile', UpdateAccountProfileController::class)
             ->middleware('throttle:20,1')
             ->name('account.profile.update');
-        Route::get('/my-games', AccountMyGamesController::class)
-            ->name('account.my-games')->defaults('breadcrumb', 'Мои игры');
+        Route::get('/my-events', \App\Modules\Event\Presentation\Http\Controllers\AccountMyEventsController::class)
+            ->name('account.my-events')->defaults('breadcrumb', 'Мои мероприятия');
+        Route::get('/my-games', fn (\Illuminate\Http\Request $request) => redirect()->route('account.my-events', [...$request->query(), 'type' => 'game']))
+            ->name('account.my-games')->defaults('breadcrumb', 'Мои мероприятия');
+        Route::get('/my-trainings', fn (\Illuminate\Http\Request $request) => redirect()->route('account.my-events', [...$request->query(), 'type' => 'training']))
+            ->name('account.my-trainings')->defaults('breadcrumb', 'Мои мероприятия');
         Route::get('/leagues', [LeagueManagementController::class, 'myLeagues'])
             ->name('account.leagues.index')->defaults('breadcrumb', 'Мои лиги');
         // Role-driven entry points in MSKBA App. Functional screens are introduced
         // incrementally; legacy theme keeps its established account routes.
         foreach ([
-            ['my-trainings', 'account.my-trainings', 'Мои тренировки', 'Твои тренировки и подбор новых занятий.'],
             ['my-bookings', 'account.my-bookings', 'Бронирования', 'Запросы и бронирования площадок.'],
             ['venue-schedule', 'account.venue-schedule', 'Расписание', 'Календарь и доступность твоих площадок.'],
-            ['my-events', 'account.my-events', 'Мои мероприятия', 'Мероприятия, в которых ты участвуешь или которые организуешь.'],
             ['my-tournaments', 'account.my-tournaments', 'Мои турниры', 'Турниры и твоя роль в них.'],
             ['referee-assignments', 'account.referee-assignments', 'Судейские назначения', 'Матчи, где требуется твоя работа судьи.'],
             ['statistics', 'account.statistics', 'Статистика', 'Матчи и данные, с которыми ты работаешь.'],
