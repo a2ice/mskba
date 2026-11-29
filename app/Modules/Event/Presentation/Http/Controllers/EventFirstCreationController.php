@@ -44,7 +44,7 @@ final class EventFirstCreationController extends Controller
             'type' => ['required', Rule::in(EventTypeEnum::creatableValues())],
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'venue_court_id' => ['nullable', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', (int) $request->input('venue_id'))],
-            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'starts_at' => ['nullable', 'date_format:Y-m-d\TH:i,Y-m-d'],
             'duration_minutes' => ['nullable', 'integer', 'between:30,480', 'multiple_of:30'],
             'games' => ['prohibited'], 'create_game' => ['prohibited'],
         ]) : $this->validated($request);
