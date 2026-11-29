@@ -112,6 +112,7 @@ export function mountEventDraftPanels(root,{saveSection,publish,saveDraft=null,c
     };
     const showError=(field,message)=>{
         clearError(field);
+        for(let parent=field.parentElement;parent;parent=parent.parentElement){if(parent.tagName==='DETAILS')parent.open=true;if(parent.dataset?.draftPanel)break;}
         const error=document.createElement('small');error.className='error';error.id='event-draft-error-'+(++errorSerial);error.textContent=message;
         (field.closest('.field-group,.check-label,.quick-event-dialog__field')||field.parentElement).append(error);
         field.dataset.draftErrorId=error.id;
@@ -165,7 +166,9 @@ export function mountEventDraftPanels(root,{saveSection,publish,saveDraft=null,c
         const mapped=new Set();
         for(const panel of (sourcePanel?[sourcePanel]:panels)){
             for(const field of controls(panel)){
-                const key=errorKey(field).replace(/\[\]$/,'');
+                const date=panel.querySelector('[data-draft-date]'),time=panel.querySelector('[data-draft-time]');
+                if(field===date&&date?.value&&time&&!time.value&&errors.starts_at)continue;
+                const key=field===time&&date?.value&&!time.value?'starts_at':errorKey(field).replace(/\[\]$/,'');
                 const entry=key&&Object.entries(errors).find(([name])=>name===key||name.startsWith(key+'.'));
                 if(!entry)continue;
                 const [name,messages]=entry;
