@@ -134,7 +134,8 @@ function mountDayBooking({
             date: url.searchParams.get('date') || '2026-11-15',
             venue_court_id: Number(url.searchParams.get('venue_court_id') || 13),
             slots,
-            booking_enabled: true,
+            booking_enabled: !pricePreview,
+            price_preview_enabled: pricePreview,
             viewer_authenticated: viewerAuthenticated,
             occupancy_requires_confirmation: requiresConfirmation,
             step_minutes: 30,
@@ -1128,7 +1129,7 @@ test('price-only calendar applies the server total without booking or auth and r
     page.clickSlot(0);page.clickSlot(1);
     await settle();
     assert.equal(page.requests.at(-1).searchParams.get('price_preview_only'),'1');
-    assert.equal(page.bookingButton.textContent,'Применить цену');
+    assert.equal(page.bookingButton.textContent,'Применить цену и время');
     assert.equal(page.bookingButton.disabled,false);
     page.form.listeners.submit({preventDefault(){prevented++;}});
     assert.deepEqual(applied,[[715000,13,'2026-11-15T21:00',60]]);

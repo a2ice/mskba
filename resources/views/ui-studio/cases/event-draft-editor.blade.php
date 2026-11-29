@@ -13,6 +13,7 @@
         <x-event-draft-panel key="schedule" title="Место и время" summary="Не указано">
             <div class="field-group"><label for="draft-venue">Площадка</label><input id="draft-venue" name="venue" placeholder="Выберите площадку" data-publish-required></div>
             @include('components.event-draft-schedule-fields',['draftStart'=>$state==='multiple'?'2026-12-01T19:00':''])
+            <div class="field-group"><button type="button" class="quick-event-dialog__venue-map-link" data-studio-preview>Посмотреть расписание и цены</button><p class="muted" role="status" data-studio-preview-note hidden>Демо: на рабочей странице открывается общий календарь выбранной площадки.</p></div>
             @include('components.event-time-comment-fields')
         </x-event-draft-panel>
         <x-event-draft-panel key="participants" title="Участники" summary="Без ограничения">
@@ -50,6 +51,7 @@ mountEventDraftPanels(root,{
     },
     async publish(){const result=root.querySelector('[data-studio-result]');result.hidden=false;result.textContent='Проверка пройдена (демо, публикации нет).';}
 });
+root.querySelector('[data-studio-preview]').addEventListener('click',()=>{root.querySelector('[data-studio-preview-note]').hidden=false;});
 const state=@json($state);
 const panels=[...root.querySelectorAll('[data-draft-panel]')];
 if(state==='multiple')panels[1].open=panels[3].open=true;
