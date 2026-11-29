@@ -37,7 +37,7 @@
 .event-draft-panel__body{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:16px;border-top:1px solid var(--line)}
 .event-draft-panel :is(input,select,textarea){scroll-margin-top:calc(var(--app-sticky-offset,var(--header-height,64px)) + var(--draft-nav-height) + 15px);scroll-margin-bottom:calc(var(--event-draft-bottom-offset,0px) + 100px)}
 .event-draft-panel__actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;min-width:0}
-.event-draft-panel__actions>[role=alert]{margin:0;min-width:0;overflow-wrap:anywhere;text-align:right}
+.event-draft-panel__actions>[role=alert]{margin:0;min-width:0;overflow-wrap:anywhere;text-align:right;color:var(--danger,#c52222);scroll-margin-top:calc(var(--app-sticky-offset,var(--header-height,64px)) + var(--draft-nav-height) + 15px);scroll-margin-bottom:calc(var(--event-draft-bottom-offset,0px) + 100px)}
 .event-draft-panel__actions>[data-draft-apply]{flex-shrink:0}
 .event-draft-panel__heading:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .event-draft-panel__body .quick-event-dialog__venue-results{z-index:11}
