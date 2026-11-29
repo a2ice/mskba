@@ -79,6 +79,7 @@ final class AccountMenu implements MenuHandler
             'visible' => true,
         ];
         $items[] = $this->link('Мои команды', 'account.teams');
+        $items[] = $this->link('Мои мероприятия', 'account.my-events');
         if (config('features.sports_sections.enabled')) {
             $items[] = [
                 'label' => 'Мои секции',
