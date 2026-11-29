@@ -17,6 +17,7 @@
     const report=text=>{feedback.textContent=text;feedback.hidden=!text;};
     function clearValidation(field){
         field.removeAttribute('aria-invalid');
+        report('');
         field.closest('.quick-event-dialog__field')?.querySelector('.quick-event-dialog__error')?.remove();
     }
     function markError(field,message){
@@ -122,7 +123,7 @@
     });
     async function submitCreation(){
         if(saving)return;
-        saving=true;submit.disabled=true;report('Сохраняем мероприятие…');
+        saving=true;submit.disabled=true;const originalLabel=submit.textContent;submit.textContent='Сохраняем мероприятие…';report('');
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',headers:{
                 'Accept':'application/json','Content-Type':'application/json',
@@ -135,14 +136,14 @@
                 const errors=result.errors||{};
                 const key=Object.keys(errors)[0];
                 const field=key==='venue_id'?venueSearch:form.elements.namedItem(key);
-                if(field&&field.type!=='hidden')markError(field,errors[key]?.[0]);
-                throw Error(Object.values(result.errors||{}).flat()[0]||result.message||'Не удалось создать мероприятие.');
+                if(field&&field.type!=='hidden'){markError(field,errors[key]?.[0]);return;}
+                throw Error(response.status>=500?'Не удалось создать мероприятие. Повторите попытку.':Object.values(result.errors||{}).flat()[0]||result.message||'Не удалось создать мероприятие.');
             }
             if(!result.event_url)throw Error('Сервер не вернул ссылку на мероприятие.');
             clear();
             window.location.assign(result.event_url);
         }catch(e){report(e.message);}
-        finally{saving=false;submit.disabled=false;}
+        finally{saving=false;submit.disabled=false;submit.textContent=originalLabel;}
     }
     form.addEventListener('submit',event=>{
         event.preventDefault();
