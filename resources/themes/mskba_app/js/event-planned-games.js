@@ -42,8 +42,8 @@ if(root){
     });
     const restoreFocus=(id,action='[data-planned-game-edit]')=>{
         const row=id?document.getElementById('planned-game-'+id):null;
-        const target=row?.querySelector(action)||root.querySelector('[data-planned-game-add]')||(!retry.hidden?retry:null);
-        if(target&&!target.disabled)target.focus({preventScroll:true});
+        const target=[row?.querySelector(action),root.querySelector('[data-planned-game-add]'),!retry.hidden?retry:null].find(button=>button&&!button.disabled);
+        target?.focus({preventScroll:true});
     };
     retry.addEventListener('click',()=>sync.refresh());
     root.addEventListener('click',async event=>{
