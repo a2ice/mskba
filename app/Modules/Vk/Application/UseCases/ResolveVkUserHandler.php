@@ -5,6 +5,7 @@ namespace App\Modules\Vk\Application\UseCases;
 use App\Modules\Contact\Application\UseCases\SyncVerifiedVkContactHandler;
 use App\Modules\Identity\Application\DTO\PrivacyConsentDTO;
 use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
+use App\Modules\Identity\Application\Services\UsernameSuggestionService;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
@@ -99,14 +100,16 @@ final class ResolveVkUserHandler
     {
         $safeId = Str::lower(preg_replace('/[^0-9A-Za-z_-]/', '', $vkUserId) ?: 'user');
         $base = "vk_{$safeId}";
+        $usernames = app(UsernameSuggestionService::class);
+        $base = rtrim(substr($base, 0, 25), '._-');
 
-        if (! User::withTrashed()->whereRaw('LOWER(username) = ?', [$base])->exists()) {
+        if ($usernames->isAvailable($base)) {
             return $base;
         }
 
         do {
             $username = $base.'_'.Str::lower(Str::random(6));
-        } while (User::withTrashed()->whereRaw('LOWER(username) = ?', [$username])->exists());
+        } while (! $usernames->isAvailable($username));
 
         return $username;
     }
