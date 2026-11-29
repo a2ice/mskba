@@ -1,15 +1,17 @@
 import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from './components/section-scrollspy.js';
 
-// Format in the same timezone as the existing starts_at wall-clock contract.
-export function draftStartOneHourAhead(now=new Date(),timeZone='Europe/Moscow'){
+// The quick date uses the existing event wall-clock timezone, not the device timezone.
+export function draftQuickDate(now=new Date(),timeZone='Europe/Moscow'){
     const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
         timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
-    }).formatToParts(new Date(now.getTime()+3600000)).map(({type,value})=>[type,value]));
-    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+    }).formatToParts(now).map(({type,value})=>[type,value]));
+    const tomorrow=Number(parts.hour)===23&&Number(parts.minute)>=30;
+    const day=new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day)+(tomorrow?1:0)));
+    return {date:day.toISOString().slice(0,10),label:tomorrow?'Завтра':'Сегодня'};
 }
 
 // Visible date/time controls share the existing starts_at API value.
-export function mountDraftStartFields(root){
+export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     const group=root.querySelector('[data-draft-schedule-fields]');
     if(!group)return;
     const date=group.querySelector('[data-draft-date]'),time=group.querySelector('[data-draft-time]'),start=group.querySelector('[data-draft-start-value]');
@@ -23,11 +25,26 @@ export function mountDraftStartFields(root){
         try{start.dispatchEvent(new Event('input',{bubbles:true}));}finally{updatingParts=false;}
     }
     for(const control of [date,time]){control.addEventListener('input',fromParts);control.addEventListener('change',fromParts);}
-    group.querySelector('[data-draft-today]')?.addEventListener('click',()=>{
-        const value=draftStartOneHourAhead(new Date(),group.dataset?.draftTimezone||'Europe/Moscow');
-        date.value=value.slice(0,10);time.value=value.slice(11,16);
-        date.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    const quickDate=group.querySelector('[data-draft-today]');
+    if(quickDate){
+        const choice=()=>draftQuickDate(now(),group.dataset?.draftTimezone||'Europe/Moscow');
+        const refresh=()=>{const current=choice();quickDate.textContent=current.label;return current;};
+        refresh();
+        quickDate.addEventListener('click',()=>{
+            date.value=refresh().date;
+            date.dispatchEvent(new Event('input',{bubbles:true}));
+            time.focus();
+        });
+        quickDate.addEventListener('focus',refresh);
+        // Keep the label current when the editor stays open across 23:30 or midnight.
+        if(typeof window!=='undefined'){
+            window.addEventListener('focus',refresh);
+            const timer=window.setInterval(()=>{
+                if(!group.isConnected){window.clearInterval(timer);window.removeEventListener('focus',refresh);return;}
+                refresh();
+            },1000);
+        }
+    }
     // External calendar selection still writes the canonical starts_at field.
     start.addEventListener('input',()=>{if(!updatingParts)fromStart();});
     fromStart();
