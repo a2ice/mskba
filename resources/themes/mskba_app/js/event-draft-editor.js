@@ -57,9 +57,16 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
         const response=await fetch(url,{method,credentials:'same-origin',headers:{
             Accept:'application/json','Content-Type':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':field('_token').value,
         },body:JSON.stringify(data)});
-        const payload=await response.json().catch(()=>({}));
-        if(response.status===422&&payload.errors)return {errors:payload.errors};
-        if(!response.ok)throw Error(payload.message||'Не удалось сохранить данные.');
+        const payload=await response.json().catch(()=>null);
+        if(response.status===422&&payload?.errors)return {errors:payload.errors};
+        // Do not leak raw server exceptions / SQL to the organizer.
+        const messages={401:'Войдите в аккаунт и повторите попытку.',403:'Нет доступа к изменению мероприятия.',404:'Черновик не найден. Обновите страницу.',405:'Метод сохранения недоступен. Обновите страницу.',409:'Состояние черновика изменилось. Обновите страницу.',419:'Сессия истекла. Обновите страницу и повторите попытку.',429:'Слишком много запросов. Повторите попытку позже.'};
+        if(!response.ok||!payload||response.redirected){
+            const status=response.status;
+            const error=new Error(response.redirected?'Сессия изменилась. Обновите страницу.':messages[status]||(status>=500?'Ошибка сервера (HTTP '+status+'). Повторите попытку.':'Не удалось обработать ответ сервера (HTTP '+status+').'));
+            error.userFacing=true;
+            throw error;
+        }
         return payload;
     }
     root.addEventListener('submit',event=>event.preventDefault());
@@ -67,6 +74,10 @@ for(const root of document.querySelectorAll('[data-event-draft-venue-root]')){
         async saveSection(panel){
             const response=await request(root.dataset.saveUrl.replace('__SECTION__',panel.dataset.draftPanel),'PATCH',values(panel));
             if(!response.errors){
+                if(typeof response.summary!=='string'||!Number.isFinite(Number(response.version))){
+                    const error=new Error('Сервер вернул неполный ответ. Обновите страницу и проверьте данные.');
+                    error.userFacing=true;throw error;
+                }
                 version=response.version;
                 if(panel.dataset.draftPanel==='schedule'){savedSchedule=scheduleKey();syncRental();}
             }

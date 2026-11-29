@@ -1158,3 +1158,15 @@ test('unknown occupancy inquiry keeps its own CTA and does not request a price-o
     assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
     assert.ok(page.requests.every(url=>!url.searchParams.has('price_preview_only') && !url.searchParams.has('preview_start')));
 });
+
+test('map wheel zoom defaults to native, with explicit homepage exception',()=>{
+    const core=readFileSync(new URL('../../resources/themes/mskba_dark/js/core/yandex-maps.js',import.meta.url),'utf8');
+    const home=readFileSync(new URL('../../resources/themes/mskba_dark/js/features/home-venue-section.js',import.meta.url),'utf8');
+    const builder=readFileSync(new URL('../../resources/page-builder/venues-map.js',import.meta.url),'utf8');
+    assert.match(core,/element\.dataset\.mapWheelMode === 'cooperative'/);
+    assert.match(core,/element\.id === 'mskba-venues-map-canvas'/);
+    assert.match(core,/if \(preservePageScroll\) map\.behaviors\.disable\('scrollZoom'\);\s*else map\.behaviors\.enable\('scrollZoom'\);/);
+    assert.match(core,/if \(preservePageScroll\) element\.addEventListener\('wheel'/);
+    assert.match(home,/canvas\.dataset\.mapWheelMode = 'cooperative'/);
+    assert.match(builder,/map\.behaviors\.disable\('scrollZoom'\)/);
+});
