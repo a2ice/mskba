@@ -5,9 +5,12 @@
     $pricingAuto = (bool) old('participant_cost_auto', $pricingEvent?->participant_cost_auto ?? true);
     $pricingTotal = old('total_cost', $pricingEvent?->total_cost_minor === null ? '' : number_format($pricingEvent->total_cost_minor / 100, 2, '.', ''));
     $pricingShare = old('participant_cost', $pricingEvent?->participant_cost_minor === null ? '' : number_format($pricingEvent->participant_cost_minor / 100, 2, '.', ''));
-    $pricingDefault = \App\Modules\Event\Application\Services\EventParticipationPricing::defaultComment(auth()->user());
+    $draftPricing = $draftPricing ?? false;
+    $pricingDefault = $draftPricing ? '' : \App\Modules\Event\Application\Services\EventParticipationPricing::defaultComment(auth()->user());
+    $pricingComment = $pricingEvent?->cost_comment ?? $pricingDefault;
+    if ($draftPricing && $pricingComment === \App\Modules\Event\Application\Services\EventParticipationPricing::DEFAULT_COMMENT) $pricingComment = '';
 @endphp
-<div data-event-pricing-fields class="field-group" style="display:grid;gap:10px">
+<div data-event-pricing-fields @if($draftPricing) data-draft-pricing @endif class="field-group" style="display:grid;gap:10px">
     <input type="hidden" name="is_paid" value="{{ $pricingPaid ? '1' : '0' }}">
     <label class="event-paid-toggle check-label" style="display:flex;align-items:center;gap:8px">
         <input type="checkbox" data-event-paid @checked($pricingPaid)> <span>Платное мероприятие</span>
@@ -32,12 +35,14 @@
         <small data-event-price-hint class="muted"></small>
         <label class="field-group" style="display:grid;gap:8px;margin:0">
             <span>Комментарий к стоимости</span>
-            <textarea class="form-control" name="cost_comment" style="font-size:14px;font-weight:400;line-height:1.5" rows="3" maxlength="2000" @disabled(!$pricingPaid)>{{ old('cost_comment', $pricingEvent?->cost_comment ?? $pricingDefault) }}</textarea>
+            <textarea class="form-control" name="cost_comment" style="font-size:14px;font-weight:400;line-height:1.5" rows="3" maxlength="2000" @disabled(!$pricingPaid)>{{ old('cost_comment', $pricingComment) }}</textarea>
         </label>
+        @unless($draftPricing)
         <input type="hidden" name="save_cost_comment_default" value="0">
         <label class="check-label" style="display:flex;align-items:center;gap:8px">
             <input type="checkbox" data-event-cost-save-default @disabled(!$pricingPaid)> <span>Использовать этот комментарий по умолчанию</span>
         </label>
+        @endunless
     </div>
     @error('total_cost') <small role="alert">{{ $message }}</small> @enderror
     @error('participant_cost') <small role="alert">{{ $message }}</small> @enderror
@@ -58,6 +63,8 @@
     const saveToggle=root.querySelector('[data-event-cost-save-default]');
     const capacity=form.querySelector('[name=max_participants]');
     const hint=root.querySelector('[data-event-price-hint]');
+    const draftMode=root.hasAttribute('data-draft-pricing');
+    let appliedCapacity=capacity?.value;
     function refresh(){
         const enabled=paid.value==='1';
         toggle.checked=enabled;
@@ -66,9 +73,9 @@
         inclusions.hidden=!enabled;
         inclusions.disabled=!enabled;
         inclusions.style.display=enabled?'':'none';
-        [total,share,comment,saveToggle].forEach(field=>field.disabled=!enabled);
+        [total,share,comment,saveToggle].filter(Boolean).forEach(field=>field.disabled=!enabled);
         total.required=share.required=enabled;
-        saveToggle.checked=save.value==='1';
+        if(saveToggle)saveToggle.checked=save.value==='1';
         const totalAuto=totalMode.value==='1';
         totalReset.hidden=totalAuto;
         totalReset.style.display=totalAuto?'none':'';
@@ -81,7 +88,7 @@
             },0);
             total.value=sum>0?(sum/100).toFixed(2):'';
         }
-        const count=Math.max(1,Number(capacity?.value)||10);
+        const count=Math.max(1,Number(draftMode?appliedCapacity:capacity?.value)||10);
         const auto=mode.value==='1';
         reset.hidden=auto;
         reset.style.display=auto?'none':'';
@@ -96,10 +103,11 @@
     totalReset.addEventListener('click',()=>{totalMode.value='1';refresh();});
     inclusions.addEventListener('input',event=>{if(event.target.matches('[data-cost-inclusion-price]'))refresh();});
     inclusions.addEventListener('change',event=>{if(event.target.matches('[data-cost-inclusion-check]'))refresh();});
-    capacity?.addEventListener('input',refresh);
+    if(draftMode)form.addEventListener('mskba:event-capacity-applied',event=>{appliedCapacity=event.detail.capacity;refresh();});
+    else capacity?.addEventListener('input',refresh);
     share.addEventListener('input',()=>{mode.value='0';refresh();});
     reset.addEventListener('click',()=>{mode.value='1';refresh();});
-    saveToggle.addEventListener('change',()=>{save.value=saveToggle.checked?'1':'0';});
+    saveToggle?.addEventListener('change',()=>{save.value=saveToggle.checked?'1':'0';});
     form.addEventListener('mskba:event-pricing-restore',refresh);
     refresh();
 })();
