@@ -12,10 +12,14 @@
     $canDeleteGame = $canPlan && $effectivePermissions->contains(PlanPermission::DELETE_MINI_GAME->value);
     $teamData = static fn ($team) => $team ? ['id' => $team->id, 'name' => $team->name, 'logo_url' => $team->logo?->publicUrl() ?: asset('images/team-placeholder.webp')] : null;
 @endphp
+<section class="panel app-venue-block" id="event-games" aria-labelledby="event-games-title">
+    <header class="app-venue-block__header"><h2 id="event-games-title">Игры</h2></header>
 <div class="event-game-plan" data-event-planned-games
     data-create-url="{{ route('events.planned-games.store', $event->routeIdentifier()) }}"
     data-search-url="{{ route('events.funnel.teams') }}">
-    <strong>Игры</strong>
+    <p data-planned-games-status role="status" hidden></p>
+    <button class="event-game-plan__add" type="button" data-planned-games-refresh hidden>Обновить список игр</button>
+    <div class="event-game-plan__list" data-planned-games-list>
     @forelse($event->games as $child)
         @if($child->uses_event_planning)
             @php
@@ -131,9 +135,11 @@
         <p>Игр пока нет</p>
     @endforelse
     @if($canAddGame)<button class="event-game-plan__add" type="button" data-planned-game-add>+ Добавить игру</button>@endif
+    </div>
 </div>
+</section>
 @include('components.event-game-plan-styles')
 @if($canAddGame || $canEditGame || $canDeleteGame)
     @include('components.event-game-editor', ['editorId' => 'event-page-game-editor', 'editorApp' => true])
-    @include('components.event-game-delete-dialog', ['planId' => 'event-page-game-plan', 'planApp' => true])
+    @include('components.event-game-delete-dialog', ['planId' => 'event-page-game-plan', 'planApp' => true, 'planShowGameDetails' => false])
 @endif
