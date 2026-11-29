@@ -1,5 +1,13 @@
 import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from './components/section-scrollspy.js';
 
+// Format in the same timezone as the existing starts_at wall-clock contract.
+export function draftStartOneHourAhead(now=new Date(),timeZone='Europe/Moscow'){
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
+        timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+    }).formatToParts(new Date(now.getTime()+3600000)).map(({type,value})=>[type,value]));
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
 // Visible date/time controls share the existing starts_at API value.
 export function mountDraftStartFields(root){
     const group=root.querySelector('[data-draft-schedule-fields]');
@@ -15,6 +23,11 @@ export function mountDraftStartFields(root){
         try{start.dispatchEvent(new Event('input',{bubbles:true}));}finally{updatingParts=false;}
     }
     for(const control of [date,time]){control.addEventListener('input',fromParts);control.addEventListener('change',fromParts);}
+    group.querySelector('[data-draft-today]')?.addEventListener('click',()=>{
+        const value=draftStartOneHourAhead(new Date(),group.dataset?.draftTimezone||'Europe/Moscow');
+        date.value=value.slice(0,10);time.value=value.slice(11,16);
+        date.dispatchEvent(new Event('input',{bubbles:true}));
+    });
     // External calendar selection still writes the canonical starts_at field.
     start.addEventListener('input',()=>{if(!updatingParts)fromStart();});
     fromStart();
