@@ -15,7 +15,7 @@
     $priceVenueIds = $venues->filter(fn($place)=>$place->courts->isNotEmpty())->values()->modelKeys();
     $linkedBooking = $event->sourceBooking ?? $event->booking;
     $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
-    $duration = $event->starts_at && $event->ends_at ? (int)$event->starts_at->diffInMinutes($event->ends_at) : 90;
+    $duration = $event->starts_at && $event->ends_at ? (int)$event->starts_at->diffInMinutes($event->ends_at) : ($event->draft_duration_minutes ?? 90);
     $organizerParticipates = $event->participants->contains(fn($p)=>$p->role === \App\Modules\Event\Domain\Enums\EventParticipantRoleEnum::ORGANIZER && $p->status === \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED);
 @endphp
 @include('components.event-draft-panel-styles')
@@ -50,7 +50,7 @@
             @include('components.event-predictive-venue-field',['venueSelectorId'=>'draft-event-venue','venueSelectorSelected'=>$event->venue,'venueSelectorSelectedId'=>$event->venue_id,'venuePublishRequired'=>true])
             <div class="field-group" data-draft-court-field @if(!$event->venue_id) hidden @endif><label for="draft-court">Зал или корт</label>
                 <span class="select-control"><select class="form-control" id="draft-court" name="venue_court_id" data-selected="{{ $event->venue_court_id }}"><option value="">Любой зал</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
-            @include('components.event-draft-schedule-fields',['draftStart'=>$event->starts_at?->setTimezone($timezone)->format('Y-m-d\TH:i') ?? '', 'draftDuration'=>$duration])
+            @include('components.event-draft-schedule-fields',['draftStart'=>$event->starts_at?->setTimezone($timezone)->format('Y-m-d\TH:i') ?? $event->draft_date?->format('Y-m-d') ?? '', 'draftDuration'=>$duration])
             <div class="field-group">
                 <button type="button" class="quick-event-dialog__venue-map-link" data-draft-schedule-preview hidden>Посмотреть расписание и цены</button>
                 <p class="error" role="alert" data-draft-schedule-preview-error hidden></p>
