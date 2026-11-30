@@ -32,7 +32,7 @@
              data-app-mobile-primary-panel role="dialog" aria-modal="true"
              aria-labelledby="app-mobile-primary-title" hidden>
         <header class="app-mobile-primary__panel-header">
-            <h2 id="app-mobile-primary-title">{{ $accountContext ? 'Разделы аккаунта' : 'Меню' }}</h2>
+            <h2 id="app-mobile-primary-title">Меню</h2>
             <button type="button" class="app-mobile-primary__close" data-app-mobile-primary-close
                     aria-label="Закрыть меню">
                 <svg aria-hidden="true"><use href="#close"/></svg>
@@ -40,19 +40,12 @@
         </header>
 
         @if ($accountContext)
-            <nav class="app-mobile-primary__account-nav app-account-nav__links" aria-label="Разделы аккаунта">
-                @include('theme::partials.account.nav-items', [
-                    'accountItems' => $accountItems,
-                    'accountNavDepth' => 0,
-                ])
-            </nav>
+            <details class="app-mobile-primary__site-section">
+                <summary class="app-mobile-primary__site-trigger">
+                    Разделы сайта
+                    <svg aria-hidden="true"><use href="#chevron-down"/></svg>
+                </summary>
         @endif
-
-        <details class="app-mobile-primary__site-section" @unless ($accountContext) open @endunless>
-            <summary class="app-mobile-primary__site-trigger">
-                Разделы сайта
-                <svg aria-hidden="true"><use href="#chevron-down"/></svg>
-            </summary>
             <nav class="app-mobile-primary__site-links" aria-label="Разделы сайта">
                 @foreach ($siteItems as $item)
                     @continue(! ($item['visible'] ?? true))
@@ -91,7 +84,21 @@
                     @endauth
                 @endunless
             </nav>
-        </details>
+        @if ($accountContext)
+            </details>
+            <details class="app-mobile-primary__site-section app-mobile-primary__context-section" open>
+                <summary class="app-mobile-primary__site-trigger">
+                    Разделы аккаунта
+                    <svg aria-hidden="true"><use href="#chevron-down"/></svg>
+                </summary>
+                <nav class="app-mobile-primary__account-nav app-account-nav__links" aria-label="Разделы аккаунта">
+                    @include('theme::partials.account.nav-items', [
+                        'accountItems' => $accountItems,
+                        'accountNavDepth' => 0,
+                    ])
+                </nav>
+            </details>
+        @endif
     </section>
 
     <section class="app-mobile-primary__panel app-mobile-primary__panel--filters" id="app-mobile-primary-filters"

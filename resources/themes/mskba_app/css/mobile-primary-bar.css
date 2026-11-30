@@ -185,11 +185,10 @@
         overflow: visible;
         padding: 10px 0;
     }
-    .app-mobile-primary__site-section {
-        margin-top: 3px;
-        border-top: 1px solid var(--line);
-    }
-    .app-mobile-primary__site-section:only-of-type { border-top: 0; }
+    .app-mobile-primary__site-section { margin-top: 3px; }
+    .app-mobile-primary__context-section { border-top: 1px solid var(--line); }
+    #app-mobile-primary-menu > .app-mobile-primary__site-links { padding-top: 8px; }
+    .app-mobile-primary__site-trigger:hover { background: var(--surface-raised); }
     .app-mobile-primary__site-trigger,
     .app-mobile-primary__site-link,
     .app-mobile-primary__site-children a {
