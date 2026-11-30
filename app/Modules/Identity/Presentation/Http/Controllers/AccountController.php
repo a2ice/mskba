@@ -340,7 +340,11 @@ class AccountController extends Controller
 
         $distributionConsentAllowedTypes = $distributionConsents->allowedTypeValues($user);
 
-        return ThemeResolver::page('account.settings', [
+        $page = request()->routeIs('account.settings.privacy') && app(ThemeResolver::class)->active() === 'mskba_app'
+            ? 'account.privacy-settings'
+            : 'account.settings';
+
+        return ThemeResolver::page($page, [
             'user' => $user,
             'privacySettingTypes' => UserPrivacySettingTypeEnum::cases(),
             'privacyVisibilities' => UserPrivacyVisibilityEnum::cases(),
