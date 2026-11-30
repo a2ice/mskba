@@ -135,21 +135,21 @@ final class UpdateAccountPrivacySettingsRequest extends FormRequest
         return $this->boolean('distribution_consent');
     }
 
-    public function messengerNotifications(): UserMessengerNotificationPreferenceEnum
+    public function messengerNotifications(): ?UserMessengerNotificationPreferenceEnum
     {
         $value = $this->validated('messenger_notifications');
 
         return is_string($value)
             ? UserMessengerNotificationPreferenceEnum::from($value)
-            : UserMessengerNotificationPreferenceEnum::ALL;
+            : null;
     }
 
-    public function emailNotifications(): UserMessengerNotificationPreferenceEnum
+    public function emailNotifications(): ?UserMessengerNotificationPreferenceEnum
     {
         $value = $this->validated('email_notifications');
 
         return is_string($value)
             ? UserMessengerNotificationPreferenceEnum::from($value)
-            : UserMessengerNotificationPreferenceEnum::ALL;
+            : null;
     }
 }

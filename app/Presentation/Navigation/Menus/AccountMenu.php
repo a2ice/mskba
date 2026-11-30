@@ -40,6 +40,7 @@ final class AccountMenu implements MenuHandler
         'account.contacts' => 'contact-mail',
         'account.wallet' => 'currency-ruble',
         'account.settings' => 'sliders',
+        'account.settings.privacy' => 'sliders',
         'account.settings.dashboard' => 'home',
         'account.contracts' => 'file-description',
         'account.contracts.venues' => 'pin',
@@ -260,6 +261,7 @@ final class AccountMenu implements MenuHandler
         $items[] = $this->contractsGroup();
         $settingsChildren = [
             $this->link('Общие настройки', 'account.settings'),
+            $this->link('Приватность', 'account.settings.privacy'),
             $this->link('Дашборд', 'account.settings.dashboard'),
             [
                 'label' => 'Контакты',

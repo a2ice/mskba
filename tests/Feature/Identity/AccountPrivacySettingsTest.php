@@ -270,6 +270,51 @@ final class AccountPrivacySettingsTest extends TestCase
             ->assertJsonMissing(['id' => $hiddenUser->getKey()]);
     }
 
+    public function test_app_theme_privacy_page_is_reachable_and_preserves_notification_preferences(): void
+    {
+        config(['themes.active' => 'mskba_app']);
+        $this->app->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::getFinder()->replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->withoutVite();
+
+        $user = User::factory()->create([
+            'personal_data_distribution_required_at' => now(),
+            'personal_data_distribution_setup_completed_at' => now(),
+        ]);
+        \App\Modules\Identity\Domain\Models\UserNotificationSetting::query()->create([
+            'user_id' => $user->id,
+            'messenger_notifications' => UserMessengerNotificationPreferenceEnum::REQUESTS_ONLY,
+            'email_notifications' => UserMessengerNotificationPreferenceEnum::REQUESTS_ONLY,
+        ]);
+
+        $this->actingAs($user)->get(route('account.settings'))
+            ->assertOk()
+            ->assertSee(route('account.settings.privacy', [], false));
+        $this->get(route('account.settings.privacy'))
+            ->assertOk()
+            ->assertSee('Кто может писать мне сообщения')
+            ->assertSee('Кто может добавлять меня в группы')
+            ->assertSee('Видимость в поиске')
+            ->assertSee('Публичное распространение персональных данных');
+
+        $payload = $this->privatePayload();
+        unset($payload['messenger_notifications'], $payload['email_notifications'], $payload['privacy']['wallet_transfer_requests']);
+        $this->put(route('account.settings.privacy.update'), $payload)
+            ->assertRedirect(route('account.settings.privacy'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('user_notification_settings', [
+            'user_id' => $user->id,
+            'messenger_notifications' => UserMessengerNotificationPreferenceEnum::REQUESTS_ONLY->value,
+            'email_notifications' => UserMessengerNotificationPreferenceEnum::REQUESTS_ONLY->value,
+        ]);
+        $this->assertDatabaseHas('user_privacy_settings', [
+            'user_id' => $user->id,
+            'type' => UserPrivacySettingTypeEnum::MESSAGES->value,
+            'visibility' => UserPrivacyVisibilityEnum::NOBODY->value,
+        ]);
+    }
+
     private function privatePayload(): array
     {
         return [

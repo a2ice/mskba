@@ -1,0 +1,17 @@
+.account-privacy__form { display: grid; gap: 1rem; }
+.account-privacy__form [hidden], .account-privacy__form .d-none { display: none !important; }
+.account-privacy__rule { min-width: 0; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 16%, transparent); border-radius: 12px; padding: 1rem; margin: 0; }
+.account-privacy__rule legend { padding: 0 .35rem; font-weight: 600; }
+.account-privacy__rule p { margin: 0 0 .5rem; }
+.account-privacy__visibility { width: 100%; }
+.account-privacy__users { display: grid; gap: .5rem; margin-top: .5rem; }
+.account-privacy__form .predictive-search__input-wrap { display: flex; flex-wrap: wrap; gap: .5rem; }
+.account-privacy__form .predictive-search__input { flex: 1; min-width: 0; }
+.account-privacy__form .predictive-search__control::before { content: '×'; }
+.account-privacy__form .predictive-search__control.is-loading::before { content: '…'; }
+.account-privacy__form .predictive-search__list { display: grid; width: 100%; gap: .25rem; }
+.account-privacy__form .predictive-search__item { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem; text-align: left; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 8px; }
+.account-privacy__selected { display: flex; flex-wrap: wrap; gap: .5rem; }
+.account-privacy__chip { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .35rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 8px; padding: .25rem .5rem; max-width: 100%; overflow-wrap: anywhere; }
+.account-privacy__chip button { color: inherit; background: transparent; border: 0; cursor: pointer; }
+.account-privacy__form .text-danger { color: var(--color-danger, #b42318); }

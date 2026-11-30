@@ -1209,6 +1209,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
         Route::put('/settings/notifications', UpdateAccountNotificationSettingsController::class)
             ->middleware('throttle:12,1')
             ->name('account.settings.notifications.update');
+        Route::get('/settings/privacy', [AccountController::class, 'settings'])->name('account.settings.privacy')->defaults('breadcrumb', 'Приватность');
         Route::put('/settings/privacy', UpdateAccountPrivacySettingsController::class)
             ->middleware('throttle:20,1')
             ->name('account.settings.privacy.update');

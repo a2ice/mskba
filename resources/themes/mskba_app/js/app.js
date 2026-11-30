@@ -16,6 +16,8 @@ import './context-bar.js';
 import './context-dialogs.js';
 import './help-launcher-intro.js';
 import './privacy-distribution.js';
+import '../../mskba_dark/js/features/account-privacy.js';
+import '../css/account-privacy-settings.css';
 import './privacy-onboarding-dialog.js';
 import './distribution-consent-document-dialog.js';
 import './account-team-placeholder.js';
