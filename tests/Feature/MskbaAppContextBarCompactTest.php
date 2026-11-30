@@ -79,9 +79,10 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]/details/summary[@aria-label="Показать путь страницы"]')->length);
         $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//summary/span[contains(@class,"app-context-quick__label")]')->length);
         $this->assertSame(1, $xpath->query('//nav[@aria-label="Навигационная цепочка"]')->length);
-        $this->assertSame(3, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li')->length);
-        $this->assertSame(2, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li/a')->length);
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/span[@aria-current="page" and text()="Профиль"]')->length);
+        $this->assertSame(4, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li')->length);
+        $this->assertSame(3, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li/a')->length);
+        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[3]/a[@href="'.route('account.profile.overview').'" and text()="Профиль"]')->length);
+        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/span[@aria-current="page" and text()="Общие данные"]')->length);
         $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/a')->length);
     }
 
