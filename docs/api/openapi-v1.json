@@ -425,13 +425,30 @@
             }
           },
           "409": {
-            "description": "Account deletion blocked by an active obligation or concurrent account change",
+            "description": "Account deletion blocked. No deletion, contact release or credential revocation takes place. The reason is the first detected blocker; clients must handle unknown future reasons by displaying message.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "type": "object",
+                  "required": ["code", "reason", "message"],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": ["account_deletion_blocked"]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Stable reason identifier. Current values: wallet_balance, active_rental_pre_request, active_rental, rental_payment_commitment, active_rental_coordination, active_event_organizer, venue_owner, sole_entity_owner, account_changed, contacts_changed, other. Additional values may be introduced.",
+                      "example": "wallet_balance"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
                 },
                 "example": {
+                  "code": "account_deletion_blocked",
+                  "reason": "wallet_balance",
                   "message": "Удаление недоступно. На кошельке остались средства. Обратитесь в поддержку."
                 }
               }
