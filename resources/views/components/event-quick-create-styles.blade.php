@@ -180,8 +180,16 @@
 .event-preliminary-datetime__control{display:flex;align-items:center;flex:1;min-width:0;border:1px solid var(--line,#8996a6);border-radius:12px;background:var(--surface-raised,#f5f6f7);overflow:hidden}
 .event-preliminary-datetime__control:focus-within{outline:2px solid var(--accent,#b54e00);outline-offset:1px}
 .event-preliminary-datetime__control:has([aria-invalid=true]){border-color:var(--danger,#c52222)}
-.event-preliminary-datetime__control>input:is([type=date],[type=time]){width:auto!important;flex:1 1 0;min-width:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;outline:none!important;height:48px;min-height:48px;padding-inline:8px;font-weight:400}
-.event-preliminary-datetime__control>input[type=date]{flex:1.6 1 0}
+.event-preliminary-datetime__part{position:relative;flex:1 1 0;min-width:0}
+.event-preliminary-datetime__part--date{flex:1.6 1 0}
+.event-preliminary-datetime__part>input:is([type=date],[type=time]){display:block;width:100%!important;min-width:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;outline:none!important;height:48px;min-height:48px;padding-inline:8px;font-size:16px;font-weight:400}
+.event-preliminary-datetime__part>input::-webkit-date-and-time-value{text-align:left;min-width:0}
+.event-preliminary-datetime__placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;gap:4px;padding-inline:8px;color:var(--muted,#667382);font-size:16px;font-weight:400;line-height:1;white-space:nowrap;pointer-events:none}
+.event-preliminary-datetime__placeholder svg{width:16px;height:16px;flex:none}
+.event-preliminary-datetime__placeholder[hidden],.event-preliminary-datetime__part:focus-within>.event-preliminary-datetime__placeholder{display:none!important}
+.event-preliminary-datetime__part:not(:focus-within):has(>.event-preliminary-datetime__placeholder:not([hidden]))>input{opacity:0}
+@media(max-width:359px){.event-preliminary-datetime__placeholder{font-size:14px;padding-inline:5px}.event-preliminary-datetime__placeholder svg{width:14px;height:14px}}
+@media(forced-colors:active){.event-preliminary-datetime__placeholder{color:GrayText}}
 .event-preliminary-datetime__row>[data-draft-today]{flex:none;min-height:48px;white-space:nowrap}
 .event-preliminary-datetime__row>[hidden]{display:none!important}
 @media(max-width:639px){.event-preliminary-datetime__row{flex-wrap:wrap}.event-preliminary-datetime__control{flex:1 1 230px}}
