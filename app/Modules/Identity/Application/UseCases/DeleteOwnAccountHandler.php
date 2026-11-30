@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Application\Services\UserDeletionContactRelease;
+use App\Modules\Identity\Application\Services\UserDeletionObligationGuard;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,7 @@ final class DeleteOwnAccountHandler
                 throw new UserCannotBeChangedException('Аккаунт изменился. Повторите удаление.');
             }
 
+            app(UserDeletionObligationGuard::class)->assertMayDelete($identityIds);
             $release->releaseLocked($identityIds, $snapshot);
 
             $users->each(function (User $account) use ($canonicalId): void {
