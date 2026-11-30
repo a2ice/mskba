@@ -115,7 +115,7 @@ final class AdminUserDeletionLifecycleTest extends TestCase
     public function test_permanent_deletion_rejects_admin_and_active_target(): void
     {
         $actor = $this->admin();
-        $target = User::factory()->create();
+        $target = User::factory()->create(['username' => 'active_fixture']);
         $handler = app(AdminForceDeleteUserHandler::class);
 
         try {
