@@ -289,7 +289,7 @@ final class AccountPrivacySettingsTest extends TestCase
 
         $this->actingAs($user)->get(route('account.settings'))
             ->assertOk()
-            ->assertSee(route('account.settings.privacy'));
+            ->assertSee(route('account.settings.privacy', [], false));
         $this->get(route('account.settings.privacy'))
             ->assertOk()
             ->assertSee('Кто может писать мне сообщения')
