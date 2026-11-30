@@ -24,6 +24,8 @@ final class AdminBulkChangeUserDeletionStateHandler
         return DB::transaction(function () use ($actor, $userIds, $reason): int {
             $release = app(UserDeletionContactRelease::class);
             $snapshot = $release->lockOwnership($userIds);
+            $actor = User::query()->whereKey($actor->id)->lockForUpdate()->first();
+            $this->assertSuperadmin($actor);
             $users = User::query()->whereKey($userIds)->orderBy('id')->lockForUpdate()->get();
 
             if ($users->count() !== count(array_unique(array_map('intval', $userIds)))) {
@@ -71,6 +73,8 @@ final class AdminBulkChangeUserDeletionStateHandler
         $reason = $this->reason($reason);
 
         return DB::transaction(function () use ($actor, $userIds, $reason): int {
+            $actor = User::query()->whereKey($actor->id)->lockForUpdate()->first();
+            $this->assertSuperadmin($actor);
             $users = User::query()->onlyTrashed()->whereKey($userIds)->orderBy('id')->lockForUpdate()->get();
             if ($users->count() !== count(array_unique(array_map('intval', $userIds)))) {
                 throw new UserCannotBeChangedException('Один из выбранных аккаунтов не найден.');
@@ -94,7 +98,7 @@ final class AdminBulkChangeUserDeletionStateHandler
             });
 
             return $users->count();
-        });
+        }, 3);
     }
 
     private function reason(?string $reason): string
