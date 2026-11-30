@@ -10,13 +10,32 @@ export function draftQuickDate(now=new Date(),timeZone='Europe/Moscow'){
     return {date:day.toISOString().slice(0,10),label:tomorrow?'Завтра':'Сегодня'};
 }
 
+// The example is a wall-clock suggestion only; it is never a submitted value.
+export function draftDateTimePlaceholder(now=new Date(),timeZone='Europe/Moscow'){
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
+        timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+    }).formatToParts(new Date(now.getTime()+3600000)).map(({type,value})=>[type,value]));
+    return {date:parts.day+'.'+parts.month+'.'+parts.year,time:parts.hour+':'+parts.minute};
+}
+
 // Visible date/time controls share the existing starts_at API value.
 export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     const group=root.querySelector('[data-draft-schedule-fields]');
     if(!group)return;
     const date=group.querySelector('[data-draft-date]'),time=group.querySelector('[data-draft-time]'),start=group.querySelector('[data-draft-start-value]');
     let updatingParts=false;
-    function requirements(){date.required=Boolean(time.value);time.required=false;const button=group.querySelector('[data-draft-today]');if(button)button.hidden=Boolean(date.value);}
+    const datePlaceholder=group.querySelector('[data-draft-date-placeholder]'),timePlaceholder=group.querySelector('[data-draft-time-placeholder]');
+    const timeZone=()=>group.dataset?.draftTimezone||'Europe/Moscow';
+    function refreshPlaceholders(){
+        if(!datePlaceholder&&!timePlaceholder)return;
+        const example=draftDateTimePlaceholder(now(),timeZone());
+        for(const [field,placeholder,text] of [[date,datePlaceholder,example.date],[time,timePlaceholder,example.time]]){
+            if(!placeholder)continue;
+            placeholder.hidden=Boolean(field.value);
+            placeholder.querySelector('[data-draft-placeholder-text]').textContent=text;
+        }
+    }
+    function requirements(){date.required=Boolean(time.value);time.required=false;const button=group.querySelector('[data-draft-today]');if(button)button.hidden=Boolean(date.value);refreshPlaceholders();}
     function fromStart(){date.value=start.value.slice(0,10);time.value=start.value.slice(11,16);requirements();}
     function fromParts(){
         requirements();
@@ -26,9 +45,13 @@ export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     }
     for(const control of [date,time]){control.addEventListener('input',fromParts);control.addEventListener('change',fromParts);}
     const quickDate=group.querySelector('[data-draft-today]');
+    const refresh=()=>{
+        refreshPlaceholders();
+        const current=draftQuickDate(now(),timeZone());
+        if(quickDate){quickDate.textContent=current.label;quickDate.hidden=Boolean(date.value);}
+        return current;
+    };
     if(quickDate){
-        const choice=()=>draftQuickDate(now(),group.dataset?.draftTimezone||'Europe/Moscow');
-        const refresh=()=>{const current=choice();quickDate.textContent=current.label;quickDate.hidden=Boolean(date.value);return current;};
         refresh();
         quickDate.addEventListener('click',()=>{
             date.value=refresh().date;
@@ -36,7 +59,10 @@ export function mountDraftStartFields(root,{now=()=>new Date()}={}){
             time.focus();
         });
         quickDate.addEventListener('focus',refresh);
-        // Keep the label current when the editor stays open across 23:30 or midnight.
+    }
+    // Refresh suggestions when a modal stays mounted or the day changes.
+    if(quickDate||datePlaceholder||timePlaceholder){
+        for(const field of [date,time])field.addEventListener('focus',refresh);
         if(typeof window!=='undefined'){
             window.addEventListener('focus',refresh);
             const timer=window.setInterval(()=>{
@@ -65,11 +91,6 @@ function mountDraftNavigation(root,panels,footer,reveal){
         links.forEach((link,i)=>{if(targets[i]===active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
         const link=links[targets.indexOf(active)];
         if(link&&nav.scrollWidth>nav.clientWidth&&(link.offsetLeft<nav.scrollLeft||link.offsetLeft+link.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollTo({left:Math.max(0,link.offsetLeft-8),behavior:'auto'});
-        const rect=footer.getBoundingClientRect(),help=document.querySelector('[data-help-launcher]');
-        if(help){
-            const visible=rect.bottom>0&&rect.top<window.innerHeight;
-            help.style.setProperty('--draft-help-clearance',visible?Math.max(0,Math.ceil(window.innerHeight-rect.top+8))+'px':'0px');
-        }
     }
     function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(update);}}
     links.forEach((link,i)=>link.addEventListener('click',event=>{if(!targets[i])return;event.preventDefault();reveal(targets[i]);}));
