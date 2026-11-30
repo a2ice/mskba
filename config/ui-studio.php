@@ -12,7 +12,7 @@ return [
         'event-draft-editor' => [
             'title' => 'Мероприятие — редактор черновика',
             'issue' => 1175,
-            'revision' => 8,
+            'revision' => 9,
             'sources' => [
                 'resources/views/ui-studio/cases/event-draft-editor.blade.php',
                 'resources/views/components/event-draft-editor.blade.php',

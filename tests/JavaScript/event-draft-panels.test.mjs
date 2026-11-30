@@ -166,16 +166,19 @@ test('mapped save error opens its field and shows the same diagnostic beside app
     }finally{f.restore();}
 });
 
- test('date/time placeholder follows event timezone and rolls across midnight without setting value',()=>{
-    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-29T20:30:00Z'),'Europe/Moscow'),{date:'30.11.2026',time:'00:30'});
-    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T08:01:00Z'),'Europe/Moscow'),{date:'30.11.2026',time:'12:01'});
-    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-12-31T20:30:00Z'),'Europe/Moscow'),{date:'01.01.2027',time:'00:30'});
+test('date/time placeholder follows device timezone even when server timezone is UTC, without setting value',()=>{
+    const previousTZ=process.env.TZ;
+    try{
+    process.env.TZ='Europe/Moscow';
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-29T20:30:00Z')),{date:'30.11.2026',time:'00:30'});
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T08:01:00Z')),{date:'30.11.2026',time:'12:01'});
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-12-31T20:30:00Z')),{date:'01.01.2027',time:'00:30'});
     const control=value=>({value,required:false,listeners:{},addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);}});
     const date=control(''),time=control(''),start=control('');
     const hint=()=>{const text={textContent:''};return {hidden:false,text,querySelector:()=>text};};
     const dateHint=hint(),timeHint=hint();
     const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start,'[data-draft-date-placeholder]':dateHint,'[data-draft-time-placeholder]':timeHint};
-    mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'Europe/Moscow'},querySelector:key=>selectors[key]})},{now:()=>new Date('2026-11-30T08:01:00Z')});
+    mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'UTC'},querySelector:key=>selectors[key]})},{now:()=>new Date('2026-11-30T08:01:00Z')});
     assert.equal(start.value,'');assert.equal(date.value,'');assert.equal(time.value,'');
     assert.equal(dateHint.text.textContent,'30.11.2026');assert.equal(timeHint.text.textContent,'12:01');
     assert.equal(dateHint.hidden,false);assert.equal(timeHint.hidden,false);
@@ -185,6 +188,12 @@ test('mapped save error opens its field and shows the same diagnostic beside app
     assert.equal(start.value,'2026-12-02T19:30');assert.equal(timeHint.hidden,true);
     start.value='';start.dispatchEvent(new Event('input'));
     assert.equal(dateHint.hidden,false);assert.equal(timeHint.hidden,false);assert.equal(start.value,'');
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T08:43:00Z')),{date:'30.11.2026',time:'12:43'});
+    process.env.TZ='Europe/Tallinn';
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T08:43:00Z')),{date:'30.11.2026',time:'11:43'});
+    process.env.TZ='America/New_York';
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T03:30:00Z')),{date:'29.11.2026',time:'23:30'});
+    }finally{if(previousTZ===undefined)delete process.env.TZ;else process.env.TZ=previousTZ;}
 });
 
 test('draft footer does not override global FAQ positioning',()=>{

@@ -11,11 +11,13 @@ export function draftQuickDate(now=new Date(),timeZone='Europe/Moscow'){
 }
 
 // The example is a wall-clock suggestion only; it is never a submitted value.
-export function draftDateTimePlaceholder(now=new Date(),timeZone='Europe/Moscow'){
-    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
-        timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
-    }).formatToParts(new Date(now.getTime()+3600000)).map(({type,value})=>[type,value]));
-    return {date:parts.day+'.'+parts.month+'.'+parts.year,time:parts.hour+':'+parts.minute};
+export function draftDateTimePlaceholder(now=new Date()){
+    // The device's local timezone is intentional: server/event timezone is not
+    // the user's clock. Only the placeholder uses local time, not starts_at.
+    const suggested=new Date(now.getTime()+3600000);
+    const pad=value=>String(value).padStart(2,'0');
+    return {date:pad(suggested.getDate())+'.'+pad(suggested.getMonth()+1)+'.'+suggested.getFullYear(),
+        time:pad(suggested.getHours())+':'+pad(suggested.getMinutes())};
 }
 
 // Visible date/time controls share the existing starts_at API value.
@@ -28,7 +30,7 @@ export function mountDraftStartFields(root,{now=()=>new Date()}={}){
     const timeZone=()=>group.dataset?.draftTimezone||'Europe/Moscow';
     function refreshPlaceholders(){
         if(!datePlaceholder&&!timePlaceholder)return;
-        const example=draftDateTimePlaceholder(now(),timeZone());
+        const example=draftDateTimePlaceholder(now());
         for(const [field,placeholder,text] of [[date,datePlaceholder,example.date],[time,timePlaceholder,example.time]]){
             if(!placeholder)continue;
             placeholder.hidden=Boolean(field.value);
