@@ -1,9 +1,11 @@
 
 <div class="account-contracts-workspace">
-    <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
-        <a href="{{ route('account.contracts') }}">Все контракты</a>
-        <a class="is-current" href="{{ route('account.contracts.venues') }}" aria-current="page">Площадки</a>
-    </nav>
+    @unless($compactContractList ?? false)
+        <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
+            <a href="{{ route('account.contracts') }}">Все контракты</a>
+            <a class="is-current" href="{{ route('account.contracts.venues') }}" aria-current="page">Площадки</a>
+        </nav>
+    @endunless
     <form class="account-contracts-workspace__filters account-contracts-workspace__filters--venues" method="GET" action="{{ route('account.contracts.venues') }}" aria-label="Поиск своих площадок">
         <label>Площадка
             <input name="q" type="search" maxlength="120" placeholder="Название или адрес" value="{{ $filters['q'] ?? '' }}">
@@ -31,7 +33,7 @@
             </span>
         </label>
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
-        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts.venues') }}">Сбросить</a>
+        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts.venues') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
     <p class="account-contracts-workspace__count" role="status">Найдено площадок: {{ $venues->total() }}</p>
     <div class="account-contracts-workspace__cards">

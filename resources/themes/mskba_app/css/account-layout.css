@@ -308,3 +308,13 @@
 }
 
 @media(prefers-reduced-motion:reduce){.app-account-layout__aside{transition:none}}
+
+/* Account group: the link and native disclosure control are independent targets. */
+.app-account-nav__branch { position:relative; min-width:0; }
+.app-account-nav__branch > .app-account-nav__parent-link { margin-inline-end:44px; }
+.app-account-nav__branch > .app-account-nav__group > summary {
+    position:absolute; inset-inline-end:0; top:0; width:44px; min-height:44px;
+    display:grid; place-items:center; border-radius:var(--radius-control); color:var(--muted);
+}
+.app-account-nav__branch > .app-account-nav__group > summary:hover { background:var(--surface-raised); color:var(--text); }
+.app-account-nav__branch > .app-account-nav__group > summary > svg { width:16px; height:16px; }

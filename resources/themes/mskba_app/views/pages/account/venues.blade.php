@@ -6,5 +6,5 @@
     ])
 @endsection
 @section('account-content')
-    @include('account.partials.venues-index')
+    @include('account.partials.venues-index', ['compactContractList' => true])
 @endsection

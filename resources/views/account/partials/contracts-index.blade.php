@@ -99,7 +99,7 @@
                 </div>
             </article>
         @empty
-            <div class="account-contracts-workspace__empty">Контрактов с такими параметрами нет.</div>
+            <div class="account-contracts-workspace__empty">{{ empty($filters['type']) && empty($filters['status']) ? 'У вас ещё нет контрактов.' : 'Контрактов с такими параметрами нет.' }}</div>
         @endforelse
     </div>
     @if($contracts->hasPages())
