@@ -63,12 +63,18 @@ final readonly class PublicVenueRepresentatives
         return $flags;
     }
 
-    /** Share eligibility rules between detail and catalog; eager-load once per batch. */
-    private function activePeople(iterable $venues): array
+    /** Internal assignment candidates only. Never serialize this into a public response or use it as an ACL. */
+    public function routingAssignments(Venue $venue): array
+    {
+        return $this->activePeople([$venue], publicOnly: false)[$venue->id] ?? [];
+    }
+
+    /** Share eligibility rules between detail, catalog and routing. */
+    private function activePeople(iterable $venues, bool $publicOnly = true): array
     {
         $ids = [];
         foreach ($venues as $venue) {
-            if ($venue->isPubliclyVisible() && $venue->allowsOperationalChanges()) {
+            if (($publicOnly ? $venue->isPubliclyVisible() : $venue->canonical_venue_id === null) && $venue->allowsOperationalChanges()) {
                 $ids[] = $venue->id;
             }
         }
