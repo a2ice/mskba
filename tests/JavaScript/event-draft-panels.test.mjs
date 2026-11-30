@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountEventDraftPanels,mountDraftStartFields,draftQuickDate} from '../../resources/js/event-draft-panels.js';
+import {mountEventDraftPanels,mountDraftStartFields,draftQuickDate,draftDateTimePlaceholder} from '../../resources/js/event-draft-panels.js';
 
 function fixture(withNav=false,saveOverride=null){
     const nodes=new Map();
@@ -163,4 +163,25 @@ test('mapped save error opens its field and shows the same diagnostic beside app
         first.field.value='corrected';first.panel.listeners.input({target:first.field});
         assert.equal(first.requestError.hidden,true);assert.equal(first.error.hidden,true);
     }finally{f.restore();}
+});
+
+ test('date/time placeholder follows event timezone and rolls across midnight without setting value',()=>{
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-29T20:30:00Z'),'Europe/Moscow'),{date:'30.11.2026',time:'00:30'});
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-11-30T08:01:00Z'),'Europe/Moscow'),{date:'30.11.2026',time:'12:01'});
+    assert.deepEqual(draftDateTimePlaceholder(new Date('2026-12-31T20:30:00Z'),'Europe/Moscow'),{date:'01.01.2027',time:'00:30'});
+    const control=value=>({value,required:false,listeners:{},addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},dispatchEvent(event){for(const fn of this.listeners[event.type]??[])fn(event);}});
+    const date=control(''),time=control(''),start=control('');
+    const hint=()=>{const text={textContent:''};return {hidden:false,text,querySelector:()=>text};};
+    const dateHint=hint(),timeHint=hint();
+    const selectors={'[data-draft-date]':date,'[data-draft-time]':time,'[data-draft-start-value]':start,'[data-draft-date-placeholder]':dateHint,'[data-draft-time-placeholder]':timeHint};
+    mountDraftStartFields({querySelector:()=>({dataset:{draftTimezone:'Europe/Moscow'},querySelector:key=>selectors[key]})},{now:()=>new Date('2026-11-30T08:01:00Z')});
+    assert.equal(start.value,'');assert.equal(date.value,'');assert.equal(time.value,'');
+    assert.equal(dateHint.text.textContent,'30.11.2026');assert.equal(timeHint.text.textContent,'12:01');
+    assert.equal(dateHint.hidden,false);assert.equal(timeHint.hidden,false);
+    date.value='2026-12-02';date.dispatchEvent(new Event('input'));
+    assert.equal(start.value,'2026-12-02');assert.equal(dateHint.hidden,true);assert.equal(timeHint.hidden,false);
+    time.value='19:30';time.dispatchEvent(new Event('input'));
+    assert.equal(start.value,'2026-12-02T19:30');assert.equal(timeHint.hidden,true);
+    start.value='';start.dispatchEvent(new Event('input'));
+    assert.equal(dateHint.hidden,false);assert.equal(timeHint.hidden,false);assert.equal(start.value,'');
 });
