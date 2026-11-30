@@ -16,6 +16,9 @@ use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\Identity\Application\Services\BackofficePermissionManager;
 use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum as Permission;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\VenueBooking\Application\UseCases\CancelVenueBookingHandler;
+use App\Modules\VenueBooking\Domain\Models\VenueBooking;
+use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -23,11 +26,12 @@ final class CancelEventHandler
 {
     public function __construct(private readonly EventManagementAccess $access) {}
 
-    public function handle(string $identifier, Actor $actor, ?string $reason = null, bool $asBackoffice = false): Event
+    /** @param array{booking_id:int, version:int, reason:string}|null $rentalWithdrawal Internal command; not a public request contract yet. */
+    public function handle(string $identifier, Actor $actor, ?string $reason = null, bool $asBackoffice = false, ?array $rentalWithdrawal = null): Event
     {
         $reference = Event::query()->whereRouteIdentifier($identifier)->firstOrFail(['id', 'venue_id']);
 
-        $event = DB::transaction(function () use ($reference, $actor, $reason, $asBackoffice): Event {
+        $event = DB::transaction(function () use ($reference, $actor, $reason, $asBackoffice, $rentalWithdrawal): Event {
             // Соблюдаем общий порядок блокировок бронирования: venue -> event -> booking.
             Venue::query()->whereKey($reference->venue_id)->lockForUpdate()->firstOrFail();
             $event = Event::query()->whereKey($reference->id)->lockForUpdate()->firstOrFail();
@@ -48,6 +52,10 @@ final class CancelEventHandler
             }
 
             if ($event->status === EventStatusEnum::CANCELLED) {
+                if ($rentalWithdrawal !== null) {
+                    throw new VenueBookingTransitionException('Мероприятие уже отменено. Обновите данные.', 'EVENT_ALREADY_CANCELLED');
+                }
+
                 return $event;
             }
 
@@ -72,6 +80,22 @@ final class CancelEventHandler
             })->exists();
             if ($hasActiveGameData) {
                 throw new InvalidArgumentException('Сначала завершите активные мини-игры, в которых уже есть счёт или статистика.');
+            }
+
+            if ($rentalWithdrawal !== null) {
+                // Both records must still be the exact pair the caller reviewed.
+                if (! $independentRental || (int) $event->booking_id !== $rentalWithdrawal['booking_id']
+                    || (int) $event->venue_id !== (int) $reference->venue_id) {
+                    throw new VenueBookingTransitionException('Связь аренды с мероприятием изменилась.', 'EVENT_BOOKING_LINK_CHANGED');
+                }
+                $rental = VenueBooking::query()->whereKey($event->booking_id)->lockForUpdate()->firstOrFail();
+                if ((int) $rental->event_id !== (int) $event->id || (int) $rental->venue_id !== (int) $event->venue_id) {
+                    throw new VenueBookingTransitionException('Связь или площадка аренды изменилась.', 'EVENT_BOOKING_LINK_CHANGED');
+                }
+                // All writes and outbox messages stay inside the outer transaction.
+                app(CancelVenueBookingHandler::class)->handle(
+                    $rental->id, $actor, $rentalWithdrawal['reason'], $rentalWithdrawal['version'], withdrawOnly: true,
+                );
             }
 
             (clone $activeGames)->update([
@@ -100,7 +124,7 @@ final class CancelEventHandler
             return $event->refresh()->load('booking');
         });
 
-        event(new EventChanged($event->id));
+        DB::afterCommit(static fn () => event(new EventChanged($event->id)));
 
         return $event;
     }

@@ -342,6 +342,62 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
     }
 
+    public function test_atomic_linked_withdrawal_cancels_both_only_when_current_rental_can_be_withdrawn(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        $venue = $this->venue();
+        $this->actingAs($user);
+        $handler = app(CancelEventHandler::class);
+
+        foreach ([VenueBookingStatusEnum::CONFIRMED, VenueBookingStatusEnum::REQUESTED] as $i => $status) {
+            $booking = $this->booking($venue, $user, $actor, $status, CarbonImmutable::now()->addDays($i + 1));
+            $event = $this->preparation($actor, 'Atomic cancellation '.$i);
+            $event->forceFill([
+                'status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+                'starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at,
+            ])->save();
+            $this->postJson(route('events.booking.attach', $event->routeIdentifier()),
+                ['booking_id' => $booking->id])->assertOk();
+            $version = $booking->fresh()->optimistic_version;
+            $withdraw = ['booking_id' => $booking->id, 'version' => $version, 'reason' => 'Не требуется арендовать зал.'];
+            $transitions = $booking->transitions()->count();
+
+            $this->expectCode('BOOKING_VERSION_CONFLICT', fn () => $handler->handle(
+                $event->routeIdentifier(), $actor, null, rentalWithdrawal: [...$withdraw, 'version' => $version + 1],
+            ));
+            $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+            $this->assertSame($status, $booking->fresh()->status);
+            $this->assertSame($transitions, $booking->transitions()->count());
+
+            if ($status === VenueBookingStatusEnum::CONFIRMED) {
+                $this->expectCode('CANCELLATION_AGREEMENT_REQUIRED', fn () => $handler->handle(
+                    $event->routeIdentifier(), $actor, null, rentalWithdrawal: $withdraw,
+                ));
+                $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+                $this->assertSame($booking->id, $event->fresh()->booking_id);
+                $this->assertSame($status, $booking->fresh()->status);
+                $this->assertSame($transitions, $booking->transitions()->count());
+                continue;
+            }
+
+            $booking->forceFill(['payment_state' => VenueBookingPaymentState::CLAIMED])->save();
+            $this->expectCode('CANCELLATION_AGREEMENT_REQUIRED', fn () => $handler->handle(
+                $event->routeIdentifier(), $actor, null, rentalWithdrawal: $withdraw,
+            ));
+            $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+            $this->assertSame($status, $booking->fresh()->status);
+            $booking->forceFill(['payment_state' => VenueBookingPaymentState::NOT_REQUIRED])->save();
+
+            $handler->handle($event->routeIdentifier(), $actor, null, rentalWithdrawal: $withdraw);
+            $this->assertSame(EventStatusEnum::CANCELLED, $event->fresh()->status);
+            $this->assertNull($event->fresh()->cancellation_reason);
+            $this->assertSame(VenueBookingStatusEnum::CANCELLED, $booking->fresh()->status);
+            $this->assertSame($version + 1, $booking->fresh()->optimistic_version);
+            $this->assertSame($transitions + 1, $booking->transitions()->count());
+            $this->assertSame($withdraw['reason'], $booking->fresh()->latestTransition->reason);
+        }
+    }
+
     public function test_published_event_links_matching_booking_without_automatic_reschedule(): void
     {
         [$user, $actor] = $this->userAndActor();
