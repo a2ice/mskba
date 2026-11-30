@@ -35,6 +35,7 @@ enum VenueContractCardStatus: string
     {
         return match ($this) {
             self::ACTIVE => 'active',
+            self::DRAFT => 'neutral',
             self::REJECTED, self::CANCELLED, self::BLOCKED, self::INACTIVE => 'danger',
             default => 'warning',
         };
