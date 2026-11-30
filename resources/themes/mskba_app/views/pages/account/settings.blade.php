@@ -169,7 +169,7 @@
 
     <section class="panel app-appearance-settings app-settings-panel" aria-labelledby="account-delete-heading">
         <h2 id="account-delete-heading">Удаление аккаунта</h2>
-        <p class="muted">После удаления профиль исчезнет с сайта, а доступ будет закрыт на всех устройствах. История бронирований, переписки и операций сохранится. Восстановить аккаунт сможет администратор.</p>
+        <p class="muted">После удаления профиль станет недоступен, а доступ к аккаунту будет закрыт на всех устройствах.</p>
         <form action="{{ route('account.destroy') }}" method="POST" data-account-delete-form>
             @csrf
             @method('DELETE')

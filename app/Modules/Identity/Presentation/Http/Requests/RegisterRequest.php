@@ -8,7 +8,7 @@ use App\Modules\Identity\Domain\Enums\Participation\PlayerPositionEnum;
 use App\Modules\Identity\Domain\Enums\UserGenderEnum;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\InvalidIdentityValueException;
-use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Identity\Application\Services\UsernameSuggestionService;
 use App\Modules\Identity\Domain\ValueObjects\PasswordVO;
 use App\Modules\Identity\Domain\ValueObjects\UsernameVO;
 use Carbon\CarbonImmutable;
@@ -214,9 +214,18 @@ class RegisterRequest extends FormRequest
     private function caseInsensitiveUniqueUsernameRule(): \Closure
     {
         return function (string $attribute, mixed $value, \Closure $fail): void {
-            if (is_string($value) && User::withTrashed()
-                ->whereRaw('LOWER(username) = ?', [mb_strtolower(trim($value))])
-                ->exists()) {
+            if (! is_string($value)) {
+                return;
+            }
+
+            try {
+                $normalized = UsernameVO::fromString($value)->value;
+            } catch (InvalidIdentityValueException) {
+                // Leave syntax validation to domainUsernameRule.
+                return;
+            }
+
+            if (! app(UsernameSuggestionService::class)->isAvailable($normalized)) {
                 $fail('Этот логин уже занят.');
             }
         };
