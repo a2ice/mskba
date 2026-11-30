@@ -124,7 +124,8 @@ final class AccountContractsWorkspaceTest extends TestCase
 
         $this->actingAs($user)->get(route('account.contracts.venues', ['status' => 'inactive']))
             ->assertOk()->assertSee('Арена бывшего доступа')
-            ->assertSee('Контракт не действует')
+            ->assertSee('Контракт прекращён')
+            ->assertSee('account-contracts-workspace__status is-danger', false)
             ->assertSee('Редактирование')
             ->assertDontSee('is-granted', false);
         $this->get(route('account.contracts.venues', ['status' => 'active']))

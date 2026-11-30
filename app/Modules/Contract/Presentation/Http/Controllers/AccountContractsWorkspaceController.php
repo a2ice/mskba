@@ -4,6 +4,7 @@ namespace App\Modules\Contract\Presentation\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Contract\Application\Services\AccountContractsWorkspace;
+use App\Modules\Contract\Application\Services\VenueContractCardStatus;
 use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
 use App\Modules\Identity\Application\Services\AccountCheckForPresentationService;
@@ -45,7 +46,7 @@ final class AccountContractsWorkspaceController extends Controller
     ): Response {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
-            'status' => ['nullable', Rule::in(['active', 'inactive', 'none'])],
+            'status' => ['nullable', Rule::in([...array_column(VenueContractCardStatus::cases(), 'value'), 'none'])],
             'specialization' => ['nullable', Rule::in(array_column(VenueTypeEnum::cases(), 'value'))],
         ]);
         try {
@@ -58,6 +59,7 @@ final class AccountContractsWorkspaceController extends Controller
             'venues' => $workspace->venues($user, $filters),
             'filters' => $filters,
             'specializations' => VenueTypeEnum::cases(),
+            'venueContractStatuses' => VenueContractCardStatus::cases(),
         ])->header('Cache-Control', 'private, no-store');
     }
 }

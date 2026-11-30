@@ -63,3 +63,9 @@
 .partial-sidebar-menu .sidebar-nav-group[open]>summary::after{content:"⌃"}
 .partial-sidebar-menu .sidebar-nav-group>ul{margin:4px 0 6px 14px;border-left:1px solid #cbd5e0;padding-left:9px}
 .partial-sidebar-menu .sidebar-nav-group>ul .nav-link{white-space:normal}
+
+.account-contracts-workspace__reset > svg { width:16px; height:16px; flex:none; }
+
+/* Fixed light collection cards: use the same success tone and explicit paired warning/danger colors. */
+.account-contracts-workspace__status.is-warning{background:#fff3cd;color:#76520b}
+.account-contracts-workspace__status.is-danger{background:#fde8e8;color:#a12626}

@@ -42,7 +42,7 @@
 .app-account-intro__actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;min-width:0}
 .app-account-intro__confirm{flex:0 0 auto;min-height:36px;padding:7px 15px;font-size:13px;line-height:20px;white-space:nowrap}
 .app-account-intro__confirmed{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface-raised);color:var(--text);font-size:13px;font-weight:700;white-space:nowrap}
-.app-account-intro__confirmed::before{content:"✓";margin-right:6px;color:var(--accent);font-weight:800}
+.app-account-intro__confirmed::before{content:"✓";margin-right:6px;color:var(--success);font-weight:800}
 .app-account-intro__request{min-height:34px;padding:6px 12px;font-size:12px;line-height:20px}
 @media(max-width:639px){.app-account-intro--with-action p{flex-basis:100%}.app-account-intro__actions{justify-content:flex-start}}
 
@@ -308,3 +308,20 @@
 }
 
 @media(prefers-reduced-motion:reduce){.app-account-layout__aside{transition:none}}
+
+/* Account group: the link and native disclosure control are independent targets. */
+.app-account-nav__branch { position:relative; min-width:0; }
+.app-account-nav__branch > .app-account-nav__parent-link { margin-inline-end:44px; }
+.app-account-nav__branch > .app-account-nav__group > summary {
+    position:absolute; inset-inline-end:0; top:0; width:44px; min-height:44px;
+    display:grid; place-items:center; border-radius:var(--radius-control); color:var(--muted);
+}
+.app-account-nav__branch > .app-account-nav__group > summary:hover { background:var(--surface-raised); color:var(--text); }
+.app-account-nav__branch > .app-account-nav__group > summary > svg { width:16px; height:16px; }
+
+.app-account-section-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:16px; }
+.app-account-section-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; min-height:150px; padding:24px; color:var(--text); text-decoration:none; }
+.app-account-section-tile:hover { border-color:var(--accent); color:var(--text); text-decoration:none; }
+.app-account-section-tile > svg { width:32px; height:32px; color:var(--accent); }
+.app-account-section-tile > strong { font-size:16px; }
+.app-account-section-tile > span { color:var(--muted); font-size:14px; line-height:20px; }

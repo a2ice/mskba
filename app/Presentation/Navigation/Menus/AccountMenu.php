@@ -2,10 +2,14 @@
 
 namespace App\Presentation\Navigation\Menus;
 
+use App\Modules\Contract\Domain\Enums\ContractFamilyEnum;
+use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
+use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Venue\Domain\Models\VenueOwnershipClaim;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Notification\Application\UseCases\CountNewUserNotificationsHandler;
-use App\Modules\PlayInterest\Domain\Models\PlayIntent;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\VenueBooking\Application\Queries\CountActionableVenueBookingRequests;
 use App\Presentation\Navigation\MenuHandler;
@@ -40,7 +44,7 @@ final class AccountMenu implements MenuHandler
         'account.contacts' => 'contact-mail',
         'account.wallet' => 'currency-ruble',
         'account.settings' => 'sliders',
-        'account.settings.privacy' => 'sliders',
+        'account.settings.privacy' => 'shield-lock',
         'account.settings.dashboard' => 'home',
         'account.contracts' => 'file-description',
         'account.contracts.venues' => 'pin',
@@ -133,14 +137,12 @@ final class AccountMenu implements MenuHandler
         $roles = $user->canonical()->participationRoles()->get(['role'])
             ->map(fn ($role): string => $role->role->value)->all();
 
-        // Before the first role, "Роли в проекте" is a direct entry point to
-        // role selection. As soon as a role is active, it becomes a toggle-only
-        // group: "Все роли" leads to selection and each role to its parameters.
+        // Role configuration remains reachable directly; groups have a separate overview.
         $roleChildren = [[
             'label' => 'Все роли',
             'icon' => self::APP_ICONS['account.roles'],
             'url' => $this->routeUrl('account.roles'),
-            'active' => $this->isActiveRoute('account.roles, account.roles.*'),
+            'active' => $this->isActiveRoute('account.roles'),
             'visible' => true,
         ]];
         foreach ($roleSections as $roleValue => $_sections) {
@@ -151,6 +153,7 @@ final class AccountMenu implements MenuHandler
             $role = UserParticipationRoleEnum::from($roleValue);
             $roleChildren[] = [
                 'label' => $role->label(),
+                'description' => $role->description(),
                 'icon' => 'user',
                 'url' => route('account.participation-role', ['role' => $roleValue]),
                 'active' => request()->routeIs('account.participation-role')
@@ -163,8 +166,10 @@ final class AccountMenu implements MenuHandler
             : [
                 'label' => 'Роли в проекте',
                 'icon' => 'people',
-                'url' => null,
-                'active' => collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
+                'url' => $this->routeUrl('account.roles.overview'),
+                'overview' => 'roles',
+                'current' => $this->isActiveRoute('account.roles.overview'),
+                'active' => $this->isActiveRoute('account.roles.overview') || collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
                 'visible' => true,
                 'children' => $roleChildren,
             ];
@@ -173,8 +178,10 @@ final class AccountMenu implements MenuHandler
         $items[] = [
             'label' => 'Профиль',
             'icon' => self::APP_ICONS['account.profile'],
-            'url' => null,
-            'active' => $profile['active'] || $roleItem['active'],
+            'url' => $this->routeUrl('account.profile.overview'),
+            'overview' => 'profile',
+            'current' => $this->isActiveRoute('account.profile.overview'),
+            'active' => $this->isActiveRoute('account.profile.overview') || $profile['active'] || $roleItem['active'],
             'visible' => true,
             'children' => [$profile, $roleItem],
         ];
@@ -211,8 +218,10 @@ final class AccountMenu implements MenuHandler
         $items[] = [
             'label' => 'Участие',
             'icon' => 'ball',
-            'url' => null,
-            'active' => collect($participationChildren)->contains(
+            'url' => $this->routeUrl('account.participation'),
+            'overview' => 'participation',
+            'current' => $this->isActiveRoute('account.participation'),
+            'active' => $this->isActiveRoute('account.participation') || collect($participationChildren)->contains(
                 fn (array $child): bool => $child['active']
             ),
             'visible' => true,
@@ -220,37 +229,7 @@ final class AccountMenu implements MenuHandler
         ];
 
         $items[] = $this->link('Мои формы', 'account.uniforms');
-        // All subscriptions share one top-level destination. Only providers
-        // for which the owner has actual subscriptions become child shortcuts.
-        $subscriptionQuery = PlayIntent::query()->where('user_id', $user->canonical()->id);
-        $onSubscriptions = $this->isActiveRoute('play-intents.mine');
-        $onPlay = $onSubscriptions && request()->query('type') === 'play';
-        $subscriptionChildren = [[
-            'label' => 'Все подписки',
-            'icon' => 'bell',
-            'url' => $this->routeUrl('play-intents.mine'),
-            'active' => $onSubscriptions && ! $onPlay,
-            'visible' => true,
-            'subscriptionNavType' => 'all',
-        ]];
-        if ($subscriptionQuery->exists()) {
-            $subscriptionChildren[] = [
-                'label' => 'Игровые подписки',
-                'icon' => 'ball',
-                'url' => route('play-intents.mine', ['type' => 'play']),
-                'active' => $onPlay,
-                'visible' => true,
-                'subscriptionNavType' => 'play',
-            ];
-        }
-        $items[] = [
-            'label' => 'Мои подписки',
-            'icon' => 'bell',
-            'url' => null,
-            'active' => $onSubscriptions,
-            'visible' => true,
-            'children' => $subscriptionChildren,
-        ];
+        $items[] = $this->link('Мои подписки', 'play-intents.mine');
         $items[] = $this->link('Избранное', 'favorites.mine');
 
         $items[] = [
@@ -258,7 +237,8 @@ final class AccountMenu implements MenuHandler
             'active' => $this->isActiveRoute('account.notifications, account.notifications.*'),
             'notificationCounter' => true,
         ];
-        $items[] = $this->contractsGroup();
+        $items[] = $this->appContractsGroup($user);
+        $items[] = $this->link('Кошелёк', 'account.wallet');
         $settingsChildren = [
             $this->link('Общие настройки', 'account.settings'),
             $this->link('Приватность', 'account.settings.privacy'),
@@ -270,13 +250,14 @@ final class AccountMenu implements MenuHandler
                 'active' => $this->isActiveRoute('account.contacts, account.contacts.*, account.telegram, account.telegram.*, account.vk, account.vk.*'),
                 'visible' => true,
             ],
-            $this->link('Кошелёк', 'account.wallet'),
         ];
         $items[] = [
             'label' => 'Настройки',
             'icon' => self::APP_ICONS['account.settings'],
-            'url' => null,
-            'active' => collect($settingsChildren)->contains(
+            'url' => $this->routeUrl('account.settings.overview'),
+            'overview' => 'settings',
+            'current' => $this->isActiveRoute('account.settings.overview'),
+            'active' => $this->isActiveRoute('account.settings.overview') || collect($settingsChildren)->contains(
                 fn (array $child): bool => $child['active']
             ),
             'visible' => true,
@@ -287,7 +268,69 @@ final class AccountMenu implements MenuHandler
         return $items;
     }
 
-    /** The contract group stays discoverable even before the first venue contract. */
+    /** Only actual membership contract types belonging to this canonical identity. */
+    private function appContractsGroup(User $user): array
+    {
+        $ids = $user->canonical()->identityIds();
+        $types = ContractMembership::query()
+            ->whereIn('user_id', $ids)
+            ->whereHas('contract', fn ($query) => $query->where('family', ContractFamilyEnum::MEMBERSHIP->value))
+            ->distinct()->pluck('scope_type')
+            ->map(fn ($type) => $type instanceof ContractMembershipScopeTypeEnum ? $type->value : (string) $type)
+            ->all();
+        $hasVenueType = in_array('venue', $types, true) || in_array('venue_court', $types, true);
+        $hasVenueWorkspace = $hasVenueType || $this->hasVenueRelations($user)
+            || VenueOwnershipClaim::query()->whereIn('applicant_user_id', $ids)->exists()
+            || AccountInvitation::query()->whereIn('accepted_user_id', $ids)->where('scope_type', 'venue')->exists();
+
+        $children = [];
+        foreach (ContractMembershipScopeTypeEnum::cases() as $type) {
+            if ($type === ContractMembershipScopeTypeEnum::VENUE && $hasVenueWorkspace) {
+                $children[] = [
+                    'label' => 'Площадки',
+                    'icon' => 'pin',
+                    'url' => route('account.contracts.venues'),
+                    'active' => $this->isActiveRoute('account.contracts.venues, account.venues.*, account.venue-bookings.inbox'),
+                    'visible' => true,
+                ];
+                continue;
+            }
+
+            if (! in_array($type->value, $types, true)) {
+                continue;
+            }
+
+            [$label, $icon] = match ($type) {
+                ContractMembershipScopeTypeEnum::VENUE_COURT => ['Залы / зоны', 'pin'],
+                ContractMembershipScopeTypeEnum::EVENT => ['Мероприятия', 'calendar'],
+                ContractMembershipScopeTypeEnum::TEAM => ['Команды', 'people'],
+                ContractMembershipScopeTypeEnum::COMPANY => ['Компании', 'file-description'],
+                ContractMembershipScopeTypeEnum::TOURNAMENT => ['Турниры', 'cup'],
+                ContractMembershipScopeTypeEnum::LEAGUE => ['Лиги', 'cup'],
+                ContractMembershipScopeTypeEnum::SEASON => ['Сезоны', 'calendar'],
+                ContractMembershipScopeTypeEnum::SPORTS_SECTION => ['Секции', 'people'],
+                default => [$type->label(), 'file-description'],
+            };
+            $children[] = [
+                'label' => $label,
+                'icon' => $icon,
+                'url' => route('account.contracts', ['type' => $type->value]),
+                'active' => request()->routeIs('account.contracts') && request()->query('type') === $type->value,
+                'visible' => true,
+            ];
+        }
+
+        $current = request()->routeIs('account.contracts') && ! request()->filled('type');
+
+        return [
+            ...$this->link('Мои контракты', 'account.contracts'),
+            'current' => $current,
+            'active' => $this->isActiveRoute('account.contracts, account.contracts.*, account.venues.*, account.venue-bookings.inbox'),
+            ...($children !== [] ? ['children' => $children] : []),
+        ];
+    }
+
+    /** The legacy contract group stays discoverable before the first venue contract. */
     private function contractsGroup(): array
     {
         $children = [

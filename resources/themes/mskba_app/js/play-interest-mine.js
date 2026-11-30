@@ -19,6 +19,8 @@ if (root) {
     const validTypes = new Set(['all','play']);
     const validStatuses = new Set(['all','active','paused','expired','cancelled','completed']);
     let currentPage = 1;
+    let appliedType = 'all';
+    let appliedStatus = 'active';
     let loadSequence = 0;
 
     function syncFromUrl() {
@@ -32,24 +34,16 @@ if (root) {
         }
         statusSelect.value = validStatuses.has(url.searchParams.get('status')) ? url.searchParams.get('status') : 'active';
         currentPage = Math.max(1, Number.parseInt(url.searchParams.get('page'), 10) || 1);
-        syncSubscriptionNav();
-    }
-    function syncSubscriptionNav() {
-        document.querySelectorAll('[data-subscription-nav-type]').forEach(link => {
-            const active = link.dataset.subscriptionNavType === typeSelect.value;
-            link.classList.toggle('is-active', active);
-            if (active) link.setAttribute('aria-current', 'page');
-            else link.removeAttribute('aria-current');
-        });
+        appliedType = typeSelect.value;
+        appliedStatus = statusSelect.value;
     }
     function updateUrl() {
         const url = new URL(location.href);
-        for (const [key, value] of [['type',typeSelect.value],['status',statusSelect.value],['page',String(currentPage)]]) {
+        for (const [key, value] of [['type',appliedType],['status',appliedStatus],['page',String(currentPage)]]) {
             if ((key==='type' && value==='all') || (key==='status' && value==='active') || (key==='page' && value==='1')) url.searchParams.delete(key);
             else url.searchParams.set(key,value);
         }
         history.pushState(null,'',url);
-        syncSubscriptionNav();
     }
     const openPage = page => {
         currentPage = page;
@@ -85,11 +79,20 @@ if (root) {
         pagination.append(controls);
     }
     syncFromUrl();
-    filters?.addEventListener('change',()=>{currentPage=1;updateUrl();void load();});
+    filters?.addEventListener('submit', event => {
+        event.preventDefault();
+        appliedType = typeSelect.value;
+        appliedStatus = statusSelect.value;
+        currentPage = 1;
+        updateUrl();
+        void load();
+    });
     filters?.addEventListener('reset',event=>{
         event.preventDefault();
         typeSelect.value='all';
         statusSelect.value='active';
+        appliedType = typeSelect.value;
+        appliedStatus = statusSelect.value;
         currentPage=1;
         updateUrl();
         void load();
@@ -269,8 +272,8 @@ if (root) {
         const sequence=++loadSequence;
         try {
             const target=new URL(root.dataset.listUrl,location.origin);
-            target.searchParams.set('type',typeSelect.value);
-            target.searchParams.set('status',statusSelect.value);
+            target.searchParams.set('type',appliedType);
+            target.searchParams.set('status',appliedStatus);
             target.searchParams.set('page',String(currentPage));
             const response = await request(target.href);
             if(sequence!==loadSequence)return;
@@ -284,7 +287,7 @@ if (root) {
             renderPagination(response.meta);
             if (!response.data?.length) {
                 const empty=make('div',null,'app-play-interests__empty account-collection__empty');
-                const filtered=typeSelect.value!=='all'||statusSelect.value!=='all';
+                const filtered=appliedType!=='all'||appliedStatus!=='all';
                 empty.append(make('p',filtered?'По выбранным фильтрам подписок нет.':'Пока нет подписок.'));
                 if (!filtered) empty.append(make('p','Когда ты оформишь первую подписку, она появится здесь.','muted'));
                 outlet.append(empty);return;
@@ -355,26 +358,6 @@ if (root) {
             if(sequence===loadSequence){pagination.hidden=true;if(count) count.textContent='';showError(e.message);}
         }
     }
-    window.addEventListener('mskba:play-intent:saved',()=>{
-        // The first save changes the menu's available providers immediately,
-        // including both desktop and mobile copies without a page reload.
-        document.querySelectorAll('[data-subscription-nav-type="all"]').forEach(all => {
-            const group = all.parentElement;
-            if(group.querySelector('[data-subscription-nav-type="play"]'))return;
-            const play = all.cloneNode(true);
-            const destination = new URL(all.href);
-            destination.searchParams.set('type','play');
-            play.href = destination.href;
-            play.dataset.subscriptionNavType = 'play';
-            play.classList.remove('is-active');
-            play.removeAttribute('aria-current');
-            const label = play.querySelector('.app-account-nav__label');
-            if(label)label.textContent = 'Игровые подписки';
-            play.querySelector('use')?.setAttribute('href','#ball');
-            group.append(play);
-        });
-        syncSubscriptionNav();
-        void load();
-    });
+    window.addEventListener('mskba:play-intent:saved',()=>{ void load(); });
     void load();
 }

@@ -293,6 +293,13 @@ class AccountController extends Controller
             ]]);
         }
 
+        if (request()->routeIs('account.settings.overview') && app(ThemeResolver::class)->active() === 'mskba_app') {
+            return ThemeResolver::page('account.section-overview', [
+                'sectionKey' => 'settings',
+                'heading' => 'Настройки',
+            ]);
+        }
+
         $user->load([
             'privacySettings.allowedUsers.profile',
         ]);
