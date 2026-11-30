@@ -3,6 +3,8 @@
 namespace App\Modules\Identity\Application\Services;
 
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Identity\Domain\Models\Actor;
+use App\Modules\Identity\Domain\Models\Profile;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -104,6 +106,20 @@ final class UserForceDeletionPreflight
                     if (in_array($idColumn, $columns, true)) {
                         $this->assertNoUnplannedRows($table, DB::table($table)
                             ->whereIn($column, ['user', User::class])->where($idColumn, $id), $plan);
+
+                        // Avatars and profile media use the profile morph,
+                        // not the user morph. Never orphan files by deleting
+                        // the profile while a retained media record exists.
+                        if ($plan['profiles'] !== []) {
+                            $this->assertNoUnplannedRows($table, DB::table($table)
+                                ->whereIn($column, ['profile', Profile::class])
+                                ->whereIn($idColumn, $plan['profiles']), $plan);
+                        }
+                        if ($actors !== []) {
+                            $this->assertNoUnplannedRows($table, DB::table($table)
+                                ->whereIn($column, ['actor', Actor::class])
+                                ->whereIn($idColumn, $actors), $plan);
+                        }
                     }
                 }
             }
