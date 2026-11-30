@@ -33,6 +33,35 @@ final class BackofficeUserDeletionActions
             && ! $target->aliases()->withTrashed()->exists();
     }
 
+    public static function canViewDeleted(User $target): bool
+    {
+        return self::canSeeDeleted() && $target->trashed()
+            && $target->canonical_user_id === null
+            && $target->system_role !== UserSystemRoleEnum::SUPERADMIN;
+    }
+
+    public static function viewDeleted(): Action
+    {
+        return Action::make('viewDeletedUser')
+            ->label('Просмотр')
+            ->icon('heroicon-o-eye')
+            ->color('gray')
+            ->visible(fn (User $record): bool => self::canViewDeleted($record))
+            ->authorize(fn (User $record): bool => self::canViewDeleted($record))
+            ->modalHeading('Удалённый пользователь')
+            ->modalDescription('Только просмотр. Для изменения данных необходимо восстановить аккаунт.')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Закрыть')
+            ->modalContent(function (User $record) {
+                $target = User::withTrashed()->findOrFail($record->id);
+                abort_unless(self::canViewDeleted($target), 403);
+
+                return view('filament.backoffice.deleted-user-summary', [
+                    'target' => $target->load('profile'),
+                ]);
+            });
+    }
+
     public static function softDelete(): Action
     {
         return self::action(false);
