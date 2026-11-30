@@ -409,6 +409,7 @@ final class BackofficeUserResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->recordActions([
+                BackofficeUserDeletionActions::viewDeleted(),
                 BackofficeUserDeletionActions::softDelete(),
                 BackofficeUserDeletionActions::restore(),
                 BackofficeUserDeletionActions::forceDelete(),
