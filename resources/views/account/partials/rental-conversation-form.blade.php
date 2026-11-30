@@ -2,8 +2,8 @@
     <p role="alert">{{ session('rental_error') }}</p>
 @endif
 @error('body')<p role="alert">{{ $message }}</p>@enderror
-@if($card['unread_count'] > 0 && $messages->isNotEmpty())
-    <form method="POST" action="{{ route('account.rental-conversations.read', $edge) }}">
+@if(!request()->filled('before_id') && $card['unread_count'] > 0 && $messages->isNotEmpty())
+    <form data-rental-read-form method="POST" action="{{ route('account.rental-conversations.read', $edge) }}">
         @csrf
         <input type="hidden" name="message_id" value="{{ $messages->last()['message_id'] }}">
         <button type="submit" class="{{ $buttonClass }}">Отметить прочитанным</button>

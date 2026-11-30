@@ -30,6 +30,9 @@
                     <p class="app-messages__thread-empty">Сообщений пока нет.</p>
                 @endforelse
             </div>
+            @if(!request()->filled('before_id') && $messages->isNotEmpty())
+                <div data-rental-read-end aria-hidden="true" style="height:1px"></div>
+            @endif
         </div>
         @include('account.partials.rental-conversation-form', ['buttonClass' => 'button primary', 'formClass' => 'panel app-messages__compose'])
     </section>

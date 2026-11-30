@@ -1,4 +1,5 @@
 import './header.js';
+import '../../../js/rental-conversation-read.js';
 import { bindRentalInvoiceActions, bindInvoiceIssuanceFields } from '../../../js/rental-invoice-card.js';
 bindRentalInvoiceActions(document);
 document.addEventListener('DOMContentLoaded', () => bindInvoiceIssuanceFields());

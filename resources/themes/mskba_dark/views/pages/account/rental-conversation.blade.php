@@ -24,6 +24,9 @@
     @empty
         <p>Сообщений пока нет.</p>
     @endforelse
+    @if(!request()->filled('before_id') && $messages->isNotEmpty())
+        <div data-rental-read-end aria-hidden="true" style="height:1px"></div>
+    @endif
 </div>
 @include('account.partials.rental-conversation-form', ['buttonClass' => 'btn btn--primary', 'formClass' => 'mb-3'])
 @endsection
