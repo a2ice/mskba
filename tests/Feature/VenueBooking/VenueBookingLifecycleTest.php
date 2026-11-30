@@ -167,6 +167,54 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('rental_conversation_messages', 2);
     }
 
+    public function test_private_rental_http_api_is_scoped_and_read_markers_are_individual(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$stranger] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $index = fn ($edge) => route('account.rental-conversations.index', $edge);
+        $store = fn ($edge) => route('account.rental-conversations.store', $edge);
+        $read = fn ($edge) => route('account.rental-conversations.read', $edge);
+
+        config()->set('features.venue_rental.conversations', true);
+        $this->actingAs($customer)->getJson($index($incoming))->assertNotFound();
+        config()->set('features.venue_rental.private_conversations', true);
+        $this->getJson($index($outgoing))->assertForbidden();
+        $payload = ['client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Личный вопрос заказчика.'];
+        $first = $this->postJson($store($incoming), $payload)->assertCreated()->assertJsonPath('is_own', true)->json('message_id');
+        $this->postJson($store($incoming), $payload)->assertCreated()->assertJsonPath('message_id', $first);
+        $this->getJson($index($incoming))->assertOk()->assertJsonPath('unread_count', 0);
+        $this->actingAs($manager)->getJson($index($incoming))->assertOk()
+            ->assertJsonPath('unread_count', 1)->assertJsonPath('messages.0.client_id', null)
+            ->assertJsonPath('messages.0.is_own', false)->assertJsonPath('other_role', 'customer');
+        $second = $this->postJson($store($outgoing), [
+            'client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Сообщение площадке.',
+        ])->assertCreated()->json('message_id');
+        $this->postJson($read($incoming), ['message_id' => $second])->assertNotFound();
+        $this->assertDatabaseCount('rental_conversation_reads', 0);
+        $this->postJson($read($incoming), ['message_id' => $first])->assertOk()
+            ->assertJsonPath('unread_count', 0)->assertJsonPath('last_read_message_id', $first);
+        $this->actingAs($owner)->getJson($index($outgoing))->assertOk()->assertJsonPath('unread_count', 1);
+        $this->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($stranger)->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($admin)->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($customer)->getJson($index($incoming))->assertOk()->assertJsonPath('last_read_message_id', null);
+        $managers->revoke($venue, $assignment, $admin);
+        $this->actingAs($manager)->getJson($index($incoming))->assertForbidden();
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+    }
+
     public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();

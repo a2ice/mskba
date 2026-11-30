@@ -784,6 +784,15 @@ Route::prefix('account/venue-bookings')
         });
     });
 
+Route::prefix('account/rental-conversations')
+    ->middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
+    ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalConversationEdgeController::class)
+    ->group(function (): void {
+        Route::get('/{edge}/messages', 'index')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.index');
+        Route::post('/{edge}/messages', 'store')->whereUuid('edge')->middleware('throttle:20,1')->name('account.rental-conversations.store');
+        Route::post('/{edge}/read', 'read')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.read');
+    });
+
 Route::prefix('account/venue-booking-attendance')
     ->middleware(['venue-rental-feature:attendance_v2', 'auth'])
     ->group(function () {
