@@ -5,7 +5,6 @@ namespace App\Presentation\Navigation\Menus;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Notification\Application\UseCases\CountNewUserNotificationsHandler;
-use App\Modules\PlayInterest\Domain\Models\PlayIntent;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\VenueBooking\Application\Queries\CountActionableVenueBookingRequests;
 use App\Presentation\Navigation\MenuHandler;
@@ -220,37 +219,7 @@ final class AccountMenu implements MenuHandler
         ];
 
         $items[] = $this->link('Мои формы', 'account.uniforms');
-        // All subscriptions share one top-level destination. Only providers
-        // for which the owner has actual subscriptions become child shortcuts.
-        $subscriptionQuery = PlayIntent::query()->where('user_id', $user->canonical()->id);
-        $onSubscriptions = $this->isActiveRoute('play-intents.mine');
-        $onPlay = $onSubscriptions && request()->query('type') === 'play';
-        $subscriptionChildren = [[
-            'label' => 'Все подписки',
-            'icon' => 'bell',
-            'url' => $this->routeUrl('play-intents.mine'),
-            'active' => $onSubscriptions && ! $onPlay,
-            'visible' => true,
-            'subscriptionNavType' => 'all',
-        ]];
-        if ($subscriptionQuery->exists()) {
-            $subscriptionChildren[] = [
-                'label' => 'Игровые подписки',
-                'icon' => 'ball',
-                'url' => route('play-intents.mine', ['type' => 'play']),
-                'active' => $onPlay,
-                'visible' => true,
-                'subscriptionNavType' => 'play',
-            ];
-        }
-        $items[] = [
-            'label' => 'Мои подписки',
-            'icon' => 'bell',
-            'url' => null,
-            'active' => $onSubscriptions,
-            'visible' => true,
-            'children' => $subscriptionChildren,
-        ];
+        $items[] = $this->link('Мои подписки', 'play-intents.mine');
         $items[] = $this->link('Избранное', 'favorites.mine');
 
         $items[] = [
@@ -258,7 +227,11 @@ final class AccountMenu implements MenuHandler
             'active' => $this->isActiveRoute('account.notifications, account.notifications.*'),
             'notificationCounter' => true,
         ];
-        $items[] = $this->contractsGroup();
+        $items[] = [
+            ...$this->link('Мои контракты', 'account.contracts'),
+            'active' => $this->isActiveRoute('account.contracts, account.contracts.*, account.venues.*, account.venue-bookings.inbox'),
+        ];
+        $items[] = $this->link('Кошелёк', 'account.wallet');
         $settingsChildren = [
             $this->link('Общие настройки', 'account.settings'),
             $this->link('Приватность', 'account.settings.privacy'),
@@ -270,7 +243,6 @@ final class AccountMenu implements MenuHandler
                 'active' => $this->isActiveRoute('account.contacts, account.contacts.*, account.telegram, account.telegram.*, account.vk, account.vk.*'),
                 'visible' => true,
             ],
-            $this->link('Кошелёк', 'account.wallet'),
         ];
         $items[] = [
             'label' => 'Настройки',

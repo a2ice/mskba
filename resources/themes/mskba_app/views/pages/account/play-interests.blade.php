@@ -44,7 +44,8 @@
                     <svg aria-hidden="true"><use href="#chevron-down"/></svg>
                 </span>
             </label>
-            <button type="reset" class="button secondary app-play-interests__filter-reset" data-subscriptions-reset>Сбросить</button>
+            <button type="submit" class="account-collection__action account-collection__action--primary">Найти</button>
+            <button type="reset" class="account-collection__reset app-play-interests__filter-reset" data-subscriptions-reset><svg aria-hidden="true"><use href="#refresh"/></svg>Сбросить</button>
         </form>
         @php
             $interestDialogOptions = [

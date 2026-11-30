@@ -35,7 +35,7 @@
 .account-collection__tabs :is(a,button):focus-visible{outline:2px solid #b45112;outline-offset:2px}
 
 /* Subscription filters retain their established URL/JS API and custom select arrows. */
-.app-play-interests form.app-play-interests__filters.account-collection__filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:12px;align-items:end;padding:16px;border:1px solid #e0e5eb;border-radius:15px;background:#f5f7f9}
+ .app-play-interests form.app-play-interests__filters.account-collection__filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;gap:12px;align-items:end;padding:16px;border:1px solid #e0e5eb;border-radius:15px;background:#f5f7f9}
 .app-play-interests .app-play-interests__filters .app-play-interests__filter-field{gap:6px}
 .app-play-interests .app-play-interests__filters .app-play-interests__filter-field>span:first-child{color:#2b3a4d;font-weight:650}
 .app-play-interests .app-play-interests__filters .select-control select{height:42px;min-height:42px;max-height:42px;background:#fff;color:#233449;border-color:#c8d3de;border-radius:9px}
@@ -110,3 +110,5 @@
 
 /* Game status badges: identical compact geometry for event kind and progress. */
 .account-collection--games .app-my-games__card.account-collection__card :is(.badge,.app-my-games__status.account-collection__status){display:inline-flex;align-items:center;justify-content:center;min-height:26px;height:26px;box-sizing:border-box;padding:4px 10px;font-size:12px;font-weight:700;line-height:18px;border-radius:999px;white-space:nowrap}
+
+.account-collection__reset > svg { width:16px; height:16px; flex:none; }
