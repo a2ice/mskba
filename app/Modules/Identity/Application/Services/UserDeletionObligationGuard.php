@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\Services;
 use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Coordination\Domain\Models\VenueRentalCoordination;
 use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Domain\Enums\AccountDeletionBlockReason;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Venue\Domain\Models\VenueOwnership;
 use App\Modules\VenueBooking\Domain\Models\BookingContributionCommitment;
@@ -25,12 +26,12 @@ final class UserDeletionObligationGuard
         if (DB::table('wallets')->where('owner_type', 'user')->whereIn('owner_id', $identityIds)
             ->where(fn ($query) => $query->where('real_balance_minor', '!=', 0)
                 ->orWhere('bonus_balance_minor', '!=', 0))->exists()) {
-            $this->deny('На кошельке остались средства. Обратитесь в поддержку.');
+            $this->deny(AccountDeletionBlockReason::WALLET_BALANCE, 'На кошельке остались средства. Обратитесь в поддержку.');
         }
 
         if (VenueRentalPreRequest::query()->whereIn('requester_user_id', $identityIds)
             ->where('status', 'active')->exists()) {
-            $this->deny('Есть активная заявка на уточнение аренды.');
+            $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL_PRE_REQUEST, 'Есть активная заявка на уточнение аренды.');
         }
 
         if (VenueBooking::query()->whereIn('requester_user_id', $identityIds)
@@ -39,31 +40,31 @@ final class UserDeletionObligationGuard
                 ->orWhere(fn (Builder $confirmed) => $confirmed->where('status', 'confirmed')
                     ->where('ends_at', '>', now()))
                 ->orWhereIn('payment_state', ['window_open', 'claimed', 'disputed']))->exists()) {
-            $this->deny('Есть незавершённая аренда или расчёты по ней.');
+            $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL, 'Есть незавершённая аренда или расчёты по ней.');
         }
 
         if (BookingContributionCommitment::query()->whereIn('user_id', $identityIds)
             ->where('status', 'active')->whereHas('booking', fn (Builder $query) => $query
                 ->whereIn('status', ['pending', 'requested', 'held', 'confirmed'])
                 ->where('ends_at', '>', now()))->exists()) {
-            $this->deny('Есть действующее обязательство по оплате аренды.');
+            $this->deny(AccountDeletionBlockReason::RENTAL_PAYMENT_COMMITMENT, 'Есть действующее обязательство по оплате аренды.');
         }
 
         if (VenueRentalCoordination::query()->whereIn('organizer_user_id', $identityIds)
             ->where('status', 'open')->exists()) {
-            $this->deny('Вы организуете активный сбор на аренду.');
+            $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL_COORDINATION, 'Вы организуете активный сбор на аренду.');
         }
 
         if (Event::query()->where('status', 'published')
             ->where(fn (Builder $query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->whereHas('organizerActor', fn (Builder $query) => $query->whereIn('user_id', $identityIds))
             ->exists()) {
-            $this->deny('Сначала завершите или отмените организуемые мероприятия.');
+            $this->deny(AccountDeletionBlockReason::ACTIVE_EVENT_ORGANIZER, 'Сначала завершите или отмените организуемые мероприятия.');
         }
 
         if (VenueOwnership::query()->whereIn('owner_user_id', $identityIds)
             ->whereIn('status', ['active', 'under_review'])->exists()) {
-            $this->deny('За аккаунтом закреплены права владельца площадки.');
+            $this->deny(AccountDeletionBlockReason::VENUE_OWNER, 'За аккаунтом закреплены права владельца площадки.');
         }
 
         $memberships = ContractMembership::query()->whereIn('user_id', $identityIds)
@@ -96,13 +97,13 @@ final class UserDeletionObligationGuard
                     ->where(fn (Builder $date) => $date->whereNull('expires_at')->orWhere('expires_at', '>', now())))
                 ->exists();
             if (! $anotherOwner) {
-                $this->deny('Аккаунт является единственным владельцем: '.$membership->scope_type->label().' #'.$membership->scope_id.'.');
+                $this->deny(AccountDeletionBlockReason::SOLE_ENTITY_OWNER, 'Аккаунт является единственным владельцем: '.$membership->scope_type->label().' #'.$membership->scope_id.'.');
             }
         }
     }
 
-    private function deny(string $message): never
+    private function deny(AccountDeletionBlockReason $reason, string $message): never
     {
-        throw new UserCannotBeChangedException('Удаление недоступно. '.$message, 409);
+        throw new UserCannotBeChangedException('Удаление недоступно. '.$message, 409, $reason);
     }
 }
