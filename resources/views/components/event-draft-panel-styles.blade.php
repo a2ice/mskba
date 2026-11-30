@@ -52,7 +52,6 @@
 .event-draft-panels[data-app-draft]{--event-draft-bottom-offset:calc(var(--app-mobile-primary-height,72px) + 23px + env(safe-area-inset-bottom,0px) + var(--app-mobile-keyboard-offset,0px))}
 .event-draft-panels:not([data-app-draft]){--event-draft-bottom-offset:calc(var(--mobile-primary-actions-height,72px) + var(--mobile-primary-stats-height,43px) + var(--modal-tray-height,0px) + var(--app-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) + 12px)}
 }
-body:has(.event-draft-page) .app-context-help-launcher{bottom:max(var(--app-help-bottom),var(--draft-help-clearance,0px))}
 @media(prefers-reduced-motion:reduce){.event-draft-nav{transition:none}}
 @media(max-width:639px){.event-draft-panel__title{font-size:18px;line-height:24px}.event-draft-panel__actions{flex-wrap:wrap}.event-draft-panel__actions>[role=alert]{flex:0 0 100%;text-align:left}.event-draft-panels__footer{grid-template-columns:minmax(0,1fr)}.event-draft-panels__footer>.event-draft-footer-actions{grid-column:1}}
 
