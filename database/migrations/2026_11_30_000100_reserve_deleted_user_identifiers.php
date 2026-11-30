@@ -18,7 +18,7 @@ return new class extends Migration
         // No backfill: existing soft-deleted users retain their original rows.
         if (DB::getDriverName() === 'pgsql') {
             DB::unprepared(<<<'SQL'
-                CREATE FUNCTION mskba_guard_reserved_user_identifier()
+                CREATE OR REPLACE FUNCTION mskba_guard_reserved_user_identifier()
                 RETURNS trigger LANGUAGE plpgsql AS $$
                 DECLARE
                     identifier_value text;
@@ -38,7 +38,7 @@ return new class extends Migration
                 END;
                 $$;
 
-                CREATE FUNCTION mskba_reserve_deleted_user_identifier()
+                CREATE OR REPLACE FUNCTION mskba_reserve_deleted_user_identifier()
                 RETURNS trigger LANGUAGE plpgsql AS $$
                 DECLARE
                     identifier_value text;
