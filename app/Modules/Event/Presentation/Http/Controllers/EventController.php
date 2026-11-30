@@ -151,7 +151,20 @@ final class EventController extends Controller
         $minimumStartsAt = $now->subMinute()->startOfMinute();
         $defaultStartsAt = $now->ceilMinute();
 
+        $newDraft = new Event([
+            'title' => $defaultType->label(),
+            'type' => $defaultType,
+            'status' => EventStatusEnum::DRAFT,
+            'draft_first' => true,
+            'draft_visibility' => EventVisibilityEnum::PUBLIC,
+            'draft_duration_minutes' => 90,
+            'discussion_enabled' => true,
+            'report_comments_enabled' => true,
+        ]);
+        $newDraft->setRelation('participants', collect());
+        $newDraft->setRelation('venue', null)->setRelation('court', null)->setRelation('booking', null)->setRelation('sourceBooking', null);
         return ThemeResolver::page('events.create', [
+            'event' => $newDraft,
             'venues' => $venues->handle()->load('courts'),
             'types' => EventTypeEnum::cases(),
             'visibilities' => EventVisibilityEnum::cases(),

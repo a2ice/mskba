@@ -143,6 +143,10 @@ final readonly class PublicVenueDaySchedule
         $leadTime = (int) ($effective['minimum_lead_time_minutes'] ?? 0);
         $latestStart = CarbonImmutable::now('Europe/Moscow')->addDays((int) ($effective['maximum_advance_days'] ?? 90));
         $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy);
+        // This is a read-only planning estimate, not a quote or a booking permission.
+        $pricePreviewEnabled = $pricePreviewOnly && $supportedStep && $effective['is_open']
+            && $court->allows_whole && $maximum >= $minimum;
+        $canSelect = $pricePreviewOnly ? $pricePreviewEnabled : $rentalEnabled;
 
         $intervals = $this->hours->intervals($venue, $court, $day);
         $openings = ($intervals ?? collect())->map(static function (object $row) use ($snapshot): array {
@@ -171,6 +175,7 @@ final readonly class PublicVenueDaySchedule
         // includes inherited weekly and calendar tariff overrides exactly as
         // the authoritative booking quote does, without N queries per slot.
         $nativePrices = $policy !== null && $supportedStep
+            && (int) $policy->time_step_minutes > 0 && $step % (int) $policy->time_step_minutes === 0
             ? $this->slotPricing->calculate(
                 $venue, $policy, $day, 1440, VenueBookingScopeEnum::WHOLE, $court, $effective,
             )['prices_per_step_minor']
@@ -262,7 +267,7 @@ final readonly class PublicVenueDaySchedule
             }
 
             $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now('Europe/Moscow')->addMinutes($leadTime));
-            $selectable = $rentalEnabled && ! $stale && $inFuture && $start->lessThanOrEqualTo($latestStart)
+            $selectable = $canSelect && ! $stale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $status === 'available' && $priceMinor !== null;
 
             if ($venue->occupancy_requires_confirmation && $status === 'available') {
@@ -500,6 +505,7 @@ final readonly class PublicVenueDaySchedule
             'minimum_minutes' => $minimum,
             'maximum_minutes' => $maximum,
             'booking_enabled' => $rentalEnabled,
+            'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
             'last_updated_at' => $snapshot?->observed_at?->setTimezone('Europe/Moscow')->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,

@@ -74,7 +74,7 @@ test('venue availability stays read-only and draft uses shared price calendar',(
     assert.match(editor,/new Option\('Любой зал',''\)/);
     assert.match(editor,/mountVenueDayBooking\(dayDialog,\{previewOnly:true\}\)/);
     assert.match(rental,/readOnly, courts:results/);
-    assert.match(detail,/!rentalSearch\?\.readOnly && !!response\?\.booking_enabled/);
+    assert.match(detail,/!rentalSearch\?\.readOnly && \(priceOnly \? !!response\?\.price_preview_enabled : !!response\?\.booking_enabled\)/);
     assert.match(detail,/bookingButton.hidden = !!rentalSearch.readOnly/);
 });
 
@@ -85,7 +85,7 @@ test('compact event dialog has no wizard or mandatory venue and date, and never 
     const venue=read('resources/views/components/event-predictive-venue-field.blade.php');
     assert.match(view,/route\('events.drafts.store'\)/);
     assert.match(view,/name="title"[^>]*required[^>]*value="Игра"/);
-    assert.match(view,/name="starts_at" data-quick-starts-at/);
+    assert.match(view,/components.event-preliminary-datetime/);
     assert.doesNotMatch(view,/data-quick-step|data-quick-schedule-enabled|data-game-plan/);
     assert.doesNotMatch(venue,/type="search" required/);
     assert.match(js,/venue_id:venue.value\|\|null/);
@@ -115,4 +115,20 @@ test('price preview reuses both rental dialogs and cannot submit a reservation',
     assert.match(detail,/if \(previewOnly\) \{\s*event\.preventDefault\(\)/);
     assert.match(detail,/price_preview_only/);
     assert.doesNotMatch(detail,/button\.scrollIntoView/);
+});
+
+test('planning can select known intervals without booking permission; standard search cannot',()=>{
+    const slots=[slot('18:00','18:30'),slot('18:30','19:00')];
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false}),range).length,0);
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false,price_preview_enabled:true}),range).length,2);
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false,price_preview_enabled:true,stale:true}),range).length,0);
+    const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+    const editor=read('resources/themes/mskba_app/js/event-draft-editor.js');
+    const view=read('resources/views/components/event-draft-editor.blade.php');
+    assert.match(view,/data-draft-schedule-preview hidden/);
+    assert.match(editor,/if\(scheduleLink\)scheduleLink.hidden=!canPreview/);
+    assert.match(editor,/if\(priceLink\)priceLink.hidden=!\(canPreview&&rentEnabled.value==='1'&&field\('is_paid'\).value==='1'\)/);
+    assert.match(editor,/allowApply:!hasBooking/);
+    assert.match(read('resources/themes/mskba_app/js/venue-rental-search.js'),/if \(onApplyPrice\) url.searchParams.set\('price_preview_only','1'\)/);
+    assert.match(read('resources/themes/mskba_app/js/venue-detail.js'),/if \(previewOnly\) url.searchParams.set\('price_preview_only','1'\)/);
 });

@@ -12,7 +12,7 @@ return [
         'event-draft-editor' => [
             'title' => 'Мероприятие — редактор черновика',
             'issue' => 1175,
-            'revision' => 5,
+            'revision' => 9,
             'sources' => [
                 'resources/views/ui-studio/cases/event-draft-editor.blade.php',
                 'resources/views/components/event-draft-editor.blade.php',
@@ -23,6 +23,7 @@ return [
                 'resources/views/components/event-draft-panel-styles.blade.php',
                 'resources/views/components/event-draft-section-nav.blade.php',
                 'resources/views/components/event-draft-schedule-fields.blade.php',
+                'resources/views/components/event-preliminary-datetime.blade.php',
                 'resources/views/components/event-time-comment-fields.blade.php',
                 'resources/js/event-draft-panels.js',
                 'resources/js/components/section-scrollspy.js',
@@ -39,7 +40,7 @@ return [
         'event-game-planning' => [
             'title' => 'Мероприятие — планирование игр',
             'issue' => 1175,
-            'revision' => 6,
+            'revision' => 7,
             'sources' => [
                 'resources/views/ui-studio/cases/event-game-planning.blade.php',
                 'resources/views/components/event-game-editor.blade.php',
@@ -50,6 +51,9 @@ return [
                 'resources/views/components/event-cost-inclusion-fields.blade.php',
                 'resources/js/event-game-editor.js',
                 'resources/js/event-game-plan.js',
+                'resources/js/event-planned-games-sync.js',
+                'resources/themes/mskba_app/js/event-planned-games.js',
+                'resources/themes/mskba_app/views/pages/events/partials/planned-games.blade.php',
                 'resources/js/components/modal-help-tooltip.js',
                 'resources/views/components/modal-help-tooltip-styles.blade.php',
             ],

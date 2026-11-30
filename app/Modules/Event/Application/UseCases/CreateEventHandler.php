@@ -113,7 +113,12 @@ final class CreateEventHandler
             $timezone = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
             // The event-first funnel may create an unscheduled draft. Other
             // creation flows retain their obligatory date/time requirement.
-            $localStart = filled($data['starts_at'] ?? null)
+            $dateOnly = $draftFirst && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) ($data['starts_at'] ?? ''));
+            $draftDate = $dateOnly ? $data['starts_at'] : null;
+            if ($draftDate !== null && $draftDate < CarbonImmutable::now($timezone)->toDateString()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['starts_at' => 'Выберите сегодняшнюю или будущую дату.']);
+            }
+            $localStart = ! $dateOnly && filled($data['starts_at'] ?? null)
                 ? CarbonImmutable::parse($data['starts_at'], $timezone)
                 : null;
             if ($localStart === null && ! $funnel) {
@@ -151,6 +156,8 @@ final class CreateEventHandler
                 'venue_id' => $venue?->id,
                 'venue_court_id' => $court?->id,
                 'draft_first' => $draftFirst,
+                'draft_date' => $draftDate,
+                'draft_duration_minutes' => $draftFirst ? $durationMinutes : null,
                 'organizer_actor_id' => $actor->id,
                 'participation_confirmation_version' => 1,
                 'creation_key' => $data['event_request_id'] ?? null,

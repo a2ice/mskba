@@ -49,8 +49,9 @@
                 </select><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-down"/></svg></span>
             </label>
             @include('components.event-predictive-venue-field', ['venueSelectorId'=>'quick-event-venue','venueSelectorSelected'=>$quickInitialVenue,'venueSelectorSelectedId'=>$quickSelectedVenue])
-            <label class="field-group quick-event-dialog__field"><span>Предварительная дата и время <small>(необязательно)</small></span>
-                <input type="datetime-local" name="starts_at" data-quick-starts-at></label>
+            <div data-draft-schedule-fields data-draft-timezone="{{ config('app.timezone','Europe/Moscow') }}">
+                @include('components.event-preliminary-datetime', ['dateTimeId'=>'quick','dateTimeValue'=>'','dateTimeQuick'=>false,'dateTimePublishRequired'=>false])
+            </div>
             <p class="quick-event-dialog__hint">Остальные данные можно заполнить на странице мероприятия перед публикацией.</p>
             <p data-quick-feedback role="alert" hidden></p>
         </section>

@@ -122,15 +122,19 @@ export function mountEventGameEditor(dialog, {searchTeams, onSave}) {
             value.periods_count=periods.value==='whole_game'?null:Number(periods.value);
             if(isTeams()){value.team_a_id=selected.a.id;value.team_b_id=selected.b.id;}
         }
-        saving=true;submit.disabled=true;submitError.hidden=true;
+        const originalLabel=submit.textContent;
+        saving=true;submit.disabled=true;submit.textContent='Сохраняем…';submitError.hidden=true;
         try{await onSave(value,{...selected},context);dialog.close();}
         catch(e){
             for(const [field,messages] of Object.entries(e?.errors||{})){
                 if(['title','team_a_id','team_b_id'].includes(field))error(field,Array.isArray(messages)?messages[0]:messages);
             }
             submitError.textContent=e?.message||'Не удалось сохранить игру.';submitError.hidden=false;
+            const first=form.querySelector('[aria-invalid=true]');
+            if(first){first.focus({preventScroll:true});first.scrollIntoView?.({block:'nearest'});}
+            else submitError.scrollIntoView?.({block:'nearest'});
         }
-        finally{saving=false;submit.disabled=false;}
+        finally{saving=false;submit.disabled=false;submit.textContent=originalLabel;}
     });
     return {open(value=null,teams={},key=null,errors={}){
         if(dialog.open)return;

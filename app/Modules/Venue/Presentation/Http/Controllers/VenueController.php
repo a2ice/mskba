@@ -548,8 +548,8 @@ class VenueController extends Controller
             // This branch has no booking, hold or pre-request action.
             abort_unless($venue->statusSlug === 'confirmed'
                 && Venue::query()->findOrFail($venue->id)->isPubliclyVisible(), 404);
-            $bookableCourtIds = collect($venue->courtSchedules)->where('bookingEnabled', true)->pluck('id')->all();
-            $rentalSearchCourts = collect($venue->courts)->whereIn('id', $bookableCourtIds)->values()->map(
+            // Inspection is independent of permission to request a rental.
+            $rentalSearchCourts = collect($venue->courts)->values()->map(
                 fn ($court) => ['id' => $court['id'], 'name' => $court['name']]
             )->all();
             abort_if($rentalSearchCourts === [], 404);

@@ -1,3 +1,4 @@
+import {mountDraftStartFields} from '../../../js/event-draft-panels.js';
 // Compact draft creation; the existing contact/auth gate and canonical venue
 // selector are shared with the rest of the portal.
 (() => {
@@ -10,6 +11,8 @@
     const venue=form.querySelector('[data-quick-venue]'), venueSearch=form.querySelector('[data-quick-venue-search]');
     const court=form.querySelector('[data-quick-court]'), starts=form.querySelector('[data-quick-starts-at]');
     const feedback=form.querySelector('[data-quick-feedback]');
+    mountDraftStartFields(form);
+    const date=form.querySelector('[data-draft-date]'),time=form.querySelector('[data-draft-time]');
     const courts=JSON.parse(dialog.dataset.courts||'{}'), venueMeta=JSON.parse(dialog.dataset.venueMeta||'{}');
     const storageKey='mskba:event-quick-create:'+location.pathname;
     let authenticated=dialog.dataset.authenticated==='1',editingTitle=false,saving=false;
@@ -17,6 +20,7 @@
     const report=text=>{feedback.textContent=text;feedback.hidden=!text;};
     function clearValidation(field){
         field.removeAttribute('aria-invalid');
+        report('');
         field.closest('.quick-event-dialog__field')?.querySelector('.quick-event-dialog__error')?.remove();
     }
     function markError(field,message){
@@ -26,7 +30,7 @@
         field.focus();
     }
     function validateForm(){
-        for(const field of [title,type,venueSearch,starts]){
+        for(const field of [title,type,venueSearch,date,time]){
             clearValidation(field);
             if(!field.checkValidity()||(field===venueSearch&&field.value.trim()&&!venue.value)){
                 markError(field,field.validationMessage||'Выберите площадку из списка.');return false;
@@ -53,7 +57,7 @@
         if(event.detail?.venue)venueMeta[venue.value]=event.detail.venue;
         clearValidation(venueSearch);syncCourt();updateAutoTitle();
     });
-    for(const field of [title,type,venueSearch,starts]){
+    for(const field of [title,type,venueSearch,date,time]){
         field.addEventListener('input',()=>clearValidation(field));
         field.addEventListener('change',()=>clearValidation(field));
     }
@@ -78,6 +82,7 @@
         venue.value=String(data.venue_id||'');court.value=String(data.venue_court_id||'');
         venue.dispatchEvent(new Event('change',{bubbles:true}));
         starts.value=data.starts_at||data.slots?.[0]?.starts_at||'';
+        starts.dispatchEvent(new Event('input',{bubbles:true}));
         return true;
     }
     let pendingContact=null;
@@ -122,7 +127,7 @@
     });
     async function submitCreation(){
         if(saving)return;
-        saving=true;submit.disabled=true;report('Сохраняем мероприятие…');
+        saving=true;submit.disabled=true;const originalLabel=submit.textContent;submit.textContent='Сохраняем мероприятие…';report('');
         try{
             const response=await fetch(form.action,{method:'POST',credentials:'same-origin',headers:{
                 'Accept':'application/json','Content-Type':'application/json',
@@ -134,15 +139,15 @@
             if(!response.ok){
                 const errors=result.errors||{};
                 const key=Object.keys(errors)[0];
-                const field=key==='venue_id'?venueSearch:form.elements.namedItem(key);
-                if(field&&field.type!=='hidden')markError(field,errors[key]?.[0]);
-                throw Error(Object.values(result.errors||{}).flat()[0]||result.message||'Не удалось создать мероприятие.');
+                const field=key==='venue_id'?venueSearch:key==='starts_at'?date:form.elements.namedItem(key);
+                if(field&&field.type!=='hidden'){markError(field,errors[key]?.[0]);return;}
+                throw Error(response.status>=500?'Не удалось создать мероприятие. Повторите попытку.':Object.values(result.errors||{}).flat()[0]||result.message||'Не удалось создать мероприятие.');
             }
             if(!result.event_url)throw Error('Сервер не вернул ссылку на мероприятие.');
             clear();
             window.location.assign(result.event_url);
         }catch(e){report(e.message);}
-        finally{saving=false;submit.disabled=false;}
+        finally{saving=false;submit.disabled=false;submit.textContent=originalLabel;}
     }
     form.addEventListener('submit',event=>{
         event.preventDefault();

@@ -30,7 +30,7 @@ export function eligibleRuns(data, range) {
     const groups = [];
     let run = [];
     const flush = () => {
-        if (data.booking_enabled && !data.stale && run.length * data.step_minutes >= data.minimum_minutes
+        if ((data.booking_enabled || data.price_preview_enabled) && !data.stale && run.length * data.step_minutes >= data.minimum_minutes
             && data.maximum_minutes >= data.minimum_minutes) groups.push(...run);
         run = [];
     };
