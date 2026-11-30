@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\UseCases;
 use App\Modules\Audit\Domain\Models\AuditLog;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\UserDeletionContactRelease;
+use App\Modules\Identity\Application\Services\UserDeletionObligationGuard;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
@@ -47,6 +48,7 @@ final class AdminBulkChangeUserDeletionStateHandler
                 }
             }
 
+            app(UserDeletionObligationGuard::class)->assertMayDelete($userIds);
             $release->releaseLocked($userIds, $snapshot);
 
             $users->each(function (User $user) use ($actor, $reason): void {
