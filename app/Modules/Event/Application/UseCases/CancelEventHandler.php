@@ -2,6 +2,7 @@
 
 namespace App\Modules\Event\Application\UseCases;
 
+use App\Modules\Event\Application\Services\EventIdentityParticipationService;
 use App\Modules\Event\Application\Services\EventManagementAccess;
 use App\Modules\Event\Application\Services\EventVenueInterestService;
 use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum;
@@ -54,7 +55,8 @@ final class CancelEventHandler
                 throw new InvalidArgumentException('Завершившееся мероприятие нельзя отменить.');
             }
             $reason = trim((string) $reason);
-            if ($independentRental && (mb_strlen($reason) < 10 || mb_strlen($reason) > 1000)) {
+            $requiresReason = app(EventIdentityParticipationService::class)->requiresCancellationReason($event);
+            if (($requiresReason || $reason !== '') && (mb_strlen($reason) < 10 || mb_strlen($reason) > 1000)) {
                 throw new InvalidArgumentException('Укажите причину отмены мероприятия (от 10 до 1000 символов).');
             }
 

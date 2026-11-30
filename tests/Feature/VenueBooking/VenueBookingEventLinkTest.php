@@ -310,6 +310,38 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertTrue($booking->fresh()->status->occupiesVenue());
     }
 
+    public function test_independent_event_cancellation_reason_depends_on_other_active_participants(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        [$participant] = $this->userAndActor();
+        $venue = $this->venue();
+        $booking = $this->booking($venue, $user, $actor);
+        $event = $this->preparation($actor, 'Independent event');
+        $event->forceFill([
+            'status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+            'starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at,
+        ])->save();
+        $this->actingAs($user)->postJson(route('events.booking.attach', $event->routeIdentifier()),
+            ['booking_id' => $booking->id])->assertOk();
+        $row = $event->participants()->create([
+            'user_id' => $participant->id, 'role' => 'participant', 'status' => 'tentative',
+            'confirmation_version' => $event->participation_confirmation_version,
+        ]);
+        $url = route('events.cancel', $event->routeIdentifier());
+        $this->post($url)->assertSessionHas('error');
+        $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+
+        $row->update(['status' => 'confirmed']);
+        $this->post($url)->assertSessionHas('error');
+        $this->assertSame(EventStatusEnum::PUBLISHED, $event->fresh()->status);
+
+        $row->update(['status' => 'left']);
+        $this->post($url)->assertSessionHas('status');
+        $this->assertSame(EventStatusEnum::CANCELLED, $event->fresh()->status);
+        $this->assertNull($event->fresh()->cancellation_reason);
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+    }
+
     public function test_published_event_links_matching_booking_without_automatic_reschedule(): void
     {
         [$user, $actor] = $this->userAndActor();

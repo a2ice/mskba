@@ -815,7 +815,7 @@
                                 <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm(@js($event->booking_id !== null ? 'К данному мероприятию привязана аренда. Она не будет отменена автоматически. Вы уверены, что хотите отменить мероприятие?' : 'Вы уверены, что хотите отменить мероприятие?'))">
                                     @csrf
                                     <label class="form-label" for="eventCancellationReason">Причина отмены</label>
-                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" minlength="10" maxlength="1000" required>{{ old('reason') }}</textarea>
+                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" minlength="10" maxlength="1000" @required(app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->requiresCancellationReason($event))>{{ old('reason') }}</textarea>
                                     <button class="btn btn--danger btn--sm" type="submit">Отменить мероприятие</button>
                                 </form>
                             @endif
