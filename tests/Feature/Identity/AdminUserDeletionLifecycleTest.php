@@ -175,4 +175,31 @@ final class AdminUserDeletionLifecycleTest extends TestCase
         $this->assertAuthenticatedAs($target);
         $this->assertNotSoftDeleted('users', ['id' => $target->id]);
     }
+
+    public function test_permanent_deletion_retains_profile_with_media_dependency(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['username' => 'media_fixture']);
+        $target->createProfile([]);
+        $profile = $target->profile()->firstOrFail();
+        $mediaId = DB::table('media')->insertGetId([
+            'mediable_type' => 'profile', 'mediable_id' => $profile->id,
+            'path' => 'test/avatar.png', 'collection' => 'avatar',
+        ]);
+        app(AdminBulkChangeUserDeletionStateHandler::class)->delete($actor, [$target->id]);
+
+        try {
+            app(AdminForceDeleteUserHandler::class)->handle(
+                $actor, $target->id, $target->username, 'Secret#pass123', 'Проверка сохранности медиа.',
+            );
+            $this->fail('A profile with an unresolved media dependency must be retained.');
+        } catch (UserCannotBeChangedException $exception) {
+            $this->assertStringContainsString('media', $exception->getMessage());
+        }
+
+        $this->assertSoftDeleted('users', ['id' => $target->id]);
+        $this->assertDatabaseHas('profiles', ['id' => $profile->id]);
+        $this->assertDatabaseHas('media', ['id' => $mediaId, 'mediable_id' => $profile->id]);
+        $this->assertDatabaseMissing('reserved_usernames', ['identifier' => 'media_fixture']);
+    }
 }
