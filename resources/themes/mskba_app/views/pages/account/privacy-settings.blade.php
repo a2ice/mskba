@@ -29,8 +29,22 @@
                 @csrf
                 @method('PUT')
 
-                @foreach($privacySettingTypes as $type)
-                    @continue($type === \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::WALLET_TRANSFER_REQUESTS)
+                @php
+                    $privacyGroups = collect($privacySettingTypes)
+                        ->reject(fn ($type) => $type->value === 'wallet_transfer_requests')
+                        ->groupBy(fn ($type) => match (true) {
+                            in_array($type->value, ['profile', 'discoverability'], true) => 'Видимость профиля и поиск',
+                            in_array($type->value, ['avatar', 'contacts', 'profile_gender', 'profile_age'], true) => 'Персональные данные',
+                            in_array($type->value, ['messages', 'group_invitations'], true) => 'Общение и приглашения',
+                            str_starts_with($type->value, 'role_') => 'Страницы ролей',
+                            str_starts_with($type->value, 'player_') => 'Данные игрока',
+                            default => 'Данные других ролей',
+                        });
+                @endphp
+                @foreach($privacyGroups as $groupTitle => $groupTypes)
+                    <section class="account-privacy__group">
+                        <h3>{{ $groupTitle }}</h3>
+                        @foreach($groupTypes as $type)
                     @php
                         $setting = $privacySettings->get($type->value);
                         $visibility = old(
@@ -49,7 +63,7 @@
                         <legend>{{ $type->label() }}</legend>
                         <p class="account-privacy__description">{{ $type->description() }}</p>
 
-                        <label class="form-label" for="privacy-{{ $type->value }}">Доступ</label>
+                        <label class="form-label account-privacy__access-label" for="privacy-{{ $type->value }}">Доступ</label>
                         <span class="select-control app-appearance-settings__select">
                         <select id="privacy-{{ $type->value }}" class="account-privacy__visibility" name="privacy[{{ $type->value }}][visibility]" data-privacy-visibility>
                             @foreach($privacyVisibilities as $visibilityOption)
@@ -64,8 +78,8 @@
 
                         <div class="account-privacy__users" data-privacy-users @if($visibility !== \App\Modules\Identity\Domain\Enums\UserPrivacyVisibilityEnum::SELECTED_USERS->value) hidden @endif>
                             <label class="form-label" for="privacy-users-{{ $type->value }}">Разрешённые пользователи</label>
-                            <div class="predictive-search__input-wrap">
-                                <input id="privacy-users-{{ $type->value }}" type="text" class="predictive-search__input" placeholder="Начните вводить имя или логин..." autocomplete="off" data-privacy-user-search>
+                            <div class="field-group predictive-search__input-wrap">
+                                <input id="privacy-users-{{ $type->value }}" type="text" class="predictive-search__input" placeholder="Имя или логин" autocomplete="off" data-privacy-user-search>
                                 <button type="button" class="predictive-search__control" data-privacy-user-control hidden aria-label="Очистить поиск"></button>
                                 <div class="predictive-search__list account-privacy__results d-none" role="listbox" data-privacy-user-results></div>
                             </div>
@@ -90,9 +104,9 @@
                             @error("privacy.{$type->value}.allowed_user_ids.*")<div class="error">{{ $message }}</div>@enderror
                         </div>
                     </fieldset>
+                        @endforeach
+                    </section>
                 @endforeach
-
-
 
                 @if($distributionConsentEnforced ?? false)
                     <section

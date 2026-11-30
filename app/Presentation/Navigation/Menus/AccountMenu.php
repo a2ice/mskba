@@ -40,7 +40,7 @@ final class AccountMenu implements MenuHandler
         'account.contacts' => 'contact-mail',
         'account.wallet' => 'currency-ruble',
         'account.settings' => 'sliders',
-        'account.settings.privacy' => 'sliders',
+        'account.settings.privacy' => 'shield-lock',
         'account.settings.dashboard' => 'home',
         'account.contracts' => 'file-description',
         'account.contracts.venues' => 'pin',

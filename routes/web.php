@@ -1195,7 +1195,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.player-character.generations.show');
         Route::get('/participation/player/generations/{generation}/image', PlayerCharacterGenerationImageController::class)
             ->name('account.player-character.generations.image');
-        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings');
+        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings')->defaults('breadcrumb', 'Настройки');
         Route::patch('/settings/homepage', UpdateHomepagePreferenceController::class)
             ->middleware('throttle:12,1')->name('account.settings.homepage.update');
         Route::patch('/settings/appearance', UpdateDesignThemePreferenceController::class)
