@@ -134,4 +134,45 @@ final class AdminUserDeletionLifecycleTest extends TestCase
         $this->expectException(UserCannotBeChangedException::class);
         $handler->handle($ordinaryAdmin, $target->id, $target->username, 'Secret#pass123', 'Проверка полномочий аккаунта.');
     }
+
+    public function test_soft_deletion_does_not_release_contact_when_wallet_has_funds(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['username' => 'wallet_soft_fixture']);
+        $contact = $target->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'wallet-soft@example.org',
+            'verified_at' => now(),
+        ]);
+        DB::table('wallets')->insert([
+            'owner_type' => 'user', 'owner_id' => $target->id,
+            'type' => 'main', 'currency' => 'RUB', 'real_balance_minor' => 100,
+            'bonus_balance_minor' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        try {
+            app(AdminBulkChangeUserDeletionStateHandler::class)->delete($actor, [$target->id]);
+            $this->fail('Deletion with unresolved funds must be refused.');
+        } catch (UserCannotBeChangedException $exception) {
+            $this->assertSame(409, $exception->getCode());
+        }
+        $this->assertNotSoftDeleted('users', ['id' => $target->id]);
+        $this->assertNotNull($contact->fresh()->verified_at);
+        $this->assertTrue($contact->fresh()->ownership_reserved);
+    }
+
+    public function test_self_deletion_returns_conflict_without_logging_user_out(): void
+    {
+        $target = User::factory()->create(['username' => 'wallet_self_fixture']);
+        DB::table('wallets')->insert([
+            'owner_type' => 'user', 'owner_id' => $target->id,
+            'type' => 'main', 'currency' => 'RUB', 'real_balance_minor' => 100,
+            'bonus_balance_minor' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($target)->delete(route('account.destroy'))
+            ->assertRedirect(route('account.settings'))->assertSessionHas('error');
+        $this->assertAuthenticatedAs($target);
+        $this->assertNotSoftDeleted('users', ['id' => $target->id]);
+    }
 }
