@@ -29,6 +29,20 @@ $notificationPresenter = app(\App\Modules\Notification\Presentation\Presenters\U
         </div>
     @endif
 
+    @php($rentalCards = collect($applicationConversations ?? [])->filter(fn ($card) => isset($card['rental_group'])))
+    @if($rentalCards->isNotEmpty())
+        <section class="mb-4">
+            <h2>Диалоги по аренде</h2>
+            @foreach(app(\App\Modules\Notification\Presentation\Presenters\ConversationGroupPresenter::class)->rentalBlocks($rentalCards) as $block)
+                @if($block['nested'])<details><summary title="{{ $block['title'] }}">{{ $block['title'] }} ({{ $block['unread_count'] }})</summary>@endif
+                @foreach($block['items'] as $conversation)
+                    <p><a class="fc-link" href="{{ $conversation['url'] }}">{{ $conversation['name'] }} — {{ $conversation['rental_title'] }}</a>
+                    @if($conversation['unread_count']) ({{ $conversation['unread_count'] }}) @endif</p>
+                @endforeach
+                @if($block['nested'])</details>@endif
+            @endforeach
+        </section>
+    @endif
     @if(isset($notifications) && $notifications->isNotEmpty())
         <div class="account-notifications fs-smaller">
             @if(($newNotificationsCount ?? 0) > 0)

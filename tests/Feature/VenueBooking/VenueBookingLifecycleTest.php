@@ -215,6 +215,48 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('rental_conversation_messages', 2);
     }
 
+    public function test_private_rental_cards_group_only_visible_edges_and_use_protected_page(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $managerActor = app(CurrentActorResolver::class)->resolve($manager, null);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Личный вопрос заказчика.');
+        $messages->send($outgoing, $managerActor, (string) \Illuminate\Support\Str::uuid(), 'Сообщение площадке.');
+        $cards = app(\App\Modules\VenueBooking\Application\Services\RentalConversationCards::class);
+        $presenter = app(\App\Modules\Notification\Presentation\Presenters\ConversationGroupPresenter::class);
+        $customerCards = $cards->handle($customer, $actor);
+        $this->assertCount(1, $customerCards);
+        $this->assertFalse($presenter->rentalBlocks($customerCards)->first()['nested']);
+        $managerCards = $cards->handle($manager, $managerActor);
+        $this->assertCount(2, $managerCards);
+        $block = $presenter->rentalBlocks($managerCards)->sole();
+        $this->assertTrue($block['nested']);
+        $this->assertSame(1, $block['unread_count']);
+        $this->assertSame($chain->public_id, $block['key']);
+        $this->assertSame(['Сообщение площадке.'], $cards->handle($owner, $ownerActor)->pluck('preview')->all());
+
+        $this->actingAs($customer)->get(route('account.rental-conversations.show', $outgoing))->assertForbidden();
+        $this->get(route('account.rental-conversations.show', $incoming))->assertOk()
+            ->assertSee('Личный вопрос заказчика.')->assertDontSee('Сообщение площадке.');
+        $this->post(route('account.rental-conversations.store', $incoming), [
+            'client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Повторный вопрос.',
+        ])->assertRedirect(route('account.rental-conversations.show', $incoming));
+        $this->assertDatabaseCount('rental_conversation_messages', 3);
+    }
+
     public function test_private_rental_broadcasts_are_personal_and_recheck_revoked_access(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
