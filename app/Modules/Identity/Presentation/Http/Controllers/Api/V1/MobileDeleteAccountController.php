@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Presentation\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Application\UseCases\DeleteOwnAccountHandler;
+use App\Modules\Identity\Domain\Enums\AccountDeletionBlockReason;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,11 @@ final class MobileDeleteAccountController extends Controller
         try {
             $deleteAccount->handle($user);
         } catch (UserCannotBeChangedException $exception) {
-            return response()->json(['message' => $exception->getMessage()], 409);
+            return response()->json([
+                'code' => 'account_deletion_blocked',
+                'reason' => ($exception->deletionReason ?? AccountDeletionBlockReason::OTHER)->value,
+                'message' => $exception->getMessage(),
+            ], 409);
         }
 
         return response()->json([
