@@ -37,7 +37,9 @@ final class UpdateAccountPrivacySettingsController extends Controller
         );
 
         return redirect()
-            ->route('account.settings')
+            ->route(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app'
+                ? 'account.settings.privacy'
+                : 'account.settings')
             ->with('status', 'Настройки приватности и уведомлений сохранены.');
     }
 }
