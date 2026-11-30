@@ -158,10 +158,11 @@ if (dock) {
                     copy.querySelectorAll('label[for="' + previous + '"]')
                         .forEach(label => { label.htmlFor = el.id; });
                 });
-                copy.querySelectorAll('[data-favorites-reset],[data-subscriptions-reset]')
+                copy.querySelectorAll('[data-favorites-reset],[data-subscriptions-reset],button[type="submit"]')
                     .forEach(el => { el.hidden = true; });
                 filterHost.append(copy);
                 activeForm = copy;
+                copy.addEventListener('submit', event => { event.preventDefault(); apply?.click(); });
             } else {
                 placeholder = document.createComment('mobile filters original position');
                 original.parentNode?.insertBefore(placeholder, original);
@@ -347,11 +348,11 @@ if (dock) {
                 originalElement.value = element.value;
                 changed.push(originalElement);
             }
-            if (changed.length) {
-                // Both original AJAX handlers listen to change, either on form or controls.
-                const dispatcher = definition.selector.includes('favorites')
-                    ? changed[0] : original.querySelector('select');
-                dispatcher?.dispatchEvent(new Event('change', { bubbles: true }));
+            if (definition.selector.includes('subscriptions') || definition.selector.includes('play-interests')) {
+                // Subscription filters apply only on explicit submit.
+                original.requestSubmit();
+            } else if (changed.length) {
+                changed[0].dispatchEvent(new Event('change', { bubbles: true }));
             }
             close(true);
         } else if (definition?.navigation) {
