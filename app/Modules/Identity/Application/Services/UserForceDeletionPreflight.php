@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\Services;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -18,6 +19,11 @@ final class UserForceDeletionPreflight
     /** @return array<string, list<int|string>> */
     public function plan(User $user): array
     {
+        // Row locks on the user and owned parents serialize FK-backed
+        // writes. Polymorphic and legacy references need an explicit barrier
+        // because they may not have a database foreign key.
+        $this->lockUnconstrainedReferenceTables();
+
         $id = (int) $user->id;
         $plan = ['users' => [$id]];
         foreach ([
@@ -104,6 +110,70 @@ final class UserForceDeletionPreflight
         }
 
         return $plan;
+    }
+
+    private function lockUnconstrainedReferenceTables(): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Permanent deletion preflight requires a transaction.');
+        }
+        if (DB::getDriverName() !== 'pgsql') {
+            // SQLite serializes writers; the production path is PostgreSQL.
+            return;
+        }
+
+        $schema = DB::selectOne('SELECT current_schema() AS name')->name;
+        $tables = Schema::getTableListing($schema, false);
+        $lockTables = [];
+        foreach ($tables as $table) {
+            if ($table === 'audit_logs') {
+                continue;
+            }
+
+            $columns = Schema::getColumnListing($table);
+            $foreignColumns = [];
+            foreach (Schema::getForeignKeys($table) as $foreign) {
+                if (count($foreign['columns']) === 1
+                    && in_array($foreign['foreign_table'], ['users', 'actors'], true)) {
+                    $foreignColumns[] = $foreign['columns'][0];
+                }
+            }
+
+            foreach ($columns as $column) {
+                $userReference = ($column === 'user_id' || str_ends_with($column, '_user_id'))
+                    && ! in_array($column, ['telegram_user_id', 'vk_user_id'], true);
+                $actorReference = $column === 'actor_id' || str_ends_with($column, '_actor_id');
+                $polymorphicReference = str_ends_with($column, '_type')
+                    && in_array(substr($column, 0, -5).'_id', $columns, true);
+                if ($polymorphicReference || (($userReference || $actorReference)
+                    && ! in_array($column, $foreignColumns, true))) {
+                    $lockTables[] = $table;
+                    break;
+                }
+            }
+        }
+
+        if ($lockTables === []) {
+            return;
+        }
+        sort($lockTables, SORT_STRING);
+
+        // NOWAIT fails closed on concurrent writers instead of holding a
+        // global queue behind an administrative deletion. Locks are released
+        // on commit/rollback. Names originate from the schema, not the request.
+        $grammar = DB::connection()->getQueryGrammar();
+        $qualified = array_map(fn (string $table): string => $grammar->wrapTable($schema.'.'.$table), $lockTables);
+        try {
+            DB::statement('LOCK TABLE '.implode(', ', $qualified).' IN SHARE ROW EXCLUSIVE MODE NOWAIT');
+        } catch (QueryException $exception) {
+            if ((string) ($exception->errorInfo[0] ?? $exception->getCode()) === '55P03') {
+                throw new UserCannotBeChangedException(
+                    'Полное удаление недоступно: выполняется параллельное изменение связанных данных. Повторите операцию.',
+                    409,
+                );
+            }
+            throw $exception;
+        }
     }
 
     /** @param array<string, list<int|string>> $plan */
