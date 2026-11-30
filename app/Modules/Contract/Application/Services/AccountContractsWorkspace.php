@@ -140,6 +140,8 @@ final readonly class AccountContractsWorkspace
                             'number' => $contract->number,
                             'status' => $contract->status->label(),
                             'effective' => $effective,
+                            'terminated' => $contract->status === ContractStatusEnum::INACTIVE
+                                || ($contract->expires_at !== null && $contract->expires_at->lessThanOrEqualTo(now())),
                             'role' => $role?->label() ?? $membership->access_level,
                             'scope' => $membership->scope_type->label(),
                             'assigned_by' => $contract->assignedByUser?->name
@@ -162,7 +164,12 @@ final readonly class AccountContractsWorkspace
                         ];
                     })->values()->all();
 
+                $claim = $claims->get($venue->id);
+                $restriction = $restrictions->get($venue->id);
+                $displayStatus = VenueContractCardStatus::resolve($contracts, $claim?->status, $restriction !== null);
+
                 return [
+                    'display_status' => $displayStatus,
                     'venue' => $venue,
                     'claim' => $claims->get($venue->id),
                     'restriction' => $restrictions->get($venue->id),
@@ -182,9 +189,10 @@ final readonly class AccountContractsWorkspace
             }
             if (! empty($filters['status'])) {
                 $status = $filters['status'];
-                if ($status === 'none' && $card['contracts'] !== []) return false;
-                if ($status === 'active' && ! $card['effective']) return false;
-                if ($status === 'inactive' && ($card['effective'] || $card['contracts'] === [])) return false;
+                // Retain the old no-contract deep link; the new options match visible badges.
+                if ($status === 'none' ? $card['contracts'] !== [] : $card['display_status']->value !== $status) {
+                    return false;
+                }
             }
             if ($q !== '' && mb_stripos($venue->name.' '.$venue->alias.' '.$venue->raw_address, $q) === false) {
                 return false;
