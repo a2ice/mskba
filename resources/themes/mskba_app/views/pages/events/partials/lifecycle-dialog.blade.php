@@ -26,7 +26,8 @@
             @error('reason')<p role="alert">{{ $message }}</p>@enderror
         </div>
         <footer class="mskba-modal__footer">
-            <button type="submit" class="button {{ $restoring ? 'primary' : 'secondary event-lifecycle-danger' }}" data-event-lifecycle-confirm>{{ $restoring ? 'Подтвердить' : ($hasBooking ? 'Всё равно удалить' : 'Да, удалить') }}</button>
+            <button type="button" class="button secondary" data-event-lifecycle-close>Отмена</button>
+            <button type="submit" class="button primary" data-event-lifecycle-confirm>{{ $restoring ? 'Подтвердить' : ($hasBooking ? 'Всё равно удалить' : 'Да, удалить') }}</button>
         </footer>
     </form>
 </dialog>
@@ -34,9 +35,16 @@
 <style>
 .event-lifecycle-danger{color:var(--danger)}
 .event-lifecycle-booking-warning{margin:0 0 16px;overflow-wrap:anywhere}
-.event-lifecycle-dialog>form{display:flex;flex-direction:column;min-height:0}
-.event-lifecycle-dialog textarea{width:100%;resize:vertical}
-.event-lifecycle-dialog .mskba-modal__footer{display:flex;justify-content:flex-end}
+.event-lifecycle-dialog[open]{display:flex;flex-direction:column;width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
+.event-lifecycle-dialog>.mskba-modal__header{display:grid;grid-template-columns:16px minmax(0,1fr) 44px;align-items:center;gap:12px;padding:20px 22px;border-bottom:1px solid var(--line);flex:none}
+.event-lifecycle-dialog>.mskba-modal__header h2{grid-column:2;margin:0;font-size:clamp(19px,2vw,25px);line-height:1.3;overflow-wrap:anywhere}
+.event-lifecycle-dialog>.mskba-modal__header .icon-button{grid-column:3;width:44px;height:44px;display:grid;place-items:center}
+.event-lifecycle-dialog>.mskba-modal__header svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.event-lifecycle-dialog>form{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.event-lifecycle-dialog .mskba-modal__body{padding:20px 22px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.event-lifecycle-dialog .field-group{display:grid;gap:8px;min-width:0}
+.event-lifecycle-dialog textarea{width:100%;min-width:0;box-sizing:border-box;resize:vertical}
+.event-lifecycle-dialog .mskba-modal__footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:16px 22px;border-top:1px solid var(--line);flex:none}
 html:has(.event-lifecycle-dialog[open]){overflow:hidden}
 </style>
 @endpush
@@ -50,7 +58,7 @@ if (dialog) {
     reason.addEventListener('input', sync);
     sync();
     document.querySelectorAll('[data-event-lifecycle-open]').forEach(button => button.addEventListener('click', () => dialog.showModal()));
-    dialog.querySelector('[data-event-lifecycle-close]').addEventListener('click', () => dialog.close());
+    dialog.querySelectorAll('[data-event-lifecycle-close]').forEach(button=>button.addEventListener('click', () => dialog.close()));
     let outside = false;
     const backdrop = e => { const r = dialog.getBoundingClientRect(); return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
     dialog.addEventListener('pointerdown',e=>outside=backdrop(e));

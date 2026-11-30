@@ -97,10 +97,12 @@
     </div>
     <nav class="app-venue-page__anchors" aria-label="Разделы мероприятия" data-venue-section-nav>
         <a href="#event-where">Где играем</a><a href="#event-rental">Аренда</a>
-        @if($eventWallCanView)<a href="#event-participants">Участники</a><a href="#event-discussion">Обсуждение</a>@endif
+        @if($eventWallCanView)<a href="#event-participants">Участники</a>@endif
+        <a href="#event-games">Игры</a>
+        @if($eventWallCanView)<a href="#event-discussion">Обсуждение</a>@endif
         <a href="#event-report">Как это было</a>
     </nav>
-    <div class="app-venue-page__columns">
+    <div class="app-venue-page__columns @unless($canEdit || $canInvite || $interest || $feedbackManager || $owner) app-event-page__columns--single @endunless">
         <div class="app-venue-page__sections">
             <section class="panel app-venue-block app-event-where" id="event-where" data-venue-id="{{ $venue->id }}">
                 <header class="app-venue-block__header"><h2>Где играем</h2></header>
@@ -186,24 +188,27 @@
                 <section class="panel app-venue-block" id="event-participants">
                     @include('components.event-discussion', ['chatEvent'=>$event,'chatCanRespond'=>false,'chatShowRoster'=>true,'chatShowWall'=>false,'primaryButton'=>'button primary','secondaryButton'=>'button secondary'])
                 </section>
+                @include('theme::pages.events.partials.planned-games')
                 <section class="panel app-venue-block" id="event-discussion">
                     <header class="app-venue-block__header"><h2>Обсуждение</h2></header>
                     @include('components.event-discussion', ['chatEvent'=>$event,'chatCanRespond'=>false,'chatShowRoster'=>false,'primaryButton'=>'button primary','secondaryButton'=>'button secondary'])
                 </section>
             </div>
+            @else
+                @include('theme::pages.events.partials.planned-games')
             @endif
             @include('theme::pages.events.partials.event-report')
         </div>
-        <aside class="app-venue-page__aside panel app-event-aside">
-            @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
+        @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
+        <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
+                <header class="app-venue-block__header"><h2 id="event-management-title">Управление</h2></header>
                 @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}">Редактировать мероприятие</a>@endif
                 @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings">Обсуждение и комментарии</button>@endif
                 @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite">Пригласить участников</button>@endif
                 @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}">Переписка с площадкой</a>@endif
                 @if($owner)<button type="button" class="button secondary event-lifecycle-danger" data-event-lifecycle-open>Удалить мероприятие</button>@endif
-            @endif
-            @include('theme::pages.events.partials.planned-games')
         </aside>
+        @endif
     </div>
     @if($event->venueRevisions->isNotEmpty())
         <article class="panel app-event-panel"><h2>История изменений места и времени</h2>
@@ -282,7 +287,7 @@
 .app-event-rental-review summary{display:inline-flex;align-items:center;gap:4px;cursor:pointer;min-height:32px;list-style:none}.app-event-rental-review summary::-webkit-details-marker{display:none}
 .app-event-rental-review__popover{position:absolute;right:0;top:calc(100% + 6px);width:min(280px,calc(100vw - 64px));padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #0002;text-align:left;white-space:normal}
 .app-event-rental-review__timeline{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.app-event-rental-review__timeline li{display:grid;gap:3px;font-size:13px}.app-event-rental-review__timeline time,.app-event-rental-review__popover p{font-size:12px;color:var(--muted)}
-.app-event-aside .app-venue-activity__title{font-size:14px}.app-event-aside{min-width:0}
+.app-event-aside .app-venue-activity__title{font-size:14px}.app-event-aside{min-width:0}.app-event-page__columns--single{grid-template-columns:minmax(0,1fr)!important}.app-event-aside h2{margin:0;font-size:20px;line-height:26px}
 .app-event-report-chat{display:grid;gap:12px;min-width:0}.app-event-report-chat .venue-play-dialog__wall{border-top:0;padding-top:0}.app-event-report-divider{border:0;border-top:1px solid var(--line);margin:0;width:100%}.app-event-report-divider[hidden]{display:none}.app-event-report-chat [data-venue-play-comment-notice]{font-size:75%;line-height:1.5}.app-event-report-chat [data-report-reaction-dialog] .field-group{display:grid;gap:8px}.app-event-report-chat [data-report-reaction-dialog] textarea{width:100%}.app-event-report-chat [data-report-reaction-dialog] form{display:flex;flex-direction:column;min-height:0}
 .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
 .app-event-report-grid button{padding:0;overflow:hidden;aspect-ratio:4/3;border-radius:12px;border:1px solid var(--line);background:var(--surface-raised);position:relative;cursor:pointer}

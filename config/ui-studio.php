@@ -40,7 +40,7 @@ return [
         'event-game-planning' => [
             'title' => 'Мероприятие — планирование игр',
             'issue' => 1175,
-            'revision' => 6,
+            'revision' => 7,
             'sources' => [
                 'resources/views/ui-studio/cases/event-game-planning.blade.php',
                 'resources/views/components/event-game-editor.blade.php',
@@ -51,6 +51,9 @@ return [
                 'resources/views/components/event-cost-inclusion-fields.blade.php',
                 'resources/js/event-game-editor.js',
                 'resources/js/event-game-plan.js',
+                'resources/js/event-planned-games-sync.js',
+                'resources/themes/mskba_app/js/event-planned-games.js',
+                'resources/themes/mskba_app/views/pages/events/partials/planned-games.blade.php',
                 'resources/js/components/modal-help-tooltip.js',
                 'resources/views/components/modal-help-tooltip-styles.blade.php',
             ],

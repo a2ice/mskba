@@ -84,7 +84,8 @@
 .event-game-editor__header svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .event-game-editor>form{display:flex;flex-direction:column;min-height:0;gap:0;overflow:hidden}
 .event-game-editor__body,.event-game-editor__advanced-fields,.event-game-editor__teams{display:grid;gap:16px;align-content:start}
-.event-game-editor__body{padding:20px 22px}
+.event-game-editor__body{padding:20px 22px;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.event-game-editor__body>*{min-width:0}.event-game-editor__footer{flex:none}.event-game-editor__header{flex:none}
 .event-game-editor__field{display:grid;gap:8px;min-width:0;font-size:14px;font-weight:600}
 .event-game-editor__field :is(input,select){box-sizing:border-box;width:100%;min-width:0;min-height:48px;border:1px solid var(--control-line,#707a86);border-radius:12px;padding:11px 12px;background:var(--field,#292e35);color:var(--text,#f5f6f8);font-size:16px;line-height:24px;font-weight:400}
 .event-game-editor__field .select-control{position:relative;display:block;width:100%;min-width:0}
