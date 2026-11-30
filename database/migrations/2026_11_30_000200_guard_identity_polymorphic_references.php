@@ -25,7 +25,7 @@ return new class extends Migration
         // delayed writer cannot recreate an orphan after hard deletion commits.
         if (DB::getDriverName() === 'pgsql') {
             DB::unprepared(<<<'SQL'
-                CREATE FUNCTION mskba_guard_identity_polymorphic_reference()
+                CREATE OR REPLACE FUNCTION mskba_guard_identity_polymorphic_reference()
                 RETURNS trigger LANGUAGE plpgsql AS $$
                 DECLARE
                     parent_type text := to_jsonb(NEW)->>TG_ARGV[0];
