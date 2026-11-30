@@ -9,11 +9,12 @@ use App\Modules\VenueBooking\Domain\Models\RentalConversationEdge;
 use App\Modules\VenueBooking\Domain\Models\RentalConversationMessage;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Modules\VenueBooking\Domain\Models\VenueRentalPreRequest;
+use App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Private text exchange. No legacy broadcast, notification or public route. */
+/** Private text exchange; never dispatch legacy conversation events. */
 final readonly class RentalConversationMessages
 {
     public function __construct(private RentalConversationAccess $access) {}
@@ -66,13 +67,18 @@ final readonly class RentalConversationMessages
                 throw new VenueBookingTransitionException('Нет доступного получателя. Обратитесь в поддержку.', 'RENTAL_CONVERSATION_UNAVAILABLE');
             }
 
-            return RentalConversationMessage::query()->create([
+            $message = RentalConversationMessage::query()->create([
                 'public_id' => (string) Str::uuid(),
                 'edge_id' => $edge->id,
                 'author_actor_id' => $actor->id,
                 'client_id' => $clientId,
                 'body' => $body,
             ]);
+            if (config('features.venue_rental.private_conversations')) {
+                PublishRentalConversationChange::dispatch($edge->id)->afterCommit();
+            }
+
+            return $message;
         }, 3);
     }
 }

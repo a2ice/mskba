@@ -215,6 +215,58 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('rental_conversation_messages', 2);
     }
 
+    public function test_private_rental_broadcasts_are_personal_and_recheck_revoked_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $channel = app(\App\Modules\VenueBooking\Infrastructure\Broadcasting\RentalConversationEdgeChannel::class);
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        config()->set('features.venue_rental.conversations', true);
+        $this->assertFalse($channel->join($customer, $incoming->public_id, (string) $customer->id));
+        config()->set('features.venue_rental.private_conversations', true);
+        $this->assertTrue($channel->join($customer, $incoming->public_id, (string) $customer->id));
+        $this->assertTrue($channel->join($manager, $incoming->public_id, (string) $manager->id));
+        $this->assertFalse($channel->join($customer, $incoming->public_id, (string) $manager->id));
+        $this->assertFalse($channel->join($owner, $incoming->public_id, (string) $owner->id));
+        $this->assertFalse($channel->join($admin, $incoming->public_id, (string) $admin->id));
+        $this->assertFalse($channel->join($customer, $outgoing->public_id, (string) $customer->id));
+
+        $type = \App\Modules\VenueBooking\Infrastructure\Broadcasting\RentalConversationChangedBroadcast::class;
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $job = new \App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange($incoming->id);
+        $job->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 2);
+        \Illuminate\Support\Facades\Event::assertDispatched($type, fn ($event) =>
+            $event->userId === $customer->id
+            && $event->broadcastWith() === ['changed' => true]
+            && $event->broadcastOn()[0]->name === 'private-rental-conversations.'.$incoming->public_id.'.'.$customer->id);
+        \Illuminate\Support\Facades\Event::assertNotDispatched($type, fn ($event) => $event->userId === $owner->id);
+
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $readerJob = new \App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange($incoming->id, $manager->id);
+        $readerJob->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 1);
+        \Illuminate\Support\Facades\Event::assertDispatched($type, fn ($event) => $event->userId === $manager->id);
+
+        $managers->revoke($venue, $assignment, $admin);
+        $this->assertFalse($channel->join($manager, $incoming->public_id, (string) $manager->id));
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $job->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 1);
+        \Illuminate\Support\Facades\Event::assertNotDispatched($type, fn ($event) => $event->userId === $manager->id);
+    }
+
     public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();

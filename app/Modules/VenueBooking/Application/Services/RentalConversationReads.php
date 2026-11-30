@@ -7,6 +7,7 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\RentalConversationEdge;
 use App\Modules\VenueBooking\Domain\Models\RentalConversationMessage;
+use App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange;
 use Illuminate\Support\Facades\DB;
 
 final readonly class RentalConversationReads
@@ -39,6 +40,7 @@ final readonly class RentalConversationReads
                 ->where('public_id', $messageId)->firstOrFail();
             $key = ['edge_id' => $edge->id, 'user_id' => $user->id];
             $row = DB::table('rental_conversation_reads')->where($key)->first();
+            $advanced = $row === null || (int) $row->last_read_message_id < (int) $message->id;
             if ($row === null) {
                 DB::table('rental_conversation_reads')->insert([
                     ...$key, 'last_read_message_id' => $message->id, 'created_at' => now(), 'updated_at' => now(),
@@ -47,6 +49,10 @@ final readonly class RentalConversationReads
                 DB::table('rental_conversation_reads')->where($key)->update([
                     'last_read_message_id' => $message->id, 'updated_at' => now(),
                 ]);
+            }
+
+            if ($advanced && config('features.venue_rental.private_conversations')) {
+                PublishRentalConversationChange::dispatch($edge->id, (int) $user->id)->afterCommit();
             }
 
             return $this->summary($edge, $actor);
