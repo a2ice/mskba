@@ -110,6 +110,63 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('rental_conversation_edges', 2);
     }
 
+    public function test_private_rental_edges_isolate_messages_and_recheck_permissions(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [, $strangerActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managerActor = app(CurrentActorResolver::class)->resolve($manager, null);
+        $adminActor = app(CurrentActorResolver::class)->resolve($admin, null);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        $key = (string) \Illuminate\Support\Str::uuid();
+
+        $first = $messages->send($incoming, $actor, $key, 'Личное сообщение заказчика.');
+        $this->assertSame($first->id, $messages->send($incoming, $actor, $key, 'Личное сообщение заказчика.')->id);
+        $this->assertSame([$first->id], $messages->recent($incoming, $managerActor)->pluck('id')->all());
+        $this->assertCount(0, $messages->recent($outgoing, $managerActor));
+        $second = $messages->send($outgoing, $managerActor, $key, 'Сообщение для площадки.');
+        $this->assertSame([$second->id], $messages->recent($outgoing, $ownerActor)->pluck('id')->all());
+        $this->assertSame([$first->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+
+        $expect = function (string $code, callable $call): void {
+            try {
+                $call();
+                $this->fail('A private conversation command must be rejected.');
+            } catch (VenueBookingTransitionException $exception) {
+                $this->assertSame($code, $exception->errorCode);
+            }
+        };
+        $expect('RENTAL_MESSAGE_CONFLICT', fn () => $messages->send($incoming, $actor, $key, 'Другой текст.'));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($outgoing, $actor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $ownerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $strangerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $adminActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->send($outgoing, $actor, $key, 'Недопустимый доступ.'));
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+
+        $managers->revoke($venue, $assignment, $admin);
+        $this->assertNull($access->side($incoming, $manager));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $managerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $adminActor));
+        $expect('RENTAL_CONVERSATION_UNAVAILABLE', fn () => $messages->send(
+            $incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Новый вопрос.',
+        ));
+        $this->assertSame([$first->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+    }
+
     public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
