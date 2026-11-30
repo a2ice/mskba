@@ -13,6 +13,7 @@ on:
       - 'app/Modules/Identity/Infrastructure/**'
       - 'tests/Integration/StaffRbacPostgresUpgrade.php'
       - 'tests/Integration/UserDeletionPostgres.php'
+      - 'tests/Feature/Identity/IdentityReferenceIntegrityTest.php'
       - 'composer.json'
       - 'composer.lock'
       - '.github/workflows/rbac-postgresql-migration.yml'
@@ -92,3 +93,5 @@ jobs:
         run: php artisan migrate --force --no-interaction
       - name: Verify permanent user deletion and concurrent writer rejection
         run: php tests/Integration/UserDeletionPostgres.php
+      - name: Verify identity reference integrity on PostgreSQL
+        run: php artisan test --filter=IdentityReferenceIntegrityTest
