@@ -137,14 +137,12 @@ final class AccountMenu implements MenuHandler
         $roles = $user->canonical()->participationRoles()->get(['role'])
             ->map(fn ($role): string => $role->role->value)->all();
 
-        // Before the first role, "Роли в проекте" is a direct entry point to
-        // role selection. As soon as a role is active, it becomes a toggle-only
-        // group: "Все роли" leads to selection and each role to its parameters.
+        // Role configuration remains reachable directly; groups have a separate overview.
         $roleChildren = [[
             'label' => 'Все роли',
             'icon' => self::APP_ICONS['account.roles'],
             'url' => $this->routeUrl('account.roles'),
-            'active' => $this->isActiveRoute('account.roles, account.roles.*'),
+            'active' => $this->isActiveRoute('account.roles'),
             'visible' => true,
         ]];
         foreach ($roleSections as $roleValue => $_sections) {
@@ -155,6 +153,7 @@ final class AccountMenu implements MenuHandler
             $role = UserParticipationRoleEnum::from($roleValue);
             $roleChildren[] = [
                 'label' => $role->label(),
+                'description' => $role->description(),
                 'icon' => 'user',
                 'url' => route('account.participation-role', ['role' => $roleValue]),
                 'active' => request()->routeIs('account.participation-role')
@@ -167,8 +166,10 @@ final class AccountMenu implements MenuHandler
             : [
                 'label' => 'Роли в проекте',
                 'icon' => 'people',
-                'url' => null,
-                'active' => collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
+                'url' => $this->routeUrl('account.roles.overview'),
+                'overview' => 'roles',
+                'current' => $this->isActiveRoute('account.roles.overview'),
+                'active' => $this->isActiveRoute('account.roles.overview') || collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
                 'visible' => true,
                 'children' => $roleChildren,
             ];
@@ -177,8 +178,10 @@ final class AccountMenu implements MenuHandler
         $items[] = [
             'label' => 'Профиль',
             'icon' => self::APP_ICONS['account.profile'],
-            'url' => null,
-            'active' => $profile['active'] || $roleItem['active'],
+            'url' => $this->routeUrl('account.profile.overview'),
+            'overview' => 'profile',
+            'current' => $this->isActiveRoute('account.profile.overview'),
+            'active' => $this->isActiveRoute('account.profile.overview') || $profile['active'] || $roleItem['active'],
             'visible' => true,
             'children' => [$profile, $roleItem],
         ];
@@ -215,8 +218,10 @@ final class AccountMenu implements MenuHandler
         $items[] = [
             'label' => 'Участие',
             'icon' => 'ball',
-            'url' => null,
-            'active' => collect($participationChildren)->contains(
+            'url' => $this->routeUrl('account.participation'),
+            'overview' => 'participation',
+            'current' => $this->isActiveRoute('account.participation'),
+            'active' => $this->isActiveRoute('account.participation') || collect($participationChildren)->contains(
                 fn (array $child): bool => $child['active']
             ),
             'visible' => true,
@@ -249,8 +254,10 @@ final class AccountMenu implements MenuHandler
         $items[] = [
             'label' => 'Настройки',
             'icon' => self::APP_ICONS['account.settings'],
-            'url' => null,
-            'active' => collect($settingsChildren)->contains(
+            'url' => $this->routeUrl('account.settings.overview'),
+            'overview' => 'settings',
+            'current' => $this->isActiveRoute('account.settings.overview'),
+            'active' => $this->isActiveRoute('account.settings.overview') || collect($settingsChildren)->contains(
                 fn (array $child): bool => $child['active']
             ),
             'visible' => true,

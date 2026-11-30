@@ -1,8 +1,8 @@
-@extends('theme::layouts.account', ['title' => 'Профиль'])
+@extends('theme::layouts.account', ['title' => 'Общие данные'])
 
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
-        'heading' => 'Профиль',
+        'heading' => 'Общие данные',
         'intro' => 'Управляй аватаром, никнеймом и личными данными.',
         'introConfirmation' => [
             'confirmed' => $profileConfirmed,

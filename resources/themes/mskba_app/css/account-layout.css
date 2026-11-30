@@ -318,3 +318,10 @@
 }
 .app-account-nav__branch > .app-account-nav__group > summary:hover { background:var(--surface-raised); color:var(--text); }
 .app-account-nav__branch > .app-account-nav__group > summary > svg { width:16px; height:16px; }
+
+.app-account-section-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:16px; }
+.app-account-section-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; min-height:150px; padding:24px; color:var(--text); text-decoration:none; }
+.app-account-section-tile:hover { border-color:var(--accent); color:var(--text); text-decoration:none; }
+.app-account-section-tile > svg { width:32px; height:32px; color:var(--accent); }
+.app-account-section-tile > strong { font-size:16px; }
+.app-account-section-tile > span { color:var(--muted); font-size:14px; line-height:20px; }

@@ -1,8 +1,8 @@
-@extends('theme::layouts.account', ['title' => 'Настройки'])
+@extends('theme::layouts.account', ['title' => 'Общие настройки'])
 
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
-        'heading' => 'Настройки',
+        'heading' => 'Общие настройки',
         'intro' => 'Базовые параметры аккаунта и каналы уведомлений.',
     ])
 @endsection
