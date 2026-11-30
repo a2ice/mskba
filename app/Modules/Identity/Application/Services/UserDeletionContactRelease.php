@@ -6,6 +6,7 @@ use App\Modules\Contact\Application\Services\ContactOwnership;
 use App\Modules\Contact\Domain\Enums\ContactVerificationStatusEnum;
 use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Contact\Domain\Models\ContactVerification;
+use App\Modules\Identity\Domain\Enums\AccountDeletionBlockReason;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use App\Modules\Vk\Domain\Models\VkAccount;
@@ -51,7 +52,7 @@ final class UserDeletionContactRelease
         if ($this->snapshot($contacts) !== $snapshot) {
             // A new/changed contact may require an advisory lock that we did not
             // acquire. Fail closed rather than taking locks out of order.
-            throw new UserCannotBeChangedException('Контакты аккаунта изменились. Повторите удаление.');
+            throw new UserCannotBeChangedException('Контакты аккаунта изменились. Повторите удаление.', 409, AccountDeletionBlockReason::CONTACTS_CHANGED);
         }
 
         $ids = $contacts->modelKeys();
