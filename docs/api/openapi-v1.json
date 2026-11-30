@@ -383,7 +383,7 @@
         ],
         "summary": "Soft-delete own account",
         "operationId": "deleteOwnAccount",
-        "description": "Requires bearer token with account:delete; revokes all devices and external account bindings; soft-deletes the canonical user and aliases, releases verified contact ownership, and retains public identifiers (username and nickname). No optional release parameter. Self-restoration is disabled. Throttle 5/minute.",
+        "description": "Requires bearer token with account:delete; revokes all devices and external account bindings; soft-deletes the canonical user and aliases, releases verified contact ownership, and retains public identifiers (username and nickname). No optional release parameter. Self-restoration is disabled. Active obligations, unresolved rentals, wallet balances or ownership restrictions prevent deletion; the account and credentials remain unchanged on conflict. Throttle 5/minute.",
         "security": [
           {
             "sanctumBearer": []
@@ -420,6 +420,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Account deletion blocked by an active obligation or concurrent account change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "example": {
+                  "message": "Удаление недоступно. На кошельке остались средства. Обратитесь в поддержку."
                 }
               }
             }
