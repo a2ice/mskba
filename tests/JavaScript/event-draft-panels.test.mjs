@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {mountEventDraftPanels,mountDraftStartFields,draftQuickDate,draftDateTimePlaceholder} from '../../resources/js/event-draft-panels.js';
 
 function fixture(withNav=false,saveOverride=null){
@@ -184,4 +185,11 @@ test('mapped save error opens its field and shows the same diagnostic beside app
     assert.equal(start.value,'2026-12-02T19:30');assert.equal(timeHint.hidden,true);
     start.value='';start.dispatchEvent(new Event('input'));
     assert.equal(dateHint.hidden,false);assert.equal(timeHint.hidden,false);assert.equal(start.value,'');
+});
+
+test('draft footer does not override global FAQ positioning',()=>{
+    const source=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+    assert.doesNotMatch(source('resources/js/event-draft-panels.js'),/draft-help-clearance|data-help-launcher/);
+    assert.doesNotMatch(source('resources/views/components/event-draft-panel-styles.blade.php'),/draft-help-clearance|app-context-help-launcher/);
+    assert.match(source('resources/themes/mskba_app/css/context-dialogs.css'),/bottom: var\(--app-help-bottom\)/);
 });
