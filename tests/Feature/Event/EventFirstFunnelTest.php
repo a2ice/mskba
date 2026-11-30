@@ -516,6 +516,9 @@ final class EventFirstFunnelTest extends TestCase
 
     public function test_planned_game_management_configures_and_removes_games_without_losing_event(): void
     {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
         $user = $this->verifiedOrganizer();
         $input = [...$this->payload($this->venue()), 'type' => 'game', 'games' => []];
         $this->actingAs($user)->postJson(route('events.funnel.store'), $input)->assertCreated();
