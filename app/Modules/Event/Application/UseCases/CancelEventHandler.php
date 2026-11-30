@@ -38,7 +38,11 @@ final class CancelEventHandler
             if ($event->trainingSession()->exists()) {
                 throw new InvalidArgumentException('Связанное с секцией мероприятие отменяется через занятие.');
             }
-            if ($event->booking_id !== null) {
+            // The independently linked draft-first rental has its own lifecycle.
+            // Keep the older booking-first contract until its explicit migration.
+            $independentRental = $event->booking_id !== null
+                && ($event->draft_first || (bool) data_get($event->booking_snapshot, 'independent_link'));
+            if ($event->booking_id !== null && ! $independentRental) {
                 throw new InvalidArgumentException('Связанное мероприятие отменяется только через отмену брони.');
             }
 
@@ -48,6 +52,10 @@ final class CancelEventHandler
 
             if ($event->status === EventStatusEnum::COMPLETED) {
                 throw new InvalidArgumentException('Завершившееся мероприятие нельзя отменить.');
+            }
+            $reason = trim((string) $reason);
+            if ($independentRental && (mb_strlen($reason) < 10 || mb_strlen($reason) > 1000)) {
+                throw new InvalidArgumentException('Укажите причину отмены мероприятия (от 10 до 1000 символов).');
             }
 
             $activeGames = $event->games()
@@ -72,9 +80,13 @@ final class CancelEventHandler
                 'updated_at' => now(),
             ]);
 
-            $event->booking()->lockForUpdate()->first()?->update([
-                'status' => VenueBookingStatusEnum::CANCELLED,
-            ]);
+            // The legacy relation also sees commercial rows through event_id.
+            // Never mutate an independent rental using the legacy model.
+            if (! $independentRental) {
+                $event->booking()->lockForUpdate()->first()?->update([
+                    'status' => VenueBookingStatusEnum::CANCELLED,
+                ]);
+            }
             $event->forceFill([
                 'status' => EventStatusEnum::CANCELLED,
                 'cancelled_at' => now(),

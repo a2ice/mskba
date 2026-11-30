@@ -595,12 +595,14 @@ final class EventController extends Controller
         abort_if($actor === null, 403);
 
         try {
-            $events->handle($event, $actor, $request->validated('reason'));
+            $cancelled = $events->handle($event, $actor, $request->validated('reason'));
         } catch (InvalidArgumentException $exception) {
-            return back()->with('error', $exception->getMessage());
+            return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return back()->with('status', 'Мероприятие отменено, время площадки освобождено.');
+        return back()->with('status', $cancelled->booking_id !== null
+            ? 'Мероприятие отменено. Связанная аренда не изменена.'
+            : 'Мероприятие отменено.');
     }
 
     public function complete(

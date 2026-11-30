@@ -812,10 +812,10 @@
                             @endif
                             @if($allows(EventResponsibilityPermissionEnum::CANCEL_EVENT)
                                 && ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true))
-                                <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm('Вы уверены, что хотите отменить мероприятие и освободить бронь?')">
+                                <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm(@js($event->booking_id !== null ? 'К данному мероприятию привязана аренда. Она не будет отменена автоматически. Вы уверены, что хотите отменить мероприятие?' : 'Вы уверены, что хотите отменить мероприятие?'))">
                                     @csrf
                                     <label class="form-label" for="eventCancellationReason">Причина отмены</label>
-                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" maxlength="1000"></textarea>
+                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" minlength="10" maxlength="1000" required>{{ old('reason') }}</textarea>
                                     <button class="btn btn--danger btn--sm" type="submit">Отменить мероприятие</button>
                                 </form>
                             @endif

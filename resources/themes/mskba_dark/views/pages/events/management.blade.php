@@ -159,9 +159,9 @@
 @if($canCancel)
 <section class="section-card mb-4">
     <h2>Отмена мероприятия</h2>
-    <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm('Отменить мероприятие и освободить бронь?')">@csrf
+    <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm(@js($event->booking_id !== null ? 'К данному мероприятию привязана аренда. Она не будет отменена автоматически. Вы уверены, что хотите отменить мероприятие?' : 'Вы уверены, что хотите отменить мероприятие?'))">@csrf
         <label class="form-label" for="event-management-cancel-reason">Причина</label>
-        <textarea id="event-management-cancel-reason" class="form-control" name="reason" rows="3" maxlength="1000"></textarea>
+        <textarea id="event-management-cancel-reason" class="form-control" name="reason" rows="3" minlength="10" maxlength="1000" required>{{ old('reason') }}</textarea>
         <button class="btn btn--danger btn--sm mt-2" type="submit">Отменить мероприятие</button>
     </form>
 </section>
