@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Application\Services\UserDeletionContactRelease;
 use App\Modules\Identity\Application\Services\UserDeletionObligationGuard;
+use App\Modules\Identity\Domain\Enums\AccountDeletionBlockReason;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ final class DeleteOwnAccountHandler
                 || $lockedCanonical->identityIds() !== $identityIds
                 || ! $users->contains('id', $user->id)
                 || $users->count() !== count($identityIds)) {
-                throw new UserCannotBeChangedException('Аккаунт изменился. Повторите удаление.');
+                throw new UserCannotBeChangedException('Аккаунт изменился. Повторите удаление.', 409, AccountDeletionBlockReason::ACCOUNT_CHANGED);
             }
 
             app(UserDeletionObligationGuard::class)->assertMayDelete($identityIds);
