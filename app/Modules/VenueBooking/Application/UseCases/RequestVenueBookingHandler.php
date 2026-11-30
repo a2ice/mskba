@@ -12,6 +12,7 @@ use App\Modules\Venue\Domain\Enums\VenueUserRestrictionTypeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Application\Services\IdempotentVenueBookingCommand;
+use App\Modules\VenueBooking\Application\Services\RentalConversationChains;
 use App\Modules\VenueBooking\Application\Services\VenueBookingOutbox;
 use App\Modules\VenueBooking\Application\Services\VenuePersonalPricing;
 use App\Modules\VenueBooking\Domain\Enums\VenueBookingPartyRole;
@@ -205,6 +206,7 @@ final readonly class RequestVenueBookingHandler
                         'role' => VenueBookingPartyRole::APPLICANT,
                     ]);
                     $this->lifecycle->recordRequested($booking, $representative ?? $actor);
+                    app(RentalConversationChains::class)->recordBooking($booking, $venue, $court, $user);
 
                     $this->outbox->record($booking->id, VenueBookingRequested::class);
 

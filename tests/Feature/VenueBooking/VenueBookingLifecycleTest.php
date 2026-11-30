@@ -78,6 +78,38 @@ final class VenueBookingLifecycleTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_new_booking_stages_adjacent_conversations_once_without_granting_legacy_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $quote = $this->quote($venue, $owner, $customer, false);
+        $handler = app(RequestVenueBookingHandler::class);
+        $booking = $handler->handle($actor, $quote);
+        $this->assertSame($booking->id, $handler->handle($actor, $quote)->id);
+
+        $chains = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class);
+        $chain = $chains->forBooking($booking);
+        $this->assertNotNull($chain);
+        $this->assertTrue($chain->ready);
+        $this->assertSame([
+            ['role' => 'customer', 'user_ids' => [$customer->id]],
+            ['role' => 'portal', 'user_ids' => [$manager->id]],
+            ['role' => 'venue', 'user_ids' => [$owner->id]],
+        ], $chain->nodes);
+        $this->assertSame(['customer', 'portal'], $chain->edges->pluck('from_role')->all());
+        $this->assertSame(['portal', 'venue'], $chain->edges->pluck('to_role')->all());
+        $this->assertArrayNotHasKey('nodes', $chain->toArray());
+        $this->assertDatabaseCount('rental_conversation_chains', 1);
+        $this->assertDatabaseCount('rental_conversation_edges', 2);
+    }
+
     public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();

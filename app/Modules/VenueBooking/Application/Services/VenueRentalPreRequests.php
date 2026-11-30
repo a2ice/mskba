@@ -108,6 +108,7 @@ final readonly class VenueRentalPreRequests
                 'starts_at' => $quote->startsAt, 'ends_at' => $quote->endsAt, 'note' => $note,
                 'status' => VenueRentalPreRequestStatus::ACTIVE,
             ]);
+            app(RentalConversationChains::class)->recordInquiry($pre, $venue, $court, $user);
             $pre->conversation()->create(['public_id' => (string) Str::uuid()]);
             $this->message($pre, $actor, 'Уточнение аренды отправлено. Время ещё не забронировано.'.($note ? "\n".$note : ''), 'system');
             return $pre;
