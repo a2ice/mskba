@@ -72,7 +72,7 @@ final class BackofficeUserDeletionActions
                     $action->halt();
 
                     return;
-                } catch (\\Illuminate\\Database\\QueryException $exception) {
+                } catch (\Illuminate\Database\QueryException $exception) {
                     report($exception);
                     Notification::make()->danger()->title('Удаление не выполнено')
                         ->body('Не удалось безопасно удалить связанные данные. Изменения отменены.')->send();
