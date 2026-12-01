@@ -107,6 +107,8 @@ final class AccountContractsWorkspaceTest extends TestCase
 
         $this->get(route('account.contracts', ['type' => 'venue', 'status' => 'pending']))
             ->assertOk()->assertSee('Моя заявка на арену')->assertDontSee('Моя арена по контракту');
+        $this->get(route('account.contracts.venues'))
+            ->assertRedirect(route('account.contracts', ['type' => 'venue']));
         $this->get(route('account.contracts.show', $contract->id))
             ->assertOk()->assertSee('Моя арена по контракту')->assertSee('Полномочия и заявки площадки');
     }

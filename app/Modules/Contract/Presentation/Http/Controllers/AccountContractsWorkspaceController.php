@@ -56,7 +56,7 @@ final class AccountContractsWorkspaceController extends Controller
         Request $request,
         AccountCheckForPresentationService $check,
         AccountContractsWorkspace $workspace,
-    ): Response {
+    ): Response|\Illuminate\Http\RedirectResponse {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in([...array_column(VenueContractCardStatus::cases(), 'value'), 'none'])],
@@ -66,6 +66,22 @@ final class AccountContractsWorkspaceController extends Controller
             $user = $check->handle($request->user());
         } catch (\Exception $e) {
             abort(in_array($e->getCode(), [401, 403], true) ? $e->getCode() : 500, $e->getMessage());
+        }
+
+        // In the current theme all saved collection links lead to the single
+        // contract list. Keep the historical workspace only in the legacy theme.
+        if (app(ThemeResolver::class)->active() === 'mskba_app') {
+            $available = array_column($workspace->unifiedContracts($user, [])['contractTypes'], 'value');
+            $type = in_array('venue', $available, true) ? 'venue'
+                : (in_array('venue_court', $available, true) ? 'venue_court' : null);
+            $status = $filters['status'] ?? null;
+            if ($status === 'none' || ($type !== 'venue' && $status !== null
+                && AccountContractsWorkspace::unifiedStatuses()[$status]['venue_only'])) {
+                $status = null;
+            }
+
+            return redirect()->route('account.contracts', array_filter(compact('type', 'status')))
+                ->header('Cache-Control', 'private, no-store');
         }
 
         return ThemeResolver::page('account.venues', [
