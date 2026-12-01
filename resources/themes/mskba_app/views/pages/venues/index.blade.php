@@ -66,7 +66,7 @@
 
 @section('category-sidebar')
             <h2>Поиск площадок</h2>
-            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
+            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" data-catalog-preview-endpoint="{{ route('venues') }}" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
                 @if(in_array($currentView, ['list', 'map'], true))<input type="hidden" name="view" value="{{ $currentView }}">@endif
                 @if(filled($categorySortValue))<input type="hidden" name="sort" value="{{ $categorySortValue }}">@endif
                 <div class="app-venues-catalog__filter-fields">
@@ -158,6 +158,7 @@
                         </div>
                     </details>
                 </div>
+                <p class="app-catalog-filter-preview" role="status" aria-live="polite">Найдено: <strong data-catalog-preview-value>{{ $total }}</strong></p>
                 <div class="app-venues-catalog__filter-actions">
                     @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
                     <button class="button primary" type="submit">Применить</button>
