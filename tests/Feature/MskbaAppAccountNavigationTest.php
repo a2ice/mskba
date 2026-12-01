@@ -55,7 +55,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertStringContainsString('aria-current="page"', $overview->getContent());
 
         $items = app(MenuResolver::class)->resolve('account');
-        $this->assertSame('Обзор', $items[0]['label']);
+        $this->assertSame('Дашборд', $items[0]['label']);
         $this->assertSame('home', $items[0]['icon']);
         $this->assertSame(route('account'), $items[0]['url']);
         $this->assertTrue($items[0]['active']);
@@ -140,7 +140,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         // Today's roles normally expose >=2 destinations. Render a synthetic
         // single visible destination to cover the future real one-link case.
         $soleLink = AdaptiveMenuGroup::wrap('Участие', [[
-            'label' => 'Мои игры',
+            'label' => 'Игры',
             'url' => route('account.my-games'),
             'active' => true,
             'visible' => true,
@@ -215,12 +215,12 @@ final class MskbaAppAccountNavigationTest extends TestCase
             ->assertSee('Участие')
             ->assertSee('Здесь ты можешь управлять');
 
-        $this->assertSame(['Мои мероприятия', 'Мои лиги'], $this->childLabels());
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои подписки');
+        $this->assertSame(['Мероприятия', 'Лиги'], $this->childLabels());
+        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
         $this->assertSame(route('play-intents.mine'), $subscriptions['url']);
         $this->assertArrayNotHasKey('children', $subscriptions);
         $this->get(route('play-intents.mine'))->assertOk()
-            ->assertSee('Мои подписки')
+            ->assertSee('Подписки')
             ->assertSee('data-subscription-create', false)
             ->assertSee('Добавить подписку')
             ->assertDontSee('С привязкой к площадке')
@@ -236,20 +236,27 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertArrayNotHasKey('children', $roles);
         $menu = collect(app(MenuResolver::class)->resolve('account'));
         $labels = $menu->pluck('label')->all();
-        $this->assertSame(array_search('Участие', $labels, true) + 1, array_search('Мои формы', $labels, true));
-        $this->assertSame(array_search('Мои формы', $labels, true) + 1, array_search('Мои подписки', $labels, true));
-        $this->assertSame('shirt', $menu->firstWhere('label', 'Мои формы')['icon']);
+        $checkLabels = function (array $items) use (&$checkLabels): void {
+            foreach ($items as $item) {
+                $this->assertDoesNotMatchRegularExpression('/\\bмои\\b/iu', $item['label']);
+                $checkLabels($item['children'] ?? []);
+            }
+        };
+        $checkLabels($menu->all());
+        $this->assertSame(array_search('Участие', $labels, true) + 1, array_search('Спортивная форма', $labels, true));
+        $this->assertSame(array_search('Спортивная форма', $labels, true) + 1, array_search('Подписки', $labels, true));
+        $this->assertSame('shirt', $menu->firstWhere('label', 'Спортивная форма')['icon']);
         $settings = $menu->firstWhere('label', 'Настройки');
         $this->assertSame(route('account.settings.overview'), $settings['url']);
         $this->assertSame(['Общие настройки', 'Приватность', 'Дашборд', 'Контакты'], array_column($settings['children'], 'label'));
         $this->assertSame([
             route('account.settings'), route('account.settings.privacy'), route('account.settings.dashboard'), route('account.contacts'),
         ], array_column($settings['children'], 'url'));
-        $this->assertSame(['Мои мероприятия', 'Мои лиги'], array_column($menu->firstWhere('label', 'Участие')['children'], 'label'));
+        $this->assertSame(['Мероприятия', 'Лиги'], array_column($menu->firstWhere('label', 'Участие')['children'], 'label'));
         $profile = $menu->firstWhere('label', 'Профиль');
         $this->assertSame(['Общие данные', 'Роли в проекте'], array_column($profile['children'], 'label'));
         $this->assertSame(route('account.profile'), $profile['children'][0]['url']);
-        $contracts = $menu->firstWhere('label', 'Мои контракты');
+        $contracts = $menu->firstWhere('label', 'Контракты');
         $this->assertSame(route('account.contracts'), $contracts['url']);
         $this->assertArrayNotHasKey('children', $contracts);
         $this->assertSame(route('account.wallet'), $menu->firstWhere('label', 'Кошелёк')['url']);
@@ -264,7 +271,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $owner = User::factory()->create();
         $stranger = User::factory()->create();
         $this->actingAs($owner)->get(route('play-intents.mine'))->assertOk();
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои подписки');
+        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
         $this->assertArrayNotHasKey('children', $subscriptions);
 
         PlayIntent::query()->create([
@@ -273,7 +280,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
             'name' => 'Чужая подписка',
             'cadence' => 'flexible', 'status' => 'active',
         ]);
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои подписки');
+        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
         $this->assertArrayNotHasKey('children', $subscriptions);
 
         PlayIntent::query()->create([
@@ -285,7 +292,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->get(route('play-intents.mine', ['type' => 'play']))->assertOk()
             ->assertDontSee('data-subscription-nav-type="play"', false)
             ->assertSee('Игровые подписки');
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои подписки');
+        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
         $this->assertArrayNotHasKey('children', $subscriptions);
         $this->assertTrue($subscriptions['active']);
         $this->assertSame(route('play-intents.mine'), $subscriptions['url']);
@@ -298,19 +305,19 @@ final class MskbaAppAccountNavigationTest extends TestCase
 
         $this->actingAs($user)->get(route('account'))->assertOk()
             ->assertSee('Участие')
-            ->assertSee('Мои команды')
-            ->assertSee('Мои мероприятия')
-            ->assertDontSee('Мои тренировки');
-        $this->assertSame(['Мои команды', 'Мои мероприятия', 'Мои лиги'], $this->childLabels());
+            ->assertSee('Команды')
+            ->assertSee('Мероприятия')
+            ->assertDontSee('Тренировки');
+        $this->assertSame(['Команды', 'Мероприятия', 'Лиги'], $this->childLabels());
         $roleGroup = $this->roleItem();
-        $this->assertSame(route('account.roles.overview'), $roleGroup['url']);
+        $this->assertSame(route('account.roles'), $roleGroup['url']);
         $this->assertSame(['Все роли', 'Игрок'], array_column($roleGroup['children'], 'label'));
         $this->assertSame(route('account.roles'), $roleGroup['children'][0]['url']);
         $this->assertSame(route('account.participation-role', ['role' => 'player']), $roleGroup['children'][1]['url']);
 
         $this->get(route('play-intents.mine'))->assertOk()
             ->assertSee('aria-current="page"', false);
-        $subscriptionsLink = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои подписки');
+        $subscriptionsLink = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
         $this->assertNotNull($subscriptionsLink);
         $this->assertTrue($subscriptionsLink['active']);
         $this->assertSame(route('play-intents.mine'), $subscriptionsLink['url']);
@@ -336,8 +343,8 @@ final class MskbaAppAccountNavigationTest extends TestCase
             ->assertSee('app-account-nav__group', false);
 
         $this->assertSame([
-            'Мои команды', 'Мои мероприятия',
-            'Мои секции', 'Судейские назначения', 'Мои лиги',
+            'Команды', 'Мероприятия',
+            'Секции', 'Судейские назначения', 'Лиги',
         ], $this->childLabels());
         $group = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Участие');
         $this->assertTrue($group['active']);
@@ -357,7 +364,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $roles = $this->roleItem();
         $myMskba = $items->firstWhere('label', 'Участие');
 
-        $this->assertSame(route('account.roles.overview'), $roles['url']);
+        $this->assertSame(route('account.roles'), $roles['url']);
         $this->assertTrue($roles['active']);
         $this->assertSame(['Все роли', 'Игрок', 'Тренер'], array_column($roles['children'], 'label'));
         $this->assertSame([
@@ -368,18 +375,19 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertSame([false, true, false], array_column($roles['children'], 'active'));
         $this->assertNull($items->firstWhere('label', 'Игрок'));
         $this->assertNull($items->firstWhere('label', 'Тренер'));
-        $this->assertSame(['Обзор', 'Профиль', 'Участие', 'Мои формы'], array_slice($items->pluck('label')->all(), 0, 4));
+        $this->assertSame(['Дашборд', 'Профиль', 'Участие', 'Спортивная форма'], array_slice($items->pluck('label')->all(), 0, 4));
         $this->assertFalse($myMskba['active']);
         $this->assertTrue($items->firstWhere('label', 'Профиль')['active']);
-        $this->assertSame(['Мои команды', 'Мои мероприятия', 'Мои секции', 'Мои лиги'], array_column($myMskba['children'], 'label'));
+        $this->assertSame(['Команды', 'Мероприятия', 'Секции', 'Лиги'], array_column($myMskba['children'], 'label'));
 
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
-        // The group trigger is a summary (never an anchor to /account/roles).
+        // The arrow is a separate summary; the parent link opens /account/roles.
         $groupPath = '//details[summary[@aria-label="Подразделы: Роли в проекте"]]';
         $this->assertSame(3, $xpath->query($groupPath.'[@open]')->length); // desktop + mobile + dock
         $this->assertSame(3, $xpath->query($groupPath.'/summary')->length);
+        $this->assertSame(3, $xpath->query($groupPath.'/preceding-sibling::a[@href="'.route('account.roles').'"]')->length);
         $this->assertSame(0, $xpath->query($groupPath.'/summary//a')->length);
         $this->assertSame(3, $xpath->query($groupPath.'//a[@href="'.route('account.participation-role', ['role' => 'player']).'"][@aria-current="page"]')->length);
         $this->assertSame(0, $xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " app-account-nav--mobile ")][@open]')->length);
@@ -402,6 +410,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $xpath = new \DOMXPath($dom);
         $this->assertSame(3, $xpath->query('//a[@href="'.route('account.roles').'"][@aria-current="page"]')->length);
         $this->assertSame(3, $xpath->query('//details[summary[@aria-label="Подразделы: Роли в проекте"]][@open]')->length);
+        $this->get(route('account.roles.overview'))->assertRedirect(route('account.roles'));
     }
 
     public function test_role_parameters_have_roles_page_as_breadcrumb_parent(): void
@@ -440,8 +449,8 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
         $this->giveRole($user, UserParticipationRoleEnum::VENUE_RELATED);
         $this->actingAs($user)->get(route('account'))->assertOk();
-        $this->assertSame(['Бронирования', 'Расписание', 'Мои мероприятия', 'Мои лиги'], $this->childLabels());
-        $contracts = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Мои контракты');
+        $this->assertSame(['Бронирования', 'Расписание', 'Мероприятия', 'Лиги'], $this->childLabels());
+        $contracts = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Контракты');
         $this->assertArrayNotHasKey('children', $contracts);
 
         $this->get(route('account.my-bookings'))->assertOk();
@@ -451,15 +460,15 @@ final class MskbaAppAccountNavigationTest extends TestCase
     public function test_all_remaining_roles_have_agreed_navigation(): void
     {
         foreach ([
-            UserParticipationRoleEnum::ORGANIZER->value => ['Мои мероприятия', 'Мои турниры'],
-            UserParticipationRoleEnum::REFEREE->value => ['Мои мероприятия', 'Судейские назначения'],
-            UserParticipationRoleEnum::STATISTICIAN->value => ['Мои мероприятия', 'Статистика'],
-            UserParticipationRoleEnum::MEDIA->value => ['Мои материалы', 'Мои мероприятия'],
+            UserParticipationRoleEnum::ORGANIZER->value => ['Мероприятия', 'Турниры'],
+            UserParticipationRoleEnum::REFEREE->value => ['Мероприятия', 'Судейские назначения'],
+            UserParticipationRoleEnum::STATISTICIAN->value => ['Мероприятия', 'Статистика'],
+            UserParticipationRoleEnum::MEDIA->value => ['Материалы', 'Мероприятия'],
         ] as $role => $expected) {
             $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
             $this->giveRole($user, UserParticipationRoleEnum::from($role));
             $this->actingAs($user)->get(route('account'))->assertOk();
-            $this->assertSame([...$expected, 'Мои лиги'], $this->childLabels());
+            $this->assertSame([...$expected, 'Лиги'], $this->childLabels());
             $roleGroup = $this->roleItem();
             $this->assertSame(['Все роли', UserParticipationRoleEnum::from($role)->label()], array_column($roleGroup['children'], 'label'));
             $this->assertSame(route('account.participation-role', ['role' => $role]), $roleGroup['children'][1]['url']);
@@ -471,7 +480,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
         $this->giveRole($user, UserParticipationRoleEnum::PLAYER, UserParticipationRoleStatusEnum::INACTIVE);
         $this->actingAs($user)->get(route('account'))->assertOk();
-        $this->assertSame(['Мои мероприятия', 'Мои лиги'], $this->childLabels());
+        $this->assertSame(['Мероприятия', 'Лиги'], $this->childLabels());
         $this->assertSame(route('account.roles'), $this->roleItem()['url']);
         $this->assertNull(collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Игрок'));
     }

@@ -143,7 +143,7 @@ final class MskbaAppAccountRolesTest extends TestCase
         ]);
         $this->get(route('account.roles'))->assertOk()
             ->assertSee('Участие')
-            ->assertSee('Мои команды');
+            ->assertSee('Команды');
     }
 
     public function test_ajax_role_toggle_preserves_roles_inside_profile_group(): void

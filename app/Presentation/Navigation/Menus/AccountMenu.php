@@ -58,7 +58,7 @@ final class AccountMenu implements MenuHandler
             return $this->appItems($user);
         }
 
-        // Preserve the existing menu contract for mskba_dark and other themes.
+        // Preserve the existing menu structure for mskba_dark and other themes.
         $items = [[
             'label' => 'Профиль',
             'url' => $this->routeUrl('account'),
@@ -78,11 +78,11 @@ final class AccountMenu implements MenuHandler
             'active' => $this->isActiveRoute('account.roles, account.roles.*, account.participation-role'),
             'visible' => true,
         ];
-        $items[] = $this->link('Мои команды', 'account.teams');
-        $items[] = $this->link('Мои мероприятия', 'account.my-events');
+        $items[] = $this->link('Команды', 'account.teams');
+        $items[] = $this->link('Мероприятия', 'account.my-events');
         if (config('features.sports_sections.enabled')) {
             $items[] = [
-                'label' => 'Мои секции',
+                'label' => 'Секции',
                 'url' => $this->routeUrl('account.sports-sections.index'),
                 'active' => $this->isActiveRoute('account.sports-sections.*'),
                 'visible' => true,
@@ -105,7 +105,7 @@ final class AccountMenu implements MenuHandler
     /** @return array<int, array<string, mixed>> */
     private function appItems(User $user): array
     {
-        $items = [$this->link('Обзор', 'account')];
+        $items = [$this->link('Дашборд', 'account')];
 
         // Navigation is an invitation to participate, not a report of existing relations.
         // Roles only control menu visibility; domain permissions are enforced by handlers.
@@ -119,20 +119,20 @@ final class AccountMenu implements MenuHandler
             UserParticipationRoleEnum::MEDIA->value => ['materials', 'events'],
         ];
         $definitions = [
-            'teams' => ['Мои команды', 'account.teams', 'account.teams'],
-            'sections' => ['Мои секции', 'account.sports-sections.index', 'account.sports-sections.*'],
+            'teams' => ['Команды', 'account.teams', 'account.teams'],
+            'sections' => ['Секции', 'account.sports-sections.index', 'account.sports-sections.*'],
             'bookings' => ['Бронирования', 'account.my-bookings', 'account.my-bookings'],
             'schedule' => ['Расписание', 'account.venue-schedule', 'account.venue-schedule'],
-            'events' => ['Мои мероприятия', 'account.my-events', 'account.my-events'],
-            'tournaments' => ['Мои турниры', 'account.my-tournaments', 'account.my-tournaments'],
+            'events' => ['Мероприятия', 'account.my-events', 'account.my-events'],
+            'tournaments' => ['Турниры', 'account.my-tournaments', 'account.my-tournaments'],
             'assignments' => ['Судейские назначения', 'account.referee-assignments', 'account.referee-assignments'],
             'statistics' => ['Статистика', 'account.statistics', 'account.statistics'],
-            'materials' => ['Мои материалы', 'account.my-materials', 'account.my-materials'],
+            'materials' => ['Материалы', 'account.my-materials', 'account.my-materials'],
         ];
         $roles = $user->canonical()->participationRoles()->get(['role'])
             ->map(fn ($role): string => $role->role->value)->all();
 
-        // Role configuration remains reachable directly; groups have a separate overview.
+        // The role group opens the list directly. Its arrow still expands individual roles.
         $roleChildren = [[
             'label' => 'Все роли',
             'icon' => self::APP_ICONS['account.roles'],
@@ -161,10 +161,10 @@ final class AccountMenu implements MenuHandler
             : [
                 'label' => 'Роли в проекте',
                 'icon' => 'people',
-                'url' => $this->routeUrl('account.roles.overview'),
-                'overview' => 'roles',
-                'current' => $this->isActiveRoute('account.roles.overview'),
-                'active' => $this->isActiveRoute('account.roles.overview') || collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
+                'url' => $this->routeUrl('account.roles'),
+                // The duplicate destination is marked current on the "Все роли" child only.
+                'current' => false,
+                'active' => collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
                 'visible' => true,
                 'children' => $roleChildren,
             ];
@@ -207,7 +207,7 @@ final class AccountMenu implements MenuHandler
             ];
         }
         $participationChildren = [...$children, [
-            ...$this->link('Мои лиги', 'account.leagues.index'),
+            ...$this->link('Лиги', 'account.leagues.index'),
             'active' => $this->isActiveRoute('account.leagues.*'),
         ]];
         $items[] = [
@@ -223,8 +223,8 @@ final class AccountMenu implements MenuHandler
             'children' => $participationChildren,
         ];
 
-        $items[] = $this->link('Мои формы', 'account.uniforms');
-        $items[] = $this->link('Мои подписки', 'play-intents.mine');
+        $items[] = $this->link('Спортивная форма', 'account.uniforms');
+        $items[] = $this->link('Подписки', 'play-intents.mine');
         $items[] = $this->link('Избранное', 'favorites.mine');
 
         $items[] = [
@@ -267,7 +267,7 @@ final class AccountMenu implements MenuHandler
     private function appContractsLink(): array
     {
         return [
-            ...$this->link('Мои контракты', 'account.contracts'),
+            ...$this->link('Контракты', 'account.contracts'),
             'active' => $this->isActiveRoute('account.contracts, account.contracts.*, account.venue-contracts.*, account.venues.*, account.venue-bookings.inbox'),
         ];
     }
@@ -293,7 +293,7 @@ final class AccountMenu implements MenuHandler
         ];
 
         return [
-            'label' => 'Мои контракты',
+            'label' => 'Контракты',
             'icon' => self::APP_ICONS['account.contracts'],
             'url' => null,
             'active' => collect($children)->contains(fn (array $item): bool => $item['active']),
@@ -320,7 +320,7 @@ final class AccountMenu implements MenuHandler
     private function venueLink(User $user): array
     {
         return [
-            'label' => 'Мои площадки',
+            'label' => 'Площадки',
             'url' => $this->routeUrl('account.venues'),
             'active' => $this->isActiveRoute('account.venues, account.venues.*, account.venue-bookings.inbox'),
             'visible' => true,
