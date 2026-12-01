@@ -52,7 +52,7 @@ final class TeamController extends Controller
 {
     private const int CREATION_LIMIT = 5;
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\JsonResponse
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -68,8 +68,7 @@ final class TeamController extends Controller
             ->where('invitation_status', TeamInvitationStatusEnum::ACCEPTED->value)
             ->whereHas('contract', fn ($contract) => $contract->where('status', ContractStatusEnum::ACTIVE));
 
-        return ThemeResolver::page('teams.index', [
-            'teams' => Team::query()
+        $teams = Team::query()
                 ->whereNull('temporary_for_event_id')
                 ->where('status', TeamStatusEnum::ACTIVE)
                 ->when($sportType !== '', fn ($query) => $query->whereHas(
@@ -97,9 +96,13 @@ final class TeamController extends Controller
                 ])
                 ->withCount(['memberships as active_memberships_count' => $activeMemberships])
                 ->withCount(['hiringPositions as active_hiring_positions_count' => fn ($positions) => $positions->available()])
-                ->orderBy('name')
-                ->paginate(20)
-                ->withQueryString(),
+                ->orderBy('name');
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($teams->count());
+        }
+
+        return ThemeResolver::page('teams.index', [
+            'teams' => $teams->paginate(20)->withQueryString(),
             'filters' => ['q' => $search, 'member_count' => $memberCount, 'sport_type' => $sportType, 'hiring' => $hiring],
         ]);
     }

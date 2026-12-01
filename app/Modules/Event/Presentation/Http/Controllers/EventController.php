@@ -65,7 +65,7 @@ use InvalidArgumentException;
 
 final class EventController extends Controller
 {
-    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response
+    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response|\Illuminate\Http\JsonResponse
     {
         $eventTypeValues = array_map(
             static fn (EventTypeEnum $type): string => $type->value,
@@ -106,8 +106,7 @@ final class EventController extends Controller
         $hasMiniGames = (bool) ($validated['has_mini_games'] ?? false);
         $search = trim((string) ($validated['q'] ?? ''));
 
-        return ThemeResolver::page('events.index', [
-            'events' => $events->handle(
+        $eventItems = $events->handle(
                 $actors->resolveForRequest($request),
                 $eventTypes,
                 $period,
@@ -118,7 +117,13 @@ final class EventController extends Controller
                 $venueId,
                 $hasMiniGames,
                 $search,
-            ),
+            );
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
+        }
+
+        return ThemeResolver::page('events.index', [
+            'events' => $eventItems,
             'types' => EventTypeEnum::creatable(),
             'selectedType' => $type,
             'typeFilter' => $typeFilter,

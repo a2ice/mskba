@@ -16,7 +16,7 @@ use Illuminate\Http\Response;
 
 final class NewsController extends Controller
 {
-    public function index(ReactionReadService $reactions, ContentEngagement $engagement): Response|RedirectResponse
+    public function index(ReactionReadService $reactions, ContentEngagement $engagement): Response|RedirectResponse|\Illuminate\Http\JsonResponse
     {
         if (request()->routeIs('legacy.news.index')) {
             return redirect()->route('news.index', request()->query(), 301);
@@ -44,9 +44,12 @@ final class NewsController extends Controller
                 ->orWhereLike('short_description', '%'.$filters['q'].'%')))
             ->when($filters['type'] === '', fn ($query) => $query->where('type', '!=', ContentTypeEnum::SYSTEM_UPDATE->value))
             ->when($filters['type'] !== '', fn ($query) => $query->where('type', $filters['type']))
-            ->orderByDesc('feed_published_at')
-            ->paginate(12)
-            ->withQueryString();
+            ->orderByDesc('feed_published_at');
+        if (\App\Presentation\Http\CatalogPreviewCount::requested(request())) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($contentItems->count());
+        }
+
+        $contentItems = $contentItems->paginate(12)->withQueryString();
 
         $reactionSummaries = $reactions->forSubjects(
             ReactionSubjectTypeEnum::CONTENT,
