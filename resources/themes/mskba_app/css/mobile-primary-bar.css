@@ -11,7 +11,7 @@
 
     /* Account navigation moves into the dock's context menu on phones.
        Keep the original sticky/sidebar navigation untouched on tablets and desktop. */
-    .app-account-layout__aside { display: none !important; }
+    html.has-app-mobile-context .app-account-layout__aside { display: none !important; }
     .app-header-mobile { display: none !important; }
 
     .app-mobile-primary-backdrop:not([hidden]) {

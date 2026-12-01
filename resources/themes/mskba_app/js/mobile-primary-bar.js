@@ -42,11 +42,24 @@ if (dock) {
         { selector: '[data-participant-catalog-filters]', title: 'Фильтры участников' },
         { selector: '.app-favorites__filter-form', title: 'Фильтры избранного', ajax: true },
         { selector: '.app-play-interests__filters', title: 'Фильтры подписок', ajax: true },
+        { selector: '.app-my-events > .account-collection__filters', title: 'Фильтры мероприятий' },
+        { selector: '[data-unified-contract-filters]', title: 'Фильтры контрактов' },
         { selector: '.app-my-games__filters', title: 'Игры', navigation: true },
     ];
     const definition = origins.map(spec => ({ ...spec, source: document.querySelector(spec.selector) }))
         .find(spec => spec.source);
     const original = definition?.source ?? null;
+    const accountNavigation = dock.querySelector('[data-context-account-navigation]');
+    const hasFilters = Boolean(original && !definition.navigation
+        && (original.matches('form') || original.querySelector('form')));
+    const navigationOnly = Boolean((definition || accountNavigation) && !hasFilters);
+    const hasContextNavigation = Boolean(accountNavigation || original?.querySelector('nav') || navigationOnly);
+    const contextLabel = accountNavigation ? 'Аккаунт'
+        : hasContextNavigation ? 'Раздел' : definition ? 'Фильтры' : 'Поиск';
+    const contextTitle = accountNavigation ? 'Аккаунт'
+        : hasContextNavigation ? (hasFilters ? 'Раздел и фильтры' : 'Раздел')
+            : definition?.title ?? 'Поиск по MSKBA';
+    const contextAriaLabel = (closing = false) => (closing ? 'Закрыть: ' : 'Открыть: ') + contextLabel;
     const toolbarSearch = definition && !definition.ajax && !definition.navigation
         ? document.querySelector('.app-category-toolbar--compact .app-category-toolbar__search')
         : null;
@@ -137,7 +150,7 @@ if (dock) {
     });
 
     const setExpanded = (value) => {
-        expanded = Boolean(value);
+        expanded = navigationOnly || Boolean(value);
         filterPanel?.classList.toggle('is-expanded', expanded);
         filterExpand?.setAttribute('aria-expanded', String(expanded));
         const hint = expanded ? 'Свернуть фильтры' : 'Развернуть фильтры';
@@ -150,9 +163,13 @@ if (dock) {
         if (mounted || !filterHost || !globalForm) return;
         mounted = true;
         filterHost.replaceChildren();
+        filterLabel.textContent = contextLabel;
+        filterTitle.textContent = contextTitle;
+        contexts.filter.toggle?.setAttribute('aria-label', contextAriaLabel());
+        filterPanel?.classList.toggle('is-navigation-only', navigationOnly);
+        filterPanel?.classList.toggle('has-context-navigation', hasContextNavigation);
+        dock.classList.toggle('has-context-section', Boolean(definition || accountNavigation));
         if (definition && original) {
-            filterLabel.textContent = 'Поиск';
-            filterTitle.textContent = definition.title;
             globalForm.hidden = true;
             if (definition.ajax) {
                 // Keep the real form inside its original component: its JS resolves
@@ -193,9 +210,11 @@ if (dock) {
                 activeSearch = activeForm?.querySelector('input[type="search"]')
                     ?? activeForm?.elements?.namedItem('search') ?? null;
             }
+        } else if (accountNavigation) {
+            globalForm.hidden = true;
+            activeForm = null;
+            activeSearch = null;
         } else {
-            filterLabel.textContent = 'Поиск';
-            filterTitle.textContent = 'Поиск по MSKBA';
             globalForm.hidden = false;
             activeForm = globalForm;
             activeSearch = globalSearch;
@@ -203,11 +222,7 @@ if (dock) {
         const usesToolbarSearch = Boolean(toolbarSearch && activeSearch === toolbarSearch);
         filterPanel?.classList.toggle('is-toolbar-search', usesToolbarSearch);
         dock.classList.toggle('has-catalog-toolbar-search', usesToolbarSearch);
-        if (usesToolbarSearch) {
-            filterLabel.textContent = 'Фильтры';
-            contexts.filter.toggle?.setAttribute('aria-label', 'Открыть фильтры');
-        }
-        filterPreview.hidden = usesToolbarSearch || !activeSearch;
+        filterPreview.hidden = navigationOnly || usesToolbarSearch || !activeSearch;
         if (activeSearch && !usesToolbarSearch) {
             quickSearch.value = activeSearch.value;
             quickSearch.placeholder = activeSearch.placeholder || 'Что хотите найти?';
@@ -217,7 +232,8 @@ if (dock) {
         }
         activeForm?.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed'));
         updateCount();
-        setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
+        setExpanded(hasContextNavigation || Boolean(toolbarSearch && activeSearch === toolbarSearch)
+            || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
     };
 
     const unmountFilters = () => {
@@ -252,7 +268,7 @@ if (dock) {
         current.panel.hidden = true;
         current.toggle?.setAttribute('aria-expanded', 'false');
         current.toggle?.setAttribute('aria-label', opened === 'menu' ? 'Открыть меню'
-            : opened === 'play' ? 'Открыть раздел Играть' : toolbarSearch ? 'Открыть фильтры' : 'Открыть поиск');
+            : opened === 'play' ? 'Открыть раздел Играть' : contextAriaLabel());
         backdrop.hidden = true;
         document.body.classList.remove('app-mobile-primary-open');
         opened = null;
@@ -266,7 +282,8 @@ if (dock) {
         if (name === 'filter') {
             mountFilters();
             updateCount();
-            setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
+            setExpanded(hasContextNavigation || Boolean(toolbarSearch && activeSearch === toolbarSearch)
+            || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
         }
         const item = contexts[name];
         if (!item?.panel || !item?.toggle) return;
@@ -275,7 +292,7 @@ if (dock) {
         backdrop.hidden = false;
         document.body.classList.add('app-mobile-primary-open');
         item.toggle.setAttribute('aria-expanded', 'true');
-        item.toggle.setAttribute('aria-label', name === 'filter' ? 'Закрыть фильтры' : 'Закрыть меню');
+        item.toggle.setAttribute('aria-label', name === 'filter' ? contextAriaLabel(true) : 'Закрыть меню');
         // Opening filters should not summon the iOS keyboard unexpectedly.
         item.panel.querySelector('[data-app-mobile-primary-close]')?.focus({ preventScroll: true });
     };
@@ -291,7 +308,8 @@ if (dock) {
     // The standard subscription wizard is a native top-layer dialog. Release
     // the dock focus trap before Vue opens it; never create a second wizard.
     filterPanel?.addEventListener('click', event => {
-        if (event.target.closest?.('[data-subscription-create]')) close(false);
+        // Category navigation is moved after listeners are registered.
+        if (event.target.closest?.('[data-subscription-create], [data-context-filter-host] nav a[href]')) close(false);
     });
 
     let backdropPointer = null;
