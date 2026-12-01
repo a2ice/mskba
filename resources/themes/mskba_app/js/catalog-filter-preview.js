@@ -61,10 +61,10 @@ for (const form of document.querySelectorAll('form[data-catalog-preview-endpoint
         }
     };
     document.addEventListener('input', event => {
-        if (event.target?.form === form && event.target.name) schedule();
+        if (event.target?.form === form && (event.target.name || event.target.type === 'range')) schedule();
     });
     document.addEventListener('change', event => {
-        if (event.target?.form === form && event.target.name) schedule();
+        if (event.target?.form === form && (event.target.name || event.target.type === 'range')) schedule();
     });
     form.addEventListener('mskba:catalog-filter-changed', schedule);
     form.addEventListener('reset', schedule);

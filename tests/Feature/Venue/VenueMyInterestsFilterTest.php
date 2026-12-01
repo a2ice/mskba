@@ -128,7 +128,10 @@ final class VenueMyInterestsFilterTest extends TestCase
             ->getJson(route('venues', ['my_interests' => 1, 'fragment' => 'items']))
             ->assertOk()->assertJsonPath('total', 1);
 
+        $this->getJson(route('venues', ['my_interests' => 1, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 1]);
         $this->get(route('venues', ['my_interests' => 1, 'view' => 'map']))
-            ->assertOk()->assertSee('data-context-result-total="1"', false);
+            ->assertOk()->assertSee('data-context-result-total="1"', false)
+            ->assertSee('data-catalog-preview-value', false);
     }
 }

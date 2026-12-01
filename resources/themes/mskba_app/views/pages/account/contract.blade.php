@@ -2,7 +2,7 @@
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
         'heading' => 'Контракт',
-        'intro' => $contract?->name ?? null,
+        'intro' => ($contract ?? null)?->name,
     ])
 @endsection
 @section('account-content')

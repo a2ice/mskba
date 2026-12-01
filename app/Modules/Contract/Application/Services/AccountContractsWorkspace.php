@@ -61,8 +61,8 @@ final readonly class AccountContractsWorkspace
             $status = match (true) {
                 $invitation === 'declined' => 'invite_declined',
                 $invitation === 'revoked' => 'invite_revoked',
-                $terminated => 'inactive',
                 $invitation === 'pending' => 'invite_pending',
+                $terminated => 'inactive',
                 $this->isEffective($contract) => 'active',
                 default => 'awaiting',
             };
