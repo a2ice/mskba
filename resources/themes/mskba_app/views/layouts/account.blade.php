@@ -17,6 +17,14 @@
                     <aside class="app-account-layout__aside" aria-label="Навигация аккаунта">
                         @include('theme::partials.account.sidebar')
                     </aside>
+                    @push('mobile-context-account')
+                        <nav class="app-mobile-primary__account-nav app-account-nav__links" data-context-account-navigation aria-label="Разделы аккаунта">
+                            @include('theme::partials.account.nav-items', [
+                                'accountItems' => app(\App\Presentation\Navigation\MenuResolver::class)->resolve('account'),
+                                'accountNavDepth' => 0,
+                            ])
+                        </nav>
+                    @endpush
                     <div class="app-account-layout__content">
                         @stack('account-intro')
                         @yield('account-content')

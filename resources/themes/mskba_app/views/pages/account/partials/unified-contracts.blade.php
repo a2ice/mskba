@@ -1,4 +1,4 @@
-<div class="account-contracts-workspace">
+<div class="account-contracts-workspace" data-context-result-total="{{ $contracts->total() }}">
     <form class="account-contracts-workspace__filters" method="GET" action="{{ route('account.contracts') }}" data-unified-contract-filters aria-label="Фильтры контрактов">
         <label>Тип контракта
             <span class="select-control">
