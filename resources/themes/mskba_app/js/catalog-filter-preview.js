@@ -11,7 +11,7 @@ for (const form of document.querySelectorAll('form[data-catalog-preview-endpoint
         }));
     };
     const endpoint = () => {
-        const url = new URL(form.dataset.catalogPreviewEndpoint, location.href);
+        const url = new URL(form.dataset.catalogPreviewEndpoint || form.action, location.href);
         for (const [key, field] of new FormData(form)) {
             if (typeof field === 'string' && field !== '' && !['page', 'fragment', 'view', 'sort'].includes(key)) {
                 url.searchParams.append(key, field);

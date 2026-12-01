@@ -2,12 +2,7 @@
 
 namespace App\Presentation\Navigation\Menus;
 
-use App\Modules\Contract\Domain\Enums\ContractFamilyEnum;
-use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
-use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
-use App\Modules\Invitation\Domain\Models\AccountInvitation;
-use App\Modules\Venue\Domain\Models\VenueOwnershipClaim;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Notification\Application\UseCases\CountNewUserNotificationsHandler;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
@@ -237,7 +232,7 @@ final class AccountMenu implements MenuHandler
             'active' => $this->isActiveRoute('account.notifications, account.notifications.*'),
             'notificationCounter' => true,
         ];
-        $items[] = $this->appContractsGroup($user);
+        $items[] = $this->appContractsLink();
         $items[] = $this->link('Кошелёк', 'account.wallet');
         $settingsChildren = [
             $this->link('Общие настройки', 'account.settings'),
@@ -269,7 +264,7 @@ final class AccountMenu implements MenuHandler
     }
 
     /** Only actual membership contract types belonging to this canonical identity. */
-    private function appContractsGroup(User $user): array
+    private function appContractsLink(): array
     {
         return [
             ...$this->link('Мои контракты', 'account.contracts'),

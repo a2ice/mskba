@@ -158,7 +158,7 @@
                         </div>
                     </details>
                 </div>
-                <p class="app-catalog-filter-preview" role="status" aria-live="polite">Найдено: <strong data-catalog-preview-value>{{ $total }}</strong></p>
+                @include('theme::components.catalog-preview-count', ['total' => $total])
                 <div class="app-venues-catalog__filter-actions">
                     @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
                     <button class="button primary" type="submit">Применить</button>

@@ -329,6 +329,8 @@
 }
 .app-account-nav__branch > .app-account-nav__group > summary:hover { background:var(--surface-raised); color:var(--text); }
 .app-account-nav__branch > .app-account-nav__group > summary > svg { width:16px; height:16px; }
+.app-account-nav__group--nested > .app-account-nav__children .app-account-nav__child:not(.is-active):not([aria-current=page]) { min-height:33px; }
+.app-account-nav__branch > .app-account-nav__parent-link:is(.is-active,[aria-current=page]):hover + .app-account-nav__group > summary:not(:hover) > svg { color:var(--accent); }
 
 .app-account-section-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:16px; }
 .app-account-section-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; min-height:150px; padding:24px; color:var(--text); text-decoration:none; }

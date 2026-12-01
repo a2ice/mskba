@@ -213,6 +213,7 @@ if (dock) {
                 if (document.activeElement !== quickSearch) quickSearch.value = activeSearch.value;
             });
         }
+        activeForm?.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed'));
         updateCount();
         setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
     };
