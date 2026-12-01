@@ -61,7 +61,7 @@ final class PublicVenueResource extends JsonResource
             'has_approval_court' => $approval,
             'court_access' => $courtAccess,
             'matched_court' => $selected,
-            'court_count' => $venue->courts->count(),
+            'court_count' => $venue->courts->where('is_published', true)->count(),
             'short_description' => $venue->short_description,
             'address' => trim((string) $venue->raw_address) !== ''
                 ? $this->addressFormatter->format($venue->raw_address)

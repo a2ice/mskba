@@ -18,7 +18,7 @@ final class VenueSearchCache
         $version = $this->version();
 
         return $this->repository()->remember(
-            "venue-search:index:court-features-v3:v{$version}",
+            "venue-search:index:court-features-v4:v{$version}",
             (int) config('venue_search.index_ttl_seconds', 3600),
             fn (): array => $this->buildDocuments(),
         );
@@ -57,7 +57,7 @@ final class VenueSearchCache
                     return [
                         'court_access' => $courtAccess,
                         'catalog_court_access' => $discovery->classify($venue, $policies->get($venue->id), includeClosed: true),
-                        'court_features' => $venue->courts->mapWithKeys(fn ($court): array => [
+                        'court_features' => $venue->courts->where('is_published', true)->mapWithKeys(fn ($court): array => [
                             (int) $court->id => [
                                 'surface' => $court->surface_type?->value,
                                 // A half-court flag is not evidence of an
@@ -71,7 +71,7 @@ final class VenueSearchCache
                                     ->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all(),
                             ],
                         ])->all(),
-                        'court_environments' => $venue->courts->mapWithKeys(
+                        'court_environments' => $venue->courts->where('is_published', true)->mapWithKeys(
                             fn ($court): array => [(int) $court->id => $court->environment?->value],
                         )->all(),
                         'id' => $venue->id,
@@ -98,7 +98,7 @@ final class VenueSearchCache
                             $venue->name,
                             $venue->raw_address,
                             $venue->short_description,
-                            $venue->courts->pluck('name')->implode(' '),
+                            $venue->courts->where('is_published', true)->pluck('name')->implode(' '),
                             implode(' ', $metros),
                             implode(' ', $tags),
                             implode(' ', $tagSlugs),
@@ -114,7 +114,7 @@ final class VenueSearchCache
         $hash = sha1(json_encode($parameters, JSON_THROW_ON_ERROR));
 
         return $this->repository()->remember(
-            "venue-search:result:court-features-v3:v{$version}:{$hash}",
+            "venue-search:result:court-features-v4:v{$version}:{$hash}",
             (int) config('venue_search.result_ttl_seconds', 60),
             $resolver,
         );

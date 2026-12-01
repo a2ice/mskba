@@ -418,7 +418,7 @@ class VenueController extends Controller
         $mapVenue = Venue::query()->with(['courts.media', 'media', 'amenities'])
             ->findOrFail($venue->id);
         $mapPhoto = $mapVenue->representativePhoto();
-        $surfaces = $mapVenue->courts
+        $surfaces = $mapVenue->courts->where('is_published', true)
             ->map(fn ($court): ?array => $court->surface_type instanceof VenueSurfaceTypeEnum
                 ? ['value' => $court->surface_type->value, 'label' => $court->surface_type->label()]
                 : null)

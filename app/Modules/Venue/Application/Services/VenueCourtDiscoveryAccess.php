@@ -23,7 +23,7 @@ final readonly class VenueCourtDiscoveryAccess
         $categories = ['free' => [], 'paid' => [], 'approval' => [], 'unknown' => []];
 
         foreach ($venue->courts as $court) {
-            if (! $court instanceof VenueCourt) {
+            if (! $court instanceof VenueCourt || ! $court->is_published) {
                 continue;
             }
 

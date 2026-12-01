@@ -64,7 +64,8 @@ final class ListVenuesHandler
                         $filtered->where(fn ($match) => $match
                             ->whereLike('name', $needle)
                             ->orWhereLike('raw_address', $needle)
-                            ->orWhereLike('short_description', $needle));
+                            ->orWhereLike('short_description', $needle)
+                            ->orWhereHas('publishedCourts', fn ($court) => $court->whereLike('name', $needle)));
                     }
                 })
                 ->when(isset($filters['city_id']) || isset($filters['district_id']), function ($filtered) use ($filters): void {

@@ -50,7 +50,7 @@ final class HomepageVenueMapController extends Controller
 
         $items = $paginator->getCollection()->map(function (Venue $venue) use ($request, $addressFormatter): array {
             $public = (new PublicVenueResource($venue, $addressFormatter))->toArray($request);
-            $surfaces = $venue->courts->map(fn ($court): ?array => $court->surface_type instanceof VenueSurfaceTypeEnum
+            $surfaces = $venue->courts->where('is_published', true)->map(fn ($court): ?array => $court->surface_type instanceof VenueSurfaceTypeEnum
                 ? ['value' => $court->surface_type->value, 'label' => $court->surface_type->label()]
                 : null)->filter()->unique('value')->values()->all();
 

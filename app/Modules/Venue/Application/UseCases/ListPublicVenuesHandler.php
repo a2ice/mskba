@@ -27,7 +27,7 @@ final class ListPublicVenuesHandler
             ->when(! $zoneMode && $status !== null, fn (Builder $q): Builder => $q->where('venues.operational_status', $status))
             // Resolve inherited policies and all zone criteria before pagination.
             ->when($zoneMode, fn (Builder $q): Builder => $q
-                ->whereHas('courts', function (Builder $courts) use ($access, $environment, $status): void {
+                ->whereHas('publishedCourts', function (Builder $courts) use ($access, $environment, $status): void {
                     if ($environment !== null) {
                         $courts->where('environment', $environment->value);
                     }
@@ -62,7 +62,8 @@ final class ListPublicVenuesHandler
             $query->where(fn (Builder $match): Builder => $match
                 ->whereLike('name', $needle)
                 ->orWhereLike('raw_address', $needle)
-                ->orWhereLike('short_description', $needle));
+                ->orWhereLike('short_description', $needle)
+                ->orWhereHas('publishedCourts', fn (Builder $court) => $court->whereLike('name', $needle)));
         }
 
         // All filtering happens in SQL BEFORE cursor pagination.

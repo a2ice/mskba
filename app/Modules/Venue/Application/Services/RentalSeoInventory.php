@@ -40,7 +40,7 @@ final readonly class RentalSeoInventory
                     $counts = $this->emptyCounters();
                     $counts['venues'] = 1;
 
-                    foreach ($venue->courts as $court) {
+                    foreach ($venue->courts->where('is_published', true) as $court) {
                         if ($court->environment !== VenueCourtEnvironmentEnum::INDOOR) {
                             continue;
                         }
