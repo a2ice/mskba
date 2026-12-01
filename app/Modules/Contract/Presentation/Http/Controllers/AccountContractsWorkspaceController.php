@@ -21,14 +21,27 @@ final class AccountContractsWorkspaceController extends Controller
         AccountCheckForPresentationService $check,
         AccountContractsWorkspace $workspace,
     ): Response {
+        $unified = app(ThemeResolver::class)->active() === 'mskba_app';
+        $statuses = $unified ? array_keys(AccountContractsWorkspace::unifiedStatuses()) : array_column(ContractStatusEnum::cases(), 'value');
         $filters = $request->validate([
             'type' => ['nullable', Rule::in(array_column(ContractMembershipScopeTypeEnum::cases(), 'value'))],
-            'status' => ['nullable', Rule::in(array_column(ContractStatusEnum::cases(), 'value'))],
+            'status' => ['nullable', Rule::in($statuses)],
         ]);
+        if ($unified && ! empty($filters['type']) && $filters['type'] !== 'venue'
+            && ! empty($filters['status']) && AccountContractsWorkspace::unifiedStatuses()[$filters['status']]['venue_only']) {
+            unset($filters['status']);
+        }
         try {
             $user = $check->handle($request->user());
         } catch (\Exception $e) {
             abort(in_array($e->getCode(), [401, 403], true) ? $e->getCode() : 500, $e->getMessage());
+        }
+
+        if ($unified) {
+            return ThemeResolver::page('account.contracts', [
+                ...$workspace->unifiedContracts($user, $filters),
+                'filters' => $filters,
+            ])->header('Cache-Control', 'private, no-store');
         }
 
         return ThemeResolver::page('account.contracts', [
