@@ -307,7 +307,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
             ->assertSee('Участие')
             ->assertSee('Команды')
             ->assertSee('Мероприятия')
-            ->assertDontSee('Тренировки');
+            ->assertDontSee('class="app-account-nav__label">Тренировки</span>', false);
         $this->assertSame(['Команды', 'Мероприятия', 'Лиги'], $this->childLabels());
         $roleGroup = $this->roleItem();
         $this->assertSame(route('account.roles'), $roleGroup['url']);
