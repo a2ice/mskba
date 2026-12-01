@@ -118,6 +118,7 @@ final readonly class RequestVenueBookingHandler
                     }
 
                     $court = VenueCourt::query()
+                        ->when($preRequest === null, fn ($query) => $query->published())
                         ->where('venue_id', $venue->id)
                         ->when(
                             $quote->venue_court_id !== null,

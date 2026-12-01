@@ -59,7 +59,7 @@ final readonly class PublicVenueDaySchedule
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), $sourceMinimum);
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
 
-        return in_array($step, [30, 60], true)
+        return $court->is_published && in_array($step, [30, 60], true)
             && config('features.venue_rental.rental_flow', false)
             && $policy !== null && $policy->is_enabled
             && (bool) $effective['rental_enabled']
@@ -78,7 +78,7 @@ final readonly class PublicVenueDaySchedule
         bool $pricePreviewOnly = false,
     ): array
     {
-        if ($court->venue_id !== $venue->id || $court->trashed()) {
+        if ($court->venue_id !== $venue->id || $court->trashed() || ! $court->is_published) {
             throw new InvalidArgumentException('Указанный зал не принадлежит площадке.');
         }
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Europe/Moscow');

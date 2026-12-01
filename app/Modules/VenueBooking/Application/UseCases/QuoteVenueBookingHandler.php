@@ -42,10 +42,12 @@ final readonly class QuoteVenueBookingHandler
         ?User $user = null,
         ?VenueCourt $court = null,
         ?string $couponCode = null,
+        bool $allowHiddenCourtForExistingRequest = false,
     ): VenueBookingQuoteDTO {
         $this->features->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
-        $court ??= $venue->primaryCourt()->first() ?? $venue->courts()->first();
-        if ($court === null || $court->venue_id !== $venue->id || $court->trashed()) {
+        $court ??= $venue->preferredPublishedCourt();
+        if ($court === null || $court->venue_id !== $venue->id || $court->trashed()
+            || (! $allowHiddenCourtForExistingRequest && ! $court->is_published)) {
             throw new VenueBookingPolicyException('Выбранный зал недоступен.');
         }
 

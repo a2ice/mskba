@@ -97,13 +97,13 @@ final class VenueActivityController extends Controller
     private function resolveCourt(Venue $venue, string $identifier): VenueCourt
     {
         if ($identifier !== '') {
-            return VenueCourt::query()
+            return VenueCourt::query()->published()
                 ->where('venue_id', $venue->id)
                 ->whereRouteIdentifier($identifier)
                 ->firstOrFail();
         }
 
-        return $venue->primaryCourt()->first() ?? $venue->courts()->firstOrFail();
+        return $venue->preferredPublishedCourt() ?? abort(404);
     }
 
     /** @return array<string, mixed> */

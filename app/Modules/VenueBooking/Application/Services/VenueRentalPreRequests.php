@@ -95,7 +95,7 @@ final readonly class VenueRentalPreRequests
             }
             $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
             abort_unless($venue->isPubliclyVisible(), 404);
-            $court = VenueCourt::query()->where('venue_id', $venue->id)->lockForUpdate()->findOrFail($court->id);
+            $court = VenueCourt::query()->published()->where('venue_id', $venue->id)->lockForUpdate()->findOrFail($court->id);
             if (app(VenueUserRestrictionService::class)->active($venue, $user, VenueUserRestrictionTypeEnum::RENTAL_REQUEST) !== null) {
                 abort(403, 'Подача заявок на эту площадку ограничена.');
             }
@@ -128,7 +128,8 @@ final readonly class VenueRentalPreRequests
             }
             $customer = app(CurrentActorResolver::class)->resolve($pre->requester, null);
             $quote = app(QuoteVenueBookingHandler::class)->handle($pre->venue, $pre->starts_at,
-                (int) $pre->starts_at->diffInMinutes($pre->ends_at), $pre->scope, $pre->requester, $pre->court);
+                (int) $pre->starts_at->diffInMinutes($pre->ends_at), $pre->scope, $pre->requester, $pre->court,
+                allowHiddenCourtForExistingRequest: true);
             $booking = app(RequestVenueBookingHandler::class)->handle($customer, $quote->publicId,
                 preRequest: $pre, representative: $actor);
             // Keep all earlier messages and attachments in the same thread.

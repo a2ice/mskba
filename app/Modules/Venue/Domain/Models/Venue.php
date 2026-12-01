@@ -363,6 +363,11 @@ class Venue extends Model
         return $this->courts()->published();
     }
 
+    public function preferredPublishedCourt(): ?VenueCourt
+    {
+        return $this->publishedCourts()->reorder('is_primary', 'desc')->orderBy('sort_order')->orderBy('id')->first();
+    }
+
     public function activeBookingPolicy(): HasOne
     {
         return $this->hasOne(\App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::class)
