@@ -13,6 +13,30 @@ final class VenueCourtAwareSearchApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_hiding_a_court_invalidates_cached_search_and_excludes_its_conditions_and_name(): void
+    {
+        $venue = Venue::factory()->create([
+            'name' => 'Публичный спортивный комплекс',
+            'status' => VenueStatusEnum::CONFIRMED,
+        ]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['name' => 'Уникальный скрываемый зал', 'requires_payment' => true, 'environment' => 'indoor']);
+        $visible = $venue->courts()->create([
+            'name' => 'Бесплатный видимый корт', 'alias' => 'visible-court',
+            'sort_order' => 20, 'environment' => 'outdoor', 'requires_payment' => false,
+        ]);
+        $paid = route('venues.search', ['confirmed_only' => 1, 'requires_payment' => 1]);
+        $this->getJson($paid)->assertOk()->assertJsonCount(1, 'venues');
+        $court->update(['is_published' => false]);
+        $this->getJson($paid)->assertOk()->assertJsonCount(0, 'venues');
+        $this->getJson(route('venues.search', ['confirmed_only' => 1, 'query' => 'Уникальный скрываемый зал']))
+            ->assertOk()->assertJsonCount(0, 'venues');
+        $this->getJson(route('venues.search', ['confirmed_only' => 1, 'requires_payment' => 0]))
+            ->assertOk()->assertJsonPath('venues.0.matched_court.court_id', $visible->id);
+        $court->update(['is_published' => true]);
+        $this->getJson($paid)->assertOk()->assertJsonCount(1, 'venues');
+    }
+
     public function test_search_and_home_map_find_the_same_eligible_court_with_independent_conditions(): void
     {
         $address = Address::factory()->create([

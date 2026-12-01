@@ -33,6 +33,37 @@ final class VenueCourtManagementTest extends TestCase
         $this->assertSame(1, $venue->courts()->count());
     }
 
+    public function test_owner_can_hide_and_restore_court_without_deleting_existing_booking(): void
+    {
+        $owner = User::factory()->create();
+        $venue = $this->venueFor($owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $booking = VenueBooking::query()->create([
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actor->id, 'status' => VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE,
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
+        ]);
+        $url = route('account.venues.courts.update', [$venue->routeIdentifier(), $court->routeIdentifier()]);
+        $values = [
+            'name' => $court->name, 'alias' => $court->alias,
+            'environment' => 'indoor', 'sort_order' => $court->sort_order,
+            'hoops_count' => 2, 'allows_whole' => '1',
+        ];
+        $this->actingAs($owner)->put($url, [...$values, 'is_published' => '0'])->assertSessionHasNoErrors();
+        $this->assertFalse($court->fresh()->is_published);
+        $this->assertSame(0, $venue->publishedCourts()->count());
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+        $this->assertSame($court->id, $booking->fresh()->venue_court_id);
+        $this->get(route('account.venues.courts.index', $venue->routeIdentifier()))
+            ->assertOk()->assertSee('Показывать на сайте')->assertSee('Скрыт на сайте');
+        $this->put($url, $values)->assertSessionHasNoErrors();
+        $this->assertFalse($court->fresh()->is_published);
+        $this->put($url, [...$values, 'is_published' => '1'])->assertSessionHasNoErrors();
+        $this->assertTrue($court->fresh()->is_published);
+    }
+
     public function test_owner_can_add_edit_and_switch_primary_court(): void
     {
         $owner = User::factory()->create();

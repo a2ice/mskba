@@ -19,6 +19,46 @@ final class VenueCourtPublicContextTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_hidden_primary_is_not_exposed_and_parent_remains_public_without_courts(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->withoutVite();
+
+        $venue = Venue::factory()->create(['name' => 'Публичная площадка', 'status' => VenueStatusEnum::CONFIRMED]);
+        $primary = $venue->primaryCourt()->firstOrFail();
+        $primary->update(['name' => 'Скрытый основной зал', 'is_published' => false]);
+        $visible = $venue->courts()->create([
+            'name' => 'Открытый дополнительный зал', 'alias' => 'visible-hall',
+            'sort_order' => 20, 'environment' => 'indoor', 'allows_whole' => true,
+        ]);
+        $handler = app(\App\Modules\Venue\Application\UseCases\ShowVenueHandler::class);
+        $details = $handler->handle($venue->routeIdentifier(), null);
+        $this->assertSame([$visible->id], array_column($details->courts, 'id'));
+        $this->assertSame($visible->id, $details->selectedCourt['id']);
+        $this->assertTrue($primary->fresh()->is_primary);
+        $this->assertTrue($visible->is_published);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
+            ->assertSee('Открытый дополнительный зал')->assertDontSee('Скрытый основной зал');
+        $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $primary->routeIdentifier()]))->assertNotFound();
+        $this->getJson(route('venues.activities', ['venue' => $venue->routeIdentifier(), 'court' => $primary->routeIdentifier()]))->assertNotFound();
+
+        $visible->update(['is_published' => false]);
+        $details = $handler->handle($venue->routeIdentifier(), null);
+        $this->assertSame([], $details->courts);
+        $this->assertSame([], $details->courtSchedules);
+        $this->assertSame([], $details->selectedCourt);
+        $this->assertNull($details->rental);
+        $this->assertTrue($venue->fresh()->is_published);
+        $this->assertSame(2, $venue->courts()->count());
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
+            ->assertDontSee('Скрытый основной зал')->assertDontSee('Открытый дополнительный зал');
+
+        $visible->update(['is_published' => true]);
+        $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $visible->routeIdentifier()]))->assertOk();
+    }
+
     public function test_court_short_and_full_descriptions_override_parent_and_can_inherit(): void
     {
         config()->set('themes.active', 'mskba_app');
