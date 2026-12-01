@@ -122,7 +122,9 @@ final class EventController extends Controller
             $outcome = null;
         }
         $venueId = isset($validated['venue_id']) ? (int) $validated['venue_id'] : null;
-        $hasMiniGames = (bool) ($validated['has_mini_games'] ?? false);
+        // A standalone game is not a training programme. Ignore stale filter URLs for this category.
+        $showGamesInProgramFilter = $type !== EventTypeEnum::GAME;
+        $hasMiniGames = $showGamesInProgramFilter && (bool) ($validated['has_mini_games'] ?? false);
         $search = trim((string) ($validated['q'] ?? ''));
 
         $eventItems = $events->handle(
@@ -142,10 +144,10 @@ final class EventController extends Controller
         }
 
         [$catalogTitle, $catalogDescription, $catalogMetaTitle, $catalogMetaDescription] = match ($type) {
-            EventTypeEnum::GAME => ['Игры', 'Найди баскетбольную игру рядом с собой и присоединяйся к участникам.', 'Баскетбольные игры в Москве · MSKBA', 'Баскетбольные игры в Москве: расписание, площадки и участие в играх на MSKBA.'],
-            EventTypeEnum::TRAINING => ['Тренировки', 'Найди баскетбольную тренировку рядом с собой.', 'Баскетбольные тренировки в Москве · MSKBA', 'Баскетбольные тренировки в Москве: расписание, площадки и участие в тренировках на MSKBA.'],
-            EventTypeEnum::GAME_TRAINING => ['Игровые тренировки', 'Архив и расписание ранее созданных игровых тренировок.', 'Игровые тренировки · MSKBA', 'Ранее созданные игровые тренировки на MSKBA.'],
-            default => ['Мероприятия', 'Найди баскетбольную игру или тренировку рядом с собой.', 'Баскетбольные мероприятия в Москве · MSKBA', 'Баскетбольные игры, тренировки и спортивные мероприятия Москвы: выбирай подходящие мероприятия на MSKBA.'],
+            EventTypeEnum::GAME => ['Игры', 'Выходи на площадку: присоединяйся к баскетбольным играм или создай свою — пригласи друзей либо сделай игру публичной и найди новых участников.', 'Баскетбольные игры в Москве · MSKBA', 'Найди баскетбольную игру в Москве или создай свою. Пригласи друзей либо опубликуй игру, чтобы найти новых участников на MSKBA.'],
+            EventTypeEnum::TRAINING => ['Тренировки', 'Прокачивай навыки на баскетбольных тренировках или организуй свою — пригласи друзей либо сделай тренировку публичной и собери участников.', 'Баскетбольные тренировки в Москве · MSKBA', 'Найди баскетбольную тренировку в Москве или организуй свою. Пригласи друзей либо опубликуй тренировку для новых участников на MSKBA.'],
+            EventTypeEnum::GAME_TRAINING => ['Игровые тренировки', 'Здесь собраны ранее созданные игровые тренировки. Создай свою игру или тренировку — пригласи друзей либо сделай её публичной и найди новых участников.', 'Игровые тренировки · MSKBA', 'Ранее созданные игровые тренировки на MSKBA. Создай свою игру или тренировку, пригласи друзей либо опубликуй мероприятие.'],
+            default => ['Мероприятия', 'Играй, тренируйся, знакомься с новыми людьми! Присоединяйся к мероприятиям или создай своё — пригласи друзей либо сделай его публичным и собери участников.', 'Баскетбольные мероприятия в Москве · MSKBA', 'Баскетбольные игры и тренировки в Москве. Присоединяйся или создай своё мероприятие: пригласи друзей либо опубликуй его на MSKBA.'],
         };
         $canonicalQuery = array_filter([
             'type' => $type?->value,
@@ -171,6 +173,7 @@ final class EventController extends Controller
             'statusFilter' => $statusFilter,
             'venueId' => $venueId,
             'hasMiniGames' => $hasMiniGames,
+            'showGamesInProgramFilter' => $showGamesInProgramFilter,
             'search' => $search,
             'filterVenues' => Venue::query()
                 ->whereHas('events')

@@ -11,7 +11,9 @@
     <details class="app-catalog-advanced" @if((int) $venueId > 0 || $statusFilter !== 'not_cancelled' || $hasMiniGames || filled($outcome)) open @endif>
         <summary>Расширенные фильтры</summary>
         <div class="app-catalog-advanced__fields">
-    <label class="app-category__toggle"><input type="checkbox" name="has_mini_games" value="1" @checked($hasMiniGames)><span>С мини-играми</span></label>
+    @if($showGamesInProgramFilter)
+        <label class="app-category__toggle"><input type="checkbox" name="has_mini_games" value="1" @checked($hasMiniGames)><span>С играми в программе</span></label>
+    @endif
     <label><span>Площадка</span>
         <span class="select-control"><select name="venue_id">
             <option value="">Все площадки</option>

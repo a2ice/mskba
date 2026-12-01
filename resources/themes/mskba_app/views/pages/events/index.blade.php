@@ -80,7 +80,7 @@
                 @endif
                 <p>Участники: {{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : '' }}</p>
                 @if($event->games->isNotEmpty() && $event->type !== \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME)
-                    <p>Мини-игры: {{ $event->games->count() }}</p>
+                    <p>Игр в программе: {{ $event->games->count() }}</p>
                 @endif
                 @if($event->description)<p class="app-category__description">{{ \Illuminate\Support\Str::limit($event->description, 145) }}</p>@endif
                 <a class="button secondary app-category__details" href="{{ $eventUrl }}">Подробнее</a>
