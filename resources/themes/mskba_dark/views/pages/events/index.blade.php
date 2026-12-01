@@ -1,15 +1,11 @@
 @php
-    $title = 'Мероприятия';
+    $title = $catalogTitle;
     $currentView = in_array(request('view'), ['list', 'map'], true) ? request('view') : 'cards';
     $activeFilterCount = collect([
-        $period === 'past',
-        filled($typeFilter),
-        filled($dateFrom),
-        filled($dateTo),
+        $customDates,
         filled($outcome),
         $statusFilter !== 'not_cancelled',
         filled($venueId),
-        $hasMiniGames,
     ])->filter()->count();
     // A legacy game_training filter may still be opened by an old link, but
     // its Create action must lead to a currently supported event type.
@@ -41,6 +37,8 @@
 
 @extends('theme::layouts.default-category', [
     'title' => $title,
+    'categoryDescription' => $catalogDescription,
+    'sidebarNavigationTitle' => 'Мероприятия',
     'categoryId' => 'events',
     'categoryClass' => 'events-category-catalog',
     'currentView' => $currentView,
@@ -68,13 +66,11 @@
             <input type="search" name="q" value="{{ $search }}" placeholder="Название, описание или площадка" form="event-catalog-filter-form" data-default-category-search>
         </label>
         @if(filled($typeFilter))<input type="hidden" name="type" value="{{ $typeFilter }}">@endif
-        @if($period === 'past')<input type="hidden" name="period" value="past">@endif
         @if(filled($dateFrom))<input type="hidden" name="date_from" value="{{ $dateFrom }}">@endif
         @if(filled($dateTo))<input type="hidden" name="date_to" value="{{ $dateTo }}">@endif
         @if(filled($outcome))<input type="hidden" name="outcome" value="{{ $outcome }}">@endif
         @if($statusFilter !== 'not_cancelled')<input type="hidden" name="status" value="{{ $statusFilter }}">@endif
         @if(filled($venueId))<input type="hidden" name="venue_id" value="{{ $venueId }}">@endif
-        @if($hasMiniGames)<input type="hidden" name="has_mini_games" value="1">@endif
         <input type="hidden" name="view" value="{{ $currentView === 'cards' ? '' : $currentView }}" data-default-category-view-input @disabled($currentView === 'cards')>
     </form>
     <span class="catalog-toolbar events-catalog-filters__toolbar catalog-card event-catalog-card catalog-card__title default-category__compat-label" aria-hidden="true"></span>

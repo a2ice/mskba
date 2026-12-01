@@ -65,7 +65,7 @@ if (dock) {
         if (landingCount !== null && landingCount !== undefined) return Number(landingCount);
         const url = new URL(window.location.href);
         const keys = new Set(['q', 'search', 'type', 'status', 'period', 'date_from', 'date_to',
-            'outcome', 'venue_id', 'has_mini_games', 'query', 'season', 'training_mode',
+            'outcome', 'venue_id', 'query', 'season', 'training_mode',
             'game_format', 'pricing_type', 'team_id', 'accepts_requests', 'recruiting',
             'tag', 'product_type', 'stock', 'color', 'size', 'min_price', 'max_price',
             'sport_type', 'member_count', 'hiring', 'access', 'operational_status',
@@ -403,6 +403,9 @@ if (dock) {
         }
         if (current.searchParams.get('type') === 'system_update' && current.pathname.startsWith('/news')) {
             url.searchParams.set('type', 'system_update');
+        }
+        if (/^\/events\/?$/.test(current.pathname) && current.searchParams.get('type')) {
+            url.searchParams.set('type', current.searchParams.get('type'));
         }
         window.location.assign(url);
     });

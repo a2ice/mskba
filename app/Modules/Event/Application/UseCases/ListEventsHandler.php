@@ -36,9 +36,10 @@ final class ListEventsHandler
             ? null
             : CarbonImmutable::parse($dateTo, $timezone)->endOfDay()->utc();
         $identityIds = $actor?->user?->canonical()->identityIds() ?? [];
-        $publicStatuses = $period === 'past'
+        $publicStatuses = $period !== 'upcoming'
             ? [EventStatusEnum::PUBLISHED->value, EventStatusEnum::COMPLETED->value]
             : [EventStatusEnum::PUBLISHED->value];
+        $reverse = $period === 'past' || ($period === 'range' && $startsTo !== null && $startsTo->isPast());
         if ($status !== 'not_cancelled') {
             $publicStatuses[] = EventStatusEnum::CANCELLED->value;
         }
@@ -59,11 +60,9 @@ final class ListEventsHandler
                     ->orderBy('id'),
             ])
             ->withCount(['participants as participants_count' => fn ($query) => $query->occupiesPlayerSpot()])
-            ->when(
-                $period === 'past',
-                fn ($query) => $query->where('ends_at', '<=', now())->orderByDesc('ends_at'),
-                fn ($query) => $query->where('ends_at', '>', now())->orderBy('starts_at'),
-            )
+            ->when($period === 'past', fn ($query) => $query->where('ends_at', '<=', now()))
+            ->when($period === 'upcoming', fn ($query) => $query->where('ends_at', '>', now()))
+            ->orderBy('starts_at', $reverse ? 'desc' : 'asc')->orderBy('id')
             ->where(function ($query) use ($identityIds, $publicStatuses): void {
                 $query->where(function ($public) use ($publicStatuses): void {
                     $public
@@ -102,7 +101,7 @@ final class ListEventsHandler
                         ->orWhereHas('location.address', fn ($address) => $address
                             ->whereLike('full_address', "%{$search}%")));
             }))
-            ->when($period === 'past' && $outcome !== null, function ($query) use ($outcome): void {
+            ->when($period !== 'upcoming' && $outcome !== null, function ($query) use ($outcome): void {
                 match ($outcome) {
                     'completed' => $query->where('status', EventStatusEnum::COMPLETED->value),
                     'cancelled' => $query->where('status', EventStatusEnum::CANCELLED->value),
