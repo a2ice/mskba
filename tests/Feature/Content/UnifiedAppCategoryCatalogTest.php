@@ -120,7 +120,7 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
     {
         foreach ([
             route('news.index', ['type' => 'material', 'view' => 'list']),
-            route('events.index', ['type' => 'games', 'view' => 'list']),
+            route('events.index', ['type' => 'game', 'view' => 'list']),
             route('tournaments.index', ['period' => 'upcoming', 'view' => 'list']),
             route('sports-sections.index', ['recruiting' => 1, 'view' => 'list']),
             route('leagues.index', ['status' => 'archived', 'view' => 'list']),
@@ -252,6 +252,8 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
         ]);
 
         $this->get(route('events.index', ['type' => 'games']))
+            ->assertStatus(301)->assertRedirect(route('events.index', ['type' => 'game']));
+        $this->get(route('events.index'))
             ->assertOk()
             ->assertSee('Открытая игра категории')
             ->assertSee('Игровая тренировка категории');

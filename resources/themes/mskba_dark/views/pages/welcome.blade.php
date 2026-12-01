@@ -5,7 +5,7 @@
     $timezone = (string) config('app.timezone', 'Europe/Moscow');
     $nowLocal = now($timezone);
     $today = $nowLocal->toDateString();
-    $gamesUrl = route('events.index', ['type' => 'games']);
+    $gamesUrl = route('events.index', ['type' => 'game']);
     $createGameUrl = route('events.create', ['type' => 'game']);
 
     $homeEvents = \App\Modules\Event\Domain\Models\Event::query()
@@ -17,10 +17,7 @@
         ->orderBy('starts_at')->limit(3)->get();
 
     $upcomingGamesCount = \App\Modules\Event\Domain\Models\Event::query()
-        ->whereIn('type', [
-            \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME->value,
-            \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME_TRAINING->value,
-        ])
+        ->where('type', \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME->value)
         ->where('status', \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED->value)
         ->where('visibility', \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC->value)
         ->where('starts_at', '>', now())
