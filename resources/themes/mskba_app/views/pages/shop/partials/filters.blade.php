@@ -1,5 +1,5 @@
 @php($filterAction = $category ? route('shop.category', $category->slug) : route('shop.index'))
-<form id="{{ $formId ?? 'shop-filter-form' }}" method="GET" action="{{ $filterAction }}" class="app-shop__filters">
+<form id="{{ $formId ?? 'shop-filter-form' }}" method="GET" action="{{ $filterAction }}" class="app-shop__filters" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset>
     @if($filters['view'] === 'list')<input type="hidden" name="view" value="list">@endif
     @if($filters['sort'] !== '')<input type="hidden" name="sort" value="{{ $filters['sort'] }}">@endif
     @if(($formId ?? '') !== 'shop-filters-desktop')
@@ -73,8 +73,13 @@
     @endif
         </div>
     </details>
+    @isset($categoryResultTotal)
+    <div class="app-catalog-filter-footer">
+        @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])
+    @endisset
     <div class="app-shop__filter-actions">
         @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
         <button type="submit" class="button primary">Применить</button>
     </div>
+    @isset($categoryResultTotal)</div>@endisset
 </form>

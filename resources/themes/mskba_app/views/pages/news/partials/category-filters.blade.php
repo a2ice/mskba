@@ -1,4 +1,4 @@
-<form id="news-category-filter-{{ $scope ?? 'desktop' }}" class="app-category__filters" method="GET" action="{{ route('news.index') }}">
+<form id="news-category-filter-{{ $scope ?? 'desktop' }}" class="app-category__filters" method="GET" action="{{ route('news.index') }}" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset>
     @if(($categoryView ?? 'list') === 'cards')<input type="hidden" name="view" value="cards">@endif
     @if(($scope ?? 'desktop') === 'mobile' || ($articleSidebar ?? false))
     <label><span>Поиск публикации</span>
@@ -22,8 +22,13 @@
         </div>
     </details>
     @endif
+    @isset($categoryResultTotal)
+    <div class="app-catalog-filter-footer">
+        @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])
+    @endisset
     <div class="app-category__filter-actions">
         @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
         <button class="button primary" type="submit">Применить</button>
     </div>
+    @isset($categoryResultTotal)</div>@endisset
 </form>

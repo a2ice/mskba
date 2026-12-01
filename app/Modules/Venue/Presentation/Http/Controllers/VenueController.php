@@ -104,13 +104,13 @@ class VenueController extends Controller
             'view' => ['nullable', Rule::in(['list', 'map'])],
             'sort' => ['nullable', Rule::in(['new', 'old', 'name_asc', 'name_desc', 'distance', 'distance_desc', 'rating_asc', 'rating_desc'])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'fragment' => ['nullable', Rule::in(['items'])],
+            'fragment' => ['nullable', Rule::in(['items', 'count'])],
         ]);
         if (array_key_exists('type', $filters)) {
             $filters['type'] = VenueTypeFilter::canonical($filters['type']);
         }
         $landing = $isLandingPreview ? $requestedLanding : $navigation->match($request, $filters);
-        $isFragment = ($filters['fragment'] ?? null) === 'items';
+        $isFragment = in_array($filters['fragment'] ?? null, ['items', 'count'], true);
         if (! $isLandingPreview && ! $isFragment && ! $request->expectsJson()) {
             if ($landing !== null && ! $landing->is($requestedLanding)) {
                 return redirect()->to($navigation->url($landing, $navigation->presentationQuery($request, $filters)));
@@ -152,6 +152,12 @@ class VenueController extends Controller
             configuredRentalOnly: $request->boolean('rental_configured'),
             distanceOrigin: $distanceOrigin,
         );
+        if (($filters['fragment'] ?? null) === 'count') {
+            return response()->json(['total' => count($venues)])
+                ->header('Cache-Control', 'private, no-store')
+                ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
+
         $landingData = [];
         if ($landing !== null) {
             $pageNumber = (int) ($filters['page'] ?? 1);

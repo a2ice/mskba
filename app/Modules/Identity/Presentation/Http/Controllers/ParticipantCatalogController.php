@@ -15,7 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 final class ParticipantCatalogController
 {
-    public function __invoke(Request $request, PublicUserProfileService $profiles): Response
+    public function __invoke(Request $request, PublicUserProfileService $profiles): Response|\Illuminate\Http\JsonResponse
     {
         $presetRoleValue = (string) ($request->route('participant_role') ?? '');
         $presetRole = $presetRoleValue !== '' ? UserParticipationRoleEnum::tryFrom($presetRoleValue) : null;
@@ -65,6 +65,10 @@ final class ParticipantCatalogController
                 return strnatcasecmp($left['name'], $right['name']);
             })
             ->values();
+
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($items->count());
+        }
 
         $page = max(1, $request->integer('page', 1));
         $perPage = 18;

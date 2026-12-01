@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
             lat.value = point?.[0] ?? '';
             lon.value = point?.[1] ?? '';
             radiusValue.textContent = radius.value;
+            root.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed', { bubbles: true }));
         };
         const updateDraft = value => { draft = value; confirm.disabled = !draft; };
         const destroyMap = () => {

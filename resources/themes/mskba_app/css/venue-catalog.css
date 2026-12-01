@@ -126,3 +126,9 @@
     .app-venues-catalog__interest-tooltip { width: min(295px, 76vw); }
 }
 
+
+.app-catalog-filter-preview{margin:0;padding:9px 0 0;color:var(--muted);font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.app-catalog-filter-preview strong{color:var(--text);font-weight:750}
+.app-venues-catalog__sidebar .app-catalog-filter-preview{border-top:1px solid var(--line);flex:0 0 auto;margin-top:8px}
+.app-venues-catalog__sidebar .app-catalog-filter-preview + .app-venues-catalog__filter-actions{border-top:0;padding-top:0}
+.app-mobile-primary__filter-scroll .app-catalog-filter-preview{display:none}

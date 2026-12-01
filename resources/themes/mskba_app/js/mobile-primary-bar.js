@@ -124,8 +124,15 @@ if (dock) {
         const numeric = source?.hasAttribute('data-context-result-total')
             ? (/^\d+$/.test(explicit) ? explicit : null)
             : (text.match(/(?:^|\D)(\d[\d\s]*)\s*$/u)?.[1]?.replace(/\s/g, '') ?? null);
-        if (filterResultValue) filterResultValue.textContent = numeric ?? '—';
+        const pending = activeForm?.querySelector('[data-catalog-preview-value]');
+        if (filterResultValue) filterResultValue.textContent = pending?.textContent ?? numeric ?? '—';
     };
+
+    document.addEventListener('mskba:catalog-preview-count', event => {
+        if (filterResultValue && event.target === activeForm) {
+            filterResultValue.textContent = event.detail.value;
+        }
+    });
 
     const setExpanded = (value) => {
         expanded = Boolean(value);
@@ -206,6 +213,7 @@ if (dock) {
                 if (document.activeElement !== quickSearch) quickSearch.value = activeSearch.value;
             });
         }
+        activeForm?.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed'));
         updateCount();
         setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
     };

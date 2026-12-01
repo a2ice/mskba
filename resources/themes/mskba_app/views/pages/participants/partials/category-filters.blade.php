@@ -1,5 +1,5 @@
 <form id="participants-category-filter-{{ $scope ?? 'desktop' }}"
-      class="app-category__filters" method="GET" action="{{ url()->current() }}"
+      class="app-category__filters" method="GET" action="{{ url()->current() }}" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset
       @if(($scope ?? '') === 'mobile') data-participant-catalog-filters @endif>
     @if(($categoryView ?? 'cards') === 'list')
         <input type="hidden" name="view" value="list">
@@ -29,8 +29,13 @@
         </div>
     </details>
     @endif
+    @isset($categoryResultTotal)
+    <div class="app-catalog-filter-footer">
+        @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])
+    @endisset
     <div class="app-category__filter-actions">
         @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
         <button type="submit" class="button primary">Применить</button>
     </div>
+    @isset($categoryResultTotal)</div>@endisset
 </form>
