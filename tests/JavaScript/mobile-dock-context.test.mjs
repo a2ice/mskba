@@ -104,3 +104,13 @@ test('right dock slot falls back to global search only without section content',
     assert.equal(classify(null, null, {}).navigationOnly, true);
     assert.equal(classify(origin(true, false), {title: 'Фильтры контрактов'}, {}).navigationOnly, false);
 });
+
+test('context slot uses the existing filter icon for every contextual section', () => {
+    assert.match(styles, /\.has-context-section \.app-mobile-primary__search-icon\{display:none\}/);
+    assert.match(styles, /\.has-context-section \.app-mobile-primary__catalog-filter-icon\{display:block!important\}/);
+    assert.match(styles, /\.is-navigation-only \.app-mobile-primary__filter-footer \{ display: none; \}/);
+    const bar = view.split('aria-label="Основная мобильная навигация"')[1];
+    const markers = ['data-app-mobile-primary-play-toggle', "route('venues')", "route('welcome')", 'data-app-mobile-primary-toggle', 'data-app-mobile-primary-filter-toggle'];
+    const offsets = markers.map(marker => bar.indexOf(marker));
+    assert.ok(offsets.every((offset, index) => offset >= 0 && (index === 0 || offset > offsets[index - 1])));
+});

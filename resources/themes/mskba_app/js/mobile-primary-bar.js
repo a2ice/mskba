@@ -309,7 +309,7 @@ if (dock) {
     // the dock focus trap before Vue opens it; never create a second wizard.
     filterPanel?.addEventListener('click', event => {
         // Category navigation is moved after listeners are registered.
-        if (event.target.closest?.('[data-subscription-create], [data-context-filter-host] nav a[href]')) close(false);
+        if (event.target.closest?.('[data-subscription-create], [data-context-filter-host] nav a[href], [data-context-filter-host] .app-my-games__filters a[href]')) close(false);
     });
 
     let backdropPointer = null;

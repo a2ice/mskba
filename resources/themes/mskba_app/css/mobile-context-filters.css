@@ -276,9 +276,9 @@
 /* On a compact catalog the top toolbar owns search; the dock is filters only. */
 @media(max-width:768px){
     .app-mobile-primary__panel--filters.is-toolbar-search .app-mobile-primary__filter-preview{display:none}
-    .has-catalog-toolbar-search .app-mobile-primary__search-icon{display:none}
+    .has-context-section .app-mobile-primary__search-icon{display:none}
     .app-mobile-primary__catalog-filter-icon{display:none!important}
-    .has-catalog-toolbar-search .app-mobile-primary__catalog-filter-icon{display:block!important}
+    .has-context-section .app-mobile-primary__catalog-filter-icon{display:block!important}
     .app-mobile-primary__catalog-filter-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 }
 
@@ -301,7 +301,3 @@
     }
 }
 
-@media (max-width: 768px) {
-    .app-mobile-primary.has-context-section .app-mobile-primary__search-icon { display: none; }
-    .app-mobile-primary.has-context-section .app-mobile-primary__catalog-filter-icon { display: block; }
-}
