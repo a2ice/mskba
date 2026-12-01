@@ -271,62 +271,9 @@ final class AccountMenu implements MenuHandler
     /** Only actual membership contract types belonging to this canonical identity. */
     private function appContractsGroup(User $user): array
     {
-        $ids = $user->canonical()->identityIds();
-        $types = ContractMembership::query()
-            ->whereIn('user_id', $ids)
-            ->whereHas('contract', fn ($query) => $query->where('family', ContractFamilyEnum::MEMBERSHIP->value))
-            ->distinct()->pluck('scope_type')
-            ->map(fn ($type) => $type instanceof ContractMembershipScopeTypeEnum ? $type->value : (string) $type)
-            ->all();
-        $hasVenueType = in_array('venue', $types, true) || in_array('venue_court', $types, true);
-        $hasVenueWorkspace = $hasVenueType || $this->hasVenueRelations($user)
-            || VenueOwnershipClaim::query()->whereIn('applicant_user_id', $ids)->exists()
-            || AccountInvitation::query()->whereIn('accepted_user_id', $ids)->where('scope_type', 'venue')->exists();
-
-        $children = [];
-        foreach (ContractMembershipScopeTypeEnum::cases() as $type) {
-            if ($type === ContractMembershipScopeTypeEnum::VENUE && $hasVenueWorkspace) {
-                $children[] = [
-                    'label' => 'Площадки',
-                    'icon' => 'pin',
-                    'url' => route('account.contracts.venues'),
-                    'active' => $this->isActiveRoute('account.contracts.venues, account.venues.*, account.venue-bookings.inbox'),
-                    'visible' => true,
-                ];
-                continue;
-            }
-
-            if (! in_array($type->value, $types, true)) {
-                continue;
-            }
-
-            [$label, $icon] = match ($type) {
-                ContractMembershipScopeTypeEnum::VENUE_COURT => ['Залы / зоны', 'pin'],
-                ContractMembershipScopeTypeEnum::EVENT => ['Мероприятия', 'calendar'],
-                ContractMembershipScopeTypeEnum::TEAM => ['Команды', 'people'],
-                ContractMembershipScopeTypeEnum::COMPANY => ['Компании', 'file-description'],
-                ContractMembershipScopeTypeEnum::TOURNAMENT => ['Турниры', 'cup'],
-                ContractMembershipScopeTypeEnum::LEAGUE => ['Лиги', 'cup'],
-                ContractMembershipScopeTypeEnum::SEASON => ['Сезоны', 'calendar'],
-                ContractMembershipScopeTypeEnum::SPORTS_SECTION => ['Секции', 'people'],
-                default => [$type->label(), 'file-description'],
-            };
-            $children[] = [
-                'label' => $label,
-                'icon' => $icon,
-                'url' => route('account.contracts', ['type' => $type->value]),
-                'active' => request()->routeIs('account.contracts') && request()->query('type') === $type->value,
-                'visible' => true,
-            ];
-        }
-
-        $current = request()->routeIs('account.contracts') && ! request()->filled('type');
-
         return [
             ...$this->link('Мои контракты', 'account.contracts'),
-            'current' => $current,
-            'active' => $this->isActiveRoute('account.contracts, account.contracts.*, account.venues.*, account.venue-bookings.inbox'),
-            ...($children !== [] ? ['children' => $children] : []),
+            'active' => $this->isActiveRoute('account.contracts, account.contracts.*, account.venue-contracts.*, account.venues.*, account.venue-bookings.inbox'),
         ];
     }
 

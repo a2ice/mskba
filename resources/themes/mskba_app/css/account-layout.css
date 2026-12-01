@@ -311,7 +311,18 @@
 
 /* Account group: the link and native disclosure control are independent targets. */
 .app-account-nav__branch { position:relative; min-width:0; }
-.app-account-nav__branch > .app-account-nav__parent-link { margin-inline-end:44px; }
+.app-account-nav__branch > .app-account-nav__parent-link { margin-inline-end:0; padding-inline-end:44px; }
+.app-account-nav__branch > .app-account-nav__parent-link:is(.is-active,[aria-current=page]) + .app-account-nav__group > summary,
+.app-account-nav__branch > .app-account-nav__parent-link:hover + .app-account-nav__group > summary { color:inherit; }
+.app-account-nav__branch > .app-account-nav__parent-link:is(.is-active,[aria-current=page]) + .app-account-nav__group > summary > svg { color:var(--accent); }
+.app-account-nav__branch > .app-account-nav__parent-link:hover + .app-account-nav__group > summary > svg { color:var(--text); }
+.app-account-nav__branch > .app-account-nav__group > summary:hover > svg { color:var(--text); }
+.app-account-nav__child:not(.is-active):not([aria-current=page]) { font-weight:400; line-height:15px; min-height:33px; padding-block:8px; }
+.app-account-nav__branch > .app-account-nav__child:not(.is-active):not([aria-current=page]) + .app-account-nav__group > summary { min-height:33px; }
+@media (min-width:851px) {
+  .app-account-layout--compact-sidebar .app-account-layout__aside:not(:hover):not(:focus-within) .app-account-nav__branch > .app-account-nav__parent-link { padding-inline-end:12px; }
+  .app-account-layout--compact-sidebar .app-account-layout__aside:not(:hover):not(:focus-within) .app-account-nav__branch > .app-account-nav__group > summary { display:none; }
+}
 .app-account-nav__branch > .app-account-nav__group > summary {
     position:absolute; inset-inline-end:0; top:0; width:44px; min-height:44px;
     display:grid; place-items:center; border-radius:var(--radius-control); color:var(--muted);
