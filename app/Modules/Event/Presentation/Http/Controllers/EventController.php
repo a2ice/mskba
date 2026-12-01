@@ -65,7 +65,7 @@ use InvalidArgumentException;
 
 final class EventController extends Controller
 {
-    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response|\Illuminate\Http\JsonResponse
+    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response|\Illuminate\Http\JsonResponse|RedirectResponse
     {
         $eventTypeValues = array_map(
             static fn (EventTypeEnum $type): string => $type->value,
@@ -86,17 +86,36 @@ final class EventController extends Controller
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'has_mini_games' => ['nullable', 'boolean'],
         ]);
+        // The old aggregate is no longer a public category. Keep old links
+        // working without changing stored historical game_training events.
         $typeFilter = $validated['type'] ?? null;
+        if ($typeFilter === 'games') {
+            if (! \App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+                return redirect()->route('events.index', [...$request->query(), 'type' => EventTypeEnum::GAME->value], 301);
+            }
+            $typeFilter = EventTypeEnum::GAME->value;
+        }
         $type = is_string($typeFilter) ? EventTypeEnum::tryFrom($typeFilter) : null;
-        $eventTypes = match ($typeFilter) {
-            'games' => [EventTypeEnum::GAME, EventTypeEnum::GAME_TRAINING],
-            null => [],
-            default => [$type],
-        };
-        $period = $validated['period'] ?? 'upcoming';
+        $eventTypes = $type === null ? [] : [$type];
+
+        $timezone = (string) config('app.timezone', 'Europe/Moscow');
+        $today = \Carbon\CarbonImmutable::today($timezone);
+        $period = $validated['period'] ?? 'range'; // legacy links only
         $dateFrom = $validated['date_from'] ?? null;
         $dateTo = $validated['date_to'] ?? null;
-        $outcome = $period === 'past' ? ($validated['outcome'] ?? null) : null;
+        if ($dateFrom === null && $dateTo === null) {
+            $dateFrom = ($period === 'past' ? $today->subMonthNoOverflow() : $today)->toDateString();
+            $dateTo = ($period === 'past' ? $today : $today->addMonthNoOverflow()->subDay())->toDateString();
+        } elseif ($dateFrom === null) {
+            $end = \Carbon\CarbonImmutable::parse($dateTo, $timezone);
+            $dateFrom = ($end->lt($today) ? $end->subMonthNoOverflow()->addDay() : $today)->toDateString();
+        } elseif ($dateTo === null) {
+            $dateTo = \Carbon\CarbonImmutable::parse($dateFrom, $timezone)->addMonthNoOverflow()->subDay()->toDateString();
+        }
+        $showOutcome = $period === 'past' || $dateFrom < $today->toDateString();
+        $customDates = $dateFrom !== $today->toDateString()
+            || $dateTo !== $today->addMonthNoOverflow()->subDay()->toDateString();
+        $outcome = $showOutcome ? ($validated['outcome'] ?? null) : null;
         $statusFilter = $validated['status'] ?? 'not_cancelled';
         if ($outcome === 'cancelled') {
             $statusFilter = 'cancelled';
@@ -122,8 +141,26 @@ final class EventController extends Controller
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
         }
 
+        [$catalogTitle, $catalogDescription, $catalogMetaTitle, $catalogMetaDescription] = match ($type) {
+            EventTypeEnum::GAME => ['Игры', 'Найди баскетбольную игру рядом с собой и присоединяйся к участникам.', 'Баскетбольные игры в Москве · MSKBA', 'Баскетбольные игры в Москве: расписание, площадки и участие в играх на MSKBA.'],
+            EventTypeEnum::TRAINING => ['Тренировки', 'Найди баскетбольную тренировку рядом с собой.', 'Баскетбольные тренировки в Москве · MSKBA', 'Баскетбольные тренировки в Москве: расписание, площадки и участие в тренировках на MSKBA.'],
+            EventTypeEnum::GAME_TRAINING => ['Игровые тренировки', 'Архив и расписание ранее созданных игровых тренировок.', 'Игровые тренировки · MSKBA', 'Ранее созданные игровые тренировки на MSKBA.'],
+            default => ['Мероприятия', 'Найди баскетбольную игру или тренировку рядом с собой.', 'Баскетбольные мероприятия в Москве · MSKBA', 'Баскетбольные игры, тренировки и спортивные мероприятия Москвы: выбирай подходящие мероприятия на MSKBA.'],
+        };
+        $canonicalQuery = array_filter([
+            'type' => $type?->value,
+            'page' => $eventItems->currentPage() > 1 ? $eventItems->currentPage() : null,
+        ]);
+
         return ThemeResolver::page('events.index', [
             'events' => $eventItems,
+            'catalogTitle' => $catalogTitle,
+            'catalogDescription' => $catalogDescription,
+            'metaTitle' => $catalogMetaTitle,
+            'metaDescription' => $catalogMetaDescription,
+            'canonicalUrl' => route('events.index', $canonicalQuery),
+            'showOutcome' => $showOutcome,
+            'customDates' => $customDates,
             'types' => EventTypeEnum::creatable(),
             'selectedType' => $type,
             'typeFilter' => $typeFilter,
