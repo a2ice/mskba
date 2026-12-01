@@ -1,3 +1,5 @@
+import { renderCatalogCount } from './catalog-count-value.js';
+
 // Only preview the number of matches; applying the actual GET form remains explicit.
 // FormData includes the toolbar search associated through the HTML form attribute.
 for (const form of document.querySelectorAll('form[data-catalog-preview-endpoint]')) {
@@ -5,7 +7,7 @@ for (const form of document.querySelectorAll('form[data-catalog-preview-endpoint
     if (!value) continue;
     let timer, controller, revision = 0;
     const publish = text => {
-        value.textContent = text;
+        renderCatalogCount(value, text);
         form.dispatchEvent(new CustomEvent('mskba:catalog-preview-count', {
             bubbles: true, detail: { value: text },
         }));
