@@ -77,6 +77,8 @@ final class CourtsRelationManager extends RelationManager
                                         ->rule(fn (?VenueCourt $record) => Rule::unique('venue_courts', 'alias')
                                             ->where('venue_id', $this->getOwnerRecord()->getKey())
                                             ->ignore($record?->getKey())),
+                                    Toggle::make('is_published')->label('Показывать на сайте')->default(true)
+                                        ->helperText('Скрывает зал из публичной выдачи, не отменяя существующие бронирования.'),
                                     TextInput::make('sort_order')->label('Порядок')
                                         ->numeric()->minValue(0)->maxValue(65535)->default(10),
                                     Select::make('environment')->label('Тип зала / корта')
@@ -236,6 +238,7 @@ final class CourtsRelationManager extends RelationManager
     {
         return $table->columns([
             TextColumn::make('name')->label('Зал / зона')->searchable(),
+            IconColumn::make('is_published')->label('На сайте')->boolean(),
             ImageColumn::make('cover')->label('Фото')->getStateUsing(
                 fn (VenueCourt $record): ?string => ($photo = $record->media()
                     ->where('collection', 'gallery')->orderByDesc('is_featured')

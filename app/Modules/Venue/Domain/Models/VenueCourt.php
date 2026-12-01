@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'alias',
     'sort_order',
     'is_primary',
+    'is_published',
     'supports_halves',
     'hoops_count',
     'surface_type',
@@ -50,6 +51,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 final class VenueCourt extends Model
 {
     use SoftDeletes;
+
+    protected $attributes = ['is_published' => true];
+
+    /** Local publication flag; parent visibility is checked by public entry points. */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where('venue_courts.is_published', true);
+    }
 
     public function venue(): BelongsTo
     {
@@ -140,6 +149,7 @@ final class VenueCourt extends Model
         return [
             'sort_order' => 'integer',
             'is_primary' => 'boolean',
+            'is_published' => 'boolean',
             'supports_halves' => 'boolean',
             'hoops_count' => 'integer',
             'surface_type' => VenueSurfaceTypeEnum::class,

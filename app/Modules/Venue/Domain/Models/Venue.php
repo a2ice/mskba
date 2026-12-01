@@ -252,7 +252,7 @@ class Venue extends Model
         }
 
         $this->loadMissing('courts.media');
-        foreach ($this->courts as $court) {
+        foreach ($this->courts->where('is_published', true) as $court) {
             $courtPhoto = $this->firstOrderedGalleryPhoto($court->media);
             if ($courtPhoto !== null) {
                 return $courtPhoto;
@@ -357,6 +357,12 @@ class Venue extends Model
         return $this->hasMany(VenueCourt::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    /** Public projection only; operational and management relations remain unfiltered. */
+    public function publishedCourts(): HasMany
+    {
+        return $this->courts()->published();
+    }
+
     public function activeBookingPolicy(): HasOne
     {
         return $this->hasOne(\App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::class)
@@ -372,7 +378,7 @@ class Venue extends Model
     public function effectiveAmenityIds(): array
     {
         $shared = $this->amenities()->where('is_active', true)->pluck('amenities.id');
-        $specific = $this->courts()->with('amenities')->get()->flatMap(
+        $specific = $this->publishedCourts()->with('amenities')->get()->flatMap(
             fn (VenueCourt $court) => $court->amenities->where('is_active', true)->pluck('id'),
         );
 
@@ -387,7 +393,7 @@ class Venue extends Model
 
         return $environment === null
             ? $query->where('type', $type)
-            : $query->whereHas('courts', fn (Builder $courts): Builder =>
+            : $query->whereHas('publishedCourts', fn (Builder $courts): Builder =>
                 $courts->where('environment', $environment->value));
     }
 

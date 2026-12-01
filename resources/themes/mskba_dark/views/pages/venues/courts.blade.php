@@ -56,6 +56,7 @@
                 <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
                     <div>
                         <strong>{{ $court->name }}</strong>
+                        @unless($court->is_published)<span class="badge text-bg-secondary">Скрыт на сайте</span>@endunless
                         @if($court->is_primary)
                             <span class="badge text-bg-success ms-2">Основной</span>
                         @endif
@@ -80,6 +81,7 @@
                 <form method="POST" action="{{ route('account.venues.courts.update', [$venue->routeIdentifier(), $court->routeIdentifier()]) }}" data-court-form>
                     @csrf
                     @method('PUT')
+                    <label class="check-label"><input type="hidden" name="is_published" value="0"><input type="checkbox" name="is_published" value="1" @checked($court->is_published)> Показывать на сайте</label>
                     <div class="row g-3">
                         <div class="col-md-5">
                             <label class="form-label" for="court-name-{{ $court->id }}">Название</label>
@@ -215,6 +217,7 @@
             <h2 class="h4 mb-3">Добавить зал</h2>
             <form method="POST" action="{{ route('account.venues.courts.store', $venue->routeIdentifier()) }}" data-court-form>
                 @csrf
+                <label class="check-label"><input type="hidden" name="is_published" value="0"><input type="checkbox" name="is_published" value="1" @checked((bool) old('is_published', true))> Показывать на сайте</label>
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label" for="court-new-name">Название</label>

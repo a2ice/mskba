@@ -50,6 +50,7 @@
             <section class="panel app-rental-pricing__panel">
                 <div class="app-rental-pricing__court-heading">
                     <h2 id="court-{{ $court->id }}-title">{{ $court->publicName() }}</h2>
+                    @unless($court->is_published)<span class="badge">Скрыт на сайте</span>@endunless
                     @if($court->is_primary)<span class="badge">Основной {{ $court->environment?->value === 'outdoor' ? 'корт' : 'зал' }}</span>@endif
                 </div>
 
@@ -57,6 +58,7 @@
                     <form class="app-rental-pricing__form" method="POST"
                           action="{{ route('account.venues.courts.update', $courtRoute) }}">
                         @csrf @method('PUT')
+                        <label class="check-label"><input type="hidden" name="is_published" value="0"><input type="checkbox" name="is_published" value="1" @checked($court->is_published)>Показывать на сайте</label>
                         <div class="app-rental-pricing__grid">
                             <label class="field-group" for="court-{{ $court->id }}-name">
                                 <span>Название</span>
@@ -241,6 +243,7 @@
             <h2 id="create-court-heading">Добавить зал / корт</h2>
             <form class="app-rental-pricing__form" method="POST" action="{{ route('account.venues.courts.store', $venue->routeIdentifier()) }}">
                 @csrf
+                <label class="check-label"><input type="hidden" name="is_published" value="0"><input type="checkbox" name="is_published" value="1" @checked((bool) old('is_published', true))>Показывать на сайте</label>
                 <div class="app-rental-pricing__grid">
                     <label class="field-group" for="new-court-name">
                         <span>Название</span><input id="new-court-name" type="text" name="name" maxlength="120" required>
