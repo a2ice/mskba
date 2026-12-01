@@ -38,9 +38,9 @@
         ? 'крытый зал и уличный корт'
         : ($environments->contains('indoor') ? 'крытый зал'
             : ($environments->contains('outdoor') ? 'уличный корт' : null));
-    $selectedAreaLabel = $venue->selectedCourt['environment'] === 'indoor'
+    $selectedAreaLabel = ($venue->selectedCourt['environment'] ?? null) === 'indoor'
         ? 'крытый зал'
-        : ($venue->selectedCourt['environment'] === 'outdoor' ? 'уличный корт' : null);
+        : (($venue->selectedCourt['environment'] ?? null) === 'outdoor' ? 'уличный корт' : null);
     $displayAreaLabel = $venue->isCourtPage ? $selectedAreaLabel : $areaLabel;
     $isOutdoorCourt = $venue->isCourtPage && $venue->selectedCourt['environment'] === 'outdoor';
     $unitNoun = $isOutdoorCourt ? 'корт' : 'зал';
@@ -55,6 +55,7 @@
     // venue page too; occupancyDays only reflects occupied booking slots.
     $plannedVenueEvents = \App\Modules\Event\Domain\Models\Event::query()
         ->where('venue_id', $venue->id)
+        ->where(fn ($query) => $query->whereNull('venue_court_id')->orWhereIn('venue_court_id', array_column($venue->courts, 'id')))
         ->where('status', 'published')->where('visibility', 'public')
         ->where('booking_deferred', true)->whereNull('booking_id')
         ->where('ends_at', '>', now())

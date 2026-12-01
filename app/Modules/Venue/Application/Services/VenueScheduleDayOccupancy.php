@@ -30,7 +30,8 @@ final readonly class VenueScheduleDayOccupancy
             return [];
         }
 
-        $court ??= $venue->courts->count() === 1 ? $venue->courts->first() : null;
+        $visibleCourts = $venue->courts->where('is_published', true);
+        $court ??= $visibleCourts->count() === 1 ? $visibleCourts->first() : null;
         if ($court === null) {
             return array_fill_keys(array_column($days, 'date'), null);
         }

@@ -12,14 +12,14 @@
     };
     $marking = $characteristics?->marking_condition ?? $characteristics?->first_hoop_marking;
     $courts = $venue->courts ?? [];
-    $selectedCourt = $venue->selectedCourt ?? null;
+    $selectedCourt = $venue->selectedCourt ?: null;
     $courtCount = count($courts);
-    $hoopsCount = $selectedCourt['hoopsCount'] ?? $characteristics?->hoops_count;
+    $hoopsCount = $selectedCourt['hoopsCount'] ?? null;
     $surfaceLabel = $selectedCourt['surfaceLabel'] ?? null;
     $pickerId = 'venue-court-picker-'.$venue->id;
 @endphp
 
-@if($characteristics !== null || $selectedCourt !== null)
+@if($selectedCourt !== null)
     <section class="venue-show-section venue-characteristics-public" data-venue-characteristics-public>
         <div class="venue-show-section__heading">
             <h2>Характеристики площадки</h2>

@@ -30,10 +30,12 @@ final class VenueCourtPublicController extends Controller
                 $court,
             );
         } catch (\Exception $exception) {
+            $status = in_array((int) $exception->getCode(), [403, 404], true)
+                ? (int) $exception->getCode() : 404;
             return ThemeResolver::page('venues.show', ['error' => [
                 'message' => $exception->getMessage(),
-                'code' => $exception->getCode(),
-            ]]);
+                'code' => $status,
+            ]])->setStatusCode($status);
         }
 
         $refreshFragment = $request->boolean('schedule_refresh_fragment');

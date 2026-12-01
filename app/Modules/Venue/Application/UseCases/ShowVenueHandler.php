@@ -119,9 +119,10 @@ final class ShowVenueHandler
             throw new VenueAccessDeniedException;
         }
 
-        $courts = $venue->courts->values();
+        $courts = $venue->courts->where('is_published', true)->values();
+        $venue->setRelation('courts', $courts);
         $selectedCourt = $this->resolveCourt($venue, $courts, $courtIdentifier);
-        $selectedCourt->loadMissing([
+        $selectedCourt?->loadMissing([
             'media' => fn ($query) => $query
                 ->where('collection', 'gallery')
                 ->orderByDesc('is_featured')
@@ -255,7 +256,7 @@ final class ShowVenueHandler
             ->where('active_marker', true)
             ->where('is_enabled', true)
             ->first();
-        $occupancyDays = $this->occupancyDays($venue, $courtIdentifier === null ? null : $selectedCourt, $timezone, $rentalPolicy, $user);
+        $occupancyDays = $selectedCourt === null ? [] : $this->occupancyDays($venue, $courtIdentifier === null ? null : $selectedCourt, $timezone, $rentalPolicy, $user);
         $reviews = $venue->reviews
             ->map(fn (VenueReview $review) => new VenueReviewDTO(
                 id: (int) $review->id,
@@ -283,9 +284,9 @@ final class ShowVenueHandler
             typeSlug: $venue->type->publicSlug(),
             status: $venue->status->label(),
             statusSlug: $venue->status->value,
-            isFreeAccess: $courtIdentifier !== null
+            isFreeAccess: $selectedCourt !== null && ($courtIdentifier !== null
                 ? ! $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy)['requires_booking']
-                : $venue->hasFreeAccess(),
+                : $venue->hasFreeAccess()),
             isOpen: $openingState['isOpen'] && ($courtIdentifier === null
                 || $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy)['is_open']),
             todayHours: $openingState['todayHours'],
@@ -322,7 +323,7 @@ final class ShowVenueHandler
             courts: $courtPayloads,
             courtSchedules: $courtSchedules,
             isCourtPage: $courtIdentifier !== null,
-            selectedCourt: $this->courtPayload($selectedCourt, $parentHoops) + [
+            selectedCourt: $selectedCourt === null ? [] : $this->courtPayload($selectedCourt, $parentHoops) + [
                 // Legacy conditions belong to the venue, not to individual courts.
                 // They are unambiguous only for a venue with one court.
                 'hoopsCondition' => $courts->count() <= 1 ? $venue->characteristics?->hoops_condition : null,
@@ -331,12 +332,12 @@ final class ShowVenueHandler
                     ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->label()
                     : null,
             ],
-            effectiveCourtPolicy: $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy),
+            effectiveCourtPolicy: $selectedCourt === null ? [] : $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy),
             amenities: $amenities,
             featuredMedia: $featuredMedia,
             reviews: $reviews,
             occupancyDays: $occupancyDays,
-            rental: $rentalPolicy === null ? null : [
+            rental: $rentalPolicy === null || $selectedCourt === null ? null : [
                 'quoteUrl' => route('venues.rental.quote', $venue),
                 'requestUrl' => route('account.venue-bookings.store'),
                 'authenticated' => $user !== null,
@@ -418,10 +419,10 @@ final class ShowVenueHandler
         return is_string($normalized) && trim($normalized) !== '' ? trim($normalized) : $name;
     }
 
-    private function resolveCourt(Venue $venue, $courts, ?string $identifier): VenueCourt
+    private function resolveCourt(Venue $venue, $courts, ?string $identifier): ?VenueCourt
     {
         if ($identifier !== null && $identifier !== '') {
-            $court = VenueCourt::query()
+            $court = VenueCourt::query()->published()
                 ->where('venue_id', $venue->id)
                 ->whereRouteIdentifier($identifier)
                 ->first();
@@ -435,10 +436,6 @@ final class ShowVenueHandler
 
         $court = $courts->first(fn (VenueCourt $item): bool => $item->is_primary)
             ?? $courts->first();
-
-        if (! $court instanceof VenueCourt) {
-            throw new VenueNotFoundException;
-        }
 
         return $court;
     }
@@ -487,9 +484,14 @@ final class ShowVenueHandler
         $windowEnd = $today->addDays(9);
         $requesterUserId = $user?->canonical()->id;
         $bookings = $venue->bookings()
-            ->when($court !== null, fn ($query) => $query->where(function ($query) use ($court): void {
-                $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
-            }))
+            ->where(function ($query) use ($court, $venue): void {
+                $query->whereNull('venue_court_id');
+                if ($court !== null) {
+                    $query->orWhere('venue_court_id', $court->id);
+                } else {
+                    $query->orWhereIn('venue_court_id', $venue->courts->modelKeys());
+                }
+            })
             ->where(function ($query) use ($requesterUserId): void {
                 $query->whereIn('status', VenueBookingStatusEnum::occupyingValues());
 

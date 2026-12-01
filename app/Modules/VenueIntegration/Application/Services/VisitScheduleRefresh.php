@@ -54,6 +54,7 @@ final class VisitScheduleRefresh
             && $source->courtMappings()->count() === 1
             && (int) $source->courtMappings()->value('venue_court_id') === (int) $import->venue_court_id
             && $import->court !== null
+            && $import->court->is_published
             && (int) $import->court->venue_id === (int) $import->venue_id;
     }
 
