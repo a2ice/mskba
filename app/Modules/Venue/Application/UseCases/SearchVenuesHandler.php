@@ -53,6 +53,7 @@ final readonly class SearchVenuesHandler
         ?int $durationMinutes = null,
         VenueBookingScopeEnum $bookingScope = VenueBookingScopeEnum::WHOLE,
         int $limit = 20,
+        bool $requirePublishedCourt = false,
     ): array {
         $parameters = [
             'query' => mb_strtolower(trim((string) $query)),
@@ -73,6 +74,7 @@ final readonly class SearchVenuesHandler
             'duration_minutes' => $durationMinutes,
             'booking_scope' => $bookingScope->value,
             'limit' => max(1, min($limit, 200)),
+            'require_published_court' => $requirePublishedCourt,
         ];
 
         $resolve = fn (): array => $this->resolve($user, $actor, $parameters);
@@ -123,6 +125,8 @@ final readonly class SearchVenuesHandler
         }
 
         $venues = $venues
+            ->when($parameters['require_published_court'] || $timeSearch, fn (Collection $items) => $items->filter(
+                fn (array $venue): bool => ($venue['court_count'] ?? 0) === 0 || ($venue['published_court_count'] ?? 0) > 0))
             ->when($parameters['venue_id'], fn (Collection $items, int $value) => $items->where('id', $value))
             ->when($parameters['city'] !== '', fn (Collection $items) => $items->where('city', $parameters['city']))
             ->when($parameters['street'] !== '', fn (Collection $items) => $items->where('street', $parameters['street']))
@@ -183,7 +187,7 @@ final readonly class SearchVenuesHandler
             $startsAt = CarbonImmutable::parse($parameters['starts_at']);
             $endsAt = $startsAt->addMinutes($parameters['duration_minutes']);
             $models = Venue::query()
-                ->with(['schedule.intervals', 'schedule.exceptions.intervals'])
+                ->with(['schedule.intervals', 'schedule.exceptions.intervals', 'courts'])
                 ->whereIn('id', $venues->pluck('id')->all())
                 ->get()
                 ->keyBy('id');
@@ -203,7 +207,36 @@ final readonly class SearchVenuesHandler
             $venues = $venues->filter(function (array $document) use ($models, $occupiedVenueIds, $startsAt, $endsAt, $bookingScope): bool {
                 $venue = $models->get($document['id']);
 
-                if ($venue === null || in_array($document['id'], $occupiedVenueIds, true)) {
+                if ($venue === null) {
+                    return false;
+                }
+
+                // Preserve the established venue-wide search for venues without
+                // hidden courts. For mixed visibility only a published court can
+                // satisfy the request; bookings on hidden halls do not block it.
+                $visibleCourts = $venue->courts->where('is_published', true);
+                if ($visibleCourts->count() !== $venue->courts->count()) {
+                    $eligibleIds = collect(array_merge(
+                        $document['court_access']['free'] ?? [],
+                        $document['court_access']['paid'] ?? [],
+                        $document['court_access']['unknown'] ?? [],
+                    ))->pluck('court_id');
+                    foreach ($visibleCourts->whereIn('id', $eligibleIds) as $court) {
+                        if (isset($document['matched_court']) && (int) $document['matched_court']['court_id'] !== (int) $court->id) {
+                            continue;
+                        }
+                        try {
+                            $this->availability->assertAvailable($venue, $startsAt, $endsAt, scope: $bookingScope, court: $court);
+                            return true;
+                        } catch (InvalidArgumentException) {
+                            continue;
+                        }
+                    }
+
+                    return false;
+                }
+
+                if (in_array($document['id'], $occupiedVenueIds, true)) {
                     return false;
                 }
 

@@ -170,7 +170,7 @@ final class EventController extends Controller
         $newDraft->setRelation('venue', null)->setRelation('court', null)->setRelation('booking', null)->setRelation('sourceBooking', null);
         return ThemeResolver::page('events.create', [
             'event' => $newDraft,
-            'venues' => $venues->handle()->load('courts'),
+            'venues' => $venues->handle()->load(['courts' => fn ($query) => $query->published()]),
             'types' => EventTypeEnum::cases(),
             'visibilities' => EventVisibilityEnum::cases(),
             'selectedType' => $selectedType,

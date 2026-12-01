@@ -56,6 +56,8 @@ final class VenueSearchCache
 
                     return [
                         'court_access' => $courtAccess,
+                        'court_count' => $venue->courts->count(),
+                        'published_court_count' => $venue->courts->where('is_published', true)->count(),
                         'catalog_court_access' => $discovery->classify($venue, $policies->get($venue->id), includeClosed: true),
                         'court_features' => $venue->courts->where('is_published', true)->mapWithKeys(fn ($court): array => [
                             (int) $court->id => [

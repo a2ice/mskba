@@ -3,7 +3,8 @@
     $quickPrimary = $quickApp ? 'button primary' : 'btn btn--primary';
     $quickSecondary = $quickApp ? 'button secondary' : 'btn btn--secondary';
     $quickVenues = \App\Modules\Venue\Domain\Models\Venue::query()
-        ->where('status', 'confirmed')->where('is_published', true)->with(['courts', 'location.address', 'location.metroStations'])
+        ->where('status', 'confirmed')->where('is_published', true)
+        ->where(fn ($query) => $query->whereHas('publishedCourts')->orWhereDoesntHave('courts'))->with(['courts', 'location.address', 'location.metroStations'])
         ->orderBy('name')->get();
     $quickSelectedVenue = (int) ($quickEventVenueId ?? 0);
     $quickSelectedCourt = (int) ($quickEventCourtId ?? 0);

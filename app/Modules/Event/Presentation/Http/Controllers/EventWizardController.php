@@ -220,6 +220,7 @@ final class EventWizardController extends Controller
                 durationMinutes: $court === null ? $durationMinutes : null,
                 bookingScope: $scope,
                 limit: $limit,
+                requirePublishedCourt: true,
             );
 
             if ($court !== null && $hasAvailabilityWindow) {

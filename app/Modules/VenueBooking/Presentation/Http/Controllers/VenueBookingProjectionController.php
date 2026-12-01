@@ -38,8 +38,9 @@ final class VenueBookingProjectionController extends Controller
             ],
         ]);
         $court = isset($validated['venue_court_id'])
-            ? VenueCourt::query()->where('venue_id', $venue->id)->findOrFail((int) $validated['venue_court_id'])
-            : null;
+            ? VenueCourt::query()->published()->where('venue_id', $venue->id)->findOrFail((int) $validated['venue_court_id'])
+            : $venue->preferredPublishedCourt();
+        abort_if($court === null, 404);
 
         try {
             return response()->json($query->handle(
