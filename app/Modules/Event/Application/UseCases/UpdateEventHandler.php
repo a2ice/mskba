@@ -149,9 +149,17 @@ final class UpdateEventHandler
                     ->where('venue_id', $targetVenue->id)
                     ->whereKey($requestedCourtId)
                     ->first()
-                : ($event->proposed_time_options !== null ? null : ($targetVenue->primaryCourt()->first() ?? $targetVenue->courts()->first()));
+                : ($event->proposed_time_options !== null ? null : $targetVenue->preferredPublishedCourt());
             if ($requestedCourtId !== null && $targetCourt === null) {
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
+            }
+            // Existing events retain their original hall after it is hidden.
+            // A new hall selection must not bypass public publication.
+            if (! $asBackoffice && (($targetCourt !== null && ! $targetCourt->is_published
+                    && (int) $targetCourt->id !== (int) $event->venue_court_id)
+                || ($targetVenue->id !== $event->venue_id && $targetVenue->courts()->exists()
+                    && ! $targetVenue->publishedCourts()->exists()))) {
+                throw new InvalidArgumentException('Выбранная игровая зона недоступна на сайте.');
             }
 
             $timezone = $targetVenue->schedule()->value('timezone')

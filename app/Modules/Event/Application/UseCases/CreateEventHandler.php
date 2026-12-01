@@ -94,21 +94,24 @@ final class CreateEventHandler
             if ($draftFirst && $venue !== null && ! $venue->isPubliclyVisible()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['venue_id' => 'Выберите доступную площадку.']);
             }
+            if ($venue !== null && $venue->courts()->exists() && ! $venue->publishedCourts()->exists()) {
+                throw new InvalidArgumentException('На площадке нет доступных игровых зон.');
+            }
             // Some verified venues (including the production -> dev fixture)
             // predate VenueCourt and have no court rows. NULL court_id means
             // the entire venue, as supported by the existing schema/availability.
             $funnel = $draftFirst || (bool) ($data['event_first_funnel'] ?? false);
             $court = isset($data['venue_court_id'])
-                ? VenueCourt::query()
+                ? VenueCourt::query()->published()
                     ->where('venue_id', $venue->id)
                     ->whereKey((int) $data['venue_court_id'])
                     ->first()
-                : ($funnel ? null : ($venue->primaryCourt()->first() ?? $venue->courts()->first()));
+                : ($funnel ? null : $venue->preferredPublishedCourt());
             if (isset($data['venue_court_id']) && $court === null) {
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
             }
-            if ($draftFirst && $court === null && $venue !== null && $venue->courts()->count() === 1) {
-                $court = $venue->courts()->first();
+            if ($draftFirst && $court === null && $venue !== null && $venue->publishedCourts()->count() === 1) {
+                $court = $venue->publishedCourts()->first();
             }
             $timezone = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
             // The event-first funnel may create an unscheduled draft. Other

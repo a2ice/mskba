@@ -59,12 +59,12 @@
                     </span>
                 </div>
                 @if($event->proposed_time_options !== null)
-                    @php($hallOptions = $venues->mapWithKeys(fn ($place) => [(string) $place->id => $place->courts->map(fn ($hall) => ['id' => $hall->id, 'name' => $hall->name])->values()]))
+                    @php($hallOptions = $venues->mapWithKeys(fn ($place) => [(string) $place->id => $place->courts->filter(fn ($hall) => $hall->is_published || (int) $hall->id === (int) $event->venue_court_id)->map(fn ($hall) => ['id' => $hall->id, 'name' => $hall->name])->values()]))
                     <div class="field-group">
                         <label for="eventCourt">Зал</label>
                         <span class="select-control"><select id="eventCourt" name="venue_court_id" data-court-options='@json($hallOptions, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP)' data-selected="{{ old('venue_court_id', $event->venue_court_id) }}">
                             <option value="">Любой зал</option>
-                            @foreach($event->venue->courts as $hall)<option value="{{ $hall->id }}" @selected((int)old('venue_court_id', $event->venue_court_id) === $hall->id)>{{ $hall->name }}</option>@endforeach
+                            @foreach($event->venue->courts->filter(fn ($hall) => $hall->is_published || (int) $hall->id === (int) $event->venue_court_id) as $hall)<option value="{{ $hall->id }}" @selected((int)old('venue_court_id', $event->venue_court_id) === $hall->id)>{{ $hall->name }}</option>@endforeach
                         </select><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-down"/></svg></span>
                     </div>
                     @push('scripts')

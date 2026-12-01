@@ -16,11 +16,12 @@ final class ListEventVenuesHandler
             ->with('location.address')
             ->where('status', VenueStatusEnum::CONFIRMED->value)
             ->where('is_published', true)
+            ->where(fn ($query) => $query->whereHas('publishedCourts')->orWhereDoesntHave('courts'))
             ->where('operational_status', VenueOperationalStatusEnum::ACTIVE->value)
             ->when($freeOnly, fn ($query) => $query->where(fn ($query) => $query
                 ->where(fn ($parent) => $parent->where('requires_payment', false)
                     ->where('requires_booking_approval', false))
-                ->orWhereHas('courts', fn ($court) => $court
+                ->orWhereHas('publishedCourts', fn ($court) => $court
                     ->where('requires_payment', false)
                     ->where('requires_booking_approval', false)
                     ->where(fn ($court) => $court->whereNull('requires_booking')

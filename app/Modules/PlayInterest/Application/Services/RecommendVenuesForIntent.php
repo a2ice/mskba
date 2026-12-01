@@ -35,6 +35,8 @@ final class RecommendVenuesForIntent
 
         $query = Venue::query()
             ->where('status', VenueStatusEnum::CONFIRMED)
+            ->where('is_published', true)
+            ->where(fn ($query) => $query->whereHas('publishedCourts')->orWhereDoesntHave('courts'))
             ->where('operational_status', VenueOperationalStatusEnum::ACTIVE)
             ->with(['location.address', 'amenities:id,name,alias,is_active',
                 'courts.amenities:id,name,alias,is_active', 'primaryCourt'])
@@ -48,7 +50,7 @@ final class RecommendVenuesForIntent
             $outdoor = $intent->venue_kind === 'outdoor';
             $query->where(function (Builder $q) use ($outdoor, $intent): void {
                 $environment = $outdoor ? 'outdoor' : 'indoor';
-                $q->whereHas('courts', fn (Builder $court) =>
+                $q->whereHas('publishedCourts', fn (Builder $court) =>
                     $court->where('environment', $environment));
                 if ($intent->venue_id !== null) {
                     $q->orWhereKey($intent->venue_id);
@@ -73,7 +75,7 @@ final class RecommendVenuesForIntent
                 $q->where(function (Builder $any) use ($id): void {
                     $any->whereHas('amenities', fn (Builder $a) =>
                         $a->where('amenities.id', $id)->where('is_active', true))
-                        ->orWhereHas('courts.amenities', fn (Builder $a) =>
+                        ->orWhereHas('publishedCourts.amenities', fn (Builder $a) =>
                             $a->where('amenities.id', $id)->where('is_active', true));
                 });
             }
@@ -150,6 +152,8 @@ final class RecommendVenuesForIntent
     {
         if ($intent->status !== 'active' || $intent->expires_at?->isPast()
             || in_array((int) $venue->id, array_map('intval', $intent->excluded_venue_ids ?? []), true)
+            || ! $venue->is_published
+            || ($venue->courts()->exists() && ! $venue->publishedCourts()->exists())
             || $venue->status !== VenueStatusEnum::CONFIRMED
             || $venue->operational_status !== VenueOperationalStatusEnum::ACTIVE) {
             return false;
@@ -159,7 +163,7 @@ final class RecommendVenuesForIntent
             return false;
         }
         if (! $direct && in_array($intent->venue_kind, ['indoor', 'outdoor'], true)) {
-            $hasMatchingCourt = $venue->courts()->where('environment', $intent->venue_kind)->exists();
+            $hasMatchingCourt = $venue->publishedCourts()->where('environment', $intent->venue_kind)->exists();
             if (! $hasMatchingCourt) {
                 return false;
             }
@@ -207,7 +211,7 @@ final class RecommendVenuesForIntent
         $venue->loadMissing('amenities', 'courts.amenities');
         $shared = $venue->amenities->where('is_active', true)->pluck('id')->map('intval')->all();
 
-        return $venue->courts->contains(function ($court) use ($required, $shared, $environment): bool {
+        return $venue->courts->where('is_published', true)->contains(function ($court) use ($required, $shared, $environment): bool {
             if (in_array($environment, ['indoor', 'outdoor'], true)
                 && $court->environment?->value !== $environment) {
                 return false;
@@ -227,7 +231,7 @@ final class RecommendVenuesForIntent
         $venue->loadMissing('amenities', 'courts.amenities');
         $shared = $venue->amenities->where('is_active', true)->pluck('id')->map('intval')->all();
 
-        return (int) $venue->courts
+        return (int) $venue->courts->where('is_published', true)
             ->filter(fn ($court): bool => ! in_array($environment, ['indoor', 'outdoor'], true)
                 || $court->environment?->value === $environment)
             ->map(fn ($court): int => count(array_intersect($preferred, array_unique(array_merge(

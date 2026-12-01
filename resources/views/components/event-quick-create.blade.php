@@ -8,7 +8,7 @@
     $quickSelectedVenue = (int) ($quickEventVenueId ?? 0);
     $quickSelectedCourt = (int) ($quickEventCourtId ?? 0);
     $quickCourtChoices = $quickVenues->mapWithKeys(fn ($place) => [(string) $place->id =>
-        $place->courts->map(fn ($court) => ['id' => $court->id, 'name' => $court->name])->values()->all()])->all();
+        $place->courts->where('is_published', true)->map(fn ($court) => ['id' => $court->id, 'name' => $court->name])->values()->all()])->all();
     $quickVenueMeta = $quickVenues->mapWithKeys(fn ($place) => [(string) $place->id => [
         'id' => (int) $place->id,
         'name' => $place->name,
