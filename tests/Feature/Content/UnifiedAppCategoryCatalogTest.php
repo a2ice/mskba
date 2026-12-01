@@ -279,6 +279,46 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             ->assertSee(route('sports-sections.show', $section), false);
     }
 
+    public function test_event_catalog_dates_are_authoritative_and_count_matches_results(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 12:00:00', 'Europe/Moscow'));
+        foreach ([
+            ['Прошлая игра диапазона', '2026-11-28 15:00:00', EventTypeEnum::GAME],
+            ['Текущая игра диапазона', '2026-12-01 15:00:00', EventTypeEnum::GAME],
+            ['Последняя игра месяца', '2026-12-31 15:00:00', EventTypeEnum::GAME],
+            ['За пределами месяца', '2027-01-01 15:00:00', EventTypeEnum::GAME],
+            ['Тренировка диапазона', '2026-12-15 15:00:00', EventTypeEnum::TRAINING],
+        ] as [$title, $date, $type]) {
+            $start = \Illuminate\Support\Carbon::parse($date, 'Europe/Moscow')->utc();
+            Event::factory()->create(['title' => $title, 'type' => $type, 'starts_at' => $start,
+                'ends_at' => $start->copy()->addHour(),
+                'status' => \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED,
+                'visibility' => \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC]);
+        }
+        $this->get(route('events.index', ['type' => 'game']))->assertOk()
+            ->assertSee('<h1 id="events-catalog-title">Игры</h1>', false)
+            ->assertSee('<title>Баскетбольные игры в Москве · MSKBA</title>', false)
+            ->assertSee('rel="canonical" href="'.route('events.index', ['type' => 'game']).'"', false)
+            ->assertSee('name="date_from" value="2026-12-01"', false)
+            ->assertSee('name="date_to" value="2026-12-31"', false)
+            ->assertSee('Текущая игра диапазона')->assertSee('Последняя игра месяца')
+            ->assertDontSee('Прошлая игра диапазона')->assertDontSee('За пределами месяца')
+            ->assertDontSee('Тренировка диапазона')
+            ->assertDontSee('<select name="period">', false)->assertDontSee('<select name="type">', false);
+        $this->getJson(route('events.index', ['type' => 'game', 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 2]);
+        $range = ['type' => 'game', 'date_from' => '2026-11-28', 'date_to' => '2026-12-01'];
+        $this->get(route('events.index', $range))->assertOk()
+            ->assertSee('Прошлая игра диапазона')->assertSee('Текущая игра диапазона')
+            ->assertDontSee('Последняя игра месяца');
+        $this->getJson(route('events.index', [...$range, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 2]);
+        $this->get(route('events.index', ['type' => 'training']))->assertOk()
+            ->assertSee('<h1 id="events-catalog-title">Тренировки</h1>', false)
+            ->assertSee('Тренировка диапазона')->assertDontSee('Текущая игра диапазона');
+        $this->travelBack();
+    }
+
     public function test_all_category_urls_remain_noindex_on_dev(): void
     {
         foreach (['/feed', '/events', '/tournaments', '/sections', '/shop', '/venues', '/leagues'] as $path) {

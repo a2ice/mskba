@@ -112,7 +112,7 @@ final class EventController extends Controller
         } elseif ($dateTo === null) {
             $dateTo = \Carbon\CarbonImmutable::parse($dateFrom, $timezone)->addMonthNoOverflow()->subDay()->toDateString();
         }
-        $showOutcome = $period === 'past' || $dateFrom < $today->toDateString();
+        $showOutcome = $period === 'past' || $dateFrom < $today->toDateString() || $dateTo === $today->toDateString();
         $customDates = $dateFrom !== $today->toDateString()
             || $dateTo !== $today->addMonthNoOverflow()->subDay()->toDateString();
         $outcome = $showOutcome ? ($validated['outcome'] ?? null) : null;
@@ -128,7 +128,7 @@ final class EventController extends Controller
         $eventItems = $events->handle(
                 $actors->resolveForRequest($request),
                 $eventTypes,
-                $period,
+                'range',
                 $dateFrom,
                 $dateTo,
                 $outcome,

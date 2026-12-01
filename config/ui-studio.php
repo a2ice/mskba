@@ -9,6 +9,21 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'compact-date-range' => [
+            'title' => 'Каталог — компактный выбор периода',
+            'issue' => 1207,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/compact-date-range.blade.php',
+                'resources/views/components/compact-date-range.blade.php',
+                'resources/css/compact-date-range.css',
+                'resources/js/components/compact-date-range.js',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app', 'mskba_dark'],
+            'states' => ['normal' => 'Месяц вперёд', 'past' => 'Прошедший период', 'single' => 'Один день'],
+        ],
         'event-draft-editor' => [
             'title' => 'Мероприятие — редактор черновика',
             'issue' => 1175,

@@ -13,7 +13,12 @@ export function syncCompactDateRange(root, edited = null) {
     const from = root.querySelector('[data-date-range-input="from"]');
     const to = root.querySelector('[data-date-range-input="to"]');
     if (!from || !to) return;
-    if (edited) [from.value, to.value] = normalizeDateRange(from.value, to.value, edited);
+    if (from.type !== 'date' || to.type !== 'date') return;
+    if (edited) {
+        const [nextFrom, nextTo] = normalizeDateRange(from.value, to.value, edited);
+        if (from.value !== nextFrom) from.value = nextFrom;
+        if (to.value !== nextTo) to.value = nextTo;
+    }
     for (const input of [from, to]) {
         const label = input.parentElement.querySelector('[data-date-range-label]');
         if (label) label.textContent = compactDateLabel(input.value, input.dataset.emptyLabel);

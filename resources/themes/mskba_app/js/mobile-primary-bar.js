@@ -404,6 +404,9 @@ if (dock) {
         if (current.searchParams.get('type') === 'system_update' && current.pathname.startsWith('/news')) {
             url.searchParams.set('type', 'system_update');
         }
+        if (/^\/events\/?$/.test(current.pathname) && current.searchParams.get('type')) {
+            url.searchParams.set('type', current.searchParams.get('type'));
+        }
         window.location.assign(url);
     });
 
