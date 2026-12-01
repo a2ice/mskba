@@ -1109,13 +1109,8 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
 
             return ThemeResolver::page('account.section-overview', ['sectionKey' => 'participation', 'heading' => 'Участие']);
         })->name('account.participation')->defaults('breadcrumb', 'Участие');
-        Route::get('/roles/overview', function (ThemeResolver $themes) {
-            if ($themes->active() !== 'mskba_app') {
-                return redirect()->route('account.roles');
-            }
-
-            return ThemeResolver::page('account.section-overview', ['sectionKey' => 'roles', 'heading' => 'Роли в проекте']);
-        })->name('account.roles.overview')->defaults('breadcrumb', 'Роли в проекте');
+        Route::get('/roles/overview', fn () => redirect()->route('account.roles'))
+            ->name('account.roles.overview')->defaults('breadcrumb', 'Роли в проекте');
         Route::get('/profile', AccountProfileController::class)
             ->name('account.profile')->defaults('breadcrumb', 'Профиль');
         Route::patch('/profile', UpdateAccountProfileController::class)

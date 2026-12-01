@@ -42,7 +42,7 @@ if (dock) {
         { selector: '[data-participant-catalog-filters]', title: 'Фильтры участников' },
         { selector: '.app-favorites__filter-form', title: 'Фильтры избранного', ajax: true },
         { selector: '.app-play-interests__filters', title: 'Фильтры подписок', ajax: true },
-        { selector: '.app-my-games__filters', title: 'Мои игры', navigation: true },
+        { selector: '.app-my-games__filters', title: 'Игры', navigation: true },
     ];
     const definition = origins.map(spec => ({ ...spec, source: document.querySelector(spec.selector) }))
         .find(spec => spec.source);
