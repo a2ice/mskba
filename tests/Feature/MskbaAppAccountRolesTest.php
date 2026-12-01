@@ -169,7 +169,8 @@ final class MskbaAppAccountRolesTest extends TestCase
         $this->assertSame(3, $afterPlayer->query($profile.'[@open]')->length);
         $this->assertSame(3, $afterPlayer->query($group.'[@open]')->length);
         $this->assertSame(3, $afterPlayer->query($directLink)->length);
-        $this->assertSame(3, $afterPlayer->query($group.'//a[span[text()="Все роли"]]')->length);
+        $this->assertSame(0, $afterPlayer->query($group.'//a[span[text()="Все роли"]]')->length);
+        $this->assertSame(3, $afterPlayer->query($directLink.'[@aria-current="page"]')->length);
         $this->assertSame(3, $afterPlayer->query($group.'//a[span[text()="Игрок"]]')->length);
 
         $this->toggle('coach')->assertOk()->assertJsonPath('enabled', true);

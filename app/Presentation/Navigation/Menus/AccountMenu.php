@@ -133,13 +133,7 @@ final class AccountMenu implements MenuHandler
             ->map(fn ($role): string => $role->role->value)->all();
 
         // The role group opens the list directly. Its arrow still expands individual roles.
-        $roleChildren = [[
-            'label' => 'Все роли',
-            'icon' => self::APP_ICONS['account.roles'],
-            'url' => $this->routeUrl('account.roles'),
-            'active' => $this->isActiveRoute('account.roles'),
-            'visible' => true,
-        ]];
+        $roleChildren = [];
         foreach ($roleSections as $roleValue => $_sections) {
             if (! in_array($roleValue, $roles, true)) {
                 continue;
@@ -156,15 +150,14 @@ final class AccountMenu implements MenuHandler
                 'visible' => true,
             ];
         }
-        $roleItem = count($roleChildren) === 1
+        $roleItem = $roleChildren === []
             ? $this->link('Роли в проекте', 'account.roles')
             : [
                 'label' => 'Роли в проекте',
                 'icon' => 'people',
                 'url' => $this->routeUrl('account.roles'),
-                // The duplicate destination is marked current on the "Все роли" child only.
-                'current' => false,
-                'active' => collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
+                'current' => $this->isActiveRoute('account.roles'),
+                'active' => $this->isActiveRoute('account.roles') || collect($roleChildren)->contains(fn (array $child): bool => $child['active']),
                 'visible' => true,
                 'children' => $roleChildren,
             ];
