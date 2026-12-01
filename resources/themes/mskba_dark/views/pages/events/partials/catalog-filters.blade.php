@@ -46,17 +46,6 @@
         </label>
     @endif
 
-    @if($showGamesInProgramFilter)
-    <div class="event-catalog-filter__toggle">
-        <input type="hidden" name="has_mini_games" value="0">
-        <label class="form-toggle" for="{{ $formId }}-has-mini-games">
-            <input id="{{ $formId }}-has-mini-games" class="form-toggle__input" type="checkbox" name="has_mini_games" value="1" @checked($hasMiniGames)>
-            <span class="form-toggle__control" aria-hidden="true"></span>
-            <strong class="form-toggle__title">С играми в программе</strong>
-        </label>
-    </div>
-    @endif
-
     <div class="default-category-filter__actions">
         <button class="btn btn--primary btn--sm" type="submit">Применить</button>
         <a class="btn btn--secondary btn--sm" href="{{ route('events.index', $resetQuery) }}">Сбросить</a>

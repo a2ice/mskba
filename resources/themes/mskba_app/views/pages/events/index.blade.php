@@ -8,7 +8,7 @@
     $categorySidebarLabel = 'Навигация и фильтры мероприятий';
     $categoryView = request('view') === 'list' ? 'list' : 'cards';
     $categoryBaseUrl = route('events.index');
-    $categoryViewQuery = request()->except(['view', 'page', 'fragment']);
+    $categoryViewQuery = request()->except(['view', 'page', 'fragment', 'has_mini_games']);
     $categoryResetUrl = route('events.index', array_filter(['type' => $typeFilter, 'view' => $categoryView === 'list' ? 'list' : null]));
     $eventNavigationQuery = array_filter(['view' => $categoryView === 'list' ? 'list' : null]);
     $categoryToolbarCount = 'Найдено '.$events->total().' мероприятий';
@@ -79,8 +79,8 @@
                     <p>{{ $event->venue->name }}@if($event->venue->raw_address) · {{ $event->venue->raw_address }}@endif</p>
                 @endif
                 <p>Участники: {{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : '' }}</p>
-                @if($event->games->isNotEmpty() && $event->type !== \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME)
-                    <p>Игр в программе: {{ $event->games->count() }}</p>
+                @if($event->games->isNotEmpty())
+                    <p>Игры: {{ $event->games->count() }}</p>
                 @endif
                 @if($event->description)<p class="app-category__description">{{ \Illuminate\Support\Str::limit($event->description, 145) }}</p>@endif
                 <a class="button secondary app-category__details" href="{{ $eventUrl }}">Подробнее</a>

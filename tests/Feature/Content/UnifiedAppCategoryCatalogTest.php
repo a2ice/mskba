@@ -315,10 +315,11 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             ->assertDontSee('name="has_mini_games"', false);
         $this->get(route('events.index'))->assertOk()
             ->assertSee('создай своё — пригласи друзей')
-            ->assertSee('С играми в программе')
+            ->assertDontSee('name="has_mini_games"', false)
+            ->assertDontSee('С играми в программе')
             ->assertDontSee('С мини-играми');
         $this->getJson(route('events.index', ['type' => 'training', 'has_mini_games' => 1, 'fragment' => 'count']))
-            ->assertOk()->assertExactJson(['total' => 0]);
+            ->assertOk()->assertExactJson(['total' => 1]);
         $range = ['type' => 'game', 'date_from' => '2026-11-28', 'date_to' => '2026-12-01'];
         $this->get(route('events.index', $range))->assertOk()
             ->assertSee('Прошлая игра диапазона')->assertSee('Текущая игра диапазона')
@@ -328,7 +329,7 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
         $this->get(route('events.index', ['type' => 'training']))->assertOk()
             ->assertSee('<h1 id="events-catalog-title">Тренировки</h1>', false)
             ->assertSee('организуй свою — пригласи друзей')
-            ->assertSee('С играми в программе')
+            ->assertDontSee('name="has_mini_games"', false)
             ->assertSee('Тренировка диапазона')->assertDontSee('Текущая игра диапазона');
         $this->travelBack();
     }

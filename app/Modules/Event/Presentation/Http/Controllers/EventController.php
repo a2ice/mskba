@@ -122,9 +122,9 @@ final class EventController extends Controller
             $outcome = null;
         }
         $venueId = isset($validated['venue_id']) ? (int) $validated['venue_id'] : null;
-        // A standalone game is not a training programme. Ignore stale filter URLs for this category.
-        $showGamesInProgramFilter = $type !== EventTypeEnum::GAME;
-        $hasMiniGames = $showGamesInProgramFilter && (bool) ($validated['has_mini_games'] ?? false);
+        // The catalog filter is retired. Both game and training events can
+        // contain zero or more planned games. Do not silently filter old URLs.
+        $hasMiniGames = false;
         $search = trim((string) ($validated['q'] ?? ''));
 
         $eventItems = $events->handle(
@@ -172,8 +172,6 @@ final class EventController extends Controller
             'outcome' => $outcome,
             'statusFilter' => $statusFilter,
             'venueId' => $venueId,
-            'hasMiniGames' => $hasMiniGames,
-            'showGamesInProgramFilter' => $showGamesInProgramFilter,
             'search' => $search,
             'filterVenues' => Venue::query()
                 ->whereHas('events')

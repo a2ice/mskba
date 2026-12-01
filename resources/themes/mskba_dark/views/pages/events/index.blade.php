@@ -6,7 +6,6 @@
         filled($outcome),
         $statusFilter !== 'not_cancelled',
         filled($venueId),
-        $hasMiniGames,
     ])->filter()->count();
     // A legacy game_training filter may still be opened by an old link, but
     // its Create action must lead to a currently supported event type.
@@ -72,7 +71,6 @@
         @if(filled($outcome))<input type="hidden" name="outcome" value="{{ $outcome }}">@endif
         @if($statusFilter !== 'not_cancelled')<input type="hidden" name="status" value="{{ $statusFilter }}">@endif
         @if(filled($venueId))<input type="hidden" name="venue_id" value="{{ $venueId }}">@endif
-        @if($hasMiniGames)<input type="hidden" name="has_mini_games" value="1">@endif
         <input type="hidden" name="view" value="{{ $currentView === 'cards' ? '' : $currentView }}" data-default-category-view-input @disabled($currentView === 'cards')>
     </form>
     <span class="catalog-toolbar events-catalog-filters__toolbar catalog-card event-catalog-card catalog-card__title default-category__compat-label" aria-hidden="true"></span>

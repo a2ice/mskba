@@ -68,9 +68,9 @@
             <p><i class="ti ti-users" aria-hidden="true"></i><span>{{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : ' / ∞' }} участников</span></p>
         </div>
 
-        @if($event->type !== EventTypeEnum::GAME && $event->games->isNotEmpty())
+        @if($event->games->isNotEmpty())
             <div class="event-category-item__mini-games">
-                <strong><i class="ti ti-device-gamepad-2" aria-hidden="true"></i>Игр в программе: {{ $event->games->count() }}</strong>
+                <strong><i class="ti ti-device-gamepad-2" aria-hidden="true"></i>Игры: {{ $event->games->count() }}</strong>
                 @if($mode === 'card')
                     @foreach($event->games->take(2) as $game)
                         <span>{{ $game->title ?: 'Игра #'.$game->id }}</span>
