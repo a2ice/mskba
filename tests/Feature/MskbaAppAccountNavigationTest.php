@@ -311,9 +311,8 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertSame(['Команды', 'Мероприятия', 'Лиги'], $this->childLabels());
         $roleGroup = $this->roleItem();
         $this->assertSame(route('account.roles'), $roleGroup['url']);
-        $this->assertSame(['Все роли', 'Игрок'], array_column($roleGroup['children'], 'label'));
-        $this->assertSame(route('account.roles'), $roleGroup['children'][0]['url']);
-        $this->assertSame(route('account.participation-role', ['role' => 'player']), $roleGroup['children'][1]['url']);
+        $this->assertSame(['Игрок'], array_column($roleGroup['children'], 'label'));
+        $this->assertSame(route('account.participation-role', ['role' => 'player']), $roleGroup['children'][0]['url']);
 
         $this->get(route('play-intents.mine'))->assertOk()
             ->assertSee('aria-current="page"', false);
@@ -366,13 +365,12 @@ final class MskbaAppAccountNavigationTest extends TestCase
 
         $this->assertSame(route('account.roles'), $roles['url']);
         $this->assertTrue($roles['active']);
-        $this->assertSame(['Все роли', 'Игрок', 'Тренер'], array_column($roles['children'], 'label'));
+        $this->assertSame(['Игрок', 'Тренер'], array_column($roles['children'], 'label'));
         $this->assertSame([
-            route('account.roles'),
             route('account.participation-role', ['role' => 'player']),
             route('account.participation-role', ['role' => 'coach']),
         ], array_column($roles['children'], 'url'));
-        $this->assertSame([false, true, false], array_column($roles['children'], 'active'));
+        $this->assertSame([true, false], array_column($roles['children'], 'active'));
         $this->assertNull($items->firstWhere('label', 'Игрок'));
         $this->assertNull($items->firstWhere('label', 'Тренер'));
         $this->assertSame(['Дашборд', 'Профиль', 'Участие', 'Спортивная форма'], array_slice($items->pluck('label')->all(), 0, 4));
@@ -395,7 +393,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertSame(3, $xpath->query('//details[summary[@aria-label="Подразделы: Профиль"]][@open]')->length);
     }
 
-    public function test_roles_index_highlights_all_roles_inside_expanded_group(): void
+    public function test_roles_index_highlights_parent_link_without_duplicate_child(): void
     {
         $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
         $this->giveRole($user, UserParticipationRoleEnum::PLAYER);
@@ -403,12 +401,14 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $items = collect(app(MenuResolver::class)->resolve('account'));
         $roles = $this->roleItem();
         $this->assertTrue($roles['active']);
-        $this->assertTrue($roles['children'][0]['active']);
-        $this->assertFalse($roles['children'][1]['active']);
+        $this->assertTrue($roles['current']);
+        $this->assertFalse($roles['children'][0]['active']);
+        $this->assertNotContains(route('account.roles'), array_column($roles['children'], 'url'));
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
-        $this->assertSame(3, $xpath->query('//a[@href="'.route('account.roles').'"][@aria-current="page"]')->length);
+        $this->assertSame(3, $xpath->query('//a[contains(@class,"app-account-nav__parent-link")][@href="'.route('account.roles').'"][@aria-current="page"]')->length);
+        $this->assertSame(0, $xpath->query('//details[summary[@aria-label="Подразделы: Роли в проекте"]]//a[@href="'.route('account.roles').'"]')->length);
         $this->assertSame(3, $xpath->query('//details[summary[@aria-label="Подразделы: Роли в проекте"]][@open]')->length);
         $this->get(route('account.roles.overview'))->assertRedirect(route('account.roles'));
     }
@@ -470,8 +470,8 @@ final class MskbaAppAccountNavigationTest extends TestCase
             $this->actingAs($user)->get(route('account'))->assertOk();
             $this->assertSame([...$expected, 'Лиги'], $this->childLabels());
             $roleGroup = $this->roleItem();
-            $this->assertSame(['Все роли', UserParticipationRoleEnum::from($role)->label()], array_column($roleGroup['children'], 'label'));
-            $this->assertSame(route('account.participation-role', ['role' => $role]), $roleGroup['children'][1]['url']);
+            $this->assertSame([UserParticipationRoleEnum::from($role)->label()], array_column($roleGroup['children'], 'label'));
+            $this->assertSame(route('account.participation-role', ['role' => $role]), $roleGroup['children'][0]['url']);
         }
     }
 
