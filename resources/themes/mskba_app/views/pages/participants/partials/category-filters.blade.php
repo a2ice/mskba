@@ -1,5 +1,5 @@
 <form id="participants-category-filter-{{ $scope ?? 'desktop' }}"
-      class="app-category__filters" method="GET" action="{{ url()- @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset>current() }}"
+      class="app-category__filters" method="GET" action="{{ url()->current() }}" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset
       @if(($scope ?? '') === 'mobile') data-participant-catalog-filters @endif>
     @if(($categoryView ?? 'cards') === 'list')
         <input type="hidden" name="view" value="list">

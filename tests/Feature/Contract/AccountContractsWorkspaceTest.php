@@ -90,6 +90,7 @@ final class AccountContractsWorkspaceTest extends TestCase
                 'status' => \App\Modules\Venue\Domain\Enums\VenueOwnershipClaimStatusEnum::PENDING,
                 'active_marker' => true,
                 'submitted_at' => now(),
+                'evidence' => 'Тестовое основание управления площадкой',
             ]);
         }
 
