@@ -1,3 +1,5 @@
+import { readCatalogCount, renderCatalogCount } from './catalog-count-value.js';
+
 // Shared mobile dock: one overlay and one focus trap for Play, Menu and contextual filters.
 const dock = document.querySelector('[data-app-mobile-primary]');
 
@@ -125,12 +127,12 @@ if (dock) {
             ? (/^\d+$/.test(explicit) ? explicit : null)
             : (text.match(/(?:^|\D)(\d[\d\s]*)\s*$/u)?.[1]?.replace(/\s/g, '') ?? null);
         const pending = activeForm?.querySelector('[data-catalog-preview-value]');
-        if (filterResultValue) filterResultValue.textContent = pending?.textContent ?? numeric ?? '—';
+        renderCatalogCount(filterResultValue, readCatalogCount(pending) ?? numeric ?? '—');
     };
 
     document.addEventListener('mskba:catalog-preview-count', event => {
         if (filterResultValue && event.target === activeForm) {
-            filterResultValue.textContent = event.detail.value;
+            renderCatalogCount(filterResultValue, event.detail.value);
         }
     });
 
