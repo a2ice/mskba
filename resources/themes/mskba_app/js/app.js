@@ -86,6 +86,8 @@ import '../css/player-profile-workspace.css';
 import './account-favorites.js';
 import './venue-favorites.js';
 import './venue-catalog.js';
+import '../../../js/components/compact-date-range.js';
+import '../../../css/compact-date-range.css';
 import './catalog-filter-preview.js';
 import '../css/catalog-count-value.css';
 import './catalog-sticky-toolbar.js';

@@ -1,11 +1,8 @@
 @php
-    $title = 'Мероприятия';
+    $title = $catalogTitle;
     $currentView = in_array(request('view'), ['list', 'map'], true) ? request('view') : 'cards';
     $activeFilterCount = collect([
-        $period === 'past',
-        filled($typeFilter),
-        filled($dateFrom),
-        filled($dateTo),
+        $customDates,
         filled($outcome),
         $statusFilter !== 'not_cancelled',
         filled($venueId),
@@ -41,6 +38,8 @@
 
 @extends('theme::layouts.default-category', [
     'title' => $title,
+    'categoryDescription' => $catalogDescription,
+    'sidebarNavigationTitle' => 'Мероприятия',
     'categoryId' => 'events',
     'categoryClass' => 'events-category-catalog',
     'currentView' => $currentView,
@@ -68,7 +67,6 @@
             <input type="search" name="q" value="{{ $search }}" placeholder="Название, описание или площадка" form="event-catalog-filter-form" data-default-category-search>
         </label>
         @if(filled($typeFilter))<input type="hidden" name="type" value="{{ $typeFilter }}">@endif
-        @if($period === 'past')<input type="hidden" name="period" value="past">@endif
         @if(filled($dateFrom))<input type="hidden" name="date_from" value="{{ $dateFrom }}">@endif
         @if(filled($dateTo))<input type="hidden" name="date_to" value="{{ $dateTo }}">@endif
         @if(filled($outcome))<input type="hidden" name="outcome" value="{{ $outcome }}">@endif

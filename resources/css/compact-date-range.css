@@ -1,0 +1,20 @@
+/* Compact reusable period control; native input remains the interactive surface. */
+.mskba-date-range { display:grid; gap:6px; min-width:0; }
+.mskba-date-range__title { font-size:13px; font-weight:600; }
+.mskba-date-range__row { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:5px; min-width:0; }
+.mskba-date-range .mskba-date-range__endpoint { position:relative; min-width:0; margin:0; display:block; font-size:13px; font-weight:500; text-align:center; }
+.mskba-date-range__endpoint > [data-date-range-label] { display:none; }
+.mskba-date-range__endpoint > input { width:100%; min-width:0; }
+.mskba-date-range.is-enhanced .mskba-date-range__endpoint {
+    min-height:36px; display:grid; place-items:center;
+    padding:6px 3px; border:1px solid var(--control-line, var(--bs-border-color, currentColor));
+    border-radius:var(--radius-control, 8px); background:var(--field, transparent);
+    color:var(--text, inherit); cursor:pointer;
+}
+.mskba-date-range.is-enhanced .mskba-date-range__endpoint > [data-date-range-label] { display:block; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.mskba-date-range.is-enhanced .mskba-date-range__endpoint > input {
+    position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; padding:0; margin:0; cursor:pointer;
+}
+.mskba-date-range__endpoint:focus-within { outline:2px solid var(--accent, currentColor); outline-offset:2px; }
+.mskba-date-range__separator { color:var(--muted, inherit); }
+@media(max-width:380px) { .mskba-date-range .mskba-date-range__endpoint { font-size:12px; } }
