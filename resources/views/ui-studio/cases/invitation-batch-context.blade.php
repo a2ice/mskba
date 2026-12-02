@@ -27,7 +27,7 @@
         @if($key==='new')<div class="field-group"><label for="context-name">Как к вам обращаться?</label><input id="context-name" maxlength="80" autocomplete="off" required></div><label class="check-label"><input type="checkbox" required data-context-consent><span>Согласен на обработку персональных данных (демонстрация)</span></label>@endif
         <div class="actions">
             @if($action)<button type="button" class="button primary" @if($next) data-context-next="{{ $next }}" @else data-preview-label="{{ $action }}" @endif>{{ $action }}</button>@endif
-            @if($admin && $key==='normal')<button type="button" class="button secondary" data-context-next="declined">Отказаться</button>@endif
+            @if($admin && $key==='normal')<button type="button" class="button secondary" data-context-next="account" data-context-intent="decline">Отказаться</button>@endif
             @if($admin && $key==='account')<button type="button" class="button secondary" data-context-next="new">Нет, создать аккаунт</button>@endif
             @if($key!=='normal')<button type="button" class="button ghost" data-context-next="normal">К началу демо</button>@endif
         </div>

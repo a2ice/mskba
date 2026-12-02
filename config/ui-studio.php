@@ -12,7 +12,7 @@ return [
         'invitation-catalog' => [
             'title' => 'Личный кабинет — Приглашения',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-catalog.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -30,7 +30,7 @@ return [
         'connection-catalog' => [
             'title' => 'Личный кабинет — Мои связи',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/connection-catalog.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -48,7 +48,7 @@ return [
         'invitation-create' => [
             'title' => 'Создание приглашения',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-create.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -63,7 +63,7 @@ return [
         'invitation-private-chat' => [
             'title' => 'Сообщения — личное приглашение',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-private-chat.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -80,7 +80,7 @@ return [
         'invitation-admin-context' => [
             'title' => 'Приглашение — административный контекст',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-admin-context.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-context.blade.php',
@@ -96,7 +96,7 @@ return [
         'invitation-telegram-context' => [
             'title' => 'Мероприятие — переход из Telegram',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-telegram-context.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-context.blade.php',

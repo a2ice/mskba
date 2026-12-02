@@ -36,7 +36,7 @@
                     <div class="field-group" data-create-user><label for="invite-user">Пользователь</label><span class="select-control"><select id="invite-user"><option value="">Выберите пользователя</option><option>Алексей</option><option>Мария</option></select>@include('account.partials.native-select-chevron')</span></div>
                     <div class="field-group" data-create-email hidden><label for="invite-email">Email адресата</label><input id="invite-email" type="email" placeholder="name@example.test" autocomplete="off"></div>
                     <p class="muted" data-create-link hidden>Открытая ссылка не подтверждает личность или принадлежность контакта.</p>
-                    <p class="muted" data-create-trust>После принятия личного приглашения вы будете добавлены в доверенные списки друг друга.</p>
+                    <p class="muted" data-create-trust>Приглашение к личной связи.</p>
                     <div class="field-group"><label for="invite-comment">Сообщение (необязательно)</label><textarea id="invite-comment" rows="3" maxlength="1000"></textarea></div>
                     <p class="invitation-batch__error" role="alert" data-create-error hidden></p>
                     <div class="actions"><button type="button" class="button primary" data-create-submit>Создать приглашение</button><button type="button" class="button secondary" data-preview-label="Вернуться в Мои связи">Отмена</button></div>
@@ -44,7 +44,7 @@
                 <section class="panel invitation-batch__panel" data-create-result hidden><h2 tabindex="-1">Приглашение создано</h2><p>Демонстрация результата. Реальная отправка не выполнялась.</p><div class="actions"><button class="button primary" type="button" data-preview-label="Открыть приглашение">Открыть приглашение</button><button class="button secondary" type="button" data-create-reset>Создать ещё</button></div></section>
             @elseif($kind==='invitation-private-chat')
                 <section class="app-messages app-messages--thread invitation-batch__thread" aria-label="Личное приглашение">
-                    <header class="panel app-messages__thread-header"><button type="button" class="app-messages__back" aria-label="Все сообщения" data-preview-label="Все сообщения"><svg aria-hidden="true"><use href="#arrow"/></svg></button><span class="app-messages__avatar" aria-hidden="true"><svg><use href="#message"/></svg></span><div class="app-messages__thread-contact"><h2>Алексей</h2><p>Личное приглашение · Вечерняя игра</p></div></header>
+                    <header class="panel app-messages__thread-header"><button type="button" class="app-messages__back" aria-label="Все сообщения" data-preview-label="Все сообщения"><svg aria-hidden="true"><use href="#arrow"/></svg></button><span class="app-messages__avatar" aria-hidden="true"><svg><use href="#message"/></svg></span><div class="app-messages__thread-contact"><h2>{{ $fixtureState === 'anonymous' ? 'Личное приглашение' : 'Алексей' }}</h2><p>{{ $fixtureState === 'anonymous' ? 'Требуется подтверждение личности' : 'Личное приглашение · Вечерняя игра' }}</p></div></header>
                     <div class="panel app-messages__chat-log" role="region" aria-label="История переписки" tabindex="0"><div class="app-messages__history" role="log" data-chat-log>
                     @if($fixtureState === 'anonymous')
                         <p class="muted">Переписка доступна только после подтверждения личности адресата. Принимать приглашение для этого не обязательно.</p>
