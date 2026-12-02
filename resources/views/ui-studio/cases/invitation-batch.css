@@ -24,3 +24,6 @@
 .invitation-batch__dialog .mskba-modal__body{padding:16px 20px}
 @media(max-width:900px){.invitation-batch__nav{display:none}.invitation-batch .app-account-layout{display:block}}
 @media(max-width:640px){.invitation-batch{padding-block:24px 40px;gap:16px}.invitation-batch__panel{padding:16px}.invitation-batch__collection .account-collection__filters{grid-template-columns:minmax(0,1fr)}.invitation-batch__panel .actions>.button{width:100%}.invitation-batch__dialog .actions>.button{flex:1}.invitation-batch__panel .actions{gap:8px}}
+
+/* Candidate-local target size; no change to shared account chat styles. */
+.invitation-batch__thread .app-messages__thread-header .app-messages__back{width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0}
