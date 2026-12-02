@@ -74,7 +74,7 @@
             'error' => ['Не удалось выполнить действие', 'На мероприятие больше нет свободных мест. Участие не подтверждено.', 'error'],
         ] as $resultState => [$heading, $description, $tone])
             <div data-invitation-state="{{ $resultState }}" @if($tone) data-result-tone="{{ $tone }}" @endif hidden>
-                <h2 tabindex="-1">{{ $heading }}</h2>
+                <h2 tabindex="-1" data-invitation-result-heading>{{ $heading }}</h2>
                 <p @if($resultState === 'error') role="alert" @else role="status" @endif>{{ $description }}</p>
                 @if($resultState === 'accepted')
                     <button type="button" class="button primary" data-invitation-preview-action="Открытие мероприятия">Перейти к мероприятию</button>

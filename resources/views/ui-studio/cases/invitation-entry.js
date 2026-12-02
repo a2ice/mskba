@@ -24,7 +24,10 @@
         firstSteps.hidden = state !== 'accepted' || !newAccount;
         note.hidden = true;
         const active = panels.find(panel => !panel.hidden);
-        if (focus) (active?.querySelector('h2') || mainHeading).focus();
+        const resultHeading = active?.querySelector('[data-invitation-result-heading]');
+        mainHeading.textContent = resultHeading?.textContent.trim() || 'Вы получили приглашение';
+        root.querySelectorAll('[data-invitation-result-heading]').forEach(heading => { heading.hidden = true; });
+        if (focus) (resultHeading ? mainHeading : (active?.querySelector('h2') || mainHeading)).focus();
     };
     const resume = () => show({accept:'accepted', decline:'declined', maybe:'maybe'}[intent] || 'error');
     root.addEventListener('click', event => {
