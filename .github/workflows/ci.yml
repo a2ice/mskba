@@ -66,6 +66,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate epic continuation pilot contract
+        run: python3 -m unittest discover -s scripts -p 'test_epic_agent_pilot.py'
+
       - name: Detect Composer changes in this dev push
         id: composer_change
         if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
@@ -1037,3 +1040,12 @@ jobs:
             echo '=== SSH LOGS (REDACTED) ==='
             journalctl -u ssh --since '2 hours ago' --no-pager -n 80 2>/dev/null | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/[IP]/g; s/(user |for )[^ ]+/(user )REDACTED/g' | tail -60 || true
             echo 'READ-ONLY SSH DIAGNOSTICS COMPLETE'
+
+  # Opt-in, one deployed SHA, dev only. No production credentials are passed.
+  continue_epic_pilot:
+    needs: [test, deploy_dev]
+    if: >-
+      ${{ github.repository == 'a2ice/mskba' && github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.deploy_dev.result == 'success' && vars.MSKBA_EPIC_AGENT_ENABLED == 'true' && vars.MSKBA_EPIC_AGENT_DEPLOY_SHA == github.sha && github.run_attempt == 1 }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/epic-continuation.yml

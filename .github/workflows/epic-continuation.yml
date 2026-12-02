@@ -1,0 +1,133 @@
+name: Epic continuation pilot
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A durable, fixed branch lease is also required; workflow concurrency alone
+# does not prevent duplicate manual dispatches after a previous run ends.
+concurrency:
+  group: mskba-epic-continuation-pilot
+  cancel-in-progress: false
+
+jobs:
+  reserve:
+    if: >-
+      ${{ github.repository == 'a2ice/mskba' && github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.MSKBA_EPIC_AGENT_ENABLED == 'true' && vars.MSKBA_EPIC_AGENT_DEPLOY_SHA == github.sha && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    environment: epic-agent-publisher
+    timeout-minutes: 3
+    outputs:
+      reserved: ${{ steps.reserve.outputs.reserved }}
+    steps:
+      - name: Reserve one scoped task
+        id: reserve
+        env:
+          GH_TOKEN: ${{ secrets.MSKBA_EPIC_PUBLISH_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'reserved=false' >> "$GITHUB_OUTPUT"
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Dedicated publisher credential is not configured.'
+            exit 1
+          fi
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          repo=a2ice/mskba
+          ref=refs/heads/agent/1202-qa-matrix
+          current=$(gh api "repos/$repo/git/ref/heads/dev" --jq .object.sha)
+          if [[ "$current" != "$EXPECTED_SHA" ]]; then
+            echo 'A newer dev revision exists; do not start a stale task.'
+            exit 0
+          fi
+          for issue in 1202 1204 1221; do
+            if [[ "$(gh api "repos/$repo/issues/$issue" --jq .state)" != open ]]; then
+              echo "Required issue #$issue is not open; pilot stopped."
+              exit 0
+            fi
+          done
+          existing=$(gh api "repos/$repo/git/matching-refs/heads/agent/1202-qa-matrix" --jq 'map(select(.ref == "refs/heads/agent/1202-qa-matrix")) | length')
+          if [[ "$existing" != 0 ]]; then
+            echo 'Task already reserved. Never repeat an agent call automatically.'
+            exit 0
+          fi
+          gh api --method POST "repos/$repo/git/refs" -f ref="$ref" -f sha="$EXPECTED_SHA" >/dev/null
+          echo 'reserved=true' >> "$GITHUB_OUTPUT"
+
+  codex:
+    needs: reserve
+    if: needs.reserve.outputs.reserved == 'true'
+    runs-on: ubuntu-latest
+    environment: epic-agent-codex
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      document: ${{ steps.agent.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check dedicated agent credential
+        env:
+          AGENT_KEY: ${{ secrets.MSKBA_CODEX_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$AGENT_KEY" ]]; then
+            echo '::error::Dedicated Codex credential is not configured; no model request made.'
+            exit 1
+          fi
+      # Keep the agent last in this job. No publishing token or deployment
+      # environment is available to this read-only model.
+      - name: Generate the scoped QA document
+        id: agent
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec
+        with:
+          openai-api-key: ${{ secrets.MSKBA_CODEX_API_KEY }}
+          safety-strategy: drop-sudo
+          permission-profile: ":read-only"
+          prompt-file: docs/project/epic-agent/1202-pilot-prompt.md
+          output-schema: '{"type":"object","properties":{"document":{"type":"string"}},"required":["document"],"additionalProperties":false}'
+
+  publish:
+    needs: [reserve, codex]
+    if: needs.reserve.outputs.reserved == 'true' && needs.codex.result == 'success'
+    runs-on: ubuntu-latest
+    environment: epic-agent-publisher
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate untrusted model output as data only
+        env:
+          AGENT_OUTPUT: ${{ needs.codex.outputs.document }}
+        run: python3 scripts/epic_agent_pilot.py "$RUNNER_TEMP/epic-pilot-content.json"
+      - name: Publish one fixed Markdown file and draft PR
+        env:
+          GH_TOKEN: ${{ secrets.MSKBA_EPIC_PUBLISH_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_TOKEN" ]]
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          repo=a2ice/mskba
+          branch=agent/1202-qa-matrix
+          path=docs/project/epic-1202-event-acceptance-test-matrix.md
+          [[ "$(gh api "repos/$repo/git/ref/heads/dev" --jq .object.sha)" == "$EXPECTED_SHA" ]]
+          [[ "$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)" == "$EXPECTED_SHA" ]]
+          for issue in 1202 1204 1221; do
+            [[ "$(gh api "repos/$repo/issues/$issue" --jq .state)" == open ]]
+          done
+          gh api --method PUT "repos/$repo/contents/$path" --input "$RUNNER_TEMP/epic-pilot-content.json" --jq .commit.sha
+          gh pr create --repo "$repo" --base dev --head "$branch" --draft \
+            --title "[#1204] Agent pilot: invitation E2E acceptance matrix" \
+            --body "Refs #1202, #1204, #1221. Generated in a read-only Codex job after a successful dev deployment. Review required; no automatic merge. This document is a proposal, not test execution evidence."
