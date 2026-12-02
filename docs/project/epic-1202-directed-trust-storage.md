@@ -14,3 +14,5 @@ Before activation:
 - Reuse the established game_invitation_threads/game_invitation_recipients context instead of duplicating it. Game/team context trust policy remains distinct from the agreed event-organizer acceptance policy.
 
 No active business behavior is delivered by this PR alone.
+
+The production AdminForceDeleteUserHandler rejects unknown references even if the FK would cascade. The explicit UserForceDeletionPreflight plan now classifies trust edges and dependent provenance as disposable social data, and allows only the verified SET NULL actor FK for provenance belonging to unrelated edges. Real handler tests cover both directions and unrelated-event retention/anonymization on SQLite and PostgreSQL CI; no changes to protected business references. Free-text reasons must not contain personal identifying information before activating writers.

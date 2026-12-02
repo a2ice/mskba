@@ -3,6 +3,9 @@
 namespace Tests\Feature\Identity;
 
 use App\Modules\Identity\Application\Services\UserConnectionAccessService;
+use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserTrustConnection;
 use Illuminate\Database\QueryException;
@@ -94,6 +97,39 @@ final class UserTrustConnectionStorageTest extends TestCase
         DB::table('users')->where('id', $a->id)->delete();
         $this->assertDatabaseMissing('user_trust_connections', ['id' => $connection->id]);
         $this->assertDatabaseMissing('user_trust_connection_events', ['connection_id' => $connection->id]);
+    }
+
+    public function test_real_force_deletion_removes_only_target_edges_and_anonymizes_unrelated_actor(): void
+    {
+        $admin = User::factory()->create([
+            'username' => 'trust_admin',
+            'password' => 'Secret#pass123',
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => UserStatusEnum::CONFIRMED,
+        ]);
+        $target = User::factory()->create(['username' => 'trust_deleted_user']);
+        [$other, $third] = User::factory()->count(2)->create()->all();
+        $outgoing = $this->connection($target, $other);
+        $incoming = $this->connection($other, $target);
+        $unrelated = $this->connection($other, $third);
+        $this->record($outgoing, 'event:42');
+        $this->record($incoming, 'event:43');
+        $this->record($unrelated, 'event:44');
+        $unrelated->events()->update(['actor_user_id' => $target->id]);
+
+        $target->delete();
+        app(AdminForceDeleteUserHandler::class)->handle(
+            $admin, $target->id, $target->username, 'Secret#pass123', 'Проверка удаления доверенных связей.',
+        );
+
+        $this->assertNull(User::withTrashed()->find($target->id));
+        $this->assertDatabaseMissing('user_trust_connections', ['id' => $outgoing->id]);
+        $this->assertDatabaseMissing('user_trust_connections', ['id' => $incoming->id]);
+        $this->assertDatabaseMissing('user_trust_connection_events', ['connection_id' => $outgoing->id]);
+        $this->assertDatabaseHas('user_trust_connections', ['id' => $unrelated->id]);
+        $this->assertDatabaseHas('user_trust_connection_events', [
+            'connection_id' => $unrelated->id, 'actor_user_id' => null,
+        ]);
     }
 
     public function test_storage_does_not_activate_privacy_access_yet(): void

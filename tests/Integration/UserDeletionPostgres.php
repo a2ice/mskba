@@ -45,6 +45,29 @@ $contact = $target->contacts()->create([
     'value' => 'ci-deletion-target@example.org',
     'verified_at' => now(),
 ]);
+// Exercise trust deletion via the real production handler, not a raw FK cascade.
+$other = User::factory()->create(['username' => 'ci_trust_other']);
+$third = User::factory()->create(['username' => 'ci_trust_third']);
+$edge = static function (User $owner, User $trusted): int {
+    return DB::table('user_trust_connections')->insertGetId([
+        'owner_user_id' => $owner->id, 'trusted_user_id' => $trusted->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+};
+$record = static function (int $connection, User $actor): int {
+    return DB::table('user_trust_connection_events')->insertGetId([
+        'connection_id' => $connection, 'actor_user_id' => $actor->id,
+        'action' => 'granted', 'event_key' => 'fixture:1',
+        'source_type' => 'event_invitation', 'source_id' => 42,
+        'reason' => 'Acceptance', 'occurred_at' => now(),
+    ]);
+};
+$outgoing = $edge($target, $other);
+$incoming = $edge($other, $target);
+$unrelated = $edge($other, $third);
+$record($outgoing, $target);
+$record($incoming, $other);
+$unrelatedEvent = $record($unrelated, $target);
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
@@ -72,6 +95,10 @@ try {
 $handler->handle($admin, $target->id, $target->username, 'Secret#pass123', 'Проверка полного удаления.');
 $assert(User::withTrashed()->find($target->id) === null, 'target was not physically removed');
 $assert(! DB::table('contacts')->where('id', $contact->id)->exists(), 'target contact was not physically removed');
+$assert(! DB::table('user_trust_connections')->whereIn('id', [$outgoing, $incoming])->exists(), 'target trust directions were not deleted');
+$assert(! DB::table('user_trust_connection_events')->whereIn('connection_id', [$outgoing, $incoming])->exists(), 'target trust history was not deleted');
+$assert(DB::table('user_trust_connections')->where('id', $unrelated)->exists(), 'unrelated trust was deleted');
+$assert(DB::table('user_trust_connection_events')->where('id', $unrelatedEvent)->whereNull('actor_user_id')->exists(), 'unrelated trust provenance was not preserved/anonymized');
 foreach (['ci_deletion_target', 'ci_deletion_nickname'] as $identifier) {
     $assert(DB::table('reserved_usernames')->where('identifier', $identifier)->exists(), 'identifier not reserved: '.$identifier);
     try {

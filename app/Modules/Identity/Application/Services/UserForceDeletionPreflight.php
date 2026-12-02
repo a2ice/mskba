@@ -44,6 +44,13 @@ final class UserForceDeletionPreflight
         $plan['user_privacy_setting_allowed_users'] = $this->ids(DB::table('user_privacy_setting_allowed_users')
             ->whereIn('privacy_setting_id', $plan['user_privacy_settings'])->orWhere('allowed_user_id', $id));
 
+        // Trust is revocable social data, not a financial or contractual
+        // obligation. Explicitly delete both directions and their history.
+        $plan['user_trust_connections'] = $this->ids(DB::table('user_trust_connections')
+            ->where(fn (Builder $q) => $q->where('owner_user_id', $id)->orWhere('trusted_user_id', $id)));
+        $plan['user_trust_connection_events'] = $this->ids(DB::table('user_trust_connection_events')
+            ->whereIn('connection_id', $plan['user_trust_connections']));
+
         $plan['contacts'] = $this->ids(DB::table('contacts')
             ->whereIn('contactable_type', ['user', User::class])->where('contactable_id', $id));
         $plan['contact_verifications'] = $this->ids(DB::table('contact_verifications')
@@ -67,6 +74,7 @@ final class UserForceDeletionPreflight
             : 'main';
         $tables = Schema::getTableListing($schema, false);
         foreach ($tables as $table) {
+            $retainedTrustActor = false;
             foreach (Schema::getForeignKeys($table) as $foreign) {
                 $parent = $foreign['foreign_table'];
                 $parentIds = $parent === 'actors' ? $actors : ($plan[$parent] ?? []);
@@ -82,6 +90,12 @@ final class UserForceDeletionPreflight
                     && strtolower((string) $foreign['on_delete']) === 'set null') {
                     continue;
                 }
+                if ($parent === 'users' && $table === 'user_trust_connection_events'
+                    && $column === 'actor_user_id' && strtolower((string) $foreign['on_delete']) === 'set null') {
+                    // Preserve unrelated edges' history without the deleted actor.
+                    $retainedTrustActor = true;
+                    continue;
+                }
                 if ($parent === 'actors' && $table === 'audit_logs' && $column === 'actor_id') {
                     continue;
                 }
@@ -94,7 +108,8 @@ final class UserForceDeletionPreflight
                 if ($table !== 'audit_logs'
                     && ($column === 'user_id' || str_ends_with($column, '_user_id'))
                     && ! in_array($column, ['telegram_user_id', 'vk_user_id'], true)
-                    && ! ($column === 'user_id' && in_array($table, ['actors', 'acquisition_visits'], true))) {
+                    && ! ($column === 'user_id' && in_array($table, ['actors', 'acquisition_visits'], true))
+                    && ! ($column === 'actor_user_id' && $retainedTrustActor)) {
                     $this->assertNoUnplannedRows($table, DB::table($table)->where($column, $id), $plan);
                 }
                 if ($table !== 'audit_logs' && $actors !== []
