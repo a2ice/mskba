@@ -43,40 +43,41 @@ trait ManagesUserPrivacySettings
                         auth('web')->user(), $this->getRecord(), $resolveType($arguments),
                     );
                 })
-                ->schema([
-                    Hidden::make('version')->required(),
-                    Select::make('visibility')
-                        ->label('Доступ')
-                        ->options(function (array $arguments) use ($resolveType): array {
-                            $type = $resolveType($arguments);
+                ->schema(function (array $arguments) use ($resolveType): array {
+                    $type = $resolveType($arguments);
+                    $options = collect(Visibility::cases())
+                        ->filter(fn (Visibility $mode): bool => $mode !== Visibility::MY_CONNECTIONS || in_array($type, [Type::MESSAGES, Type::GROUP_INVITATIONS], true))
+                        ->mapWithKeys(fn (Visibility $mode): array => [$mode->value => $mode->label()])->all();
 
-                            return collect(Visibility::cases())
-                                ->filter(fn (Visibility $mode): bool => $mode !== Visibility::MY_CONNECTIONS || in_array($type, [Type::MESSAGES, Type::GROUP_INVITATIONS], true))
-                                ->mapWithKeys(fn (Visibility $mode): array => [$mode->value => $mode->label()])->all();
-                        })
-                        ->required(),
-                    Select::make('allowed_user_ids')
-                        ->label('Выбранные пользователи')
-                        ->helperText('Список применяется только при соответствующем режиме доступа.')
-                        ->multiple()
-                        ->searchable()
-                        ->getSearchResultsUsing(function (string $search) use ($visible): array {
-                            abort_unless($visible(), 403);
+                    return [
+                        Hidden::make('version')->required(),
+                        Select::make('visibility')
+                            ->label('Доступ')
+                            ->options($options)
+                            ->required(),
+                        Select::make('allowed_user_ids')
+                            ->label('Выбранные пользователи')
+                            ->helperText('Список применяется только при соответствующем режиме доступа.')
+                            ->multiple()
+                            ->searchable()
+                            ->getSearchResultsUsing(function (string $search) use ($visible): array {
+                                abort_unless($visible(), 403);
 
-                            return User::query()
-                                ->whereNull('canonical_user_id')
-                                ->where('status', '!=', UserStatusEnum::BLOCKED->value)
-                                ->where('id', '!=', $this->getRecord()->canonical()->id)
-                                ->where('username', 'like', '%'.$search.'%')
-                                ->orderBy('username')->limit(30)->pluck('username', 'id')->all();
-                        })
-                        ->getOptionLabelsUsing(function (array $values) use ($visible): array {
-                            abort_unless($visible(), 403);
+                                return User::query()
+                                    ->whereNull('canonical_user_id')
+                                    ->where('status', '!=', UserStatusEnum::BLOCKED->value)
+                                    ->where('id', '!=', $this->getRecord()->canonical()->id)
+                                    ->where('username', 'like', '%'.$search.'%')
+                                    ->orderBy('username')->limit(30)->pluck('username', 'id')->all();
+                            })
+                            ->getOptionLabelsUsing(function (array $values) use ($visible): array {
+                                abort_unless($visible(), 403);
 
-                            return User::query()->whereIn('id', $values)->pluck('username', 'id')->all();
-                        }),
-                    Textarea::make('reason')->label('Основание изменения')->required()->minLength(10)->maxLength(500),
-                ])
+                                return User::query()->whereIn('id', $values)->pluck('username', 'id')->all();
+                            }),
+                        Textarea::make('reason')->label('Основание изменения')->required()->minLength(10)->maxLength(500),
+                    ];
+                })
                 ->action(function (array $arguments, array $data, Action $action) use ($resolveType, $visible): void {
                     abort_unless($visible(), 403);
                     $visibility = Visibility::tryFrom((string) ($data['visibility'] ?? ''));
