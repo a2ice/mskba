@@ -3,6 +3,7 @@ import { bindRentalInvoiceActions, bindInvoiceIssuanceFields } from '../../../js
 bindRentalInvoiceActions(document);
 document.addEventListener('DOMContentLoaded', () => bindInvoiceIssuanceFields());
 import './mobile-primary-bar.js';
+import './mobile-account-scroll-flip.js';
 import './cookie-consent.js';
 import './features/appearance-preferences.js';
 import './notification-counts.js';

@@ -268,3 +268,17 @@
 @media (prefers-reduced-motion: reduce) {
     .app-mobile-primary__account-flip { animation: none; }
 }
+
+/* JS takes over only on actual document scroll, from the current intro angle. */
+@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .app-mobile-primary__account-flip[data-account-scroll-rotation] {
+        animation: none;
+        transform: rotateY(var(--app-mobile-account-angle, 180deg));
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-mobile-primary__account-flip[data-account-scroll-rotation] {
+        animation: none;
+        transform: rotateY(180deg);
+    }
+}
