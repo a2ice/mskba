@@ -40,6 +40,7 @@
                     <th class="p-3">Настройка</th>
                     <th class="p-3">Значение</th>
                     <th class="p-3">Дополнительные условия</th>
+                    <th class="p-3">Действия</th>
                 </tr></thead>
                 <tbody>
                     @foreach(UserPrivacySettingTypeEnum::cases() as $type)
@@ -66,6 +67,9 @@
                                 @if($visibility === UserPrivacyVisibilityEnum::EVERYONE && $type->requiresDistributionConsent() && $consents->isEnforcedFor($target))
                                     <div class="text-sm">{{ $consents->allows($target, $type) && !$consents->requiresSetup($target) ? 'Согласие на этот тип зафиксировано' : 'Публичный доступ ограничен согласием или незавершённой настройкой' }}</div>
                                 @endif
+                            </td>
+                            <td data-label="Действия">
+                                <x-filament::button size="sm" type="button" color="gray" wire:click="mountAction('editPrivacySetting', { type: '{{ $type->value }}' })">Изменить</x-filament::button>
                             </td>
                         </tr>
                     @endforeach
