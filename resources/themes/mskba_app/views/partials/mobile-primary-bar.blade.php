@@ -132,11 +132,7 @@
             <svg aria-hidden="true"><use href="#pin"/></svg>
             <span>Площадки</span>
         </a>
-        <a class="app-mobile-primary__action app-mobile-primary__action--home"
-           href="{{ route('welcome') }}" aria-label="На главную"
-           @if (request()->routeIs('welcome')) aria-current="page" @endif>
-            <span class="app-mobile-primary__home-mark" aria-hidden="true"></span>
-        </a>
+        @include('theme::partials.mobile-account-button', ['dockUser' => auth()->user()])
 
         <button class="app-mobile-primary__action app-mobile-primary__action--menu"
                 type="button" data-app-mobile-primary-toggle

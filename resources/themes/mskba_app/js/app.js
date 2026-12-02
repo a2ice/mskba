@@ -14,7 +14,14 @@ initActionToasts();
 import './operator-presence.js';
 import './context-bar.js';
 import './context-dialogs.js';
+import './help-launcher-position.js';
 import './help-launcher-intro.js';
+import './help-launcher-preferences.js';
+document.querySelectorAll('[data-mobile-account-avatar]').forEach(image => {
+    const fallback = () => { image.hidden = true; };
+    image.addEventListener('error', fallback, { once: true });
+    if (image.complete && !image.naturalWidth) fallback();
+});
 import './privacy-distribution.js';
 import '../../mskba_dark/js/features/account-privacy.js';
 import '../css/account-privacy-settings.css';

@@ -56,6 +56,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     {
         return [
             'canonical_user_id' => 'integer',
+            'show_help_launcher' => 'boolean',
             'password' => 'hashed',
             'is_temporary_password' => 'boolean',
             'is_test_account' => 'boolean',

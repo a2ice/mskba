@@ -1213,6 +1213,10 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.player-character.generations.image');
         Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings.overview')->defaults('breadcrumb', 'Настройки');
         Route::get('/settings/general', [AccountController::class, 'settings'])->name('account.settings')->defaults('breadcrumb', 'Настройки');
+        Route::get('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'index'])
+            ->name('account.settings.interface')->defaults('breadcrumb', 'Интерфейс');
+        Route::patch('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'update'])
+            ->middleware('throttle:20,1')->name('account.settings.interface.update');
         Route::patch('/settings/homepage', UpdateHomepagePreferenceController::class)
             ->middleware('throttle:12,1')->name('account.settings.homepage.update');
         Route::patch('/settings/appearance', UpdateDesignThemePreferenceController::class)
