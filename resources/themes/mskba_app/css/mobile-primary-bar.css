@@ -112,14 +112,9 @@
     .app-mobile-primary__action--home { padding: 0; }
     .app-mobile-primary__home-mark {
         display: block;
-        width: 46px;
-        height: 46px;
-        border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+        border: 0;
         border-radius: 50%;
-        background: var(--surface) url('../assets/images/logo-mark-100.png') center / 41px 41px no-repeat;
-    }
-    .app-mobile-primary__action--home[aria-current="page"] .app-mobile-primary__home-mark {
-        border-color: var(--accent);
+        background: #171717 url('../assets/images/logo-mark-100.png') center / 100% 100% no-repeat;
     }
 
     .app-mobile-primary__panel {
@@ -245,7 +240,6 @@
 @media (max-width: 360px) {
     .app-mobile-primary__bar { padding-inline: 3px; }
     .app-mobile-primary__action { font-size: 10px; }
-    .app-mobile-primary__home-mark { width: 42px; height: 42px; background-size: 37px 37px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .app-mobile-primary__site-trigger svg,
@@ -254,16 +248,18 @@
 
 /* Keep the dock's existing 46/42px brand circle and spacing. */
 @media (max-width: 768px) {
-    .app-mobile-primary__account-flip { position: relative; display: block; width: 46px; height: 46px; transform-style: preserve-3d; transform: rotateY(180deg); animation: app-mobile-account-flip .45s 1.3s ease-in-out both; }
+    .app-mobile-primary__account-coin { position: relative; display: block; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; background: #171717; }
+    /* The ring overlays the coin, so it never rotates or changes its diameter. */
+    .app-mobile-primary__account-coin::after { content: ''; position: absolute; inset: 0; z-index: 1; box-sizing: border-box; border: 2px solid #e87524; border-radius: 50%; pointer-events: none; }
+    .app-mobile-primary__account-flip { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; transform: rotateY(180deg); animation: app-mobile-account-flip .45s 1.3s ease-in-out both; }
     .app-mobile-primary__account-flip > span { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-    .app-mobile-primary__account-face { display: grid; place-items: center; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 50%; background: var(--surface); color: var(--accent); overflow: hidden; transform: rotateY(180deg); }
+    .app-mobile-primary__account-face { display: grid; place-items: center; box-sizing: border-box; border: 0; border-radius: 50%; background: #171717; color: #e87524; overflow: hidden; transform: rotateY(180deg); }
     .app-mobile-primary__account-face svg { width: 23px; height: 23px; }
     .app-mobile-primary__account-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .app-mobile-primary__action--home[aria-current="page"] .app-mobile-primary__account-face { border-color: var(--accent); }
     @keyframes app-mobile-account-flip { from { transform: rotateY(0); } to { transform: rotateY(180deg); } }
 }
 @media (max-width: 360px) {
-    .app-mobile-primary__account-flip { width: 42px; height: 42px; }
+    .app-mobile-primary__account-coin { width: 42px; height: 42px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .app-mobile-primary__account-flip { animation: none; }
