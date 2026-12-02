@@ -5,6 +5,8 @@ namespace App\Modules\Identity\Application\Services;
 use App\Modules\Identity\Application\DTO\UserTrustPairSnapshot;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserTrustConnection;
+use App\Modules\Identity\Domain\Models\UserTrustConnectionEvent;
+use App\Modules\Identity\Domain\Enums\UserTrustGrantResult;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -13,7 +15,7 @@ use InvalidArgumentException;
 /**
  * Internal lifecycle foundation. Not a privacy/permission check, route or
  * invitation acceptance handler. A caller must establish the acting identity.
- * No grants, reactivation or modification of the existing blacklist.
+ * Internal recording only; no active access policy, reactivation or blacklist mutation.
  */
 final class UserTrustConnectionLifecycle
 {
@@ -28,14 +30,7 @@ final class UserTrustConnectionLifecycle
             [$ownerRoot, $trustedRoot, $ownerIds, $trustedIds] = $pair;
             $edges = $this->edges($ownerIds, $trustedIds);
 
-            $blocked = $ownerRoot->isBlocked() || $trustedRoot->isBlocked()
-                || DB::table('direct_message_blocks')
-                    ->where(function ($query) use ($ownerIds, $trustedIds): void {
-                        $query->where(fn ($q) => $q->whereIn('blocker_user_id', $ownerIds)
-                            ->whereIn('blocked_user_id', $trustedIds))
-                            ->orWhere(fn ($q) => $q->whereIn('blocker_user_id', $trustedIds)
-                                ->whereIn('blocked_user_id', $ownerIds));
-                    })->exists();
+            $blocked = $this->blocked($ownerRoot, $trustedRoot, $ownerIds, $trustedIds);
 
             return new UserTrustPairSnapshot(
                 ownerId: (int) $ownerRoot->id,
@@ -82,6 +77,98 @@ final class UserTrustConnectionLifecycle
 
             return true;
         });
+    }
+
+
+    /**
+     * Inactive storage primitive for a future, explicitly accepted personal
+     * event invitation. The domain caller MUST already hold the invitation
+     * lock in an outer transaction and validate its immutable source, actor,
+     * recipient, organizer, actual acceptance and all current domain gates.
+     * An integer alone is NOT proof. Never call for a public/ordinary join.
+     *
+     * Both directions receive provenance together or neither does. Existing
+     * historical removal in either direction suppresses this whole grant;
+     * a later invitation must not silently restore even one removed edge.
+     * Existing independent reverse edges are not revoked by suppression.
+     */
+    public function recordValidatedEventAcceptance(User $organizer, User $acceptingUser, int $invitationId): UserTrustGrantResult
+    {
+        if ($invitationId <= 0 || DB::transactionLevel() === 0) {
+            throw new InvalidArgumentException('Validated invitation transaction required.');
+        }
+
+        return DB::transaction(function () use ($organizer, $acceptingUser, $invitationId): UserTrustGrantResult {
+            $pair = $this->lockPair($organizer, $acceptingUser);
+            if ($pair === null) {
+                return UserTrustGrantResult::Unavailable;
+            }
+
+            [$owner, $trusted, $ownerIds, $trustedIds] = $pair;
+            if ($this->blocked($owner, $trusted, $ownerIds, $trustedIds)) {
+                return UserTrustGrantResult::Suppressed;
+            }
+
+            $outgoing = $this->edges($ownerIds, $trustedIds)->orderBy('id')->lockForUpdate()->get();
+            $incoming = $this->edges($trustedIds, $ownerIds)->orderBy('id')->lockForUpdate()->get();
+            if ($outgoing->contains(fn (UserTrustConnection $edge): bool => $edge->removed_at !== null)
+                || $incoming->contains(fn (UserTrustConnection $edge): bool => $edge->removed_at !== null)) {
+                return UserTrustGrantResult::Suppressed;
+            }
+
+            // The caller's source lock serializes even attempts involving
+            // different user pairs. Check global source provenance, including
+            // aliases; never repair or reassign a partial/conflicting ledger.
+            $prior = UserTrustConnectionEvent::query()
+                ->where('source_type', 'event_invitation')
+                ->where('source_id', $invitationId)
+                ->where('action', 'granted')
+                ->orderBy('id')->get(['connection_id']);
+            if ($prior->isNotEmpty()) {
+                $first = $prior->filter(fn (UserTrustConnectionEvent $event): bool => $outgoing->contains('id', $event->connection_id))->count();
+                $second = $prior->filter(fn (UserTrustConnectionEvent $event): bool => $incoming->contains('id', $event->connection_id))->count();
+
+                return $prior->count() === 2 && $first === 1 && $second === 1
+                    ? UserTrustGrantResult::AlreadyRecorded
+                    : UserTrustGrantResult::ConflictingSource;
+            }
+
+            $now = now();
+            foreach ([[$owner, $trusted, $outgoing], [$trusted, $owner, $incoming]] as [$from, $to, $existing]) {
+                // Prefer a canonical pair, otherwise retain its oldest live
+                // physical edge. Do not fork duplicate edges across aliases.
+                $edge = $existing->first(fn (UserTrustConnection $connection): bool => $connection->owner_user_id === $from->id && $connection->trusted_user_id === $to->id)
+                    ?? $existing->first()
+                    ?? UserTrustConnection::query()->create([
+                        'owner_user_id' => $from->id,
+                        'trusted_user_id' => $to->id,
+                    ]);
+                $edge->events()->create([
+                    'actor_user_id' => $trusted->id,
+                    'action' => 'granted',
+                    'event_key' => 'event-invitation:'.$invitationId,
+                    'source_type' => 'event_invitation',
+                    'source_id' => $invitationId,
+                    'reason' => 'Validated event invitation acceptance',
+                    'occurred_at' => $now,
+                ]);
+            }
+
+            return UserTrustGrantResult::Recorded;
+        });
+    }
+
+    /** @param list<int> $ownerIds @param list<int> $trustedIds */
+    private function blocked(User $ownerRoot, User $trustedRoot, array $ownerIds, array $trustedIds): bool
+    {
+        return $ownerRoot->isBlocked() || $trustedRoot->isBlocked()
+                || DB::table('direct_message_blocks')
+                    ->where(function ($query) use ($ownerIds, $trustedIds): void {
+                        $query->where(fn ($q) => $q->whereIn('blocker_user_id', $ownerIds)
+                            ->whereIn('blocked_user_id', $trustedIds))
+                            ->orWhere(fn ($q) => $q->whereIn('blocker_user_id', $trustedIds)
+                                ->whereIn('blocked_user_id', $ownerIds));
+                    })->exists();
     }
 
     /** @param list<int> $ownerIds @param list<int> $trustedIds

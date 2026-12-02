@@ -7,6 +7,7 @@ use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
 use App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle;
 use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Enums\UserTrustGrantResult;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
@@ -90,6 +91,16 @@ $assert(! $lifecycle->remove($target, $other), 'trust removal was not idempotent
 $assert($lifecycle->inspect($target, $other)?->hasRemoval === true, 'missing removal evidence');
 $assert($lifecycle->inspect($other, $target)?->hasRecordedConnection === true, 'reverse direction changed');
 $assert(DB::table('user_trust_connection_events')->where('connection_id', $outgoing)->count() === 2, 'removal history not preserved');
+// The writer is deliberately not connected to a real invitation yet.
+$grantA = User::factory()->create(['username' => 'ci_trust_grant_a']);
+$grantB = User::factory()->create(['username' => 'ci_trust_grant_b']);
+$grant = fn (int $source) => DB::transaction(fn () => $lifecycle->recordValidatedEventAcceptance($grantA, $grantB, $source));
+$assert($grant(98701) === UserTrustGrantResult::Recorded, 'mutual grant storage failed');
+$assert($grant(98701) === UserTrustGrantResult::AlreadyRecorded, 'mutual grant replay failed');
+$assert(DB::table('user_trust_connection_events')->where('source_type', 'event_invitation')->where('source_id', 98701)->count() === 2, 'mutual grant provenance not atomic');
+$assert($lifecycle->remove($grantA, $grantB), 'mutual grant removal failed');
+$assert($grant(98702) === UserTrustGrantResult::Suppressed, 'removed trust was recreated');
+$assert($lifecycle->inspect($grantB, $grantA)?->hasRecordedConnection === true, 'reverse grant was removed');
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
