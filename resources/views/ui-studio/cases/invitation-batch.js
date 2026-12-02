@@ -20,7 +20,7 @@
      qa('[data-direction]').forEach(b=>{const on=b.dataset.direction===direction;b.classList.toggle('is-current',on);b.setAttribute('aria-pressed',String(on))});
      q('[data-batch-count]').textContent=mode==='normal'?'Найдено: '+shown.length:'';
      const empty=q('[data-batch-empty]');empty.hidden=mode!=='normal'||shown.length>0;
-     empty.textContent=all.length?'Нет записей с такими параметрами.':connections?'У вас ещё нет связей.':'У вас ещё нет приглашений.';
+     empty.textContent=all.length?'Ничего не найдено. Попробуйте изменить фильтры.':connections?'У вас ещё нет связей.':'У вас ещё нет приглашений.';
      q('[data-batch-loading]').hidden=mode!=='loading';q('[data-batch-error]').hidden=mode!=='error';
      list.setAttribute('aria-busy',String(mode==='loading'));
    };
@@ -37,7 +37,7 @@
      if(b.hasAttribute('data-batch-retry')){mode='normal';sync()}
      if(b.hasAttribute('data-remove-connection')){removing=b.closest('[data-record]');q('[data-remove-dialog]').showModal()}
      if(b.hasAttribute('data-remove-cancel'))q('[data-remove-dialog]').close();
-     if(b.hasAttribute('data-remove-confirm')){q('[data-remove-dialog]').close();removing?.remove();removing=null;sync();q('[data-batch-type]').focus();notify('Связь удалена из тестового списка')}
+     if(b.hasAttribute('data-remove-confirm')){q('[data-remove-dialog]').close();removing?.remove();removing=null;sync();q('[data-batch-type]').focus();notify('Друг удалён')}
    });
  }
  const create=q('[data-create-form]');
@@ -45,16 +45,16 @@
    const purpose=q('[data-create-purpose]'),channel=q('[data-create-channel]'),ctx=q('[data-context-select]'),error=q('[data-create-error]');
    const labels={event:'Вечерняя игра в баскетбол',team:'Баскетбольная команда',section:'Баскетбольная секция'};
    purpose.value=labels[state]?state:'personal';channel.value=['email','link','conflict'].includes(state)?(state==='link'?'link':'email'):'user';
-   const sync=()=>{q('[data-create-context]').hidden=purpose.value==='personal';ctx.replaceChildren(new Option(labels[purpose.value]||''));q('[data-create-user]').hidden=channel.value!=='user';q('[data-create-email]').hidden=channel.value!=='email';q('[data-create-link]').hidden=channel.value!=='link';q('[data-create-trust]').hidden=!['personal','event'].includes(purpose.value);q('[data-create-trust]').textContent=purpose.value==='event'?'При фактическом принятии приглашения организатор и участник добавляются в доверенные списки друг друга.':'Приглашение к личной связи.';error.hidden=true};
+   const sync=()=>{q('[data-create-context]').hidden=purpose.value==='personal';ctx.replaceChildren(new Option(labels[purpose.value]||''));q('[data-create-user]').hidden=channel.value!=='user';q('[data-create-email]').hidden=channel.value!=='email';q('[data-create-link]').hidden=channel.value!=='link';q('[data-create-trust]').hidden=!['personal','event'].includes(purpose.value);q('[data-create-trust]').textContent=purpose.value==='event'?'После подтверждения участия вы появитесь друг у друга в списке друзей.':'Пригласите знакомого в друзья.';error.hidden=true};
    const result=()=>{create.hidden=true;q('[data-create-result]').hidden=false;q('[data-create-result] h2').focus()};
    purpose.addEventListener('change',sync);channel.addEventListener('change',sync);sync();
-   if(state==='conflict'){error.textContent='Не удалось подтвердить возможность приглашения по этому контакту.';error.hidden=false}
+   if(state==='conflict'){error.textContent='Не удалось пригласить по этой почте. Проверьте адрес или выберите другой способ.';error.hidden=false}
    if(state==='created')result();
-   q('[data-create-submit]').addEventListener('click',()=>{const email=q('#invite-email'),user=q('#invite-user');if(channel.value==='email'&&(!email.value||!email.checkValidity())||channel.value==='user'&&!user.value){error.textContent='Укажите адресата приглашения.';error.hidden=false;(channel.value==='email'?email:user).focus();return}result()});
+   q('[data-create-submit]').addEventListener('click',()=>{const email=q('#invite-email'),user=q('#invite-user');if(channel.value==='email'&&(!email.value||!email.checkValidity())||channel.value==='user'&&!user.value){error.textContent='Укажите, кого хотите пригласить.';error.hidden=false;(channel.value==='email'?email:user).focus();return}result()});
    q('[data-create-reset]').addEventListener('click',()=>{create.hidden=false;q('[data-create-result]').hidden=true;purpose.focus();sync()});
  }
  const send=q('[data-chat-send]');
- if(send)send.addEventListener('click',()=>{const field=q('#invite-chat-text'),value=field.value.trim();if(!value){field.focus();return}const article=document.createElement('article');article.className='app-messages__bubble app-messages__bubble--outgoing';const label=document.createElement('strong');label.textContent='Вы';const p=document.createElement('p');p.className='app-messages__bubble-body';p.textContent=value;article.append(label,p);q('[data-chat-log]').append(article);field.value='';q('[data-chat-error]').hidden=true;article.scrollIntoView({block:'nearest'});field.focus();notify('Сообщение добавлено в тестовую переписку')});
+ if(send)send.addEventListener('click',()=>{const field=q('#invite-chat-text'),value=field.value.trim();if(!value){field.focus();return}const article=document.createElement('article');article.className='app-messages__bubble app-messages__bubble--outgoing';const label=document.createElement('strong');label.textContent='Вы';const p=document.createElement('p');p.className='app-messages__bubble-body';p.textContent=value;article.append(label,p);q('[data-chat-log]').append(article);field.value='';q('[data-chat-error]').hidden=true;article.scrollIntoView({block:'nearest'});field.focus();notify('Сообщение отправлено в демо')});
  const panels=qa('[data-context-panel]');
  if(panels.length){
    let intent='accept';
