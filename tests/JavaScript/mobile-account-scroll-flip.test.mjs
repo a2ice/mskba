@@ -108,3 +108,15 @@ test('stationary container owns the single border; rotating faces have none', ()
     assert.match(css, /\.app-mobile-primary__home-mark\s*\{[^}]*border: 0/);
     assert.match(css, /\.app-mobile-primary__account-face\s*\{[^}]*border: 0/);
 });
+
+test('account coin perspective belongs to the stationary parent, not the rotating face', () => {
+    const css = readFileSync(new URL('../../resources/themes/mskba_app/css/mobile-primary-bar.css', import.meta.url), 'utf8');
+    const parent = css.match(/\.app-mobile-primary__account-coin\s*\{([^}]+)\}/)?.[1];
+    const face = css.match(/\.app-mobile-primary__account-flip\s*\{([^}]+)\}/)?.[1];
+    assert.ok(parent && face);
+    assert.match(parent, /(?:^|;\s*)perspective: 140px;/);
+    assert.match(parent, /perspective-origin: center;/);
+    assert.doesNotMatch(parent, /(?:^|;\s*)transform:/);
+    assert.match(face, /transform-style: preserve-3d;/);
+    assert.doesNotMatch(face, /(?:^|;\s*)perspective:/);
+});

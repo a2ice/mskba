@@ -248,7 +248,7 @@
 
 /* Keep the dock's existing 46/42px brand circle and spacing. */
 @media (max-width: 768px) {
-    .app-mobile-primary__account-coin { position: relative; display: block; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; background: #171717; }
+    .app-mobile-primary__account-coin { position: relative; display: block; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; background: #171717; -webkit-perspective: 140px; perspective: 140px; perspective-origin: center; }
     /* The ring overlays the coin, so it never rotates or changes its diameter. */
     .app-mobile-primary__account-coin::after { content: ''; position: absolute; inset: 0; z-index: 1; box-sizing: border-box; border: 2px solid #e87524; border-radius: 50%; pointer-events: none; }
     .app-mobile-primary__account-flip { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; transform: rotateY(180deg); animation: app-mobile-account-flip .45s 1.3s ease-in-out both; }
