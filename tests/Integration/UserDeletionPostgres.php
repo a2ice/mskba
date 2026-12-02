@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 /** Disposable PostgreSQL CI only. */
 use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
+use App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle;
 use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
@@ -81,6 +82,14 @@ foreach ([
         $assert((string) ($exception->errorInfo[0] ?? $exception->getCode()) === $sqlstate, 'unexpected trust constraint error: '.$case);
     }
 }
+// Exercise the real internal lifecycle on production PostgreSQL before deletion.
+$lifecycle = app(UserTrustConnectionLifecycle::class);
+$assert($lifecycle->inspect($target, $other)?->hasRecordedConnection === true, 'missing trust snapshot');
+$assert($lifecycle->remove($target, $other), 'trust removal failed');
+$assert(! $lifecycle->remove($target, $other), 'trust removal was not idempotent');
+$assert($lifecycle->inspect($target, $other)?->hasRemoval === true, 'missing removal evidence');
+$assert($lifecycle->inspect($other, $target)?->hasRecordedConnection === true, 'reverse direction changed');
+$assert(DB::table('user_trust_connection_events')->where('connection_id', $outgoing)->count() === 2, 'removal history not preserved');
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
