@@ -60,13 +60,21 @@ trait ManagesUserPrivacySettings
                         ->helperText('Список применяется только при соответствующем режиме доступа.')
                         ->multiple()
                         ->searchable()
-                        ->getSearchResultsUsing(fn (string $search): array => User::query()
-                            ->whereNull('canonical_user_id')
-                            ->where('status', '!=', UserStatusEnum::BLOCKED->value)
-                            ->where('id', '!=', $this->getRecord()->canonical()->id)
-                            ->where('username', 'like', '%'.$search.'%')
-                            ->orderBy('username')->limit(30)->pluck('username', 'id')->all())
-                        ->getOptionLabelsUsing(fn (array $values): array => User::query()->whereIn('id', $values)->pluck('username', 'id')->all()),
+                        ->getSearchResultsUsing(function (string $search) use ($visible): array {
+                            abort_unless($visible(), 403);
+
+                            return User::query()
+                                ->whereNull('canonical_user_id')
+                                ->where('status', '!=', UserStatusEnum::BLOCKED->value)
+                                ->where('id', '!=', $this->getRecord()->canonical()->id)
+                                ->where('username', 'like', '%'.$search.'%')
+                                ->orderBy('username')->limit(30)->pluck('username', 'id')->all();
+                        })
+                        ->getOptionLabelsUsing(function (array $values) use ($visible): array {
+                            abort_unless($visible(), 403);
+
+                            return User::query()->whereIn('id', $values)->pluck('username', 'id')->all();
+                        }),
                     Textarea::make('reason')->label('Основание изменения')->required()->minLength(10)->maxLength(500),
                 ])
                 ->action(function (array $arguments, array $data, Action $action) use ($resolveType, $visible): void {
