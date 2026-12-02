@@ -35,7 +35,7 @@
                     <div class="field-group"><label for="invite-channel">Кого пригласить</label><span class="select-control"><select id="invite-channel" data-create-channel><option value="user">Пользователь MSKBA</option><option value="email">По электронной почте</option><option value="link">По ссылке</option></select>@include('account.partials.native-select-chevron')</span></div>
                     <div class="field-group" data-create-user><label for="invite-user">Пользователь</label><span class="select-control"><select id="invite-user"><option value="">Выберите пользователя</option><option>Алексей</option><option>Мария</option></select>@include('account.partials.native-select-chevron')</span></div>
                     <div class="field-group" data-create-email hidden><label for="invite-email">Электронная почта</label><input id="invite-email" type="email" placeholder="name@example.test" autocomplete="off"></div>
-                    <p class="muted" data-create-link hidden>По ссылке не подтверждает личность или принадлежность контакта.</p>
+                    <p class="muted" data-create-link hidden>Ссылку можно переслать. Чтобы ответить, получателю нужно войти в свой аккаунт.</p>
                     <p class="muted" data-create-trust>Пригласите знакомого в друзья.</p>
                     <div class="field-group"><label for="invite-comment">Сообщение (необязательно)</label><textarea id="invite-comment" rows="3" maxlength="1000"></textarea></div>
                     <p class="invitation-batch__error" role="alert" data-create-error hidden></p>
