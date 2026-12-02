@@ -4,17 +4,36 @@ const launcher = document.querySelector('[data-help-launcher]');
 const restore = document.querySelector('[data-help-restore]');
 const hide = help?.querySelector('[data-help-hide]');
 const confirm = document.querySelector('[data-help-hide-confirm]');
-const authenticated = help?.dataset.helpAuthenticated === '1';
+let authenticated = help?.dataset.helpAuthenticated === '1';
+let syncing = false;
 let visible = help?.dataset.helpVisible !== '0';
 if (!authenticated) {
     try { visible = localStorage.getItem(visibilityKey) !== '1'; } catch { /* Storage unavailable. */ }
 }
 function render() {
     if (launcher) launcher.hidden = !visible;
-    if (restore) restore.hidden = visible;
-    if (hide) hide.hidden = !visible;
+    if (restore) restore.hidden = authenticated || visible;
+    if (hide) hide.hidden = syncing || !visible;
+    const accountText = confirm?.querySelector('[data-help-hide-account]');
+    const guestText = confirm?.querySelector('[data-help-hide-guest]');
+    if (accountText) accountText.hidden = !authenticated;
+    if (guestText) guestText.hidden = authenticated;
 }
 render();
+window.addEventListener('mskba:auth:success', () => {
+    authenticated = true;
+    syncing = true;
+    render();
+});
+help?.addEventListener('mskba:help-preference', event => {
+    authenticated = Boolean(event.detail.authenticated);
+    if (authenticated) visible = event.detail.visible !== false;
+    else {
+        try { visible = localStorage.getItem(visibilityKey) !== '1'; } catch { visible = true; }
+    }
+    syncing = false;
+    render();
+});
 restore?.addEventListener('click', () => {
     try { localStorage.removeItem(visibilityKey); } catch { /* Storage unavailable. */ }
     visible = true;

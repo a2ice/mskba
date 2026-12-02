@@ -19,6 +19,7 @@ function fixture({ reducedMotion = false, readyState = 'loading', size = '50px',
             remove: (...names) => names.forEach((name) => classes.delete(name)),
         },
         querySelector: (selector) => selector === '[data-help-intro-label]' ? label : null,
+        hasAttribute: () => false,
         addEventListener: (name, handler) => { buttonListeners[name] = handler; },
         style: { setProperty: (name, value) => { properties[name] = value; } },
     };

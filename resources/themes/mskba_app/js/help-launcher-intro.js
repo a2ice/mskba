@@ -7,7 +7,7 @@ export function initHelpLauncherIntro(doc = document, host = window) {
     const launcher = doc.querySelector('[data-help-launcher]') ?? doc.querySelector('[data-venue-floating-create]');
     const label = launcher?.querySelector('[data-help-intro-label]');
     if (!launcher || !label) return null;
-    if (launcher.hidden || launcher.hasAttribute('data-help-positioned')) return launcher;
+    if (launcher.hidden || launcher.hasAttribute?.('data-help-positioned')) return launcher;
 
     // Respect operating-system accessibility preferences. No delayed hiding.
     if (host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return launcher;

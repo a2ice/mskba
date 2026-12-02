@@ -212,10 +212,10 @@
 @media(max-width:639px){.app-context-help__venue-create a.button.primary{width:100%;justify-content:center}}
 
 /* FAQ has a stable footer; the original question form remains a details element. */
-.app-context-help__footer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 12px; padding: 10px 24px; border-top: 1px solid var(--line); max-height: 65dvh; overflow-y: auto; overscroll-behavior: contain; }
-.app-context-help__footer .app-context-help__ask { border: 0; padding: 0; display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
-.app-context-help__footer .app-context-help__ask summary { padding-right: 0; width: fit-content; max-width: 45%; }
-.app-context-help__footer .app-context-help__ask-body { padding-bottom: 4px; }
+.app-context-help__footer { position: relative; padding: 10px 24px; border-top: 1px solid var(--line); }
+.app-context-help__footer .app-context-help__ask { border: 0; padding: 0; }
+.app-context-help__footer .app-context-help__ask summary { padding-right: 0; width: fit-content; max-width: 45%; min-height: 34px; }
+.app-context-help__footer .app-context-help__ask-body { padding-bottom: 4px; max-height: min(45dvh, 360px); overflow-y: auto; overscroll-behavior: contain; }
 .app-context-help__hide { position: absolute; right: 24px; top: 10px; min-height: 34px; padding: 4px 0; display: flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; background: none; color: var(--muted); border: 0; cursor: pointer; }
 .app-context-help__hide svg { width: 14px; height: 14px; }
 .app-context-help__hide:hover { color: var(--text); }

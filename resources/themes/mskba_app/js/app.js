@@ -22,6 +22,14 @@ document.querySelectorAll('[data-mobile-account-avatar]').forEach(image => {
     image.addEventListener('error', fallback, { once: true });
     if (image.complete && !image.naturalWidth) fallback();
 });
+window.addEventListener('mskba:auth:success', () => {
+    const account = document.querySelector('[data-mobile-account-url][data-auth-trigger]');
+    if (!account) return;
+    account.href = account.dataset.mobileAccountUrl;
+    account.setAttribute('aria-label', 'Личный кабинет');
+    account.removeAttribute('data-auth-trigger');
+    account.removeAttribute('data-auth-redirect');
+});
 import './privacy-distribution.js';
 import '../../mskba_dark/js/features/account-privacy.js';
 import '../css/account-privacy-settings.css';

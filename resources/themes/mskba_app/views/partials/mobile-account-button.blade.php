@@ -6,7 +6,8 @@
 <a class="app-mobile-primary__action app-mobile-primary__action--home"
    href="{{ $dockUser ? route($dockNeedsPrivacySetup ? 'account.privacy.distribution' : 'account') : route('login') }}"
    aria-label="{{ $dockUser ? 'Личный кабинет' : 'Войти в аккаунт' }}"
-   @guest data-auth-trigger @endguest
+   @if(!$dockUser) data-auth-trigger data-auth-redirect="{{ route('account') }}" @endif
+   data-mobile-account-url="{{ route('account') }}"
    @if(request()->routeIs('account')) aria-current="page" @endif>
     <span class="app-mobile-primary__account-flip" aria-hidden="true">
         <span class="app-mobile-primary__home-mark"></span>
