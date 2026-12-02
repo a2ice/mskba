@@ -11,3 +11,5 @@ Revision 1, base 5c6c3886e4d269fee34c830bc236e6d2b9af49a2. Isolated case `invita
 - Deploy only into the isolated Studio checkout for review; do not merge significant UI into dev before actual browser checks and owner acceptance of exact revision/source fingerprint/theme hash. Remote runtime/access and screenshot evidence not verified. No claim of working public URL before delivery.
 
 Existing administrative invitation view and #1145 remain untouched. Reuse accepted candidate code (not a second implementation) after actual domain dependencies and owner acceptance; exact authorization/consent/recipient and state contracts remain backend gates.
+
+Runtime compatibility: use Studio's required default `normal` state, plus a direct `accepted-new` specimen for optional first steps. The deployed Studio uses the independent `ui-preview` branch; copy only this candidate's case files and registry entry, preserving all other cases and assets. Theme freshness must be verified; a historical export cannot prove the current Filament design configuration.

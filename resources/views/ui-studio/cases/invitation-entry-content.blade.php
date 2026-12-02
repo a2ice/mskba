@@ -34,7 +34,7 @@
                 <button type="button" class="button primary" data-invitation-next="existing">Да, войти</button>
                 <button type="button" class="button secondary" data-invitation-next="new">Нет, создать аккаунт</button>
             </div>
-            <button type="button" class="button ghost" data-invitation-next="guest">Назад</button>
+            <button type="button" class="button ghost" data-invitation-next="normal">Назад</button>
         </div>
 
         <div data-invitation-state="existing" hidden>

@@ -11,12 +11,13 @@
     const note = root.querySelector('[data-invitation-preview-note]');
     const registration = root.querySelector('[data-invitation-demo-registration]');
     const show = (state, focus = true) => {
-        if (state === 'guest' || state === 'authorized') {
+        if (state === 'normal' || state === 'guest' || state === 'authorized') {
             authorized = state === 'authorized';
             newAccount = false;
             intent = 'accept';
             state = 'entry';
         }
+        if (state === 'accepted-new') { newAccount = true; state = 'accepted'; }
         if (state === 'maybe' && root.dataset.supportsMaybe !== '1') state = 'error';
         if (!panels.some(panel => panel.dataset.invitationState === state)) state = 'entry';
         panels.forEach(panel => { panel.hidden = panel.dataset.invitationState !== state; });
