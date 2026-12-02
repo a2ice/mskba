@@ -68,6 +68,19 @@ $unrelated = $edge($other, $third);
 $record($outgoing, $target);
 $record($incoming, $other);
 $unrelatedEvent = $record($unrelated, $target);
+// Check production PostgreSQL constraints separately from SQLite feature tests.
+foreach ([
+    'self-edge' => [fn () => $edge($other, $other), '23514'],
+    'duplicate directed edge' => [fn () => $edge($target, $other), '23505'],
+    'duplicate provenance key' => [fn () => $record($outgoing, $target), '23505'],
+] as $case => [$attempt, $sqlstate]) {
+    try {
+        DB::transaction($attempt);
+        throw new RuntimeException('Trust storage accepted invalid '.$case);
+    } catch (QueryException $exception) {
+        $assert((string) ($exception->errorInfo[0] ?? $exception->getCode()) === $sqlstate, 'unexpected trust constraint error: '.$case);
+    }
+}
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
