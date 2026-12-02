@@ -248,9 +248,9 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertSame('shirt', $menu->firstWhere('label', 'Спортивная форма')['icon']);
         $settings = $menu->firstWhere('label', 'Настройки');
         $this->assertSame(route('account.settings.overview'), $settings['url']);
-        $this->assertSame(['Общие настройки', 'Приватность', 'Дашборд', 'Контакты'], array_column($settings['children'], 'label'));
+        $this->assertSame(['Общие настройки', 'Приватность', 'Интерфейс', 'Дашборд', 'Контакты'], array_column($settings['children'], 'label'));
         $this->assertSame([
-            route('account.settings'), route('account.settings.privacy'), route('account.settings.dashboard'), route('account.contacts'),
+            route('account.settings'), route('account.settings.privacy'), route('account.settings.interface'), route('account.settings.dashboard'), route('account.contacts'),
         ], array_column($settings['children'], 'url'));
         $this->assertSame(['Мероприятия', 'Лиги'], array_column($menu->firstWhere('label', 'Участие')['children'], 'label'));
         $profile = $menu->firstWhere('label', 'Профиль');
