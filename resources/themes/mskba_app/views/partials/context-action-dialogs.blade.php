@@ -11,6 +11,9 @@
 <dialog class="mskba-modal app-context-help-dialog" data-context-help-dialog
         data-help-url="{{ route('faq.help-content') }}"
         data-question-url="{{ route('faq.questions.store') }}"
+        data-help-preference-url="{{ route('account.settings.interface.update') }}"
+        data-help-authenticated="{{ auth()->check() ? '1' : '0' }}"
+        data-help-visible="{{ (auth()->user()?->canonical()->show_help_launcher ?? true) ? '1' : '0' }}"
         data-help-page-key="{{ app(\App\Presentation\Navigation\PageFaqContextResolver::class)->pageKey() }}"
         data-help-context="{{ app(\App\Presentation\Navigation\FaqContextResolver::class)->context() }}"
         @if(request()->routeIs('venues', 'venues.collections.show', 'venues.show', 'venues.courts.show')) data-help-initial-section="venues" @endif
@@ -62,6 +65,8 @@
         <nav class="app-context-help__breadcrumbs" aria-label="Навигация внутри FAQ" data-help-breadcrumbs></nav>
         <div class="app-context-help__articles" data-help-articles role="status" aria-live="polite">Загружаем ответы…</div>
         </div>
+    </div>
+    <footer class="mskba-modal__footer app-context-help__footer">
         <details class="app-context-help__ask" data-help-ask>
             <summary>Задать вопрос</summary>
             <div class="app-context-help__ask-body">
@@ -93,5 +98,24 @@
                 @endif
             </div>
         </details>
+        <button type="button" class="app-context-help__hide" data-help-hide>
+            <svg aria-hidden="true"><use href="#close"/></svg> Скрыть кнопку помощи
+        </button>
+    </footer>
+</dialog>
+
+<dialog class="mskba-modal app-context-placeholder-dialog" data-help-hide-confirm aria-labelledby="help-hide-title">
+    <header class="mskba-modal__header app-context-dialog__header">
+        <h2 id="help-hide-title">Скрыть кнопку помощи?</h2>
+        <button type="button" data-help-hide-cancel aria-label="Закрыть">×</button>
+    </header>
+    <div class="mskba-modal__body app-context-dialog__content mskba-scroll">
+        <p data-help-hide-account @guest hidden @endguest>Вы сможете вернуть кнопку помощи позже в настройках личного кабинета.</p>
+        <p data-help-hide-guest @auth hidden @endauth>Вы сможете вернуть кнопку помощи позже на странице <a href="{{ route('faq.index') }}">FAQ</a>.</p>
+        <p role="status" data-help-hide-status></p>
     </div>
+    <footer class="mskba-modal__footer app-context-help__confirm-actions">
+        <button type="button" class="button secondary" data-help-hide-cancel>Отмена</button>
+        <button type="button" class="button primary" data-help-hide-apply>Скрыть</button>
+    </footer>
 </dialog>

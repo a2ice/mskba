@@ -7,6 +7,7 @@ export function initHelpLauncherIntro(doc = document, host = window) {
     const launcher = doc.querySelector('[data-help-launcher]') ?? doc.querySelector('[data-venue-floating-create]');
     const label = launcher?.querySelector('[data-help-intro-label]');
     if (!launcher || !label) return null;
+    if (launcher.hidden || launcher.hasAttribute?.('data-help-positioned')) return launcher;
 
     // Respect operating-system accessibility preferences. No delayed hiding.
     if (host.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return launcher;
@@ -41,6 +42,8 @@ export function initHelpLauncherIntro(doc = document, host = window) {
     // A keyboard user focusing the temporarily hidden control immediately gets
     // the normal visible button, with no delayed/colliding intro animation.
     launcher.addEventListener('focus', complete, { once: true });
+    launcher.addEventListener('pointerdown', complete, { once: true });
+    launcher.addEventListener('mskba:help-positioned', complete, { once: true });
     launcher.addEventListener('click', complete, { once: true });
     launcher.addEventListener('animationend', (event) => {
         if (event.animationName === 'app-help-intro') complete();

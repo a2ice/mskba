@@ -24,6 +24,7 @@ final class FaqHelpController extends Controller
             'page_help' => $pageCatalog->content($data['page_key'] ?? null),
             'bonus_opportunities' => app(GetPlayerAvatarGenerationOffer::class)->bonusOpportunities(),
             'authenticated' => $request->user() !== null,
+            'show_help_launcher' => $request->user()?->canonical()->show_help_launcher ?? true,
             'csrf_token' => csrf_token(),
         ]);
     }
