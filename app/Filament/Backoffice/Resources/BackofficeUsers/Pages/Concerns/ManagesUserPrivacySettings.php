@@ -43,7 +43,7 @@ trait ManagesUserPrivacySettings
                         auth('web')->user(), $this->getRecord(), $resolveType($arguments),
                     );
                 })
-                ->schema(function (array $arguments) use ($resolveType): array {
+                ->schema(function (array $arguments) use ($resolveType, $visible): array {
                     $type = $resolveType($arguments);
                     $options = collect(Visibility::cases())
                         ->filter(fn (Visibility $mode): bool => $mode !== Visibility::MY_CONNECTIONS || in_array($type, [Type::MESSAGES, Type::GROUP_INVITATIONS], true))
