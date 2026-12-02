@@ -1,0 +1,29 @@
+.invitation-batch{min-height:100dvh;padding-block:32px 48px;display:grid;align-content:start;gap:24px;min-width:0}
+.invitation-batch--entry{max-width:760px;margin-inline:auto}
+.invitation-batch h1{margin:0;font-size:clamp(32px,4vw,48px);line-height:1.12;overflow-wrap:anywhere}
+.invitation-batch h2{overflow-wrap:anywhere}
+.invitation-batch__content,.invitation-batch__panel,.invitation-batch__single{min-width:0}
+.invitation-batch__panel{padding:24px;display:grid;gap:16px;align-content:start}
+.invitation-batch__panel h2,.invitation-batch__panel p{margin:0}
+.invitation-batch__panel [data-context-panel]:not([hidden]){display:grid;gap:16px}
+.invitation-batch__panel [data-context-panel] h2{font-size:20px;line-height:26px}
+.invitation-batch [hidden]{display:none!important}
+.invitation-batch__nav-item{width:100%;text-align:left;background:transparent;cursor:pointer}
+.invitation-batch__collection .account-collection__filters{min-width:0}
+.invitation-batch__collection :is(.account-collection__action,.account-collection__reset,.account-collection__tabs button,.account-collection__filters select){min-height:44px}
+.invitation-batch__collection .account-collection__filters .select-control select{height:44px;padding-inline-end:40px}
+.invitation-batch__pending{background:#fff0d3!important;color:#835010!important}
+.invitation-batch__declined{background:#fce5e5!important;color:#932d2d!important}
+.invitation-batch__panel input:not([type=checkbox]),.invitation-batch__panel textarea,.invitation-batch__panel select{width:100%;min-width:0;font-size:16px}
+.invitation-batch__panel .check-label{min-height:44px;align-items:flex-start}
+.invitation-batch__error{color:var(--danger)}
+.invitation-batch__note{margin-block:12px}
+.invitation-batch__thread{min-width:0}
+.invitation-batch__composer{margin:0;min-inline-size:0;width:100%}
+.invitation-batch__dialog{max-width:min(500px,calc(100vw - 32px))}
+.invitation-batch__dialog .mskba-modal__body{padding:16px 20px}
+@media(max-width:900px){.invitation-batch__nav{display:none}.invitation-batch .app-account-layout{display:block}}
+@media(max-width:640px){.invitation-batch{padding-block:24px 40px;gap:16px}.invitation-batch__panel{padding:16px}.invitation-batch__collection .account-collection__filters{grid-template-columns:minmax(0,1fr)}.invitation-batch__panel .actions>.button{width:100%}.invitation-batch__dialog .actions>.button{flex:1}.invitation-batch__panel .actions{gap:8px}}
+
+/* Candidate-local target size; no change to shared account chat styles. */
+.invitation-batch__thread .app-messages__thread-header .app-messages__back{width:44px;height:44px;min-width:44px;min-height:44px;flex-shrink:0}
