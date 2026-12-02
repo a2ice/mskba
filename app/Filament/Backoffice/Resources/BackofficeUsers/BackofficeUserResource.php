@@ -370,6 +370,12 @@ final class BackofficeUserResource extends Resource
                                             ]),
                                     ]),
                             ]),
+                        Tab::make('Настройки приватности')
+                            ->icon('heroicon-o-lock-closed')
+                            ->schema([
+                                View::make('filament.backoffice.user-privacy-settings')
+                                    ->viewData(['editedUser' => $record]),
+                            ]),
                         Tab::make('История изменений')
                             ->icon('heroicon-o-clock')
                             ->schema([
