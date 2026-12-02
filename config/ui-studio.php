@@ -12,7 +12,7 @@ return [
         'invitation-entry' => [
             'title' => 'Приглашение — действие и результат',
             'issue' => 1202,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-entry.blade.php',
                 'resources/views/ui-studio/cases/invitation-entry-content.blade.php',

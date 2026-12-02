@@ -1,5 +1,7 @@
 .invitation-candidate {
     max-width: 760px;
+    min-height: 100dvh;
+    align-content: start;
     margin-inline: auto;
     padding-block: 32px 48px;
     display: grid;
