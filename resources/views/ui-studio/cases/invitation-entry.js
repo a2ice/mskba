@@ -1,0 +1,55 @@
+// Local UI Studio adapter only. No fetch, cookies, account credentials or persistence.
+(() => {
+    const root = document.querySelector('[data-invitation-candidate]');
+    if (!root) return;
+    let intent = 'accept';
+    let authorized = root.dataset.initialState === 'authorized';
+    let newAccount = root.dataset.initialState === 'new';
+    const panels = [...root.querySelectorAll('[data-invitation-state]')];
+    const mainHeading = root.querySelector('[data-invitation-heading]');
+    const firstSteps = root.querySelector('[data-invitation-first-steps]');
+    const note = root.querySelector('[data-invitation-preview-note]');
+    const form = root.querySelector('[data-invitation-demo-registration]');
+    const show = (state, focus = true) => {
+        if (state === 'guest' || state === 'authorized') {
+            authorized = state === 'authorized';
+            newAccount = false;
+            intent = 'accept';
+            state = 'entry';
+        }
+        if (state === 'maybe' && root.dataset.supportsMaybe !== '1') state = 'error';
+        if (!panels.some(panel => panel.dataset.invitationState === state)) state = 'entry';
+        panels.forEach(panel => { panel.hidden = panel.dataset.invitationState !== state; });
+        firstSteps.hidden = state !== 'accepted' || !newAccount;
+        note.hidden = true;
+        const active = panels.find(panel => !panel.hidden);
+        if (focus) (active?.querySelector('h2') || mainHeading).focus();
+    };
+    const resume = () => show({accept:'accepted', decline:'declined', maybe:'maybe'}[intent] || 'error');
+    root.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || !root.contains(button) || button.disabled) return;
+        if (button.dataset.invitationIntent) {
+            intent = button.dataset.invitationIntent;
+            authorized ? resume() : show('account');
+        } else if (button.dataset.invitationNext) {
+            show(button.dataset.invitationNext);
+        } else if (button.hasAttribute('data-invitation-demo-auth')) {
+            authorized = true;
+            newAccount = false;
+            resume();
+        } else if (button.dataset.invitationPreviewAction) {
+            note.textContent = button.dataset.invitationPreviewAction + ' — только демонстрация, переход не выполнен.';
+            note.hidden = false;
+        }
+    });
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        authorized = true;
+        newAccount = true;
+        resume();
+        form.reset();
+    });
+    show(root.dataset.initialState || 'guest', false);
+})();
