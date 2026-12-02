@@ -12,7 +12,7 @@ return [
         'invitation-catalog' => [
             'title' => 'Личный кабинет — Приглашения',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-catalog.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -30,7 +30,7 @@ return [
         'connection-catalog' => [
             'title' => 'Личный кабинет — Мои связи',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/connection-catalog.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -43,12 +43,12 @@ return [
             'kit_changes' => [],
             'status' => 'Изолированный кандидат — визуальная приёмка не выполнена',
             'templates' => ['mskba_app'],
-            'states' => ['normal' => 'Все связи', 'personal' => 'Личные связи', 'requests' => 'Заявки и приглашения', 'empty' => 'Нет связей', 'loading' => 'Загрузка', 'error' => 'Ошибка загрузки'],
+            'states' => ['normal' => 'Все связи', 'personal' => 'Друзья', 'requests' => 'Заявки и приглашения', 'empty' => 'Нет связей', 'loading' => 'Загрузка', 'error' => 'Ошибка загрузки'],
         ],
         'invitation-create' => [
             'title' => 'Создание приглашения',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-create.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -58,12 +58,12 @@ return [
             'kit_changes' => [],
             'status' => 'Изолированный кандидат — визуальная приёмка не выполнена',
             'templates' => ['mskba_app'],
-            'states' => ['normal' => 'Личная связь', 'event' => 'Мероприятие', 'team' => 'Команда', 'section' => 'Секция', 'email' => 'По email', 'link' => 'Открытая ссылка', 'conflict' => 'Контакт недоступен', 'created' => 'Результат создания'],
+            'states' => ['normal' => 'Друзья', 'event' => 'Мероприятие', 'team' => 'Команда', 'section' => 'Секция', 'email' => 'По email', 'link' => 'Открытая ссылка', 'conflict' => 'Контакт недоступен', 'created' => 'Результат создания'],
         ],
         'invitation-private-chat' => [
             'title' => 'Сообщения — личное приглашение',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-private-chat.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-shell.blade.php',
@@ -80,7 +80,7 @@ return [
         'invitation-admin-context' => [
             'title' => 'Приглашение — административный контекст',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-admin-context.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-context.blade.php',
@@ -96,7 +96,7 @@ return [
         'invitation-telegram-context' => [
             'title' => 'Мероприятие — переход из Telegram',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-telegram-context.blade.php',
                 'resources/views/ui-studio/cases/invitation-batch-context.blade.php',
@@ -112,7 +112,7 @@ return [
         'invitation-entry' => [
             'title' => 'Приглашение — действие и результат',
             'issue' => 1202,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/invitation-entry.blade.php',
                 'resources/views/ui-studio/cases/invitation-entry-content.blade.php',
