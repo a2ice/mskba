@@ -46,17 +46,17 @@
 
         <div data-invitation-state="new" hidden>
             <h2 tabindex="-1">Давайте познакомимся</h2>
-            <form data-invitation-demo-registration class="invitation-candidate__form">
+            <fieldset data-invitation-demo-registration class="invitation-candidate__form">
                 <div class="field-group">
                     <label for="invitation-fixture-name">Как к вам обращаться?</label>
-                    <input id="invitation-fixture-name" type="text" name="display_name" maxlength="80" autocomplete="off" required>
+                    <input id="invitation-fixture-name" type="text" maxlength="80" autocomplete="off" required>
                 </div>
                 <label class="check-label">
                     <input type="checkbox" required>
                     <span>Согласен на обработку персональных данных (демонстрация)</span>
                 </label>
-                <button type="submit" class="button primary">Продолжить</button>
-            </form>
+                <button type="button" class="button primary" data-invitation-demo-register>Продолжить</button>
+            </fieldset>
             <button type="button" class="button ghost" data-invitation-next="account">Назад</button>
         </div>
 

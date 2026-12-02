@@ -9,7 +9,7 @@
     const mainHeading = root.querySelector('[data-invitation-heading]');
     const firstSteps = root.querySelector('[data-invitation-first-steps]');
     const note = root.querySelector('[data-invitation-preview-note]');
-    const form = root.querySelector('[data-invitation-demo-registration]');
+    const registration = root.querySelector('[data-invitation-demo-registration]');
     const show = (state, focus = true) => {
         if (state === 'guest' || state === 'authorized') {
             authorized = state === 'authorized';
@@ -38,18 +38,17 @@
             authorized = true;
             newAccount = false;
             resume();
+        } else if (button.hasAttribute('data-invitation-demo-register')) {
+            const inputs = [...registration.querySelectorAll('input')];
+            if (!inputs.every(input => input.reportValidity())) return;
+            authorized = true;
+            newAccount = true;
+            resume();
+            inputs.forEach(input => { if (input.type === 'checkbox') input.checked = false; else input.value = ''; });
         } else if (button.dataset.invitationPreviewAction) {
             note.textContent = button.dataset.invitationPreviewAction + ' — только демонстрация, переход не выполнен.';
             note.hidden = false;
         }
-    });
-    form.addEventListener('submit', event => {
-        event.preventDefault();
-        if (!form.reportValidity()) return;
-        authorized = true;
-        newAccount = true;
-        resume();
-        form.reset();
     });
     show(root.dataset.initialState || 'guest', false);
 })();
