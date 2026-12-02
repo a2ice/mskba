@@ -1,0 +1,18 @@
+# Event-driven epic continuation — #1221 pilot
+
+This is an opt-in pilot, not the complete autonomous epic executor. No API billing or agent execution is enabled by merging this change. Existing ChatGPT hourly automation remains the fallback. No main changes.
+
+CI invokes the reusable workflow only after test and deploy_dev success on dev (push or explicitly requested deploy_dev_now). It requires both repository variables MSKBA_EPIC_AGENT_ENABLED=true and MSKBA_EPIC_AGENT_DEPLOY_SHA=<exact deployed dev SHA>, first run attempt only. The dedicated publisher checks current dev, open #1202/#1204/#1221, and atomically reserves a fixed branch agent/1202-qa-matrix. The separate GitHub-hosted Codex job is read-only, with drop-sudo and no publisher token, and outputs a JSON document. The publisher validates schema and byte bounds, verifies the lease and current dev again, creates one fixed Markdown file via GitHub contents API and a draft PR targeting dev. Model output is never executed or used as a path or command. No auto-merge for the pilot; review, existing CI and Dev First still apply.
+
+## One-time activation (owner-controlled)
+1. Create dedicated GitHub environments epic-agent-codex and epic-agent-publisher with deployment branches restricted to dev. Do not reuse the development or production environment.
+2. In epic-agent-codex set environment secret MSKBA_CODEX_API_KEY (a dedicated OpenAI API project key, with owner-approved budget/limits; never reuse the player-generation key).
+3. In epic-agent-publisher set environment secret MSKBA_EPIC_PUBLISH_TOKEN: short-lived, repository-scoped GitHub App or fine-grained PAT with only contents read/write, pull requests read/write, issues read, metadata read. No administration, workflow editing, deployments or other repository permissions. Do not use the owner's existing broad CLI token. Keep the two credentials in separate environments.
+4. After the infrastructure PR is reviewed, merged and deployed to dev, set MSKBA_EPIC_AGENT_DEPLOY_SHA to that exact dev revision and MSKBA_EPIC_AGENT_ENABLED to true. Use existing CI workflow_dispatch with deploy_dev_now=true on dev for the controlled first replay, or arm an exact upcoming push SHA. The normal CI and deployment must succeed before the agent call. Check branch reservation, model job and draft PR. Turn the enable variable off after this single pilot; verify the separate credentials and agent output before broadening scope.
+
+The branch is a durable one-shot lease. A partial failure (including missing key, invalid model output, or dev moving) intentionally leaves the branch; never force-push/delete it automatically. After reviewing logs, verify no active run/PR, reconcile the branch manually and explicitly rearm if desired. Disable by setting MSKBA_EPIC_AGENT_ENABLED=false or removing the dedicated environment credentials. Reruns of the same GitHub run are rejected. Only one fixed documentation task is permitted by design.
+
+## After pilot acceptance
+Extend via explicitly approved queue entries with dependency checks, per-task lease and bounded retries, a separately isolated patch validator/publisher, test and review gates, no changes to workflow/credentials/prod, and documented handoff to the existing hourly automation so workers do not overlap. Keep #1145/#987 gate and context-specific owner decisions. Do not enable unattended code modification or merging merely because the doc pilot succeeded.
+
+References: https://github.com/openai/codex-action ; https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow .
