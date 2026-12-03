@@ -25,7 +25,9 @@
 .app-active-filters[data-busy] .app-active-filters__badge[data-pending]{cursor:wait}
 .app-active-filters[data-busy] .app-active-filters__remove{cursor:wait}
 @keyframes app-filter-pending{from{opacity:1}to{opacity:.48}}
-.app-active-filters__meta{display:flex;align-items:center;gap:7px;flex:none;white-space:nowrap;color:var(--muted)}
+.app-active-filters[data-empty]:not(:has([data-error])){display:none}
+.app-active-filter-toolbar:has(.app-active-filters[data-empty]:not(:has([data-error]))){gap:0}
+.app-active-filter-results-count{display:block;color:var(--muted);font-size:12px;line-height:20px;text-align:right;font-variant-numeric:tabular-nums}
 .app-active-filters__timer{width:14px;height:14px;flex:none;border-radius:50%;box-sizing:border-box;
     background:conic-gradient(from 0deg,#151515 var(--filter-progress,0%),var(--accent) 0);
     outline:1px solid var(--line);outline-offset:1px}
@@ -34,5 +36,5 @@
 .app-active-filters__announcement[data-error]{position:static;width:auto;height:auto;margin:0;clip-path:none;white-space:normal;
     color:var(--danger);font-size:12px;flex-basis:100%}
 .app-active-filters:has([data-error]){flex-wrap:wrap}
-@media(max-width:570px){.app-active-filter-toolbar__top{gap:6px}.app-active-filters__meta{gap:6px}}
+@media(max-width:570px){.app-active-filter-toolbar__top{gap:6px}}
 @media(prefers-reduced-motion:reduce){.app-active-filters__badge[data-pending] .app-active-filters__label{animation:none;opacity:.65}}

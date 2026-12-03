@@ -1,8 +1,5 @@
 {{-- Candidate: applied criteria, not the unsubmitted form. Each removal has a stable key and fallback URL. --}}
-<div class="app-active-filters" data-active-filters>
-    <div class="app-active-filters__meta">
-        <span class="app-category-toolbar__count" data-active-filter-count role="status" title="Показано / всего">{{ $activeFilterCount }}</span>
-    </div>
+<div class="app-active-filters" data-active-filters @if(empty($activeFilters)) data-empty @endif>
     <div class="app-active-filters__scroll" data-active-filter-scroll tabindex="0" aria-label="Применённые фильтры">
         @foreach($activeFilters as $filter)
             <span class="badge app-active-filters__badge" data-active-filter-key="{{ $filter['key'] }}">

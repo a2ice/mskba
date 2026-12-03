@@ -1,7 +1,6 @@
 // Candidate: the transport belongs to the caller. Studio uses only a local fixture adapter.
-export function mountActiveFilters(root, { apply, delay = 2000 }) {
+export function mountActiveFilters(root, { apply, delay = 2000, count = null }) {
     const scroll = root.querySelector('[data-active-filter-scroll]');
-    const count = root.querySelector('[data-active-filter-count]');
     const status = root.querySelector('[data-active-filter-announcement]');
     const pending = new Set();
     let deadline = 0, timeout = null, frame = null, busy = false;
@@ -44,9 +43,9 @@ export function mountActiveFilters(root, { apply, delay = 2000 }) {
             const removed = chips().filter(chip => keys.includes(chip.dataset.activeFilterKey));
             const restoreFocus = removed.some(chip => chip.contains(document.activeElement));
             removed.forEach(chip => chip.remove());
-            count.textContent = result.count;
+            if (count) count.textContent = result.count;
             announce('Фильтры обновлены');
-            if (restoreFocus) (scroll.querySelector('[data-active-filter-remove]') || scroll).focus({preventScroll:true});
+            if (restoreFocus) (scroll.querySelector('[data-active-filter-remove]') || root.closest('.app-active-filter-toolbar')?.querySelector('input[type=search]') || scroll).focus({preventScroll:true});
         } catch {
             announce('Не удалось обновить фильтры. Попробуйте ещё раз.', true);
         } finally {
@@ -56,6 +55,7 @@ export function mountActiveFilters(root, { apply, delay = 2000 }) {
             root.removeAttribute('aria-busy');
             stopClock();
             sync();
+            root.toggleAttribute('data-empty', chips().length === 0);
             updateOverflow();
         }
     }

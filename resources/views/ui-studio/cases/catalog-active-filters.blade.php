@@ -33,13 +33,17 @@
         </div>
         @include('theme::components.catalog-active-filters')
     </div>
+    {{-- In the real catalog this count is rendered after results, next to pagination.
+         Studio has no result cards in this specimen, so keep the value available
+         to assistive technology without adding an artificial empty footer. --}}
+    <span class="app-active-filters__announcement" data-active-filter-count role="status">{{ $activeFilterCount }}</span>
 </main>
 <script type="module">
 {!! file_get_contents(resource_path('themes/mskba_app/js/catalog-active-filters.js')) !!}
 const root = document.querySelector('[data-active-filters]');
 let remaining = root.querySelectorAll('[data-active-filter-key]').length;
 const fail = @json(($state ?? 'normal') === 'error');
-mountActiveFilters(root, {apply: async keys => {
+mountActiveFilters(root, {count: document.querySelector('[data-active-filter-count]'), apply: async keys => {
     await new Promise(resolve => setTimeout(resolve, 220));
     if (fail) throw new Error('Fixture error');
     remaining -= keys.length;
