@@ -63,7 +63,7 @@ final class MskbaAppAccountLayoutTest extends TestCase
         $document = new \DOMDocument;
         @$document->loadHTML($html);
         $xpath = new \DOMXPath($document);
-        $this->assertSame(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " app-account-section__heading ")]//h1[text()="Профиль"]')->length);
+        $this->assertSame(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " app-account-section__heading ")]//h1[text()="Общие данные"]')->length);
         $this->assertSame(1, $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " app-account-layout ")]/aside')->length);
         $headingPos = strpos($html, 'class="app-account-section__heading"');
         $sidebarPos = strpos($html, 'class="app-account-layout__aside"');

@@ -1,0 +1,1 @@
+<strong class="app-catalog-count-value" @if($mobileCount ?? false) data-context-filter-result-value @else data-catalog-preview-value @endif><span data-catalog-count-text>{{ $countValue }}</span><span class="app-catalog-count-value__dots" aria-hidden="true"><i></i><i></i><i></i></span></strong>

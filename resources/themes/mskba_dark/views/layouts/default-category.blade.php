@@ -30,6 +30,7 @@
 
             <header class="default-category__header">
                 <h1>{{ $title }}</h1>
+                @if(filled($categoryDescription ?? null))<p>{{ $categoryDescription }}</p>@endif
                 @if($isLandingPreview ?? false)<p>Предпросмотр сохранённой посадочной. Не опубликована этим действием.</p>@endif
                 @if($categoryId === 'venues')
                     @include('partials.venues.catalog-landing-editorial', [

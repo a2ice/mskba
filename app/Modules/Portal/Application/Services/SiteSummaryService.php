@@ -71,10 +71,7 @@ final class SiteSummaryService
         $day = now($timezone);
 
         return Event::query()
-            ->whereIn('type', [
-                EventTypeEnum::GAME->value,
-                EventTypeEnum::GAME_TRAINING->value,
-            ])
+            ->where('type', EventTypeEnum::GAME->value)
             ->whereIn('status', [
                 EventStatusEnum::PUBLISHED->value,
                 EventStatusEnum::COMPLETED->value,
@@ -105,7 +102,7 @@ final class SiteSummaryService
 
     private function todayEventsCacheKey(): string
     {
-        return 'site-summary:today-events:'.now((string) config('app.timezone'))->toDateString();
+        return 'site-summary:today-games-v2:'.now((string) config('app.timezone'))->toDateString();
     }
 
     private function totalUsersCacheKey(): string

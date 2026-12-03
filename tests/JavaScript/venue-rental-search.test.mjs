@@ -42,11 +42,11 @@ test('night and off-peak supply cannot trigger a prime-time congratulation',()=>
 test('rental CTA uses the new wizard even for one hall and preserves legacy quote',()=>{
     const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
     const js=read('resources/themes/mskba_app/js/venue-rental-search.js');
-    const view=read('resources/themes/mskba_app/views/pages/venues/show.blade.php');
+    const view=read('resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php');
     const wizard=read('resources/themes/mskba_app/views/pages/venues/partials/rental-search-dialog.blade.php');
     assert.match(js,/data-venue-rental-open/);
     assert.match(js,/back:\(\) => open\(false\)/);
-    assert.match(view,/\$venue->selectedCourt\['id'\]/);
+    assert.match(read('resources/themes/mskba_app/views/pages/venues/show.blade.php'),/\$venue->selectedCourt\['id'\]/);
     assert.match(view,/data-rental-result-back/);
     assert.match(view,/route\('venues.rental.quote'/);
     assert.match(wizard,/mskba-wizard__progress/);
@@ -60,46 +60,75 @@ test('preferred calendar cards alone have compact inset and 90 percent typograph
     assert.match(css,/\[data-rental-preference\] \.app-venue-day-dialog__date-hours\s*\{\s*font-size:9\.9px;/s);
 });
 
-test('venue availability entry points reuse the rental calendar without booking or consuming untouched defaults',()=>{
+test('venue availability stays read-only and draft uses shared price calendar',()=>{
     const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
     const funnel=read('resources/views/components/venue-play-funnel.blade.php');
     const quick=read('resources/themes/mskba_app/js/event-quick-create.js');
+    const editor=read('resources/themes/mskba_app/js/event-draft-editor.js');
     const rental=read('resources/themes/mskba_app/js/venue-rental-search.js');
     const detail=read('resources/themes/mskba_app/js/venue-detail.js');
     assert.match(funnel,/data-venue-play-empty-footer/);
-    // The games popup now offers favorites instead of a duplicate availability entry.
     assert.doesNotMatch(funnel,/data-venue-availability-open/);
     assert.match(funnel,/data-venue-favorite-footer/);
-    assert.match(quick,/base.textContent='Любой зал'/);
-    assert.match(quick,/scheduleEnabled.checked=false;syncScheduleVisibility\(\);setStep\(0\)/);
-    assert.match(quick,/mskba:availability-open/);
+    assert.match(quick,/starts_at:starts.value\|\|null/);
+    assert.match(editor,/new Option\('Любой зал',''\)/);
+    assert.match(editor,/mountVenueDayBooking\(dayDialog,\{previewOnly:true\}\)/);
     assert.match(rental,/readOnly, courts:results/);
-    assert.match(detail,/!rentalSearch\?\.readOnly && !!response\?\.booking_enabled/);
+    assert.match(detail,/!rentalSearch\?\.readOnly && \(priceOnly \? !!response\?\.price_preview_enabled : !!response\?\.booking_enabled\)/);
     assert.match(detail,/bookingButton.hidden = !!rentalSearch.readOnly/);
 });
 
-test('event defaults include venue booking lead, selected court override and ten-minute form buffer',()=>{
+test('compact event dialog has no wizard or mandatory venue and date, and never creates games',()=>{
     const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
     const js=read('resources/themes/mskba_app/js/event-quick-create.js');
     const view=read('resources/views/components/event-quick-create.blade.php');
-    assert.match(view,/where\('active_marker', true\)/);
-    assert.match(view,/data-booking-lead/);
-    assert.match(js,/selected\?\.minimum_lead_time_minutes\?\?venueLead/);
-    assert.match(js,/Date\.now\(\)\+\(lead\+10\)\*60000/);
-    assert.match(js,/if\(step===1&&scheduleEnabled.checked&&\(!slots.length\|\|scheduleEdited\)\)/);
+    const venue=read('resources/views/components/event-predictive-venue-field.blade.php');
+    assert.match(view,/route\('events.drafts.store'\)/);
+    assert.match(view,/name="title"[^>]*required[^>]*value="Игра"/);
+    assert.match(view,/components.event-preliminary-datetime/);
+    assert.doesNotMatch(view,/data-quick-step|data-quick-schedule-enabled|data-game-plan/);
+    assert.doesNotMatch(venue,/type="search" required/);
+    assert.match(js,/venue_id:venue.value\|\|null/);
+    assert.match(js,/starts_at:starts.value\|\|null/);
+    assert.match(js,/choices.length===1/);
+    assert.doesNotMatch(js,/data.games|Date.now\(\)\+\(lead/);
 });
 
-test('event date requires explicit opt-in; disabling clears preferences and restores an undated draft',()=>{
+test('unverified venue time can be requested without announcing confirmed availability',()=>{
+    const data=day([slot('18:00','18:30','requestable',true),slot('18:30','19:00','requestable',true),slot('19:00','19:30','booked')],{occupancy_requires_confirmation:true});
+    assert.equal(eligibleRuns(data,range).length,2);
+    assert.match(summarizeRental([data],range),/Занятость уточняется/);
+    assert.equal(eligibleRuns({...data,stale:true},range).length,0);
+    assert.equal(eligibleRuns(day([slot('18:00','18:30','unknown',true),slot('18:30','19:00','unknown',true)]),range).length,0);
+});
+
+test('price preview reuses both rental dialogs and cannot submit a reservation',()=> {
     const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
-    const js=read('resources/themes/mskba_app/js/event-quick-create.js');
-    const view=read('resources/views/components/event-quick-create.blade.php');
-    const toggle=view.match(/<input type="checkbox" data-quick-schedule-enabled[^>]*>/)?.[0];
-    assert.ok(toggle);
-    assert.doesNotMatch(toggle,/\bchecked\b/);
-    assert.match(view,/data-quick-schedule-fields disabled hidden/);
-    assert.match(js,/scheduleFields.hidden=scheduleFields.disabled=!enabled/);
-    assert.match(js,/slots=\[\];date.value='';time.value='';scheduleEdited=false/);
-    assert.match(js,/data.slots=scheduleEnabled.checked\?slots:\[\]/);
-    assert.match(js,/scheduleEnabled.checked=slots.length>0/);
-    assert.match(js,/if\(step===1&&scheduleEnabled.checked&&\(!slots.length\|\|scheduleEdited\)\)/);
+    const template=read('resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php');
+    const quick=read('resources/themes/mskba_app/js/event-draft-editor.js');
+    const detail=read('resources/themes/mskba_app/js/venue-detail.js');
+    assert.match(template,/@if\(\$rentalPricePreview\)\s*<form method="dialog"/);
+    assert.match(quick,/mountVenueDayBooking\(dayDialog,\{previewOnly:true\}\)/);
+    assert.match(quick,/signalChange\(rentPrice\)/);
+    assert.match(quick,/starts.value=selection.starts_at/);
+    assert.match(quick,/court.value=String\(selection.venue_court_id\)/);
+    assert.match(detail,/if \(previewOnly\) \{\s*event\.preventDefault\(\)/);
+    assert.match(detail,/price_preview_only/);
+    assert.doesNotMatch(detail,/button\.scrollIntoView/);
+});
+
+test('planning can select known intervals without booking permission; standard search cannot',()=>{
+    const slots=[slot('18:00','18:30'),slot('18:30','19:00')];
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false}),range).length,0);
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false,price_preview_enabled:true}),range).length,2);
+    assert.equal(eligibleRuns(day(slots,{booking_enabled:false,price_preview_enabled:true,stale:true}),range).length,0);
+    const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
+    const editor=read('resources/themes/mskba_app/js/event-draft-editor.js');
+    const view=read('resources/views/components/event-draft-editor.blade.php');
+    assert.match(view,/data-draft-schedule-preview hidden/);
+    assert.match(editor,/if\(scheduleLink\)scheduleLink.hidden=!canPreview/);
+    assert.match(editor,/if\(priceLink\)priceLink.hidden=!\(canPreview&&rentEnabled.value==='1'&&field\('is_paid'\).value==='1'\)/);
+    assert.match(editor,/allowApply:!hasBooking/);
+    assert.match(read('resources/themes/mskba_app/js/venue-rental-search.js'),/if \(onApplyPrice\) url.searchParams.set\('price_preview_only','1'\)/);
+    assert.match(read('resources/themes/mskba_app/js/venue-detail.js'),/if \(previewOnly\) url.searchParams.set\('price_preview_only','1'\)/);
 });

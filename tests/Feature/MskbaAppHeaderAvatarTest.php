@@ -177,6 +177,41 @@ final class MskbaAppHeaderAvatarTest extends TestCase
             $xpath->query('//div[contains(@class,"app-header-mobile-account")]//a[normalize-space(.)="Сообщения"]')->length);
     }
 
+    public function test_mobile_menu_separates_site_navigation_from_account_context(): void
+    {
+        $user = User::factory()->create();
+        $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($dom);
+        $menu = '//section[@id="app-mobile-primary-menu"]';
+        $context = '//section[@id="app-mobile-primary-filters"]';
+
+        $this->assertSame('Меню', trim($xpath->query($menu.'/header/h2')->item(0)->textContent));
+        $this->assertSame(0, $xpath->query($menu.'/details')->length);
+        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Разделы сайта"]')->length);
+        $this->assertSame(0, $xpath->query($menu.'//nav[@aria-label="Разделы аккаунта"]')->length);
+        $this->assertSame(1, $xpath->query($menu.'/nav/a[@href="'.route('account').'"]')->length);
+        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation and @aria-label="Разделы аккаунта"]')->length);
+        $this->assertSame(0, $xpath->query($context.'//nav[@aria-label="Разделы сайта"]')->length);
+        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation]//a[@href="'.route('account.roles').'"]')->length);
+        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation]//a[@href="'.route('account.notifications').'"]')->length);
+    }
+
+    public function test_mobile_menu_without_context_renders_site_links_directly(): void
+    {
+        $html = $this->get(route('welcome'))->assertOk()->getContent();
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($dom);
+        $menu = '//section[@id="app-mobile-primary-menu"]';
+
+        $this->assertSame('Меню', trim($xpath->query($menu.'/header/h2')->item(0)->textContent));
+        $this->assertSame(0, $xpath->query($menu.'/details')->length);
+        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Разделы сайта"]')->length);
+        $this->assertSame(1, $xpath->query($menu.'/nav/a[@href="'.route('login').'"]')->length);
+    }
+
     public function test_guest_does_not_render_account_notification_tracking(): void
     {
         $this->get(route('welcome'))->assertOk()

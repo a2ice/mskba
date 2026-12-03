@@ -37,6 +37,7 @@ final class VenueScheduleDayController extends Controller
             'search_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date'],
             'search_from_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
             'search_to_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
+            'price_preview_only' => ['sometimes', 'boolean'],
             'preview_start' => ['nullable', 'date_format:H:i', 'required_with:preview_duration_minutes'],
             'preview_duration_minutes' => ['nullable', 'integer', 'min:30', 'max:1440', 'required_with:preview_start'],
             'venue_court_id' => ['nullable', 'integer',
@@ -66,7 +67,7 @@ final class VenueScheduleDayController extends Controller
                 $searchDays = [];
                 for ($day = $first; $day->lessThanOrEqualTo($last); $day = $day->addDay()) {
                     $dayResult = $days->forDate($venue, $court, $day->toDateString(), null, null,
-                        $request->user(), $viewerActor);
+                        $request->user(), $viewerActor, $request->boolean('price_preview_only'));
                     $lower = $day->equalTo($first) ? $data['search_from_time'] : '00:00';
                     $upper = $day->equalTo($last) ? $endClock : '24:00';
                     $slots = [];
@@ -76,7 +77,7 @@ final class VenueScheduleDayController extends Controller
                         }
                     }
                     $searchDays[] = array_intersect_key($dayResult, array_flip(['date', 'step_minutes',
-                        'minimum_minutes', 'maximum_minutes', 'booking_enabled', 'stale', 'refresh_state']))
+                        'minimum_minutes', 'maximum_minutes', 'booking_enabled', 'price_preview_enabled', 'stale', 'refresh_state', 'occupancy_requires_confirmation']))
                         + ['slots' => $slots];
                 }
 
@@ -85,8 +86,8 @@ final class VenueScheduleDayController extends Controller
             }
             $result = $days->forDate(
                 $venue, $court, $data['date'],
-                $data['preview_start'] ?? null, $data['preview_duration_minutes'] ?? null,
-                $request->user(), $viewerActor,
+                $data['preview_start'] ?? null, isset($data['preview_duration_minutes']) ? (int) $data['preview_duration_minutes'] : null,
+                $request->user(), $viewerActor, $request->boolean('price_preview_only'),
             );
             if ($result['price_preview'] !== null) {
                 $baseline = $result['price_preview']['total_minor'];

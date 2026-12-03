@@ -65,7 +65,7 @@ use InvalidArgumentException;
 
 final class EventController extends Controller
 {
-    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response
+    public function index(Request $request, ListEventsHandler $events, CurrentActorResolver $actors): Response|\Illuminate\Http\JsonResponse|RedirectResponse
     {
         $eventTypeValues = array_map(
             static fn (EventTypeEnum $type): string => $type->value,
@@ -86,31 +86,51 @@ final class EventController extends Controller
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
             'has_mini_games' => ['nullable', 'boolean'],
         ]);
+        // The old aggregate is no longer a public category. Keep old links
+        // working without changing stored historical game_training events.
         $typeFilter = $validated['type'] ?? null;
+        if ($typeFilter === 'games') {
+            if (! \App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+                return redirect()->route('events.index', [...$request->query(), 'type' => EventTypeEnum::GAME->value], 301);
+            }
+            $typeFilter = EventTypeEnum::GAME->value;
+        }
         $type = is_string($typeFilter) ? EventTypeEnum::tryFrom($typeFilter) : null;
-        $eventTypes = match ($typeFilter) {
-            'games' => [EventTypeEnum::GAME, EventTypeEnum::GAME_TRAINING],
-            null => [],
-            default => [$type],
-        };
-        $period = $validated['period'] ?? 'upcoming';
+        $eventTypes = $type === null ? [] : [$type];
+
+        $timezone = (string) config('app.timezone', 'Europe/Moscow');
+        $today = \Carbon\CarbonImmutable::today($timezone);
+        $period = $validated['period'] ?? 'range'; // legacy links only
         $dateFrom = $validated['date_from'] ?? null;
         $dateTo = $validated['date_to'] ?? null;
-        $outcome = $period === 'past' ? ($validated['outcome'] ?? null) : null;
+        if ($dateFrom === null && $dateTo === null) {
+            $dateFrom = ($period === 'past' ? $today->subMonthNoOverflow() : $today)->toDateString();
+            $dateTo = ($period === 'past' ? $today : $today->addMonthNoOverflow()->subDay())->toDateString();
+        } elseif ($dateFrom === null) {
+            $end = \Carbon\CarbonImmutable::parse($dateTo, $timezone);
+            $dateFrom = ($end->lt($today) ? $end->subMonthNoOverflow()->addDay() : $today)->toDateString();
+        } elseif ($dateTo === null) {
+            $dateTo = \Carbon\CarbonImmutable::parse($dateFrom, $timezone)->addMonthNoOverflow()->subDay()->toDateString();
+        }
+        $showOutcome = $period === 'past' || $dateFrom < $today->toDateString() || $dateTo === $today->toDateString();
+        $customDates = $dateFrom !== $today->toDateString()
+            || $dateTo !== $today->addMonthNoOverflow()->subDay()->toDateString();
+        $outcome = $showOutcome ? ($validated['outcome'] ?? null) : null;
         $statusFilter = $validated['status'] ?? 'not_cancelled';
         if ($outcome === 'cancelled') {
             $statusFilter = 'cancelled';
             $outcome = null;
         }
         $venueId = isset($validated['venue_id']) ? (int) $validated['venue_id'] : null;
-        $hasMiniGames = (bool) ($validated['has_mini_games'] ?? false);
+        // The catalog filter is retired. Both game and training events can
+        // contain zero or more planned games. Do not silently filter old URLs.
+        $hasMiniGames = false;
         $search = trim((string) ($validated['q'] ?? ''));
 
-        return ThemeResolver::page('events.index', [
-            'events' => $events->handle(
+        $eventItems = $events->handle(
                 $actors->resolveForRequest($request),
                 $eventTypes,
-                $period,
+                'range',
                 $dateFrom,
                 $dateTo,
                 $outcome,
@@ -118,7 +138,31 @@ final class EventController extends Controller
                 $venueId,
                 $hasMiniGames,
                 $search,
-            ),
+            );
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
+        }
+
+        [$catalogTitle, $catalogDescription, $catalogMetaTitle, $catalogMetaDescription] = match ($type) {
+            EventTypeEnum::GAME => ['Игры', 'Выходи на площадку: присоединяйся к баскетбольным играм или создай свою — пригласи друзей либо сделай игру публичной и найди новых участников.', 'Баскетбольные игры в Москве · MSKBA', 'Найди баскетбольную игру в Москве или создай свою. Пригласи друзей либо опубликуй игру, чтобы найти новых участников на MSKBA.'],
+            EventTypeEnum::TRAINING => ['Тренировки', 'Прокачивай навыки на баскетбольных тренировках или организуй свою — пригласи друзей либо сделай тренировку публичной и собери участников.', 'Баскетбольные тренировки в Москве · MSKBA', 'Найди баскетбольную тренировку в Москве или организуй свою. Пригласи друзей либо опубликуй тренировку для новых участников на MSKBA.'],
+            EventTypeEnum::GAME_TRAINING => ['Игровые тренировки', 'Здесь собраны ранее созданные игровые тренировки. Создай свою игру или тренировку — пригласи друзей либо сделай её публичной и найди новых участников.', 'Игровые тренировки · MSKBA', 'Ранее созданные игровые тренировки на MSKBA. Создай свою игру или тренировку, пригласи друзей либо опубликуй мероприятие.'],
+            default => ['Мероприятия', 'Играй, тренируйся, знакомься с новыми людьми! Присоединяйся к мероприятиям или создай своё — пригласи друзей либо сделай его публичным и собери участников.', 'Баскетбольные мероприятия в Москве · MSKBA', 'Баскетбольные игры и тренировки в Москве. Присоединяйся или создай своё мероприятие: пригласи друзей либо опубликуй его на MSKBA.'],
+        };
+        $canonicalQuery = array_filter([
+            'type' => $type?->value,
+            'page' => $eventItems->currentPage() > 1 ? $eventItems->currentPage() : null,
+        ]);
+
+        return ThemeResolver::page('events.index', [
+            'events' => $eventItems,
+            'catalogTitle' => $catalogTitle,
+            'catalogDescription' => $catalogDescription,
+            'metaTitle' => $catalogMetaTitle,
+            'metaDescription' => $catalogMetaDescription,
+            'canonicalUrl' => route('events.index', $canonicalQuery),
+            'showOutcome' => $showOutcome,
+            'customDates' => $customDates,
             'types' => EventTypeEnum::creatable(),
             'selectedType' => $type,
             'typeFilter' => $typeFilter,
@@ -128,7 +172,6 @@ final class EventController extends Controller
             'outcome' => $outcome,
             'statusFilter' => $statusFilter,
             'venueId' => $venueId,
-            'hasMiniGames' => $hasMiniGames,
             'search' => $search,
             'filterVenues' => Venue::query()
                 ->whereHas('events')
@@ -151,7 +194,20 @@ final class EventController extends Controller
         $minimumStartsAt = $now->subMinute()->startOfMinute();
         $defaultStartsAt = $now->ceilMinute();
 
+        $newDraft = new Event([
+            'title' => $defaultType->label(),
+            'type' => $defaultType,
+            'status' => EventStatusEnum::DRAFT,
+            'draft_first' => true,
+            'draft_visibility' => EventVisibilityEnum::PUBLIC,
+            'draft_duration_minutes' => 90,
+            'discussion_enabled' => true,
+            'report_comments_enabled' => true,
+        ]);
+        $newDraft->setRelation('participants', collect());
+        $newDraft->setRelation('venue', null)->setRelation('court', null)->setRelation('booking', null)->setRelation('sourceBooking', null);
         return ThemeResolver::page('events.create', [
+            'event' => $newDraft,
             'venues' => $venues->handle()->load('courts'),
             'types' => EventTypeEnum::cases(),
             'visibilities' => EventVisibilityEnum::cases(),
@@ -238,10 +294,15 @@ final class EventController extends Controller
             return redirect()->route('events.games.show', [$parent->routeIdentifier(), $legacyRoute->game_id], 301);
         }
         $item = $events->handle($event, $actor);
+        if ($item->isPreparationDraft()) {
+            abort_unless($actor?->user !== null && $actor->user->canonical()->id === $item->organizerActor?->user?->canonical()->id, 404);
+            return ThemeResolver::page('events.draft', ['event' => $item])
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        }
         $nativeEvent = app(ThemeResolver::class)->active() === 'mskba_app'
-            && ($item->proposed_time_options !== null || $item->starts_at === null)
+            && ($item->proposed_time_options !== null || $item->starts_at === null || $item->games->contains('uses_event_planning', true))
             && ! ($request->boolean('sport') && $item->starts_at !== null
-                && $item->type === EventTypeEnum::GAME && $item->primaryGame !== null);
+                && $item->type === EventTypeEnum::GAME && !$item->primaryGame?->uses_event_planning && $item->primaryGame?->hasSportConfiguration());
         if ($item->starts_at === null && ! $nativeEvent) {
             return ThemeResolver::page('events.unscheduled', ['event' => $item]);
         }
@@ -266,7 +327,7 @@ final class EventController extends Controller
         );
         $seoDescription = $item->description ?: $generatedDescription;
 
-        return ThemeResolver::page($nativeEvent ? 'events.event-first-show' : ($item->type === EventTypeEnum::GAME && $item->primaryGame !== null
+        return ThemeResolver::page($nativeEvent ? 'events.event-first-show' : ($item->type === EventTypeEnum::GAME && !$item->primaryGame?->uses_event_planning && $item->primaryGame?->hasSportConfiguration()
                 ? 'events.game-show' : 'events.show'), [
             'event' => $item,
             'game' => $item->primaryGame,

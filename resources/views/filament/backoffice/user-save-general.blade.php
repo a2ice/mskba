@@ -39,3 +39,11 @@
         </x-filament::button>
     </div>
 @endif
+
+@if($target && \App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserDeletionActions::canManage($target))
+    <x-filament::section heading="Опасные действия" description="Удаление прекращает доступ к аккаунту и освобождает контакты.">
+        <x-filament::button type="button" color="danger" outlined icon="heroicon-o-trash" wire:click="mountAction('softDeleteUser')">
+            Удалить пользователя
+        </x-filament::button>
+    </x-filament::section>
+@endif

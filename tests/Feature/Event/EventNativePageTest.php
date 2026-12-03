@@ -57,6 +57,32 @@ final class EventNativePageTest extends TestCase
         ]);
     }
 
+    public function test_total_cost_auto_sums_selected_expenses_and_preserves_manual_mode(): void
+    {
+        $user = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $event = $this->createEvent($user, $this->venue(), [
+            'is_paid' => true, 'total_cost_auto' => true, 'total_cost' => '9999',
+            'cost_inclusions_present' => true,
+            'cost_inclusion_rent' => true, 'cost_inclusion_rent_price' => '3080.25',
+            'cost_inclusion_organization' => true, 'cost_inclusion_organization_price' => '1000.75',
+            'cost_inclusion_equipment' => false, 'cost_inclusion_equipment_price' => '500',
+            'max_participants' => 10,
+        ]);
+        $this->assertTrue($event->total_cost_auto);
+        $this->assertSame(408100, $event->total_cost_minor);
+        $this->assertSame(40810, $event->participant_cost_minor);
+        $this->assertSame(\App\Modules\Event\Application\Services\EventParticipationPricing::DEFAULT_COMMENT, $event->cost_comment);
+
+        $this->put(route('events.update', $event->routeIdentifier()), [
+            'title' => $event->title, 'type' => 'training', 'visibility' => 'public',
+            'is_paid' => '1', 'total_cost_auto' => '0', 'total_cost' => '5000',
+            'participant_cost_auto' => '0', 'participant_cost' => '450',
+        ])->assertRedirect();
+        $this->assertFalse($event->fresh()->total_cost_auto);
+        $this->assertSame(500000, $event->fresh()->total_cost_minor);
+        $this->assertSame(45000, $event->fresh()->participant_cost_minor);
+    }
+
     public function test_participation_pricing_is_independent_of_rental_and_remembers_only_organizer_template(): void
     {
         $user = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
@@ -105,6 +131,7 @@ final class EventNativePageTest extends TestCase
         $this->actingAs($user)->put($url, [...$base, 'is_paid' => '0'])->assertRedirect();
         $this->assertFalse($event->fresh()->is_paid);
         $this->assertNull($event->fresh()->participant_cost_minor);
+        $this->assertSame([], $event->fresh()->cost_inclusions);
         $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
             ->assertDontSee('data-event-participation-price', false);
         $this->assertDatabaseCount('venue_bookings', 0);

@@ -293,6 +293,13 @@ class AccountController extends Controller
             ]]);
         }
 
+        if (request()->routeIs('account.settings.overview') && app(ThemeResolver::class)->active() === 'mskba_app') {
+            return ThemeResolver::page('account.section-overview', [
+                'sectionKey' => 'settings',
+                'heading' => 'Настройки',
+            ]);
+        }
+
         $user->load([
             'privacySettings.allowedUsers.profile',
         ]);
@@ -340,7 +347,11 @@ class AccountController extends Controller
 
         $distributionConsentAllowedTypes = $distributionConsents->allowedTypeValues($user);
 
-        return ThemeResolver::page('account.settings', [
+        $page = request()->routeIs('account.settings.privacy') && app(ThemeResolver::class)->active() === 'mskba_app'
+            ? 'account.privacy-settings'
+            : 'account.settings';
+
+        return ThemeResolver::page($page, [
             'user' => $user,
             'privacySettingTypes' => UserPrivacySettingTypeEnum::cases(),
             'privacyVisibilities' => UserPrivacyVisibilityEnum::cases(),
@@ -825,9 +836,35 @@ class AccountController extends Controller
             ]]);
         }
 
+        $details = [];
+        if (app(ThemeResolver::class)->active() === 'mskba_app') {
+            $model = \App\Modules\Contract\Domain\Models\Contract::query()
+                ->whereKey($contract->id)
+                ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
+                ->with(['membership', 'verification', 'evidenceDocuments'])->firstOrFail();
+            $manager = app(\App\Modules\Contract\Application\Services\EntityContractManager::class);
+            $membership = $model->membership;
+            $permission = $membership ? $manager->managePermission($membership->scope_type) : null;
+            $venue = match ($membership?->scope_type?->value) {
+                'venue' => \App\Modules\Venue\Domain\Models\Venue::query()->find($membership->scope_id),
+                'venue_court' => \App\Modules\Venue\Domain\Models\VenueCourt::query()->find($membership->scope_id)?->venue,
+                default => null,
+            };
+            $details = [
+                'model' => $model,
+                'canManage' => $permission !== null && $manager->allows($user, $membership->scope_type, (int) $membership->scope_id, $permission),
+                'canRespond' => $model->comment === $manager::COMMENT_MARKER && $membership?->invitation_status?->value === 'pending',
+                'venue' => $venue,
+                'venueEditUrl' => $venue ? app(\App\Presentation\Navigation\VenueEditLinkResolver::class)->url($user, $venue) : null,
+                'venueAccess' => $venue ? collect(app(\App\Modules\Venue\Application\UseCases\ListAccountVenuesHandler::class)->handle($user))->firstWhere('id', $venue->id) : null,
+                'canManageOffers' => $venue && app(\App\Modules\PlayInterest\Application\Services\VenueGroupOffers::class)->canManage($user, $venue),
+            ];
+        }
+
         return ThemeResolver::page('account.contract', [
             'contract' => $contract,
-        ]);
+            ...$details,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function venues(ListAccountVenuesHandler $listAccountVenues): Response

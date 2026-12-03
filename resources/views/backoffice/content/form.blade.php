@@ -39,6 +39,7 @@
             <div><code>[image id="17"]</code> — изображение из блока «Изображения материала»; <code>view="wide"</code> растягивает его по ширине контента.</div>
             <div><code>[popup type="venue" id="7" view="short"]Название площадки[/popup]</code> — кликабельная краткая карточка площадки.</div>
             <div><code>[creation_requirements topic="venues"]</code> — актуальные системные условия создания сущности. Темы: <code>venues, events, teams, tournaments, coordination, sections</code>.</div>
+            <div><code>[portal-contact-email]</code> — публичный email портала из Filament (с предлогом «на»); <code>[portal-contact-email partnership]</code> — с темой письма о сотрудничестве. Если email скрыт, ссылка ведёт в раздел помощи.</div>
             <div><code>[anchor id="contact-confirmation"]</code> — якорь внутри статьи для прямой ссылки на конкретный раздел.</div>
         </div>
     </section>
@@ -270,7 +271,7 @@
             @if(! $vkConfigured)
                 <small class="form-text">Публикация во ВКонтакте не настроена.</small>
             @elseif(! $vkPhotoAuthorized)
-                <small class="form-text">Для ВКонтакте требуется повторная авторизация. Выбранная публикация с обложкой будет ожидать её; сайт и Telegram не блокируются.</small>
+                <small class="form-text">Без обложки ВКонтакте публикует текст со ссылкой. Для публикации с обложкой требуется повторная авторизация; сайт и Telegram не блокируются.</small>
             @endif
             @if($vkPublication?->post_id)
                 <a href="https://vk.com/wall-{{ $vkPublication->group_id }}_{{ $vkPublication->post_id }}" target="_blank" rel="noopener noreferrer">Открыть публикацию ВКонтакте</a>
@@ -301,6 +302,33 @@
         <x-filament::button type="submit">{{ $editing ? 'Сохранить' : 'Создать материал' }}</x-filament::button>
     </form>
 
+    @if($editing)
+        <section class="content-admin-section mt-4" id="content-comments-moderation">
+            <h2 class="content-admin-section__title">Комментарии</h2>
+            <p class="form-text">Новые и отредактированные комментарии сначала проходят модерацию.</p>
+            @forelse($contentComments as $comment)
+                <div class="content-admin-section mt-3">
+                    <p><strong>{{ $comment->user?->nickname ?: 'Игрок #'.$comment->user_id }}</strong> · {{ $comment->created_at->format('d.m.Y H:i') }} · {{ $comment->is_published ? 'Опубликован' : 'На модерации' }}</p>
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $comment->body }}</p>
+                    <form method="POST" action="{{ route('admin.content.comments.moderate', [$contentItem->alias, $comment->id]) }}">
+                        @csrf
+                        @method('PATCH')
+                        <input type="hidden" name="revision" value="{{ $comment->revision }}">
+                        @if($comment->is_published)
+                            <x-filament::button type="submit" name="action" value="hide" color="gray">Скрыть</x-filament::button>
+                        @else
+                            <x-filament::button type="submit" name="action" value="publish">Опубликовать</x-filament::button>
+                        @endif
+                        <x-filament::button type="submit" name="action" value="delete" color="danger" onclick="return confirm('Удалить комментарий?')">Удалить</x-filament::button>
+                    </form>
+                </div>
+            @empty
+                <p class="form-text">Комментариев пока нет.</p>
+            @endforelse
+            {{ $contentComments->links() }}
+            @error('revision') <p class="text-danger">{{ $message }}</p> @enderror
+        </section>
+    @endif
 
     @if($editing && $contentItem->type === \App\Modules\Content\Domain\Enums\ContentTypeEnum::SYSTEM_UPDATE && ! $projectUpdate?->production_verified_at)
         <section class="content-admin-section mt-4">

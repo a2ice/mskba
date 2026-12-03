@@ -38,7 +38,7 @@ final class AccountVenuesTest extends TestCase
             ->actingAs($user)
             ->get(route('account'))
             ->assertOk()
-            ->assertSee('Мои контракты')
+            ->assertSee('Контракты')
             ->assertSee('Площадки')
             ->assertSee(route('account.contracts.venues', absolute: false));
     }

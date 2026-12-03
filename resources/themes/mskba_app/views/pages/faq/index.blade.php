@@ -9,6 +9,9 @@
         <header class="app-account-overview__intro">
             <h1 id="faq-heading">FAQ</h1>
             <p>Ответы на частые вопросы и короткие инструкции по работе с MSKBA.</p>
+            @guest
+                <button type="button" class="button secondary" data-help-restore hidden>Показать кнопку помощи</button>
+            @endguest
         </header>
 
         <div class="app-team-grid" aria-label="Вопросы и инструкции">

@@ -19,3 +19,20 @@ document.addEventListener('click', (event) => {
         dialog.close();
     }
 });
+
+// The GET filters remain explicit; only the available status options change.
+for (const form of document.querySelectorAll('[data-unified-contract-filters]')) {
+    const type = form.elements.namedItem('type');
+    const status = form.elements.namedItem('status');
+    const sync = () => {
+        for (const option of status.options) {
+            const hasVenue = [...type.options].some(option => option.value === 'venue');
+            const unavailable = option.dataset.venueOnly === '1' && (!hasVenue || (type.value !== '' && type.value !== 'venue'));
+            if (unavailable && option.selected) status.value = '';
+            option.hidden = unavailable;
+            option.disabled = unavailable;
+        }
+    };
+    type.addEventListener('change', sync);
+    sync();
+}

@@ -102,15 +102,15 @@ class VenueController extends Controller
             'longitude' => ['nullable', 'required_with:latitude,radius_km', 'numeric', 'between:-180,180'],
             'radius_km' => ['nullable', 'required_with:latitude,longitude', 'integer', 'between:1,10'],
             'view' => ['nullable', Rule::in(['list', 'map'])],
-            'sort' => ['nullable', Rule::in(['new', 'name_asc', 'name_desc', 'distance'])],
+            'sort' => ['nullable', Rule::in(['new', 'old', 'name_asc', 'name_desc', 'distance', 'distance_desc', 'rating_asc', 'rating_desc'])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'fragment' => ['nullable', Rule::in(['items'])],
+            'fragment' => ['nullable', Rule::in(['items', 'count'])],
         ]);
         if (array_key_exists('type', $filters)) {
             $filters['type'] = VenueTypeFilter::canonical($filters['type']);
         }
         $landing = $isLandingPreview ? $requestedLanding : $navigation->match($request, $filters);
-        $isFragment = ($filters['fragment'] ?? null) === 'items';
+        $isFragment = in_array($filters['fragment'] ?? null, ['items', 'count'], true);
         if (! $isLandingPreview && ! $isFragment && ! $request->expectsJson()) {
             if ($landing !== null && ! $landing->is($requestedLanding)) {
                 return redirect()->to($navigation->url($landing, $navigation->presentationQuery($request, $filters)));
@@ -152,6 +152,12 @@ class VenueController extends Controller
             configuredRentalOnly: $request->boolean('rental_configured'),
             distanceOrigin: $distanceOrigin,
         );
+        if (($filters['fragment'] ?? null) === 'count') {
+            return response()->json(['total' => count($venues)])
+                ->header('Cache-Control', 'private, no-store')
+                ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        }
+
         $landingData = [];
         if ($landing !== null) {
             $pageNumber = (int) ($filters['page'] ?? 1);
@@ -253,7 +259,7 @@ class VenueController extends Controller
             'geographyCities' => City::query()->with(['districts' => fn ($query) => $query->orderBy('name')])->orderBy('name')->get(),
         ]);
 
-        if ($venueDistanceAvailable || ($filters['sort'] ?? null) === 'distance') {
+        if ($venueDistanceAvailable || in_array($filters['sort'] ?? null, ['distance', 'distance_desc'], true)) {
             $response->header('Cache-Control', 'private, no-store');
         }
 
@@ -318,7 +324,7 @@ class VenueController extends Controller
             limit: isset($validated['limit']) ? (int) $validated['limit'] : 20,
         );
 
-        $searchVenueModels = Venue::query()->with(['characteristics', 'location.address', 'location.metroStations'])
+        $searchVenueModels = Venue::query()->withAvg(['reviews as published_reviews_avg_rating' => fn ($query) => $query->where('is_published', true)], 'rating')->with(['characteristics', 'location.address', 'location.metroStations'])
             ->whereKey(collect($venues)->pluck('id'))->get()->keyBy('id');
         $hoopsByVenue = $searchVenueModels
             ->mapWithKeys(fn (Venue $venue): array => [$venue->id => (int) ($venue->characteristics?->hoops_count ?? 1)]);
@@ -356,6 +362,7 @@ class VenueController extends Controller
                 'venue_url' => route('venues.show', $venue->routeIdentifier()),
                 'preview_url' => route('venues.preview', $venue->routeIdentifier()),
                 'hoops_count' => $hoopsByVenue->get($venue->id, 1),
+                'rating' => $searchVenueModels->get($venue->id)?->published_reviews_avg_rating === null ? null : round((float) $searchVenueModels->get($venue->id)->published_reviews_avg_rating, 1),
             ])->all(),
         ]);
     }
@@ -435,6 +442,7 @@ class VenueController extends Controller
                     'line_color' => $station->lineColor,
                 ])->all(),
                 'image_url' => $mapPhoto === null ? null : url($mapPhoto->publicUrl()),
+                'rating' => $venue->about->rating,
                 'surfaces' => $surfaces,
                 'amenities' => $amenities,
                 'url' => route('venues.show', $venue->routeIdentifier()),
@@ -541,6 +549,33 @@ class VenueController extends Controller
             ]])->setStatusCode($status);
         }
 
+        if ($request->boolean('event_rental_preview')) {
+            // Reuse the two public rental dialogs without rendering an entire venue page.
+            // This branch has no booking, hold or pre-request action.
+            abort_unless($venue->statusSlug === 'confirmed'
+                && Venue::query()->findOrFail($venue->id)->isPubliclyVisible(), 404);
+            // Inspection is independent of permission to request a rental.
+            $rentalSearchCourts = collect($venue->courts)->values()->map(
+                fn ($court) => ['id' => $court['id'], 'name' => $court['name']]
+            )->all();
+            abort_if($rentalSearchCourts === [], 404);
+            $rentalSearchPolicy = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()
+                ->where('venue_id', $venue->id)->where('active_marker', true)->first()?->only(
+                    ['minimum_lead_time_minutes', 'time_step_minutes']) ?? [];
+            $scheduledDays = collect($venue->about->scheduleDays)->take(9);
+            \Illuminate\Support\Facades\View::addNamespace('rental-preview', resource_path('themes/mskba_app/views/pages/venues/partials'));
+            return response()->view('components.event-rental-price-preview', compact('venue', 'rentalSearchCourts', 'rentalSearchPolicy', 'scheduledDays'))
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+        }
+
+        $refreshFragment = $request->boolean('schedule_refresh_fragment');
+        $scheduleRefresh = app(\App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh::class)
+            ->forVenue($venue->id, enqueue: ! $refreshFragment && $request->isMethod('GET'));
+        if ($refreshFragment) {
+            return response()->view('theme::pages.venues.schedule-fragment', compact('venue', 'scheduleRefresh'))
+                ->header('Cache-Control', 'no-store');
+        }
+
         $nearbyVenues = $venue->address?->latitude !== null && $venue->address?->longitude !== null
             ? $findNearbyVenues->handle(
                 $venue->id,
@@ -555,13 +590,20 @@ class VenueController extends Controller
             .'. Характеристики, расписание, условия доступа и баскетбольные активности на MSKBA.';
         $seoDescription = $venue->shortDescription ?: $generatedDescription;
 
+        $seoTitle = $venue->name.' — баскетбольная площадка';
+        if (filled($venue->address?->city) && ! str_contains(mb_strtolower($venue->name), mb_strtolower($venue->address->city))) {
+            $seoTitle .= ', '.$venue->address->city;
+        }
+        $seoTitle .= ' | MSKBA';
+
         return ThemeResolver::page('venues.show', [
             'venue' => $venue,
             'nearbyVenues' => $nearbyVenues,
+            'scheduleRefresh' => $scheduleRefresh,
             ...$pageSeo->resolve(
                 SeoEntityTypeEnum::VENUE,
                 $venue->id,
-                $venue->name,
+                $seoTitle,
                 $seoDescription,
                 route('venues.show', $venue->id.'-'.$venue->alias),
             ),

@@ -191,3 +191,40 @@
     .app-context-help-launcher__label { font-size: 15px; padding: 0 10px 0 14px; }
     .app-context-help__tabs button { font-size: 12px; }
 }
+
+/* Venue CTA uses the same measured, right-anchored intro as Help. */
+.app-context-help-launcher.app-context-help-launcher--venue-create { text-decoration: none; color: #fff; }
+.app-context-help-launcher--venue-create .app-context-help-launcher__mark svg { width: 23px; height: 23px; }
+.app-context-help-launcher--venue-create .app-context-help-launcher__label { font-size: 15px; }
+.app-context-help__navigation { display:flex; align-items:stretch; gap:5px; min-width:0; }
+.app-context-help__navigation .app-context-help__lookup { flex:1 1 0; min-width:0; }
+.app-context-help__back { display:grid; place-items:center; flex:0 0 44px; width:44px; min-height:44px; padding:0; border:1px solid var(--control-line); border-radius:10px; background:var(--field); color:var(--text); cursor:pointer; box-sizing:border-box; }
+.app-context-help__back:hover { color:var(--accent); border-color:var(--accent); }
+.app-context-help__back:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.app-context-help__back[hidden] { display:none!important; }
+.app-context-help__back svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+/* Catalogue FAQ invitation: the button is a normal navigation action. */
+.app-context-help__venue-create{display:grid;gap:10px;margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised)}
+.app-context-help__venue-create h4{margin:0;font-size:16px;font-weight:750}
+.app-context-help__venue-create p{margin:0;color:var(--muted);font-size:14px;line-height:1.55}
+.app-context-help__venue-create a.button.primary{justify-self:start;color:var(--on-accent);text-decoration:none}
+@media(max-width:639px){.app-context-help__venue-create a.button.primary{width:100%;justify-content:center}}
+
+/* FAQ has a stable footer; the original question form remains a details element. */
+.app-context-help__footer { position: relative; padding: 10px 24px; border-top: 1px solid var(--line); }
+.app-context-help__footer .app-context-help__ask { border: 0; padding: 0; }
+.app-context-help__footer .app-context-help__ask summary { padding-right: 0; width: fit-content; max-width: 45%; min-height: 34px; }
+.app-context-help__footer .app-context-help__ask-body { padding-bottom: 4px; max-height: min(45dvh, 360px); overflow-y: auto; overscroll-behavior: contain; }
+.app-context-help__hide { position: absolute; right: 24px; top: 10px; min-height: 34px; padding: 4px 0; display: flex; align-items: center; gap: 4px; font: inherit; font-size: 12px; background: none; color: var(--muted); border: 0; cursor: pointer; }
+.app-context-help__hide svg { width: 14px; height: 14px; }
+.app-context-help__hide:hover { color: var(--text); }
+.app-context-help__hide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-context-help__confirm-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
+[data-help-launcher] { touch-action: none; user-select: none; -webkit-user-select: none; }
+[data-help-launcher][data-help-positioned] { width: var(--app-help-size); animation: none; opacity: 1; pointer-events: auto; transform: none; }
+[data-help-launcher][hidden], [data-help-hide][hidden], [data-help-restore][hidden], [data-help-hide-confirm] [hidden] { display: none !important; }
+@media (max-width: 639px) {
+    .app-context-help__footer, .app-context-help__confirm-actions { padding-inline: 16px; }
+    .app-context-help__hide { right: 16px; }
+}

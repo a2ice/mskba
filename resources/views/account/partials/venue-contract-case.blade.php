@@ -10,7 +10,7 @@
 @endphp
 <div class="venue-contract-case">
     <nav class="venue-contract-case__back" aria-label="Навигация">
-        <a href="{{ route('account.contracts.venues') }}">← Мои контракты / Площадки</a>
+        <a href="{{ app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' ? route('account.contracts', ['type' => 'venue']) : route('account.contracts.venues') }}">← Мои контракты / Площадки</a>
     </nav>
     @if(session('status'))<p class="venue-contract-case__notice" role="status">{{ session('status') }}</p>@endif
     @if(session('error'))<p class="venue-contract-case__error" role="alert">{{ session('error') }}</p>@endif

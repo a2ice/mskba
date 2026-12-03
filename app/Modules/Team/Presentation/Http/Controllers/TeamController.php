@@ -14,6 +14,9 @@ use App\Modules\Contract\Domain\Models\Contract;
 use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Event\Domain\Models\GameSide;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
+use App\Modules\Identity\Application\Services\PublicUserProfileService;
+use App\Modules\Notification\Application\Services\DirectMessageBlockService;
+use App\Modules\Notification\Application\Services\DirectMessageRecipientAccess;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleAssignerEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Media\Domain\Models\Media;
@@ -49,7 +52,7 @@ final class TeamController extends Controller
 {
     private const int CREATION_LIMIT = 5;
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\JsonResponse
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -65,8 +68,7 @@ final class TeamController extends Controller
             ->where('invitation_status', TeamInvitationStatusEnum::ACCEPTED->value)
             ->whereHas('contract', fn ($contract) => $contract->where('status', ContractStatusEnum::ACTIVE));
 
-        return ThemeResolver::page('teams.index', [
-            'teams' => Team::query()
+        $teams = Team::query()
                 ->whereNull('temporary_for_event_id')
                 ->where('status', TeamStatusEnum::ACTIVE)
                 ->when($sportType !== '', fn ($query) => $query->whereHas(
@@ -86,6 +88,7 @@ final class TeamController extends Controller
                 ->with([
                     'logo',
                     'sportProfiles.lineupMembers',
+                    'hiringPositions' => fn ($positions) => $positions->available(),
                     'memberships' => fn ($memberships) => $memberships
                         ->where('invitation_status', TeamInvitationStatusEnum::ACCEPTED->value)
                         ->whereHas('contract', fn ($contract) => $contract->where('status', ContractStatusEnum::ACTIVE))
@@ -93,9 +96,13 @@ final class TeamController extends Controller
                 ])
                 ->withCount(['memberships as active_memberships_count' => $activeMemberships])
                 ->withCount(['hiringPositions as active_hiring_positions_count' => fn ($positions) => $positions->available()])
-                ->orderBy('name')
-                ->paginate(20)
-                ->withQueryString(),
+                ->orderBy('name');
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($teams->count());
+        }
+
+        return ThemeResolver::page('teams.index', [
+            'teams' => $teams->paginate(20)->withQueryString(),
             'filters' => ['q' => $search, 'member_count' => $memberCount, 'sport_type' => $sportType, 'hiring' => $hiring],
         ]);
     }
@@ -218,6 +225,9 @@ final class TeamController extends Controller
         CurrentActorResolver $actors,
         TeamManagementAccess $access,
         PageSeoResolver $pageSeo,
+        PublicUserProfileService $profiles,
+        DirectMessageRecipientAccess $messages,
+        DirectMessageBlockService $blocks,
     ): Response {
         $item = Team::query()->whereRouteIdentifier($team)
             ->with([
@@ -265,6 +275,47 @@ final class TeamController extends Controller
                 ]];
             });
 
+        $viewer = $request->user()?->canonical();
+        // Keep roster counts/slots even if a member's personal profile is private.
+        // Never render names, avatars or message identifiers from raw memberships.
+        $publicMembers = $activeMemberships->mapWithKeys(function ($membership) use ($profiles, $messages, $blocks, $viewer): array {
+            $subject = $membership->user?->canonical();
+            if ($subject === null || ! $profiles->canPreview($subject, $viewer)) {
+                return [$membership->id => ['name' => 'Участник', 'url' => null, 'avatar_url' => null, 'avatar_restricted' => true, 'recipient_id' => null]];
+            }
+
+            $person = $profiles->preview($subject, $viewer);
+
+            return [$membership->id => [
+                'name' => $person['name'],
+                'url' => $person['url'],
+                'avatar_url' => $person['avatar_url'],
+                'avatar_restricted' => $person['avatar_restricted'],
+                'avatar_placeholder_url' => $profiles->placeholderUrl($subject, $viewer),
+                'recipient_id' => $messages->canSend($subject, $viewer, $blocks) ? $subject->id : null,
+            ]];
+        });
+
+        $publicCompetitionBlocks = [
+            ['title' => 'Игры', 'items' => $item->gameSides()
+                ->whereHas('game', fn ($query) => $query->where('status', 'completed'))
+                ->whereHas('game.event', fn ($query) => $query->where('visibility', 'public')->whereIn('status', ['published', 'completed']))
+                ->with('game.event')->latest('id')->limit(20)->get()->unique('game_id')->map(fn ($side) => [
+                    'name' => $side->game->title ?: $side->game->event->title,
+                    'url' => route('events.games.show', ['event' => $side->game->event->routeIdentifier(), 'game' => $side->game->id]),
+                ])->values()->all()],
+            ['title' => 'Турниры', 'items' => $item->tournamentEntries()->where('status', 'active')
+                ->whereHas('tournament', fn ($query) => $query->where('status', 'confirmed'))
+                ->with('tournament')->latest('id')->limit(20)->get()->unique('tournament_id')->map(fn ($entry) => [
+                    'name' => $entry->tournament->title,
+                    'url' => route('tournaments.show', $entry->tournament->routeIdentifier()),
+                ])->values()->all()],
+            ['title' => 'Лиги', 'items' => $item->leagues()->whereIn('leagues.status', ['active', 'archived'])
+                ->orderBy('leagues.name')->limit(20)->get()->map(fn ($league) => [
+                    'name' => $league->name, 'url' => route('leagues.show', $league->alias),
+                ])->all()],
+        ];
+
         $sportLabels = $item->sportProfiles
             ->map(fn ($profile): string => $profile->sport_type->label())
             ->unique()
@@ -276,6 +327,8 @@ final class TeamController extends Controller
 
         return ThemeResolver::page('teams.show', [
             'team' => $item,
+            'publicMembers' => $publicMembers,
+            'publicCompetitionBlocks' => $publicCompetitionBlocks,
             'coaches' => $coaches,
             'managers' => $managers,
             'activeMemberships' => $activeMemberships,
@@ -309,7 +362,7 @@ final class TeamController extends Controller
                 $seoDescription,
                 route('teams.show', $item->routeIdentifier()),
             ),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function edit(string $team, Request $request, CurrentActorResolver $actors, TeamManagementAccess $access): Response

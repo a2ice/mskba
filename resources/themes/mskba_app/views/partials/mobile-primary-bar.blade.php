@@ -1,9 +1,18 @@
 @php
-    $accountContext = request()->is('account', 'account/*');
-    $siteItems = app(\App\Presentation\Navigation\MenuResolver::class)->resolve('main');
-    if ($accountContext) {
-        $accountItems = app(\App\Presentation\Navigation\MenuResolver::class)->resolve('account');
-    }
+    // The global sheet is the first navigation level. A group without a
+    // landing page (e.g. "Еще") retains its destinations.
+    $siteItems = array_map(static function (array $item): array {
+        if (!empty($item['url'])) {
+            unset($item['children']);
+        } else {
+            $item['children'] = array_values(array_filter(
+                $item['children'] ?? [],
+                static fn (array $child): bool => ($child['visible'] ?? true) && !empty($child['url'])
+            ));
+        }
+
+        return $item;
+    }, app(\App\Presentation\Navigation\MenuResolver::class)->resolve('main'));
 @endphp
 
 {{-- The production mobile dock belongs to the current theme, not the legacy skin. --}}
@@ -32,66 +41,22 @@
              data-app-mobile-primary-panel role="dialog" aria-modal="true"
              aria-labelledby="app-mobile-primary-title" hidden>
         <header class="app-mobile-primary__panel-header">
-            <h2 id="app-mobile-primary-title">{{ $accountContext ? 'Разделы аккаунта' : 'Меню' }}</h2>
+            <h2 id="app-mobile-primary-title">Меню</h2>
             <button type="button" class="app-mobile-primary__close" data-app-mobile-primary-close
                     aria-label="Закрыть меню">
                 <svg aria-hidden="true"><use href="#close"/></svg>
             </button>
         </header>
 
-        @if ($accountContext)
-            <nav class="app-mobile-primary__account-nav app-account-nav__links" aria-label="Разделы аккаунта">
-                @include('theme::partials.account.nav-items', [
-                    'accountItems' => $accountItems,
-                    'accountNavDepth' => 0,
-                ])
-            </nav>
-        @endif
-
-        <details class="app-mobile-primary__site-section" @unless ($accountContext) open @endunless>
-            <summary class="app-mobile-primary__site-trigger">
-                Разделы сайта
-                <svg aria-hidden="true"><use href="#chevron-down"/></svg>
-            </summary>
-            <nav class="app-mobile-primary__site-links" aria-label="Разделы сайта">
-                @foreach ($siteItems as $item)
-                    @continue(! ($item['visible'] ?? true))
-                    @php
-                        $children = array_values(array_filter(
-                            $item['children'] ?? [],
-                            fn (array $child): bool => $child['visible'] ?? false
-                        ));
-                    @endphp
-                    @if ($children !== [])
-                        <details class="app-mobile-primary__site-group">
-                            <summary class="app-mobile-primary__site-link">
-                                {{ $item['label'] }}
-                                <svg aria-hidden="true"><use href="#chevron-down"/></svg>
-                            </summary>
-                            <div class="app-mobile-primary__site-children">
-                                @if (! empty($item['url']))
-                                    <a href="{{ $item['url'] }}">Все {{ mb_strtolower($item['label']) }}</a>
-                                @endif
-                                @foreach ($children as $child)
-                                    <a href="{{ $child['url'] }}" @if ($child['active']) aria-current="page" @endif>{{ $child['label'] }}</a>
-                                @endforeach
-                            </div>
-                        </details>
-                    @elseif (! empty($item['url']))
-                        <a class="app-mobile-primary__site-link" href="{{ $item['url'] }}"
-                           @if ($item['active']) aria-current="page" @endif>{{ $item['label'] }}</a>
-                    @endif
-                @endforeach
-                @unless ($accountContext)
-                    @auth
-                        <a class="app-mobile-primary__site-link" href="{{ route('account') }}">Личный кабинет</a>
-                        <a class="app-mobile-primary__site-link" href="{{ route('account.notifications') }}">Сообщения</a>
-                    @else
-                        <a class="app-mobile-primary__site-link" href="{{ route('login') }}" data-auth-trigger>Войти</a>
-                    @endauth
-                @endunless
-            </nav>
-        </details>
+        <nav class="app-mobile-primary__account-nav app-account-nav__links" aria-label="Разделы сайта">
+            @include('theme::partials.account.nav-items', ['accountItems' => $siteItems, 'accountNavDepth' => 0])
+            @auth
+                <a class="app-account-nav__link" href="{{ route('account') }}">Аккаунт</a>
+                <a class="app-account-nav__link" href="{{ route('account.notifications') }}">Сообщения</a>
+            @else
+                <a class="app-account-nav__link" href="{{ route('login') }}" data-auth-trigger>Войти</a>
+            @endauth
+        </nav>
     </section>
 
     <section class="app-mobile-primary__panel app-mobile-primary__panel--filters" id="app-mobile-primary-filters"
@@ -110,6 +75,7 @@
         </div>
         <div class="app-mobile-primary__filter-scroll" id="app-mobile-primary-filter-scroll"
              data-context-filter-scroll>
+            @stack('mobile-context-account')
             <div data-context-filter-host></div>
             <form method="GET" action="{{ url('/search') }}" data-context-global-search>
                 <label for="app-mobile-primary-global-query">Поиск по всему сайту</label>
@@ -136,7 +102,7 @@
         </div>
         <div class="app-mobile-primary__result-strip" data-context-result-strip role="status" aria-live="polite">
             <span>Найдено:</span>
-            <strong data-context-filter-result-value>—</strong>
+            @include('theme::components.catalog-count-value', ['countValue' => '—', 'mobileCount' => true])
             <button type="button" class="app-mobile-primary__filter-expand" data-context-filter-expand
                     aria-expanded="false" aria-controls="app-mobile-primary-filter-scroll"
                     aria-label="Развернуть фильтры" title="Развернуть фильтры">
@@ -166,11 +132,7 @@
             <svg aria-hidden="true"><use href="#pin"/></svg>
             <span>Площадки</span>
         </a>
-        <a class="app-mobile-primary__action app-mobile-primary__action--home"
-           href="{{ route('welcome') }}" aria-label="На главную"
-           @if (request()->routeIs('welcome')) aria-current="page" @endif>
-            <span class="app-mobile-primary__home-mark" aria-hidden="true"></span>
-        </a>
+        @include('theme::partials.mobile-account-button', ['dockUser' => auth()->user()])
 
         <button class="app-mobile-primary__action app-mobile-primary__action--menu"
                 type="button" data-app-mobile-primary-toggle
@@ -188,6 +150,9 @@
             <svg aria-hidden="true" viewBox="0 0 24 24" class="app-mobile-primary__search-icon">
                 <circle cx="10.8" cy="10.8" r="6.7"/>
                 <path d="m16 16 5 5"/>
+            </svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" class="app-mobile-primary__catalog-filter-icon">
+                <path d="M4 7h16M7 12h10M10 17h4"/>
             </svg>
             <span data-app-mobile-primary-filter-label>Поиск</span>
             <span class="app-mobile-primary__filter-badge" data-app-mobile-primary-filter-badge hidden></span>

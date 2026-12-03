@@ -21,6 +21,8 @@
     @if ($user)
         <p><a class="btn btn--secondary" href="{{ app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->url($user) }}">Открыть публичный профиль</a></p>
 
+        <p><a class="btn btn--secondary" href="{{ route('account.settings.interface') }}">Интерфейс</a></p>
+
         @if(session('status'))
             <div class="alert alert-success">
                 {{ session('status') }}
@@ -205,7 +207,7 @@
 
         <section class="account-settings-card" aria-labelledby="legacy-delete-account-title">
             <h2 id="legacy-delete-account-title" class="h3 mb-3">Удаление аккаунта</h2>
-            <p>Профиль исчезнет с сайта, доступ будет закрыт на всех устройствах. История заявок сохранится. Для восстановления обратитесь к администратору.</p>
+            <p>После удаления профиль станет недоступен, а доступ к аккаунту будет закрыт на всех устройствах.</p>
             <form action="{{ route('account.destroy') }}" method="POST" data-account-delete-form>
                 @csrf
                 @method('DELETE')

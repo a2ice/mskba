@@ -23,13 +23,13 @@
     $categoryEnableSorting = true;
     $categoryCompactToolbar = true;
     $venueAdvancedFiltersActive = collect(['city_id', 'district_id', 'type', 'operational_status', 'access'])->contains(fn ($key) => filled($filters[$key] ?? null));
-    $categorySortValue = ($filters['sort'] ?? '') === 'distance' && !$venueDistanceAvailable ? '' : ($filters['sort'] ?? '');
-    $categorySortChoices = [
-        '' => 'По названию (А–Я)',
-        'name_desc' => 'По названию (Я–А)',
-        'new' => 'Сначала новые',
+    $categorySortValue = in_array($filters['sort'] ?? '', ['distance', 'distance_desc'], true) && !$venueDistanceAvailable ? '' : ($filters['sort'] ?? '');
+    $categorySortGroups = [
+        ['label' => 'Рейтинг', 'asc' => 'rating_asc', 'desc' => 'rating_desc', 'default' => 'desc', 'ascHint' => 'По возрастанию', 'descHint' => 'По убыванию'],
+        ['label' => 'Название', 'asc' => 'name_asc', 'desc' => 'name_desc', 'default' => 'asc', 'ascHint' => 'По возрастанию', 'descHint' => 'По убыванию'],
+        ['label' => 'Опубликовано', 'asc' => 'old', 'desc' => 'new', 'default' => 'desc', 'ascHint' => 'Сначала более ранние', 'descHint' => 'Сначала новые'],
     ];
-    if (!($isLandingPreview ?? false)) $categorySortChoices['distance'] = 'По удаленности';
+    if (!($isLandingPreview ?? false)) $categorySortGroups[] = ['label' => 'Удалённость', 'asc' => 'distance', 'desc' => 'distance_desc', 'default' => 'asc', 'ascHint' => 'Сначала ближе', 'descHint' => 'Сначала дальше', 'distance' => true];
     $categorySidebarLabel = 'Фильтры площадок';
     $categoryResultTotal = $total;
     $venuePageQuery = array_filter(
@@ -61,12 +61,12 @@
 
 @section('category-toolbar-search')
     <input class="app-category-toolbar__search" type="search" name="search" form="venue-catalog-filter-form"
-        value="{{ $filters['search'] ?? '' }}" placeholder="Название, адрес или описание" aria-label="Поиск площадок">
+        value="{{ $filters['search'] ?? '' }}" placeholder="Название, адрес или описание" aria-label="Поиск площадок" enterkeyhint="search">
 @endsection
 
 @section('category-sidebar')
             <h2>Поиск площадок</h2>
-            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
+            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" data-catalog-preview-endpoint="{{ route('venues') }}" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
                 @if(in_array($currentView, ['list', 'map'], true))<input type="hidden" name="view" value="{{ $currentView }}">@endif
                 @if(filled($categorySortValue))<input type="hidden" name="sort" value="{{ $categorySortValue }}">@endif
                 <div class="app-venues-catalog__filter-fields">
@@ -158,6 +158,7 @@
                         </div>
                     </details>
                 </div>
+                @include('theme::components.catalog-preview-count', ['total' => $total])
                 <div class="app-venues-catalog__filter-actions">
                     @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
                     <button class="button primary" type="submit">Применить</button>

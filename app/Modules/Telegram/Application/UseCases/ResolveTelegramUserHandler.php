@@ -3,6 +3,7 @@
 namespace App\Modules\Telegram\Application\UseCases;
 
 use App\Modules\Contact\Application\UseCases\SyncVerifiedTelegramContactHandler;
+use App\Modules\Identity\Application\Services\UsernameSuggestionService;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
@@ -109,14 +110,16 @@ final class ResolveTelegramUserHandler
     private function uniqueUsername(int $telegramUserId): string
     {
         $base = "tg_{$telegramUserId}";
+        $usernames = app(UsernameSuggestionService::class);
+        $base = rtrim(substr($base, 0, 25), '._-');
 
-        if (! User::withTrashed()->whereRaw('LOWER(username) = ?', [$base])->exists()) {
+        if ($usernames->isAvailable($base)) {
             return $base;
         }
 
         do {
             $username = $base.'_'.Str::lower(Str::random(6));
-        } while (User::withTrashed()->whereRaw('LOWER(username) = ?', [$username])->exists());
+        } while (! $usernames->isAvailable($username));
 
         return $username;
     }

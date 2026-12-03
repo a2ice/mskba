@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Identity;
 
+use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class MobileAuthApiTest extends TestCase
@@ -238,5 +240,37 @@ final class MobileAuthApiTest extends TestCase
         $this->withToken($restricted)->deleteJson(route('api.v1.me.destroy'))->assertForbidden();
         $this->assertNotSoftDeleted('users', ['id' => $user->id]);
         $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
+
+    public function test_delete_my_account_conflict_preserves_contact_and_bearer_tokens(): void
+    {
+        $user = $this->account();
+        $contact = $user->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'mobile-deletion-conflict@example.org',
+            'verified_at' => now(),
+        ]);
+        DB::table('wallets')->insert([
+            'owner_type' => 'user', 'owner_id' => $user->id,
+            'type' => 'main', 'currency' => 'RUB', 'real_balance_minor' => 100,
+            'bonus_balance_minor' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $one = $this->login()['access_token'];
+        $two = $this->login()['access_token'];
+
+        $this->withToken($one)->deleteJson(route('api.v1.me.destroy'))
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'account_deletion_blocked')
+            ->assertJsonPath('reason', 'wallet_balance')
+            ->assertJsonPath('message', 'Удаление недоступно. На кошельке остались средства. Обратитесь в поддержку.')
+            ->assertJsonMissingPath('deleted');
+
+        $this->assertNotSoftDeleted('users', ['id' => $user->id]);
+        $this->assertNotNull($contact->fresh()->verified_at);
+        $this->assertTrue($contact->fresh()->ownership_reserved);
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($two)->getJson(route('api.v1.me'))->assertOk()
+            ->assertJsonPath('data.id', $user->id);
     }
 }

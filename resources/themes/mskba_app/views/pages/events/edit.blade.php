@@ -1,6 +1,6 @@
 @php
     $title = 'Редактирование мероприятия';
-    $timezone = $event->venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
 @section('content')
@@ -13,26 +13,46 @@
         </header>
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
         @if($errors->any())
-            <section class="panel" role="alert">
+            <section class="panel app-event-edit__errors" role="alert">
                 @foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach
             </section>
         @endif
-        <form class="panel" method="POST" action="{{ route('events.update', $event->routeIdentifier()) }}">
+        <form class="app-event-edit" data-published-event-edit method="POST" action="{{ route('events.update', $event->routeIdentifier()) }}">
             @csrf @method('PUT')
+            <section class="panel app-event-edit__panel" aria-labelledby="edit-base">
+                <h2 id="edit-base">Основное</h2>
             <div class="field-group">
                 <label for="eventTitle">Название</label>
                 <input id="eventTitle" name="title" value="{{ old('title', $event->title) }}" maxlength="150" required>
             </div>
+            <div class="field-group">
+                <label for="eventType">Тип мероприятия</label>
+                <span class="select-control">
+                    <select id="eventType" name="type" required>
+                        @foreach($types as $type)
+                            <option value="{{ $type->value }}" @selected(old('type', $event->type->value) === $type->value)>{{ $type->label() }}</option>
+                        @endforeach
+                    </select>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+            </div>
+            <div class="field-group">
+                <label for="eventDescription">Описание</label>
+                <textarea id="eventDescription" name="description" rows="5" maxlength="5000">{{ old('description', $event->description) }}</textarea>
+            </div>
+            </section>
+            <section class="panel app-event-edit__panel" aria-labelledby="edit-schedule">
+                <h2 id="edit-schedule">Место и время</h2>
             @if(!$event->starts_at)
                 <p>Дата пока не определена. Её можно указать на странице мероприятия.</p>
             @elseif($canReschedule)
-                <p>Место и время можно пересмотреть. Предзаявка не резервирует зал; после изменения участники должны заново подтвердить участие.</p>
+                <p class="app-event-edit__notice">Место и время можно пересмотреть. Предзаявка не резервирует зал; после изменения участники должны заново подтвердить участие.</p>
                 <div class="field-group">
                     <label for="eventVenue">Площадка</label>
                     <span class="select-control">
                         <select id="eventVenue" name="venue_id" required>
                             @foreach($venues as $venue)
-                                <option value="{{ $venue->id }}" @selected((string) old('venue_id', $event->venue_id) === (string) $venue->id)>{{ $venue->name }}{{ $venue->raw_address ? ' — '.$venue->raw_address : '' }}</option>
+                                <option value="{{ $venue->id }}" @selected((string) old('venue_id', $event->venue_id) === (string) $venue->id)>{{ $venue->name }}</option>
                             @endforeach
                         </select>
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -81,17 +101,22 @@
                 @include('components.event-time-only-fields')
 
             @endif
+            @include('components.event-time-comment-fields', ['timeCommentEvent' => $event])
+            </section>
+            <section class="panel app-event-edit__panel" aria-labelledby="edit-participants">
+                <h2 id="edit-participants">Участники</h2>
             <div class="field-group">
-                <label for="eventType">Тип мероприятия</label>
-                <span class="select-control">
-                    <select id="eventType" name="type" required>
-                        @foreach($types as $type)
-                            <option value="{{ $type->value }}" @selected(old('type', $event->type->value) === $type->value)>{{ $type->label() }}</option>
-                        @endforeach
-                    </select>
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </span>
+                <label for="eventCapacity">Максимальное число участников</label>
+                <input id="eventCapacity" type="number" min="2" max="500" name="max_participants"
+                    value="{{ old('max_participants', $event->max_participants) }}" placeholder="Без ограничения">
             </div>
+            </section>
+            <section class="panel app-event-edit__panel" aria-labelledby="edit-pricing">
+                <h2 id="edit-pricing">Стоимость</h2>
+                @include('components.event-participation-pricing-fields', ['pricingEvent' => $event])
+            </section>
+            <section class="panel app-event-edit__panel" aria-labelledby="edit-settings">
+                <h2 id="edit-settings">Настройки</h2>
             <div class="field-group">
                 <label for="eventVisibility">Видимость</label>
                 <span class="select-control">
@@ -103,20 +128,10 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </span>
             </div>
-            <div class="field-group">
-                <label for="eventCapacity">Максимальное число участников</label>
-                <input id="eventCapacity" type="number" min="2" max="500" name="max_participants"
-                    value="{{ old('max_participants', $event->max_participants) }}" placeholder="Без ограничения">
-            </div>
-            @include('components.event-time-comment-fields', ['timeCommentEvent' => $event])
-            @include('components.event-participation-pricing-fields', ['pricingEvent' => $event])
             @include('components.event-social-publication-fields', ['socialEvent' => $event])
-            <div class="field-group">
-                <label for="eventDescription">Описание</label>
-                <textarea id="eventDescription" name="description" rows="5" maxlength="5000">{{ old('description', $event->description) }}</textarea>
-            </div>
             @if($event->canManageFeedback(auth()->user())) @include('components.event-feedback-fields', ['feedbackEvent'=>$event]) @endif
-            <div class="app-rental-pricing__actions">
+            </section>
+            <div class="panel app-event-edit__actions">
                 <button class="button primary" type="submit">Сохранить</button>
                 <a class="button secondary" href="{{ route('events.show', $event->routeIdentifier()) }}">Назад</a>
             </div>
@@ -124,3 +139,37 @@
     </div>
 </section>
 @endsection
+@push('styles')
+<style>
+.app-event-edit{display:grid;gap:16px;min-width:0;margin-bottom:24px}
+.app-event-edit__panel,.app-event-edit__errors{display:grid;gap:16px;padding:24px;min-width:0;align-content:start}
+.app-event-edit__panel h2{margin:0;font-size:20px;line-height:26px;font-weight:700}
+.app-event-edit__panel .field-group{display:grid;gap:8px;min-width:0;margin:0}
+.app-event-edit__panel :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea,.select-control){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.app-event-edit__panel select{text-overflow:ellipsis}
+.app-event-edit__panel p{overflow-wrap:anywhere}
+.app-event-edit__notice{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised,var(--surface));color:var(--muted)}
+.app-event-edit__actions{display:flex;justify-content:center;align-items:center;gap:10px;padding:16px;flex-wrap:wrap}
+.app-event-edit__panel [aria-invalid=true]{border-color:var(--danger,#c52222)}
+.app-event-edit__field-error{margin:0;color:var(--danger,#c52222);font-size:14px}
+@media(max-width:767px){.app-event-edit__panel,.app-event-edit__errors{padding:16px;gap:14px}.app-event-edit__actions{padding:12px}.app-event-edit__panel :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}}
+</style>
+@endpush
+@push('scripts')
+<script type="module">
+const form=document.querySelector('[data-published-event-edit]');
+if(form){
+    const errors=@json($errors->getMessages(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    for(const [name,messages] of Object.entries(errors)){
+        const control=Array.from(form.elements).find(node=>node.name===name&&node.type!=='hidden');
+        const group=control?.closest('.field-group');
+        if(!group)continue;
+        control.setAttribute('aria-invalid','true');
+        const message=document.createElement('p');message.className='app-event-edit__field-error';message.textContent=messages[0];message.id='published-edit-error-'+name.replace(/[^a-z0-9_-]/gi,'-');
+        const describedBy=control.getAttribute('aria-describedby');control.setAttribute('aria-describedby',[describedBy,message.id].filter(Boolean).join(' '));group.append(message);
+        const clear=()=>{control.removeAttribute('aria-invalid');if(describedBy)control.setAttribute('aria-describedby',describedBy);else control.removeAttribute('aria-describedby');message.remove();};
+        control.addEventListener('input',clear,{once:true});control.addEventListener('change',clear,{once:true});
+    }
+}
+</script>
+@endpush

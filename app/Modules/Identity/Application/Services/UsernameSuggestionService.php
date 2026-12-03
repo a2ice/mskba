@@ -74,6 +74,9 @@ final class UsernameSuggestionService
     private function occupied(array $candidates): array
     {
         $occupied = [];
+        foreach (DB::table('reserved_usernames')->whereIn('identifier', $candidates)->pluck('identifier') as $identifier) {
+            $occupied[$identifier] = true;
+        }
 
         // Public profile identifiers share a namespace. Deleted and merged
         // physical identities also retain their identifiers.

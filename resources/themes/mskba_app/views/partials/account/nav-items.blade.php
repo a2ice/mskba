@@ -7,7 +7,28 @@
         <div class="app-account-nav__divider" role="separator"></div>
     @endif
 
-    @if (! empty($item['children']))
+    @if (! empty($item['children']) && ! empty($item['url']))
+        <div class="app-account-nav__branch">
+            <a class="app-account-nav__link app-account-nav__parent-link{{ $accountNavDepth > 0 ? ' app-account-nav__child' : '' }}{{ ($item['current'] ?? false) ? ' is-active' : '' }}"
+               href="{{ $item['url'] }}" @if($item['current'] ?? false) aria-current="page" @endif>
+                @if (! empty($item['icon']))
+                    <svg class="app-account-nav__icon" aria-hidden="true"><use href="#{{ $item['icon'] }}"/></svg>
+                @endif
+                <span class="app-account-nav__label">{{ $item['label'] }}</span>
+            </a>
+            <details class="app-account-nav__group{{ $accountNavDepth > 0 ? ' app-account-nav__group--nested' : '' }}" @if ($item['active']) open @endif>
+                <summary class="app-account-nav__group-trigger" aria-label="Подразделы: {{ $item['label'] }}" title="Подразделы: {{ $item['label'] }}">
+                    <svg aria-hidden="true"><use href="#chevron-down"/></svg>
+                </summary>
+                <div class="app-account-nav__children">
+                    @include('theme::partials.account.nav-items', [
+                        'accountItems' => $item['children'],
+                        'accountNavDepth' => $accountNavDepth + 1,
+                    ])
+                </div>
+            </details>
+        </div>
+    @elseif (! empty($item['children']))
         <details class="app-account-nav__group{{ $accountNavDepth > 0 ? ' app-account-nav__group--nested' : '' }}"
                  @if ($item['active']) open @endif>
             <summary class="app-account-nav__link app-account-nav__group-trigger{{ $accountNavDepth > 0 ? ' app-account-nav__child' : '' }}{{ $item['active'] ? ' is-active' : '' }}"

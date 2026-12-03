@@ -1,7 +1,7 @@
 <div class="mobile-primary-bar" data-mobile-primary-bar>
     @php
         $today = now((string) config('app.timezone', 'Europe/Moscow'))->toDateString();
-        $todayGamesUrl = route('events.index', ['type' => 'games', 'date_from' => $today, 'date_to' => $today]);
+        $todayGamesUrl = route('events.index', ['type' => 'game', 'date_from' => $today, 'date_to' => $today]);
     @endphp
     <div @class(['mobile-primary-bar__stats', 'has-online' => $siteSummary->onlineVisitors > 0]) aria-label="Статистика сайта" data-mobile-summary-stats>
         <p class="mobile-primary-bar__stat">
@@ -26,7 +26,7 @@
     </div>
 
     <nav class="mobile-primary-bar__actions" aria-label="Основные действия">
-        <a class="mobile-primary-bar__action" href="{{ route('events.index', ['type' => 'games']) }}">
+        <a class="mobile-primary-bar__action" href="{{ route('events.index', ['type' => 'game']) }}">
             <i class="ti ti-ball-basketball" aria-hidden="true"></i>
             <span>Играть</span>
         </a>
