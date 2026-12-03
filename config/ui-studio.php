@@ -9,6 +9,24 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'catalog-active-filters' => [
+            'title' => 'Каталоги — активные фильтры',
+            'issue' => 1236,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/catalog-active-filters.blade.php',
+                'resources/themes/mskba_app/views/components/catalog-active-filters.blade.php',
+                'resources/themes/mskba_app/views/components/catalog-toolbar.blade.php',
+                'resources/themes/mskba_app/css/catalog-active-filters.css',
+                'resources/themes/mskba_app/js/catalog-active-filters.js',
+            ],
+            'kit_changes' => [
+                ['id' => 'catalog-active-filters', 'title' => 'Активные фильтры', 'description' => 'Горизонтальный ряд снимаемых badge, пакетный таймер и счётчик результатов.'],
+            ],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Три условия', 'empty' => 'Без условий', 'single' => 'Одно условие', 'multiple' => 'Переполнение', 'error' => 'Ошибка обновления'],
+        ],
         'venue-catalog-metro' => [
             'title' => 'Каталог площадок — метро',
             'issue' => 1233,
