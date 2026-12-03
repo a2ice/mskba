@@ -16,7 +16,10 @@
     $activeFilters = array_map(fn ($filter) => $filter + ['removeUrl'=>'#'], $activeFilters);
     $activeFilterCount = count($activeFilters) ? '4/11' : '11/11';
 @endphp
-<style>{!! file_get_contents(resource_path('themes/mskba_app/css/catalog-active-filters.css')) !!}</style>
+<style>
+{!! file_get_contents(resource_path('themes/mskba_app/css/catalog-controls.css')) !!}
+{!! file_get_contents(resource_path('themes/mskba_app/css/catalog-active-filters.css')) !!}
+</style>
 <main class="container" style="padding-block:24px">
     <div class="app-category__toolbar panel app-category-toolbar--compact app-active-filter-toolbar">
         <div class="app-active-filter-toolbar__top">
