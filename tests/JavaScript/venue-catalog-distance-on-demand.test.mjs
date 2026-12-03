@@ -72,7 +72,14 @@ test('failed save never navigates or installs sorting', async () => {
 
 test('shared picker routes external confirmation separately from radius filter', () => {
     const source = read('venue-catalog-nearby.js');
-    assert.match(source, /if \(externalSelection\) \{[\s\S]*?selection\.select\([\s\S]*?return;[\s\S]*?\}\s*point = draft;/);
+    assert.match(source, /if \(externalSelection\) \{[\s\S]*?selection\.select\([\s\S]*?return;[\s\S]*?\}\s*activateNearby\(draft\);/);
+    const activation = source.match(/const activateNearby = selected => \{([\s\S]*?)\n        \};/);
+    assert.ok(activation);
+    const calls = [];
+    const run = new Function('clearPlaceFilters', 'sync', 'selected', 'let point;'+activation[1]+';return point;');
+    const selected = [55.7, 37.6];
+    assert.equal(run(() => calls.push('clear'), () => calls.push('sync'), selected), selected);
+    assert.deepEqual(calls, ['clear', 'sync']);
     assert.match(source, /selection\?\.cancel\?\.\(\)/);
 });
 

@@ -86,8 +86,21 @@ if (dock) {
         const defaults = { period: ['upcoming', 'all'], status: ['not_cancelled'] };
         let count = 0;
         let venueTypeCounted = false;
+        let venueMetroCounted = false;
+        const radiusActive = ['latitude', 'longitude', 'radius_km'].every(key => Boolean(url.searchParams.get(key)));
         for (const [rawKey, val] of url.searchParams) {
-            const key = /^type\[(?:\d*)\]$/.test(rawKey) && /^\/venues(?:\/|$)/.test(url.pathname) ? 'type' : rawKey;
+            const isVenueCatalog = /^\/venues(?:\/|$)/.test(url.pathname);
+            const key = isVenueCatalog && /^(type|metro_station_ids)\[(?:\d*)\]$/.test(rawKey) ? rawKey.split('[')[0] : rawKey;
+            if (isVenueCatalog && radiusActive && ['metro_station_ids', 'city_id', 'district_id'].includes(key)) continue;
+            if (isVenueCatalog && key === 'metro_station_ids' && val) {
+                if (!venueMetroCounted) count++;
+                venueMetroCounted = true;
+                continue;
+            }
+            if (isVenueCatalog && ['city_id', 'district_id'].includes(key) && val) {
+                count++;
+                continue;
+            }
             if (key === 'type' && /^\/venues(?:\/|$)/.test(url.pathname) && val) {
                 if (venueTypeCounted) continue;
                 venueTypeCounted = true;
@@ -200,14 +213,14 @@ if (dock) {
             }
             // Use one visible catalog search, associated with the real mobile GET form.
             if (toolbarSearch && activeForm?.id) {
-                replacedSearch = activeForm.querySelector('input[type="search"]');
+                replacedSearch = activeForm.querySelector('input[type="search"][name]');
                 if (replacedSearch && replacedSearch !== toolbarSearch) {
                     replacedSearch.disabled = true;
                 }
                 toolbarSearch.setAttribute('form', activeForm.id);
                 activeSearch = toolbarSearch;
             } else {
-                activeSearch = activeForm?.querySelector('input[type="search"]')
+                activeSearch = activeForm?.querySelector('input[type="search"]:not([data-venue-metro-search]):not([data-address-suggest-input])')
                     ?? activeForm?.elements?.namedItem('search') ?? null;
             }
         } else if (accountNavigation) {

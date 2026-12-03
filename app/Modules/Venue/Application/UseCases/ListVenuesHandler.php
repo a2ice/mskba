@@ -17,6 +17,7 @@ use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\Venue\Application\Services\VenueProximityService;
 use App\Modules\Venue\Application\Services\VenueCourtDiscoveryAccess;
 use App\Modules\Venue\Application\Services\VenueTypeFilter;
+use App\Modules\Venue\Application\Services\VenueCatalogGeography;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
@@ -33,7 +34,7 @@ final class ListVenuesHandler
         private readonly RecommendVenuesForIntent $interestMatcher,
     ) {}
 
-    /** @param array{search?: string|null, city_id?: int|string|null, district_id?: int|string|null, type?: string|array|null, operational_status?: string|null, access?: string|null, sort?: string|null, has_upcoming_events?: bool|int|string|null, event_days?: int|string|null, latitude?: float|string|null, longitude?: float|string|null, radius_km?: int|string|null} $filters */
+    /** @param array{search?: string|null, city_id?: int|string|null, district_id?: int|string|null, metro_station_ids?: list<int|string>, type?: string|array|null, operational_status?: string|null, access?: string|null, sort?: string|null, has_upcoming_events?: bool|int|string|null, event_days?: int|string|null, latitude?: float|string|null, longitude?: float|string|null, radius_km?: int|string|null} $filters */
     /** @param Collection<int, PlayIntent>|null $matchingInterests */
     public function handle(?User $user, ?Actor $actor = null, array $filters = [], ?Collection $matchingInterests = null, ?array $onlyVenueIds = null, bool $configuredRentalOnly = false, ?array $distanceOrigin = null): array
     {
@@ -43,6 +44,7 @@ final class ListVenuesHandler
         $bootstrapOwnedVenueIds = $this->accessResolver->bootstrapOwnedVenueIdsFor($user);
         $actorOwnedVenueIds = $this->accessResolver->actorOwnedVenueIdsFor($actor);
 
+        $filters = VenueCatalogGeography::normalize($filters);
         $types = VenueTypeFilter::values($filters['type'] ?? null);
         $venues = $this->listVenuesBuilder->build(function ($query) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $filters, $onlyVenueIds, $types): void {
             // Hidden venues are managed through Filament/account rather than
@@ -72,6 +74,10 @@ final class ListVenuesHandler
                         $address->when(isset($filters['city_id']), fn ($query) => $query->where('city_id', (int) $filters['city_id']))
                             ->when(isset($filters['district_id']), fn ($query) => $query->where('district_id', (int) $filters['district_id']));
                     });
+                })
+                ->when(! empty($filters['metro_station_ids']), function ($filtered) use ($filters): void {
+                    $filtered->whereHas('location.metroStations', fn ($stations) => $stations
+                        ->whereIn('metro_stations.id', $filters['metro_station_ids']));
                 })
                 ->when($types !== [], function ($filtered) use ($types): void {
                     $filtered->where(function ($any) use ($types): void {
