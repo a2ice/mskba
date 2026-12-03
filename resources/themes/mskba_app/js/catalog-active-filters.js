@@ -1,5 +1,5 @@
 // Candidate: the transport belongs to the caller. Studio uses only a local fixture adapter.
-export function mountActiveFilters(root, { apply, delay = 2000, count = null }) {
+export function mountActiveFilters(root, { apply, delay = 1000, count = null }) {
     const scroll = root.querySelector('[data-active-filter-scroll]');
     const status = root.querySelector('[data-active-filter-announcement]');
     const pending = new Set();
