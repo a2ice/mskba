@@ -9,6 +9,20 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'venue-court-scene' => [
+            'title' => 'Venue Creator — интерактивная 3D-сцена',
+            'issue' => 1245,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/venue-court-scene.blade.php',
+                'resources/views/ui-studio/cases/venue-court-scene.css',
+                'resources/js/ui-studio/venue-court-scene.js',
+            ],
+            'kit_changes' => [],
+            'status' => 'Технический прототип — визуальная приёмка не выполнена',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Конфигурация зоны'],
+        ],
         'catalog-active-filters' => [
             'title' => 'Каталоги — активные фильтры',
             'issue' => 1236,

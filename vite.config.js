@@ -10,6 +10,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/app.js',
+                'resources/js/ui-studio/venue-court-scene.js',
                 'resources/js/backoffice-support-chat.js',
                 'resources/js/backoffice-graphiql.jsx',
                 'resources/js/backoffice-swagger.js',
