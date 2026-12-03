@@ -1,0 +1,8 @@
+# #1245 — Venue Creator / #1246
+
+Candidate from dev 4d654ff3856bcb28ceb161b53a71038cb7d39112. Figma r4 + Scroll state 7:986, approved design.
+Source of Three.js geometry: preview/1245-venue-court-scene, 7486f0bb805e4571d6066babee906e76f67b1607.
+Public /venues/create retains existing app layout and auth gate, one POST, CSRF, existing address selection, rewards, photo warning, moderation and wallet dialog. Wizard uses the same form partial with an explicit page-only flag. No-JS retains all form fields. Steps: configuration, location, details, review. No hidden field disabling: dimensions remain canonical nullable values. Presets do not persist a separate code. Initial dimensions are optional and paired 1–200m; actual values preserved, not renderer clamps. Venue-level inheritance from #1246 is a separate model/design stage, not introduced by this candidate. No length > width constraint without an explicit format contract (3x3 and half are independent of number of hoops).
+Scene: one lazy-loaded Three.js canvas, fixed polar angle, document scrolling, compact sticky model with warm side glows, horizontal auto-rotation only while docked; hover/focus/interaction pauses, reduced-motion suppresses automatic rotation. UI Studio fixture uses same component, no production requests; header in fixture is a schematic reference, real dev header remains unchanged.
+Review: /uikit/venue-creator, widths 1440/768/390/360, normal/indoor/half, applicable published theme snapshots. Required checks: keyboard, low viewport, scroll position, all steps, multiple courts, dimensions, server errors, no-JS, wallet popup, guest authentication, reduced motion, WebGL fallback.
+Main/production not included. Do not mark visual acceptance or deploy until verified.

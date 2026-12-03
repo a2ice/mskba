@@ -38,6 +38,8 @@ class CreateVenueRequest extends FormRequest
             'initial_courts.*.name' => ['required', 'string', 'min:2', 'max:120'],
             'initial_courts.*.environment' => ['required', Rule::enum(VenueCourtEnvironmentEnum::class)],
             'initial_courts.*.hoops_count' => ['nullable', 'integer', 'between:1,2'],
+            'initial_courts.*.length_meters' => ['nullable', 'required_with:initial_courts.*.width_meters', 'numeric', 'between:1,200'],
+            'initial_courts.*.width_meters' => ['nullable', 'required_with:initial_courts.*.length_meters', 'numeric', 'between:1,200'],
             'initial_courts.*.surface_type' => ['nullable', Rule::enum(VenueSurfaceTypeEnum::class)],
             'initial_courts.*.amenity_ids' => ['nullable', 'array'],
             'initial_courts.*.amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],

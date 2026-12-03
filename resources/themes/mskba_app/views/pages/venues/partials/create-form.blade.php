@@ -1,13 +1,15 @@
 @php
     $instance = $instance ?? 'venue-page';
+    $useWizard = (bool) ($useWizard ?? false);
+    $studio = (bool) ($studio ?? false);
     $types = $types ?? \App\Modules\Venue\Domain\Enums\VenueTypeEnum::cases();
     $metros = $metros ?? app(\App\Modules\Location\Application\UseCases\ListMetrostationsHandler::class)->handle();
 @endphp
-<form method="POST" action="{{ route('venues.store') }}" enctype="multipart/form-data"
-    class="app-venue-create" data-mskba-venue-create data-success-url="{{ route('account.venues') }}">
+<form method="POST" action="{{ $studio ? '#' : route('venues.store') }}" enctype="multipart/form-data"
+    class="app-venue-create" data-mskba-venue-create @if($useWizard) data-venue-wizard @endif @if($studio) data-venue-studio @endif data-success-url="{{ route('account.venues') }}">
     @csrf
     @php
-        $venueCreationPromotions = collect(app(\App\Modules\Promotions\Application\Queries\ResolveActivePromotions::class)
+        $venueCreationPromotions = $studio ? collect() : collect(app(\App\Modules\Promotions\Application\Queries\ResolveActivePromotions::class)
             ->forPlacement('venue_create'))
             ->where('reward_code', 'venue_first_approval');
     @endphp
@@ -26,6 +28,18 @@
         @endforeach
     </div>
     <input type="hidden" name="creation_role" value="contributor">
+    @if($useWizard)
+        <nav class="venue-wizard__steps" data-wizard-nav hidden aria-label="Шаги добавления площадки">
+            @foreach(['Конфигурация', 'Расположение', 'Детали', 'Проверка'] as $step => $label)
+                <button type="button" class="venue-wizard__step" data-wizard-go="{{ $step }}"><span>0{{ $step + 1 }}</span> {{ $label }}</button>
+            @endforeach
+        </nav>
+        <section data-wizard-step="0" class="venue-wizard__panel">
+            <h2 tabindex="-1">Как выглядит игровая зона?</h2>
+            @include('venues.partials.initial-courts', ['useAppSelects' => true, 'useWizard' => true])
+        </section>
+        <section data-wizard-step="1" class="venue-wizard__panel"><h2 tabindex="-1">Где находится площадка?</h2>
+    @endif
     <fieldset class="app-venue-create__address" data-address-suggest data-address-proximity-url="{{ route('venues.proximity-check') }}">
         <legend>Адрес площадки *</legend>
         <div class="app-venue-create__address-actions">
@@ -59,6 +73,10 @@
             <option value="{{ $metro->id }}" data-line-color="{{ preg_match('/\A#?[0-9A-Fa-f]{6}\z/D', (string) $metro->lineColor) ? '#'.ltrim((string) $metro->lineColor, '#') : '#64748b' }}">{{ $metro->name }}@if($metro->lineName) ({{ $metro->lineName }}) @endif</option>
         @endforeach
     </select>
+    @if($useWizard)
+        </section>
+        <section data-wizard-step="2" class="venue-wizard__panel"><h2 tabindex="-1">Расскажи о площадке</h2>
+    @endif
     <div class="app-venue-create__grid">
         <label class="app-venue-create__field">Название *
             <input name="name" type="text" maxlength="255" minlength="3" required placeholder="Название площадки" value="{{ old('name') }}">
@@ -75,19 +93,24 @@
             </span>
         </label>
     </div>
-    @include('venues.partials.initial-courts', ['useAppSelects' => true])
+    @if(!$useWizard)
+        @include('venues.partials.initial-courts', ['useAppSelects' => true])
+    @endif
     <div class="app-venue-create__grid">
         <label class="app-venue-create__field">Условия посещения
             <span class="select-control">
                 <select name="access_type">
-                <option value="unknown">Не знаю</option>
-                <option value="free">Бесплатно</option>
-                <option value="paid">Платно</option>
+                <option value="unknown" @selected(old('access_type', 'unknown') === 'unknown')>Не знаю</option>
+                <option value="free" @selected(old('access_type', 'unknown') === 'free')>Бесплатно</option>
+                <option value="paid" @selected(old('access_type', 'unknown') === 'paid')>Платно</option>
                 </select>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </span>
         </label>
     </div>
+    @if($useWizard)
+        @include('venues.partials.initial-court-shared-amenities', ['useWizard' => true])
+    @endif
     <label class="app-venue-create__field">Фото площадки (необязательно)
         <input type="file" name="photo" accept="image/png,image/jpeg,image/webp">
         <small>До 10 МБ, JPEG/PNG/WebP. При ошибке загрузки площадка останется в черновиках.</small>
@@ -98,7 +121,21 @@
     <label class="app-venue-create__field">Подробное описание (необязательно)
         <textarea name="full_description" rows="3" maxlength="10000">{{ old('full_description') }}</textarea>
     </label>
+    @if($useWizard)
+        </section>
+        <section data-wizard-step="3" class="venue-wizard__panel" hidden>
+            <h2 tabindex="-1">Всё верно?</h2>
+            <p>Проверь данные перед добавлением.</p>
+            <div class="venue-wizard__review" data-wizard-review></div>
+            <p>После добавления площадку можно дополнить и отправить на модерацию.</p>
+        </section>
+    @endif
     <div class="app-venue-create__actions">
+        @if($useWizard)
+            <button type="button" class="app-player-workspace__secondary" data-wizard-back hidden>Назад</button>
+            <span data-wizard-count hidden>Шаг 1 из 4</span>
+            <button type="button" class="app-player-workspace__primary" data-wizard-next hidden>Продолжить →</button>
+        @endif
         <button class="app-player-workspace__primary" type="submit" data-venue-submit>Добавить площадку</button>
         <p role="status" aria-live="polite" data-venue-create-status></p>
     </div>

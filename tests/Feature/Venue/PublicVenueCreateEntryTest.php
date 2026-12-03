@@ -535,6 +535,42 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertDatabaseMissing('venues', ['name' => 'Проверка ручного адреса']);
     }
 
+    public function test_create_venue_persists_each_optional_dimension_pair(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($user)->postJson(route('venues.store'), [
+            'name' => 'Площадка с размерами',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Полный корт', 'environment' => 'outdoor', 'hoops_count' => 2, 'length_meters' => 28, 'width_meters' => 15],
+                ['name' => 'Стритбол', 'environment' => 'outdoor', 'hoops_count' => 1, 'length_meters' => 11, 'width_meters' => 15],
+                ['name' => 'Неизвестные размеры', 'environment' => 'indoor'],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ])->assertCreated();
+        $venue = Venue::query()->where('name', 'Площадка с размерами')->sole();
+        $this->assertDatabaseHas('venue_courts', ['venue_id' => $venue->id, 'name' => 'Полный корт', 'length_meters' => 28, 'width_meters' => 15]);
+        $this->assertDatabaseHas('venue_courts', ['venue_id' => $venue->id, 'name' => 'Стритбол', 'length_meters' => 11, 'width_meters' => 15]);
+        $this->assertDatabaseHas('venue_courts', ['venue_id' => $venue->id, 'name' => 'Неизвестные размеры', 'length_meters' => null, 'width_meters' => null]);
+    }
+
+    public function test_create_rejects_incomplete_or_out_of_range_dimension_pair(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $payload = [
+            'name' => 'Некорректные размеры',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [['name' => 'Корт', 'environment' => 'outdoor', 'length_meters' => 28]],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1246'),
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('initial_courts.0.width_meters');
+        $payload['initial_courts'][0]['width_meters'] = 201;
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('initial_courts.0.width_meters');
+        $this->assertDatabaseMissing('venues', ['name' => 'Некорректные размеры']);
+    }
+
     private function locationPayload(string $rawAddress): array
     {
         $offset = (abs(crc32($rawAddress)) % 10_000) / 1_000_000;
