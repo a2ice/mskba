@@ -76,6 +76,8 @@ final class PageContextFaqTest extends TestCase
             'status' => \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED,
         ]);
         $this->get(route('venues'))->assertOk()
+            ->assertDontSee('data-app-context-share', false)
+            ->assertSee('data-app-header-pin hidden', false)
             ->assertDontSee('data-venue-floating-create', false)
             ->assertSee('data-help-launcher', false)
             ->assertSee('app-venues-catalog__create', false)
@@ -88,6 +90,7 @@ final class PageContextFaqTest extends TestCase
 
         $url = route('venues.show', $venue->routeIdentifier());
         $this->get($url)->assertOk()
+            ->assertSee('data-app-context-share', false)
             ->assertSee('data-venue-floating-create', false)
             ->assertDontSee('data-help-launcher', false)
             ->assertSee('data-venue-heading-rating', false)
