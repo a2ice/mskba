@@ -53,6 +53,8 @@ document.addEventListener('DOMContentLoaded', () => {
             highlighted = -1;
             if (select.disabled) return closeList();
             const query = search.value.trim().toLocaleLowerCase('ru');
+            // Predictive search is not an unfiltered station browser.
+            if (!query) return closeList();
             const available = stations.filter((station) => !station.selected &&
                 (station.textContent.toLocaleLowerCase('ru').includes(query)
                     || (station.dataset.lineName || '').toLocaleLowerCase('ru').includes(query))).slice(0, 12);
@@ -65,7 +67,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 button.id = list.id + '-option-' + index;
                 button.setAttribute('aria-selected', 'false');
                 const text = document.createElement('span');
-                text.textContent = station.textContent.trim();
+                text.className = 'app-venue-metro__option-text';
+                const name = document.createElement('span');
+                name.className = 'app-venue-metro__option-name';
+                const lineName = (station.dataset.lineName || '').trim();
+                const label = station.textContent.trim();
+                const suffix = ' (' + lineName + ')';
+                name.textContent = station.dataset.stationName || (lineName && label.endsWith(suffix) ? label.slice(0, -suffix.length) : label);
+                text.append(name);
+                if (lineName) {
+                    const line = document.createElement('span');
+                    line.className = 'app-venue-metro__option-line';
+                    line.textContent = lineName;
+                    text.append(line);
+                }
                 button.append(createDot(station), text);
                 button.addEventListener('pointerdown', (event) => event.preventDefault());
                 button.addEventListener('click', () => {

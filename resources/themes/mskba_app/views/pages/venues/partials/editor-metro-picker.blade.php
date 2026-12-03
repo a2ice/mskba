@@ -19,6 +19,7 @@
         aria-label="Выбранные станции метро" @disabled($pending)>
         @foreach($metros as $metro)
             <option value="{{ $metro->id }}"
+                data-station-name="{{ $metro->name }}"
                 data-line-name="{{ $metro->lineName }}"
                 data-line-color="{{ $metro->lineColor ?? '#667788' }}"
                 @selected(in_array((string) $metro->id, $selectedMetroIds, true))>

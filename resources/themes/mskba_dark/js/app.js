@@ -166,8 +166,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.querySelectorAll('.metro_select').forEach((select) => {
+        const catalogMetro = select.hasAttribute('data-venue-geography-metro');
         new TomSelect(select, {
             create: false,
+            ...(catalogMetro ? {
+                openOnFocus: false,
+                onDropdownOpen() {
+                    if (!this.control_input.value.trim()) this.close();
+                },
+                onType(query) {
+                    if (!query.trim()) this.close();
+                },
+            } : {}),
             placeholder: select.dataset.placeholder || 'Начните вводить станцию метро...',
             plugins: ['remove_button'],
             render: {
