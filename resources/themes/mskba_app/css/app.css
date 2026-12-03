@@ -45,6 +45,7 @@
 @import '../../../css/venue-visit-schedule-state.css';
 @import './shop.css';
 @import './catalog-controls.css';
+@import './catalog-active-filters.css';
 @import './category.css';
 @import './home-venues-map-expand.css';
 @import './site-media-lqip.css';

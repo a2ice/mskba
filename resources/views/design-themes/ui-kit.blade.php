@@ -210,6 +210,16 @@
                         <button type="button" class="chip" aria-pressed="false">5×5</button>
                         <button type="button" class="chip" aria-pressed="false">3×3</button>
                     </div>
+                    <div class="panel" style="padding:10px;min-width:0" data-kit-active-filters>
+                        {!! \Illuminate\Support\Facades\View::file(resource_path('themes/mskba_app/views/components/catalog-active-filters.blade.php'), [
+                            'activeFilters' => [
+                                ['key'=>'city','label'=>'Москва','removeUrl'=>'#'],
+                                ['key'=>'rental','label'=>'Есть аренда','removeUrl'=>'#'],
+                                ['key'=>'metro','label'=>'Сокол','color'=>'#4fb04f','removeUrl'=>'#'],
+                                ['key'=>'access','label'=>'Платно','removeUrl'=>'#'],
+                            ],
+                        ])->render() !!}
+                    </div>
                     <div class="notice inline"><div><strong>Информация</strong><p>Так выглядит системное уведомление в выбранной теме.</p></div></div>
                 </div>
             </div>
@@ -417,6 +427,11 @@
         if (!input.value.trim()) input.focus();
     });
 })();
+</script>
+<script type="module">
+{!! file_get_contents(resource_path('themes/mskba_app/js/catalog-active-filters.js')) !!}
+const kitActiveFilters = document.querySelector('[data-kit-active-filters] [data-active-filters]');
+if (kitActiveFilters) mountActiveFilters(kitActiveFilters, {apply: async () => ({count:'0'})});
 </script>
 </body>
 </html>

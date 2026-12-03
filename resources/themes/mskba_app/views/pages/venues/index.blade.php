@@ -49,6 +49,27 @@
         $canonicalUrl = $venuePageUrl($page);
         $metaTitle = 'Баскетбольные площадки Москвы — страница '.$page.' | MSKBA';
     }
+    if (!($isLandingPreview ?? false)) {
+        // Use the effective, validated filters (also on editorial SEO landings).
+        $chipQuery = request()->except(['page', 'fragment']);
+        foreach (array_keys($chipQuery) as $key) {
+            if (in_array($key, ['city_id', 'district_id', 'metro_station_ids', 'type'], true) && !isset($filters[$key])) unset($chipQuery[$key]);
+        }
+        $chipQuery = array_replace($chipQuery, \Illuminate\Support\Arr::except($filters, ['page', 'fragment']));
+        $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips(route('venues'), $chipQuery);
+        $categoryActiveFilters
+            ->each('metro_station_ids', $filters['metro_station_ids'] ?? [], $catalogMetros, fn ($m) => $m->id, fn ($m) => $m->name, fn ($m) => $m->lineColor)
+            ->group('nearby', isset($filters['latitude'], $filters['longitude'], $filters['radius_km']) ? 'Рядом со мной · '.$filters['radius_km'].' км' : null, ['latitude', 'longitude', 'radius_km'])
+            ->flag('has_upcoming_events', $filters['has_upcoming_events'] ?? false, 'Есть ближайшие мероприятия'.(isset($filters['event_days']) ? ' · '.$filters['event_days'].' дн.' : ''), ['event_days'])
+            ->flag('rental_configured', $filters['rental_configured'] ?? false, 'Есть аренда')
+            ->flag('my_interests', $filters['my_interests'] ?? false, 'Мои интересы', ['interest_id'])
+            ->one('city_id', $filters['city_id'] ?? null, $geographyCities->firstWhere('id', (int) ($filters['city_id'] ?? 0))?->name, ['district_id'])
+            ->choice('district_id', $filters['district_id'] ?? null, $geographyCities->flatMap(fn ($city) => $city->districts), fn ($d) => $d->id, fn ($d) => $d->name)
+            ->each('type', $filters['type'] ?? [], $types, fn ($type) => $type->value, fn ($type) => $type->label())
+            ->choice('operational_status', $filters['operational_status'] ?? null, $operationalStatuses, fn ($status) => $status->value, fn ($status) => $status->label())
+            ->one('access', $filters['access'] ?? null, ['free'=>'Бесплатно', 'paid'=>'Платно', 'approval'=>'По подтверждению'][$filters['access'] ?? ''] ?? null)
+            ->text('search', $filters['search'] ?? null, 'Поиск: ');
+    }
 @endphp
 @extends('theme::layouts.category')
 

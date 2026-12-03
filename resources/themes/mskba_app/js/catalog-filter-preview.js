@@ -70,6 +70,14 @@ for (const form of document.querySelectorAll('form[data-catalog-preview-endpoint
     });
     form.addEventListener('mskba:catalog-filter-changed', schedule);
     form.addEventListener('reset', schedule);
+    form.addEventListener('mskba:catalog-preview-reset', event => {
+        clearTimeout(timer);
+        ++revision;
+        controller?.abort();
+        controller = null;
+        last = endpoint().href;
+        publish(String(event.detail.total));
+    });
     form.addEventListener('submit', () => {
         clearTimeout(timer);
         ++revision;

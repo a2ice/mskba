@@ -13,6 +13,9 @@
     $categoryToolbarSearch = ['form' => 'participants-category-filter-desktop', 'name' => 'q', 'value' => $filters['q'] ?? '', 'placeholder' => 'Имя или никнейм', 'label' => 'Поиск участников', 'maxlength' => 100];
     $categoryVisibleCount = $participants->count();
     $categoryResultTotal = $participants->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ');
+    if ($presetRole === null) $categoryActiveFilters->choice('role', $filters['role'] ?? null, $roleOptions, fn ($role) => $role->value, fn ($role) => $role->label());
 @endphp
 @extends('theme::layouts.category')
 

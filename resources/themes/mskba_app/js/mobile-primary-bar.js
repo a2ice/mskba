@@ -156,6 +156,8 @@ if (dock) {
         renderCatalogCount(filterResultValue, readCatalogCount(pending) ?? numeric ?? '—');
     };
 
+    document.addEventListener('mskba:catalog-filter-count-updated', updateCount);
+
     document.addEventListener('mskba:catalog-preview-count', event => {
         if (filterResultValue && event.target === activeForm) {
             renderCatalogCount(filterResultValue, event.detail.value);

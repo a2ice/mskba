@@ -41,6 +41,14 @@
     $categoryToolbarSearch = ['form' => 'shop-filters-desktop', 'name' => 'q', 'value' => $filters['q'], 'placeholder' => 'Название товара или артикул', 'label' => 'Поиск товаров'];
     $categoryVisibleCount = $products->count();
     $categoryResultTotal = $products->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
+        ->choice('product_type', $filters['product_type'] ?? null, $types, fn ($type) => $type->id, fn ($type) => $type->name)
+        ->one('stock', $filters['stock'] ?? null, ['in_stock'=>'В наличии', 'on_request'=>'Уточняется', 'preorder'=>'Предзаказ', 'out_of_stock'=>'Нет в наличии'][$filters['stock'] ?? ''] ?? null)
+        ->group('price', isset($filters['min_price']) || isset($filters['max_price']) ? 'Цена: '.($filters['min_price'] ?? 0).' — '.($filters['max_price'] ?? $priceCeiling).' ₽' : null, ['min_price', 'max_price'])
+        ->text('color', $filters['color'] ?? null, 'Цвет: ')
+        ->text('size', $filters['size'] ?? null, 'Размер: ')
+        ->choice('tag', $filters['tag'] ?? null, $tags, fn ($tag) => $tag->slug, fn ($tag) => $tag->name);
 @endphp
 @extends('theme::layouts.category')
 
