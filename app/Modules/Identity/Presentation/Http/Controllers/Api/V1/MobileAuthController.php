@@ -86,7 +86,7 @@ final class MobileAuthController extends Controller
     ): JsonResponse {
         $token = $user->createToken(
             'mskba-client:'.$deviceName,
-            ['profile:read', 'auth:logout', 'account:delete', 'profile:write', 'contacts:read', 'contacts:write', 'account:confirm'],
+            ['profile:read', 'auth:logout', 'account:delete', 'profile:write', 'contacts:read', 'contacts:write', 'account:confirm', 'privacy:read', 'privacy:write', 'password:write', 'avatars:read', 'avatars:write'],
             now()->addDays(30),
         );
         $credentials->recordFirstLogin($user);
