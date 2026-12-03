@@ -25,6 +25,11 @@ final class EnsureActiveMobileApiUser
                     $request->routeIs('api.v1.me.contacts.index') => 'contacts:read',
                     $request->routeIs('api.v1.me.contacts.*') => 'contacts:write',
                     $request->routeIs('api.v1.account.confirmation.complete') => 'account:confirm',
+                    $request->routeIs('api.v1.me.privacy.update') => 'privacy:write',
+                    $request->routeIs('api.v1.me.privacy.*') => 'privacy:read',
+                    $request->routeIs('api.v1.me.password.update') => 'password:write',
+                    $request->routeIs('api.v1.me.avatars.index') => 'avatars:read',
+                    $request->routeIs('api.v1.me.avatars.*') => 'avatars:write',
                     default => 'profile:read',
                 },
             );
