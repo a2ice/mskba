@@ -105,7 +105,7 @@
 /* Searchable metro select with the same 44px controls and a removable chip row. */
 .app-venue-metro{display:grid;gap:12px;min-width:0}
 .app-venue-metro__search{position:relative;min-width:0}
-.app-venue-metro__search>input{width:100%;min-height:44px;box-sizing:border-box;border:1px solid #c8d3de;border-radius:10px;padding:10px 12px;background:#fff;color:#293b50;font-size:14px;font-weight:500;line-height:20px;font-family:inherit}
+.app-venue-metro__search>input{width:100%;min-height:44px;box-sizing:border-box;border:1px solid #c8d3de;border-radius:10px;padding:10px 12px;background:#fff;color:#293b50;font-size:16px;font-weight:500;line-height:20px;font-family:inherit}
 .app-venue-metro__search>input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .app-venue-metro__search>input:disabled{background:#f4f6f8;cursor:not-allowed}
 .app-venue-metro__options{position:absolute;z-index:32;inset:calc(100% + 4px) 0 auto;max-height:230px;overflow:auto;display:grid;padding:4px;

@@ -53,6 +53,8 @@ document.addEventListener('DOMContentLoaded', () => {
             highlighted = -1;
             if (select.disabled) return closeList();
             const query = search.value.trim().toLocaleLowerCase('ru');
+            // Predictive search is not an unfiltered station browser.
+            if (!query) return closeList();
             const available = stations.filter((station) => !station.selected &&
                 (station.textContent.toLocaleLowerCase('ru').includes(query)
                     || (station.dataset.lineName || '').toLocaleLowerCase('ru').includes(query))).slice(0, 12);
