@@ -12,7 +12,7 @@ return [
         'catalog-active-filters' => [
             'title' => 'Каталоги — активные фильтры',
             'issue' => 1236,
-            'revision' => 5,
+            'revision' => 6,
             'sources' => [
                 'resources/views/ui-studio/cases/catalog-active-filters.blade.php',
                 'resources/themes/mskba_app/views/components/catalog-active-filters.blade.php',
