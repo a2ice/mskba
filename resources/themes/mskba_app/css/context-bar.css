@@ -70,6 +70,8 @@ html:has(.app-context-bar) {
 /* Explicit pin next to the Actions menu: compact, always available on touch and
    desktop. The chevron rotates when sticky primary navigation is locked open. */
 .app-context-header-pin.app-context-quick { justify-content: center; padding: 0; }
+/* Temporarily unavailable; keep the pin mechanism for later. */
+.app-context-header-pin[hidden] { display: none; }
 .app-context-header-pin.app-context-quick:is(:hover,:focus-visible) {
     width: 44px;
     max-width: 44px;
