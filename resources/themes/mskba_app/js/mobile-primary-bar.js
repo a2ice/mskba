@@ -87,9 +87,11 @@ if (dock) {
         let count = 0;
         let venueTypeCounted = false;
         let venueMetroCounted = false;
+        const radiusActive = ['latitude', 'longitude', 'radius_km'].every(key => Boolean(url.searchParams.get(key)));
         for (const [rawKey, val] of url.searchParams) {
             const isVenueCatalog = /^\/venues(?:\/|$)/.test(url.pathname);
             const key = isVenueCatalog && /^(type|metro_station_ids)\[(?:\d*)\]$/.test(rawKey) ? rawKey.split('[')[0] : rawKey;
+            if (isVenueCatalog && radiusActive && ['metro_station_ids', 'city_id', 'district_id'].includes(key)) continue;
             if (isVenueCatalog && key === 'metro_station_ids' && val) {
                 if (!venueMetroCounted) count++;
                 venueMetroCounted = true;
@@ -218,7 +220,7 @@ if (dock) {
                 toolbarSearch.setAttribute('form', activeForm.id);
                 activeSearch = toolbarSearch;
             } else {
-                activeSearch = activeForm?.querySelector('input[type="search"]')
+                activeSearch = activeForm?.querySelector('input[type="search"]:not([data-venue-metro-search]):not([data-address-suggest-input])')
                     ?? activeForm?.elements?.namedItem('search') ?? null;
             }
         } else if (accountNavigation) {

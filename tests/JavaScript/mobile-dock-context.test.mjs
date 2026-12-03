@@ -114,3 +114,14 @@ test('context slot uses the existing filter icon for every contextual section', 
     const offsets = markers.map(marker => bar.indexOf(marker));
     assert.ok(offsets.every((offset, index) => offset >= 0 && (index === 0 || offset > offsets[index - 1])));
 });
+
+// The URL badge counts a multi-station selection as one facet, never as N filters.
+test('metro and structured geography do not inflate the radius filter badge', () => {
+    const scope = js.match(/    const selectedScope = \(\) => \{([\s\S]*?)\n    \};/);
+    assert.ok(scope);
+    const count = new Function('window', 'original', 'definition', scope[0] + ';return selectedScope();');
+    const run = query => count({location: {href: 'https://dev.mskba.ru/venues?' + query}}, null, null);
+    assert.equal(run('metro_station_ids%5B%5D=1&metro_station_ids%5B%5D=2'), 1);
+    assert.equal(run('metro_station_ids%5B0%5D=1&city_id=3'), 2);
+    assert.equal(run('metro_station_ids%5B%5D=1&city_id=3&district_id=4&latitude=55.7&longitude=37.6&radius_km=3'), 1);
+});
