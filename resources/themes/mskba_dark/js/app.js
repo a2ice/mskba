@@ -58,6 +58,8 @@ import './features/score-range.js';
 import './features/player-character-generation-sync.js';
 import './features/player-character-stage.js';
 import './features/tooltips.js';
+import '../../../js/components/compact-date-range.js';
+import '../../../css/compact-date-range.css';
 import './features/catalog-filter-defaults.js';
 import './features/mobile-sidebar-navigation.js';
 import './features/sticky-header.js';

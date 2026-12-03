@@ -4,6 +4,7 @@
     $currentView = $currentView ?? 'cards';
     $resetQuery = array_filter([
         'q' => filled($search) ? $search : null,
+        'type' => $typeFilter,
         'view' => $currentView === 'cards' ? null : $currentView,
     ]);
 @endphp
@@ -12,24 +13,8 @@
     <input type="hidden" name="q" value="{{ $search }}">
     <input type="hidden" name="view" value="{{ $currentView === 'cards' ? '' : $currentView }}" data-default-category-view-input @disabled($currentView === 'cards')>
 
-    <label class="default-category-filter__field">
-        <span>Период</span>
-        <select name="period" class="form-select">
-            <option value="upcoming" @selected($period !== 'past')>Предстоящие</option>
-            <option value="past" @selected($period === 'past')>Прошедшие</option>
-        </select>
-    </label>
-
-    <label class="default-category-filter__field">
-        <span>Тип мероприятия</span>
-        <select name="type" class="form-select">
-            <option value="">Все типы</option>
-            <option value="games" @selected($typeFilter === 'games')>Игры и игровые тренировки</option>
-            @foreach($types as $type)
-                <option value="{{ $type->value }}" @selected($selectedType === $type)>{{ $type->label() }}</option>
-            @endforeach
-        </select>
-    </label>
+    @if(filled($typeFilter))<input type="hidden" name="type" value="{{ $typeFilter }}">@endif
+    @include('components.compact-date-range', ['from' => $dateFrom, 'to' => $dateTo, 'rangeRequired' => true])
 
     <label class="default-category-filter__field">
         <span>Статус</span>
@@ -50,17 +35,7 @@
         </select>
     </label>
 
-    <label class="default-category-filter__field">
-        <span>Дата с</span>
-        <input class="form-control" type="date" name="date_from" value="{{ $dateFrom }}">
-    </label>
-
-    <label class="default-category-filter__field">
-        <span>Дата по</span>
-        <input class="form-control" type="date" name="date_to" value="{{ $dateTo }}">
-    </label>
-
-    @if($period === 'past')
+    @if($showOutcome)
         <label class="default-category-filter__field">
             <span>Итог</span>
             <select name="outcome" class="form-select">
@@ -70,15 +45,6 @@
             </select>
         </label>
     @endif
-
-    <div class="event-catalog-filter__toggle">
-        <input type="hidden" name="has_mini_games" value="0">
-        <label class="form-toggle" for="{{ $formId }}-has-mini-games">
-            <input id="{{ $formId }}-has-mini-games" class="form-toggle__input" type="checkbox" name="has_mini_games" value="1" @checked($hasMiniGames)>
-            <span class="form-toggle__control" aria-hidden="true"></span>
-            <strong class="form-toggle__title">Есть мини-игры</strong>
-        </label>
-    </div>
 
     <div class="default-category-filter__actions">
         <button class="btn btn--primary btn--sm" type="submit">Применить</button>

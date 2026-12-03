@@ -14,6 +14,7 @@ test('native venue contract dialog opens only on its button and closes on close 
                 (listeners[event] ||= []).push(fn);
             },
             getElementById: id => id === 'venue-contract-7' ? dialog : null,
+            querySelectorAll: () => [],
         },
     });
     const button = { getAttribute: () => 'venue-contract-7' };
@@ -23,4 +24,56 @@ test('native venue contract dialog opens only on its button and closes on close 
         closest: selector => selector === '[data-contract-dialog-close]' ? { closest: () => dialog } : null,
     } });
     assert.deepEqual(calls, ['open', 'close']);
+});
+
+test('contract type changes available statuses without submitting the filter form', () => {
+    let selected = 'pending';
+    let submits = 0;
+    const options = ['', 'active', 'pending', 'draft'].map(value => ({
+        value,
+        dataset: { venueOnly: ['pending', 'draft'].includes(value) ? '1' : '0' },
+        get selected() { return selected === value; },
+    }));
+    const status = {
+        options,
+        get value() { return selected; },
+        set value(value) { selected = value; },
+    };
+    let change;
+    const type = {
+        value: 'venue',
+        options: [{value: ''}, {value: 'venue'}, {value: 'event'}],
+        addEventListener(event, callback) {
+            assert.equal(event, 'change');
+            change = callback;
+        },
+    };
+    const form = {
+        elements: { namedItem: name => ({ type, status })[name] },
+        requestSubmit: () => { submits++; },
+        submit: () => { submits++; },
+    };
+    runInNewContext(source, {
+        document: {
+            addEventListener() {},
+            querySelectorAll: selector => selector === '[data-unified-contract-filters]' ? [form] : [],
+        },
+    });
+    assert.equal(status.value, 'pending');
+    assert.equal(options[2].disabled, false);
+    type.value = 'event';
+    change();
+    assert.equal(status.value, '');
+    assert.equal(options[2].disabled, true);
+    assert.equal(options[2].hidden, true);
+    assert.equal(options[1].disabled, false);
+    type.value = 'venue';
+    change();
+    assert.equal(options[2].disabled, false);
+    assert.equal(options[3].hidden, false);
+    type.value = '';
+    type.options = [{value: ''}, {value: 'event'}];
+    change();
+    assert.equal(options[2].disabled, true);
+    assert.equal(submits, 0);
 });

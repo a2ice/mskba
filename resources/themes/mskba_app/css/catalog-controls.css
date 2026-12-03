@@ -161,3 +161,12 @@
 .app-catalog-tools__sort-row a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 
 .app-catalog-tools__sort-menu .app-catalog-tools__sort-direction::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:1px;background:rgba(0,0,0,.25);pointer-events:none}
+
+/* Keep the preview and apply controls together at the end of a catalog filter. */
+.app-catalog-filter-footer{display:grid;gap:8px;min-width:0}
+.app-catalog-filter-footer .app-catalog-filter-preview{padding:0}
+@media(min-width:851px){
+    .app-category__sidebar .app-catalog-filter-footer,.app-shop__sidebar .app-catalog-filter-footer{position:sticky;bottom:-1px;background:var(--surface);border-top:1px solid var(--line);padding-block:10px 0;z-index:2}
+    .app-category__sidebar .app-catalog-filter-footer .app-category__filter-actions,.app-shop__sidebar .app-catalog-filter-footer .app-shop__filter-actions{position:static;border-top:0;padding:0}
+}
+.app-mobile-primary__filter-scroll .app-catalog-filter-footer{display:none}

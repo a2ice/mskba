@@ -300,6 +300,10 @@ if (help) {
             faqSection = data.section;
             faqArticle = data.article?.alias || null;
             updateAuth(data.authenticated, data.csrf_token);
+            help.dispatchEvent(new CustomEvent('mskba:help-preference', { detail: {
+                authenticated: data.authenticated,
+                visible: data.show_help_launcher,
+            } }));
             pageHelp = usePageContext ? data.page_help : null;
             if (pageHelp) {
                 activeHelpTab = 'about';

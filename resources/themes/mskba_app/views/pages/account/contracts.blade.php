@@ -2,9 +2,9 @@
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
         'heading' => 'Мои контракты',
-        'intro' => 'Все ваши контракты, сгруппированные по типам сущностей и статусам.',
+        'intro' => 'Ваши контракты и заявки на подтверждение полномочий.',
     ])
 @endsection
 @section('account-content')
-    @include('account.partials.contracts-index')
+    @include('theme::pages.account.partials.unified-contracts')
 @endsection

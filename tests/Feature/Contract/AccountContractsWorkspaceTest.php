@@ -70,6 +70,50 @@ final class AccountContractsWorkspaceTest extends TestCase
             ->assertStatus(302)->assertSessionHasErrors('type');
     }
 
+    public function test_app_contracts_are_flat_and_include_owned_claims_with_contextual_filters(): void
+    {
+        config(['themes.active' => 'mskba_app']);
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->withoutVite();
+
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $other = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $venue = Venue::factory()->create(['name' => 'Моя арена по контракту']);
+        $pending = Venue::factory()->create(['name' => 'Моя заявка на арену']);
+        $foreign = Venue::factory()->create(['name' => 'Чужая закрытая заявка']);
+        $contract = $this->membership($user, $venue);
+        foreach ([[$user, $pending], [$other, $foreign]] as [$owner, $claimVenue]) {
+            \App\Modules\Venue\Domain\Models\VenueOwnershipClaim::query()->create([
+                'venue_id' => $claimVenue->id,
+                'applicant_user_id' => $owner->id,
+                'status' => \App\Modules\Venue\Domain\Enums\VenueOwnershipClaimStatusEnum::PENDING,
+                'active_marker' => true,
+                'submitted_at' => now(),
+                'evidence' => 'Тестовое основание управления площадкой',
+            ]);
+        }
+
+        $html = $this->actingAs($user)->get(route('account.contracts'))->assertOk()
+            ->assertSee('Моя арена по контракту')->assertSee('Моя заявка на арену')
+            ->assertSee('Контракт действует')->assertSee('Заявка на рассмотрении')
+            ->assertSee('бессрочно')->assertDontSee('До бессрочно')
+            ->assertDontSee('Чужая закрытая заявка')->getContent();
+        $doc = new \DOMDocument;
+        @$doc->loadHTML('<?xml encoding="UTF-8">'.$html);
+        $xpath = new \DOMXPath($doc);
+        $this->assertSame(2, $xpath->query('//form[@data-unified-contract-filters]//select[@name="type"]/option')->length);
+        $this->assertSame(3, $xpath->query('//nav[@aria-label="Разделы аккаунта"]//a[@href="'.route('account.contracts').'"]')->length);
+        $this->assertSame(0, $xpath->query('//nav[@aria-label="Разделы аккаунта"]//a[@href="'.route('account.contracts.venues').'"]')->length);
+
+        $this->get(route('account.contracts', ['type' => 'venue', 'status' => 'pending']))
+            ->assertOk()->assertSee('Моя заявка на арену')->assertDontSee('Моя арена по контракту');
+        $this->get(route('account.contracts.venues'))
+            ->assertRedirect(route('account.contracts', ['type' => 'venue']));
+        $this->get(route('account.contracts.show', $contract->id))
+            ->assertOk()->assertSee('Моя арена по контракту')->assertSee('Полномочия и заявки площадки');
+    }
+
     public function test_venue_cards_filter_and_modal_show_all_permission_codes_with_only_granted_checked(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
@@ -124,7 +168,8 @@ final class AccountContractsWorkspaceTest extends TestCase
 
         $this->actingAs($user)->get(route('account.contracts.venues', ['status' => 'inactive']))
             ->assertOk()->assertSee('Арена бывшего доступа')
-            ->assertSee('Контракт не действует')
+            ->assertSee('Контракт прекращён')
+            ->assertSee('account-contracts-workspace__status is-danger', false)
             ->assertSee('Редактирование')
             ->assertDontSee('is-granted', false);
         $this->get(route('account.contracts.venues', ['status' => 'active']))

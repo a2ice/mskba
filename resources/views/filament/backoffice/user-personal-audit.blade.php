@@ -15,7 +15,7 @@
         'admin_venue_membership_changed', 'admin_venue_membership_reverted',
         'admin_staff_specializations_changed', 'admin_staff_specializations_reverted',
         'admin_system_role_changed', 'admin_system_role_reverted',
-        'admin_user_force_confirmed', 'admin_user_created',
+        'admin_user_force_confirmed', 'admin_user_created', 'admin_user_privacy_changed',
     ];
     $logs = $user ? AuditLog::query()
         ->where(fn ($query) => $query
@@ -37,6 +37,7 @@
                     <td data-label="Действие">{{ match($log->event) {
                         'admin_user_force_confirmed' => 'Принудительное подтверждение аккаунта',
                         'admin_user_created' => 'Создание пользователя',
+                        'admin_user_privacy_changed' => 'Изменение настроек приватности',
                         default => $log->event,
                     } }} #{{ $log->id }}</td>
                     <td data-label="Автор">{{ $log->actor_id ?? 'система' }}</td>

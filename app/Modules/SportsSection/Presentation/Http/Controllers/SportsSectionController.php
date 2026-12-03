@@ -27,7 +27,7 @@ use Illuminate\Http\Response;
 
 final class SportsSectionController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\JsonResponse
     {
         $this->guardFeature();
 
@@ -82,6 +82,10 @@ final class SportsSectionController extends Controller
         }
         if ($recruiting) {
             $query->where('is_recruiting', true);
+        }
+
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($query->count());
         }
 
         $sections = $query->orderBy('name')->paginate(18)->withQueryString();

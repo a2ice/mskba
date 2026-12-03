@@ -29,6 +29,23 @@ final class BreadcrumbsResolver
             ];
         }
 
+        if ($items === null && app(ThemeResolver::class)->active() === 'mskba_app') {
+            $accountCrumb = ['label' => 'Аккаунт', 'url' => route('account')];
+            $profileCrumb = ['label' => 'Профиль', 'url' => route('account.profile.overview')];
+            $settingsCrumb = ['label' => 'Настройки', 'url' => route('account.settings.overview')];
+            $items = match ($routeName) {
+                'account.profile.overview' => [$accountCrumb, ['label' => 'Профиль', 'url' => null]],
+                'account.profile' => [$accountCrumb, $profileCrumb, ['label' => 'Общие данные', 'url' => null]],
+                'account.roles.overview' => [$accountCrumb, $profileCrumb, ['label' => 'Роли в проекте', 'url' => null]],
+                'account.settings.overview' => [$accountCrumb, ['label' => 'Настройки', 'url' => null]],
+                'account.settings' => [$accountCrumb, $settingsCrumb, ['label' => 'Общие настройки', 'url' => null]],
+                'account.settings.privacy' => [$accountCrumb, $settingsCrumb, ['label' => 'Приватность', 'url' => null]],
+                'account.settings.dashboard' => [$accountCrumb, $settingsCrumb, ['label' => 'Дашборд', 'url' => null]],
+                'account.contacts' => [$accountCrumb, $settingsCrumb, ['label' => 'Контакты', 'url' => null]],
+                default => null,
+            };
+        }
+
         if ($items === null && in_array($routeName, ['account.roles', 'account.participation-role'], true)) {
             $isRolePage = $routeName === 'account.participation-role';
             $isAppTheme = app(ThemeResolver::class)->active() === 'mskba_app';
@@ -37,7 +54,7 @@ final class BreadcrumbsResolver
                     ['label' => $routes->getByName('account')?->defaults['breadcrumb'] ?? 'Аккаунт', 'url' => route('account')],
                 ];
                 if ($isAppTheme) {
-                    $items[] = ['label' => 'Профиль', 'url' => route('account.profile')];
+                    $items[] = ['label' => 'Профиль', 'url' => route('account.profile.overview')];
                 }
                 $items[] = [
                     'label' => $routes->getByName('account.roles')?->defaults['breadcrumb'] ?? 'Роли в проекте',

@@ -36,7 +36,7 @@ class SiteSummaryTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_summary_counts_only_games_and_game_trainings_scheduled_for_today(): void
+    public function test_summary_counts_only_games_scheduled_for_today(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-23 12:00:00', 'Europe/Moscow'));
 
@@ -68,16 +68,16 @@ class SiteSummaryTest extends TestCase
 
         $this->get(route('welcome'))
             ->assertOk()
-            ->assertSee('2 игры сегодня')
+            ->assertSee('1 игра сегодня')
             ->assertSee('data-today-events-link', false)
             ->assertSee(route('events.index', [
-                'type' => 'games',
+                'type' => 'game',
                 'date_from' => '2026-07-23',
                 'date_to' => '2026-07-23',
             ]));
     }
 
-    public function test_games_filter_combines_games_and_game_trainings_for_selected_day(): void
+    public function test_legacy_games_filter_redirects_to_exact_game_category(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-07-23 12:00:00', 'Europe/Moscow'));
 
@@ -100,16 +100,13 @@ class SiteSummaryTest extends TestCase
             'starts_at' => Carbon::parse('2026-07-23 19:00:00', 'Europe/Moscow')->utc(),
         ]);
 
-        $this->get(route('events.index', [
-            'type' => 'games',
-            'date_from' => '2026-07-23',
-            'date_to' => '2026-07-23',
-        ]))
-            ->assertOk()
+        $query = ['type' => 'games', 'date_from' => '2026-07-23', 'date_to' => '2026-07-23'];
+        $canonical = route('events.index', [...$query, 'type' => 'game']);
+        $this->get(route('events.index', $query))->assertStatus(301)->assertRedirect($canonical);
+        $this->get($canonical)->assertOk()
             ->assertSee('Обычная игра')
-            ->assertSee('Игровая тренировка')
-            ->assertDontSee('Обычная тренировка')
-            ->assertSee('Игры и игровые тренировки');
+            ->assertDontSee('Игровая тренировка')
+            ->assertDontSee('Обычная тренировка');
     }
 
     public function test_zero_summary_hides_authenticated_online_badge_and_uses_empty_games_copy(): void

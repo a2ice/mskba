@@ -62,6 +62,9 @@ final class VenueMyInterestsFilterTest extends TestCase
         $this->actingAs($owner)->get(route('venues'))
             ->assertOk()
             ->assertSee('Есть ближайшие мероприятия')
+            ->assertSee('Аренда доступна')
+            ->assertSee('name="rental_configured"', false)
+            ->assertDontSee('Аренда настроена')
             ->assertSee('data-venue-interest-filter', false)
             ->assertSee('data-venue-interest-toggle', false)
             ->assertSee('Не выбрано')
@@ -128,7 +131,10 @@ final class VenueMyInterestsFilterTest extends TestCase
             ->getJson(route('venues', ['my_interests' => 1, 'fragment' => 'items']))
             ->assertOk()->assertJsonPath('total', 1);
 
+        $this->getJson(route('venues', ['my_interests' => 1, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 1]);
         $this->get(route('venues', ['my_interests' => 1, 'view' => 'map']))
-            ->assertOk()->assertSee('data-context-result-total="1"', false);
+            ->assertOk()->assertSee('data-context-result-total="1"', false)
+            ->assertSee('data-catalog-preview-value', false);
     }
 }

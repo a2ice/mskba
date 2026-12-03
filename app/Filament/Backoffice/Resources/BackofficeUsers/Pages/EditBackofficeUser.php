@@ -69,6 +69,7 @@ use Illuminate\Support\Str;
 final class EditBackofficeUser extends EditRecord
 {
     use Concerns\ManagesUserContacts;
+    use Concerns\ManagesUserPrivacySettings;
 
     protected static string $resource = BackofficeUserResource::class;
 
@@ -105,6 +106,7 @@ final class EditBackofficeUser extends EditRecord
     {
         return [
             ...$this->contactManagementActions(),
+            ...$this->privacyManagementActions(),
             BackofficeUserDeletionActions::softDelete()
                 ->extraAttributes(['style' => 'display:none'])
                 ->after(fn () => $this->redirect(BackofficeUserResource::getUrl('index'))),

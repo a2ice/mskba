@@ -26,8 +26,8 @@ final class UpdateUserPrivacySettingsHandler
     public function handle(
         User $user,
         array $settings,
-        UserMessengerNotificationPreferenceEnum $messengerNotifications,
-        UserMessengerNotificationPreferenceEnum $emailNotifications,
+        ?UserMessengerNotificationPreferenceEnum $messengerNotifications,
+        ?UserMessengerNotificationPreferenceEnum $emailNotifications,
         ?PrivacyConsentDTO $distributionConsentEvidence = null,
     ): void {
         $user = $user->canonical();
@@ -71,13 +71,12 @@ final class UpdateUserPrivacySettingsHandler
                 );
             }
 
-            UserNotificationSetting::query()->updateOrCreate(
-                ['user_id' => $lockedUser->getKey()],
-                [
-                    'messenger_notifications' => $messengerNotifications->value,
-                    'email_notifications' => $emailNotifications->value,
-                ],
-            );
+            if ($messengerNotifications !== null || $emailNotifications !== null) {
+                $notificationSettings = UserNotificationSetting::query()->firstOrNew(['user_id' => $lockedUser->getKey()]);
+                $notificationSettings->messenger_notifications = $messengerNotifications ?? $notificationSettings->messenger_notifications ?? UserMessengerNotificationPreferenceEnum::ALL;
+                $notificationSettings->email_notifications = $emailNotifications ?? $notificationSettings->email_notifications ?? UserMessengerNotificationPreferenceEnum::ALL;
+                $notificationSettings->save();
+            }
         }, 3);
 
         $this->distributionConsents->forget($user);

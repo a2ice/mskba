@@ -138,7 +138,8 @@ final class EventWorkflowTest extends TestCase
 
         $this->get(route('events.index', ['q' => 'Вечерняя']))
             ->assertOk()
-            ->assertSee('Мини-игры: 3')
+            ->assertSee('Игры: 3')
+            ->assertDontSee('Мини-игры: 3')
             ->assertSee('Мини-игра 1')
             ->assertSee('Мини-игра 2')
             ->assertDontSee('Мини-игра 3')

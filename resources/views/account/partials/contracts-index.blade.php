@@ -1,11 +1,13 @@
 
 <div class="account-contracts-workspace">
-    <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
-        <a class="is-current" href="{{ route('account.contracts') }}" aria-current="page">Все контракты</a>
-        <a href="{{ route('account.contracts.venues') }}">Площадки</a>
-    </nav>
+    @unless($compactContractList ?? false)
+        <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
+            <a class="is-current" href="{{ route('account.contracts') }}" aria-current="page">Все контракты</a>
+            <a href="{{ route('account.contracts.venues') }}">Площадки</a>
+        </nav>
+    @endunless
     <form class="account-contracts-workspace__filters" method="GET" action="{{ route('account.contracts') }}" aria-label="Фильтры контрактов">
-        <label>Тип сущности
+        <label>Тип контракта
             <span class="select-control">
                 <select name="type">
                 <option value="">Все типы</option>
@@ -28,30 +30,10 @@
             </span>
         </label>
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
-        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">Сбросить</a>
+        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
     @if(session('status')) <p role="status" class="mb-3">{{ session('status') }}</p> @endif
-    @if($errors->any())
-        <div role="alert">
-            @foreach($errors->all() as $error)
-                <p>{{ $error }}</p>
-            @endforeach
-        </div>
-    @endif
-    @if(isset($agentAgreements) && $agentAgreements->total() > 0)
-        <section aria-labelledby="agent-agreements-heading">
-            <h2 id="agent-agreements-heading">Агентские договоры</h2>
-            <p class="account-contracts-workspace__count">Предложения и история агентских договоров (отдельно от фильтров контрактов)</p>
-            <div class="account-contracts-workspace__cards">
-                @foreach($agentAgreements as $agreement)
-                    @include('account.partials.agent-agreement-card', ['agreement' => $agreement, 'previewMode' => false])
-                @endforeach
-            </div>
-            @if($agentAgreements->hasPages())
-                <div class="account-contracts-workspace__pagination">{{ $agentAgreements->links() }}</div>
-            @endif
-        </section>
-    @endif
+    @include('account.partials.agent-agreements')
     <p class="account-contracts-workspace__count" role="status">Найдено контрактов: {{ $contracts->total() }}</p>
     <div class="account-contracts-workspace__cards">
         @forelse($contracts as $record)
@@ -118,7 +100,7 @@
                 </div>
             </article>
         @empty
-            <div class="account-contracts-workspace__empty">Контрактов с такими параметрами нет.</div>
+            <div class="account-contracts-workspace__empty">{{ empty($filters['type']) && empty($filters['status']) ? 'У вас ещё нет контрактов.' : 'Контрактов с такими параметрами нет.' }}</div>
         @endforelse
     </div>
     @if($contracts->hasPages())

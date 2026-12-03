@@ -1,8 +1,8 @@
-@extends('theme::layouts.account', ['title' => 'Настройки'])
+@extends('theme::layouts.account', ['title' => 'Общие настройки'])
 
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
-        'heading' => 'Настройки',
+        'heading' => 'Общие настройки',
         'intro' => 'Базовые параметры аккаунта и каналы уведомлений.',
     ])
 @endsection
@@ -86,18 +86,18 @@
             @method('PUT')
             <div class="app-settings-panel__grid">
                 @if($canonicalUser?->password)
-                    <div class="app-settings-panel__field">
+                    <div class="field-group app-settings-panel__field">
                         <label for="settings-current-password">Текущий пароль</label>
                         <input id="settings-current-password" type="password" name="current_password" autocomplete="current-password" required maxlength="255">
                         @error('current_password') <p class="error" role="alert">{{ $message }}</p> @enderror
                     </div>
                 @endif
-                <div class="app-settings-panel__field">
+                <div class="field-group app-settings-panel__field">
                     <label for="settings-new-password">Новый пароль</label>
                     <input id="settings-new-password" type="password" name="password" autocomplete="new-password" required minlength="{{ \App\Modules\Identity\Domain\ValueObjects\PasswordVO::MIN_LENGTH }}" maxlength="{{ \App\Modules\Identity\Domain\ValueObjects\PasswordVO::MAX_LENGTH }}">
                     @error('password') <p class="error" role="alert">{{ $message }}</p> @enderror
                 </div>
-                <div class="app-settings-panel__field">
+                <div class="field-group app-settings-panel__field">
                     <label for="settings-password-confirmation">Повторите новый пароль</label>
                     <input id="settings-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" required minlength="{{ \App\Modules\Identity\Domain\ValueObjects\PasswordVO::MIN_LENGTH }}" maxlength="{{ \App\Modules\Identity\Domain\ValueObjects\PasswordVO::MAX_LENGTH }}">
                     @error('password_confirmation') <p class="error" role="alert">{{ $message }}</p> @enderror

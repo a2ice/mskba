@@ -33,6 +33,8 @@ final class SeoSitemapController extends Controller
             $this->entry(route('news.index')),
             $this->entry(route('venues')),
             $this->entry(route('events.index')),
+            $this->entry(route('events.index', ['type' => 'game'])),
+            $this->entry(route('events.index', ['type' => 'training'])),
             $this->entry(route('teams.index')),
             $this->entry(route('tournaments.index')),
             $this->entry(route('sports-sections.index')),

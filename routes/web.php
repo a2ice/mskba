@@ -1108,6 +1108,22 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.settings.dashboard')->defaults('breadcrumb', 'Дашборд');
         Route::post('/settings/dashboard', [AccountDashboardPreferencesController::class, 'update'])
             ->middleware('throttle:12,1')->name('account.settings.dashboard.update');
+        Route::get('/profile/overview', function (ThemeResolver $themes) {
+            if ($themes->active() !== 'mskba_app') {
+                return redirect()->route('account');
+            }
+
+            return ThemeResolver::page('account.section-overview', ['sectionKey' => 'profile', 'heading' => 'Профиль']);
+        })->name('account.profile.overview')->defaults('breadcrumb', 'Профиль');
+        Route::get('/participation', function (ThemeResolver $themes) {
+            if ($themes->active() !== 'mskba_app') {
+                return redirect()->route('account');
+            }
+
+            return ThemeResolver::page('account.section-overview', ['sectionKey' => 'participation', 'heading' => 'Участие']);
+        })->name('account.participation')->defaults('breadcrumb', 'Участие');
+        Route::get('/roles/overview', fn () => redirect()->route('account.roles'))
+            ->name('account.roles.overview')->defaults('breadcrumb', 'Роли в проекте');
         Route::get('/profile', AccountProfileController::class)
             ->name('account.profile')->defaults('breadcrumb', 'Профиль');
         Route::patch('/profile', UpdateAccountProfileController::class)
@@ -1208,7 +1224,12 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.player-character.generations.show');
         Route::get('/participation/player/generations/{generation}/image', PlayerCharacterGenerationImageController::class)
             ->name('account.player-character.generations.image');
-        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings');
+        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings.overview')->defaults('breadcrumb', 'Настройки');
+        Route::get('/settings/general', [AccountController::class, 'settings'])->name('account.settings')->defaults('breadcrumb', 'Настройки');
+        Route::get('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'index'])
+            ->name('account.settings.interface')->defaults('breadcrumb', 'Интерфейс');
+        Route::patch('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'update'])
+            ->middleware('throttle:20,1')->name('account.settings.interface.update');
         Route::patch('/settings/homepage', UpdateHomepagePreferenceController::class)
             ->middleware('throttle:12,1')->name('account.settings.homepage.update');
         Route::patch('/settings/appearance', UpdateDesignThemePreferenceController::class)
@@ -1222,6 +1243,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
         Route::put('/settings/notifications', UpdateAccountNotificationSettingsController::class)
             ->middleware('throttle:12,1')
             ->name('account.settings.notifications.update');
+        Route::get('/settings/privacy', [AccountController::class, 'settings'])->name('account.settings.privacy')->defaults('breadcrumb', 'Приватность');
         Route::put('/settings/privacy', UpdateAccountPrivacySettingsController::class)
             ->middleware('throttle:20,1')
             ->name('account.settings.privacy.update');
