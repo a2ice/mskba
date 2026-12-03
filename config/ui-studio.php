@@ -9,6 +9,21 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'venue-catalog-metro' => [
+            'title' => 'Каталог площадок — метро',
+            'issue' => 1233,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/venue-catalog-metro.blade.php',
+                'resources/themes/mskba_app/views/pages/venues/partials/editor-metro-picker.blade.php',
+                'resources/themes/mskba_app/js/venue-metro-picker.js',
+                'resources/themes/mskba_app/css/venue-catalog.css',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Без выбора', 'selected' => 'Несколько станций'],
+        ],
         'compact-date-range' => [
             'title' => 'Каталог — компактный выбор периода',
             'issue' => 1207,

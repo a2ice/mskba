@@ -70,6 +70,11 @@
                 @if(in_array($currentView, ['list', 'map'], true))<input type="hidden" name="view" value="{{ $currentView }}">@endif
                 @if(filled($categorySortValue))<input type="hidden" name="sort" value="{{ $categorySortValue }}">@endif
                 <div class="app-venues-catalog__filter-fields">
+                    @include('theme::pages.venues.partials.editor-metro-picker', [
+                        'metros' => $catalogMetros, 'selectedMetroIds' => $filters['metro_station_ids'] ?? [],
+                        'metroField' => 'metro_station_ids[]', 'metroPickerId' => 'venue-catalog-metro',
+                        'metroLabel' => 'Метро', 'pending' => false, 'catalogMetro' => true,
+                    ])
                     <div class="app-venues-catalog__checkbox-group">
                     @include('components.venue-catalog-nearby-filter', ['scope' => 'app'])
                     <div data-catalog-range-filter>

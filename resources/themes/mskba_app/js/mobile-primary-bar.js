@@ -86,8 +86,19 @@ if (dock) {
         const defaults = { period: ['upcoming', 'all'], status: ['not_cancelled'] };
         let count = 0;
         let venueTypeCounted = false;
+        let venueMetroCounted = false;
         for (const [rawKey, val] of url.searchParams) {
-            const key = /^type\[(?:\d*)\]$/.test(rawKey) && /^\/venues(?:\/|$)/.test(url.pathname) ? 'type' : rawKey;
+            const isVenueCatalog = /^\/venues(?:\/|$)/.test(url.pathname);
+            const key = isVenueCatalog && /^(type|metro_station_ids)\[(?:\d*)\]$/.test(rawKey) ? rawKey.split('[')[0] : rawKey;
+            if (isVenueCatalog && key === 'metro_station_ids' && val) {
+                if (!venueMetroCounted) count++;
+                venueMetroCounted = true;
+                continue;
+            }
+            if (isVenueCatalog && ['city_id', 'district_id'].includes(key) && val) {
+                count++;
+                continue;
+            }
             if (key === 'type' && /^\/venues(?:\/|$)/.test(url.pathname) && val) {
                 if (venueTypeCounted) continue;
                 venueTypeCounted = true;
@@ -200,7 +211,7 @@ if (dock) {
             }
             // Use one visible catalog search, associated with the real mobile GET form.
             if (toolbarSearch && activeForm?.id) {
-                replacedSearch = activeForm.querySelector('input[type="search"]');
+                replacedSearch = activeForm.querySelector('input[type="search"][name]');
                 if (replacedSearch && replacedSearch !== toolbarSearch) {
                     replacedSearch.disabled = true;
                 }
