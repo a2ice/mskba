@@ -80,6 +80,18 @@ final readonly class VenueCatalogLandingNavigation
         return route('venues.collections.show', ['landingSlug' => $landing->slug] + Arr::only($query, [...self::PRESENTATION, ...self::TRACKING]));
     }
 
+    /** @return array{url: string, label: string}|null */
+    public function publicLinkForSlug(string $slug): ?array
+    {
+        if (! $this->enabled() || ! self::validSlug($slug)) {
+            return null;
+        }
+
+        $landing = $this->resolver->forSlug($slug);
+
+        return $landing === null ? null : ['url' => $this->url($landing), 'label' => $landing->h1];
+    }
+
     /** @return list<array{url: string, label: string}> */
     public function relatedLinks(VenueCatalogLanding $landing): array
     {
