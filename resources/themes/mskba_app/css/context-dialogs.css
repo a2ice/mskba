@@ -223,6 +223,17 @@
 .app-context-help__confirm-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
 [data-help-launcher] { touch-action: none; user-select: none; -webkit-user-select: none; }
 [data-help-launcher][data-help-positioned] { width: var(--app-help-size); animation: none; opacity: 1; pointer-events: auto; transform: none; }
+/* Park only the default FAQ launcher after its intro, never a manually moved
+   launcher or the venue-create CTA. Keyboard focus restores the full circle. */
+@media (width < 768px) {
+    [data-help-launcher]:not([data-help-positioned]) { transition: right .22s ease-out; }
+    [data-help-launcher]:not([data-help-positioned]):not(.is-pending-intro):not(.is-introducing):not(:focus-visible) {
+        right: calc(env(safe-area-inset-right, 0px) - var(--app-help-size) * .2);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-help-launcher]:not([data-help-positioned]) { transition: none; }
+}
 [data-help-launcher][hidden], [data-help-hide][hidden], [data-help-restore][hidden], [data-help-hide-confirm] [hidden] { display: none !important; }
 @media (max-width: 639px) {
     .app-context-help__footer, .app-context-help__confirm-actions { padding-inline: 16px; }
