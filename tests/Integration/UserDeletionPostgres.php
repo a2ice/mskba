@@ -101,6 +101,19 @@ $assert(DB::table('user_trust_connection_events')->where('source_type', 'event_i
 $assert($lifecycle->remove($grantA, $grantB), 'mutual grant removal failed');
 $assert($grant(98702) === UserTrustGrantResult::Suppressed, 'removed trust was recreated');
 $assert($lifecycle->inspect($grantB, $grantA)?->hasRecordedConnection === true, 'reverse grant was removed');
+// Block suppression on an existing pair: real PostgreSQL transactional
+// storage, not a production hook. Unblocking cannot restore tombstones.
+DB::transaction(function () use ($grantA, $grantB, $lifecycle, $assert): void {
+    DB::table('direct_message_blocks')->insert([
+        'blocker_user_id' => $grantA->id, 'blocked_user_id' => $grantB->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $assert($lifecycle->recordExistingPersonalBlock($grantA, $grantB) === 1, 'block did not tombstone remaining direction');
+    $assert($lifecycle->recordExistingPersonalBlock($grantA, $grantB) === 0, 'block replay was not idempotent');
+});
+DB::table('direct_message_blocks')->where('blocker_user_id', $grantA->id)->where('blocked_user_id', $grantB->id)->delete();
+$assert($lifecycle->inspect($grantB, $grantA)?->hasRemoval === true, 'unblock restored trust');
+$assert($grant(98703) === UserTrustGrantResult::Suppressed, 'unblock allowed silent regrant');
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
