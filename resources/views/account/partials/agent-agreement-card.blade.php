@@ -41,8 +41,8 @@
         <form class="d-grid gap-2" method="POST" action="{{ $agreement['accept_url'] }}" @if($previewMode ?? false) onsubmit="event.preventDefault();this.querySelector('[data-demo-status]').hidden=false;" @endif>
             @unless($previewMode ?? false) @csrf @endunless
             <input type="hidden" name="terms_hash" value="{{ $agreement['terms_hash'] }}">
-            <label style="display:flex;align-items:flex-start;gap:.5rem">
-                <input type="checkbox" name="accepted" value="1" required style="margin-top:.25rem">
+            <label class="check-label">
+                <input type="checkbox" name="accepted" value="1" required>
                 <span>Я ознакомился с условиями и принимаю предложение.</span>
             </label>
             <div class="account-contracts-workspace__actions">
@@ -56,7 +56,7 @@
             <summary>Отказаться от предложения</summary>
             <form class="d-grid gap-2" method="POST" action="{{ $agreement['decline_url'] }}" @if($previewMode ?? false) onsubmit="event.preventDefault();this.querySelector('[data-demo-status]').hidden=false;" @endif>
                 @unless($previewMode ?? false) @csrf @endunless
-                <label class="d-grid gap-2">Причина отказа
+                <label class="field-group d-grid gap-2">Причина отказа
                     <textarea class="form-control" name="reason" minlength="10" maxlength="500" required rows="3"></textarea>
                 </label>
                 <div class="account-contracts-workspace__actions">
