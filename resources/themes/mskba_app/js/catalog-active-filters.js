@@ -1,7 +1,6 @@
 // Candidate: the transport belongs to the caller. Studio uses only a local fixture adapter.
-export function mountActiveFilters(root, { apply, delay = 1500 }) {
+export function mountActiveFilters(root, { apply, delay = 2000 }) {
     const scroll = root.querySelector('[data-active-filter-scroll]');
-    const timer = root.querySelector('[data-active-filter-timer]');
     const count = root.querySelector('[data-active-filter-count]');
     const status = root.querySelector('[data-active-filter-announcement]');
     const pending = new Set();
@@ -12,8 +11,7 @@ export function mountActiveFilters(root, { apply, delay = 1500 }) {
         clearTimeout(timeout);
         cancelAnimationFrame(frame);
         timeout = frame = null;
-        timer.hidden = true;
-        timer.style.setProperty('--filter-progress', '0%');
+        root.style.setProperty('--filter-progress', '0%');
     };
     const sync = () => {
         for (const chip of chips()) {
@@ -23,6 +21,8 @@ export function mountActiveFilters(root, { apply, delay = 1500 }) {
             const label = (marked ? 'Отменить снятие: ' : 'Снять фильтр: ') + link.dataset.label;
             link.setAttribute('aria-label', label);
             link.title = label;
+            chip.querySelector('[data-active-filter-timer]').hidden = !marked;
+            if (busy) link.setAttribute('aria-disabled', 'true'); else link.removeAttribute('aria-disabled');
         }
     };
     const announce = (message, error = false) => {
@@ -35,8 +35,8 @@ export function mountActiveFilters(root, { apply, delay = 1500 }) {
         busy = true;
         root.setAttribute('data-busy', '');
         root.setAttribute('aria-busy', 'true');
-        timer.hidden = false;
-        timer.style.setProperty('--filter-progress', '100%');
+        root.style.setProperty('--filter-progress', '100%');
+        sync();
         const keys = [...pending];
         try {
             const result = await apply(keys);
@@ -63,24 +63,26 @@ export function mountActiveFilters(root, { apply, delay = 1500 }) {
         stopClock();
         if (!pending.size || busy) return;
         deadline = performance.now() + delay;
-        timer.hidden = false;
         const tick = now => {
             const progress = Math.max(0, Math.min(1, 1 - (deadline - now) / delay));
-            timer.style.setProperty('--filter-progress', (progress * 100) + '%');
+            root.style.setProperty('--filter-progress', (progress * 100) + '%');
             if (progress < 1) frame = requestAnimationFrame(tick);
         };
         frame = requestAnimationFrame(tick);
         timeout = setTimeout(flush, delay);
     }
     scroll.addEventListener('click', event => {
+        const chip = event.target.closest('[data-active-filter-key]');
+        if (!chip || !scroll.contains(chip)) return;
         const link = event.target.closest('[data-active-filter-remove]');
-        if (!link || !scroll.contains(link)) return;
+        const key = chip.dataset.activeFilterKey;
+        const marked = pending.has(key);
+        if (!link && !marked) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (busy) return;
         announce('');
-        const key = link.closest('[data-active-filter-key]').dataset.activeFilterKey;
-        if (pending.has(key)) pending.delete(key); else pending.add(key);
+        if (marked) pending.delete(key); else pending.add(key);
         sync();
         if (!pending.size) stopClock();
         else if (chips().length === 1) void flush();

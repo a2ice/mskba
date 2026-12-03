@@ -12,7 +12,7 @@ return [
         'catalog-active-filters' => [
             'title' => 'Каталоги — активные фильтры',
             'issue' => 1236,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/catalog-active-filters.blade.php',
                 'resources/themes/mskba_app/views/components/catalog-active-filters.blade.php',
@@ -22,7 +22,7 @@ return [
                 'resources/themes/mskba_app/js/catalog-active-filters.js',
             ],
             'kit_changes' => [
-                ['id' => 'catalog-active-filters', 'title' => 'Активные фильтры', 'description' => 'Горизонтальный ряд снимаемых badge, пакетный таймер и счётчик результатов.'],
+                ['id' => 'catalog-active-filters', 'title' => 'Активные фильтры', 'description' => 'Горизонтальный ряд снимаемых badge, синхронные таймеры внутри badge и закреплённый счётчик слева.'],
             ],
             'status' => 'Кандидат к визуальной приёмке',
             'templates' => ['mskba_app'],

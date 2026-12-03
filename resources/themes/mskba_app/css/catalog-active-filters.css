@@ -18,11 +18,15 @@
     border-radius:999px;color:var(--muted);text-decoration:none;touch-action:manipulation}
 .app-active-filters__remove svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;pointer-events:none}
 .app-active-filters__remove:is(:hover,:focus-visible){color:var(--accent);outline:2px solid var(--accent);outline-offset:-3px}
-.app-active-filters__badge[data-pending]{border-color:var(--accent);animation:app-filter-pending .75s ease-in-out infinite alternate}
+.app-active-filters__badge[data-pending]{border-color:var(--accent);cursor:pointer}
+.app-active-filters__badge[data-pending] .app-active-filters__label{animation:app-filter-pending .75s ease-in-out infinite alternate}
+.app-active-filters__badge[data-pending] .app-active-filters__remove svg{display:none}
+.app-active-filters__remove>svg,.app-active-filters__remove>.app-active-filters__timer{grid-area:1/1}
+.app-active-filters[data-busy] .app-active-filters__badge[data-pending]{cursor:wait}
 .app-active-filters[data-busy] .app-active-filters__remove{cursor:wait}
 @keyframes app-filter-pending{from{opacity:1}to{opacity:.48}}
 .app-active-filters__meta{display:flex;align-items:center;gap:7px;flex:none;white-space:nowrap;color:var(--muted)}
-.app-active-filters__timer{width:16px;height:16px;flex:none;border-radius:50%;box-sizing:border-box;
+.app-active-filters__timer{width:14px;height:14px;flex:none;border-radius:50%;box-sizing:border-box;
     background:conic-gradient(from 0deg,#151515 var(--filter-progress,0%),var(--accent) 0);
     outline:1px solid var(--line);outline-offset:1px}
 .app-active-filters__timer[hidden]{display:none}
@@ -31,4 +35,4 @@
     color:var(--danger);font-size:12px;flex-basis:100%}
 .app-active-filters:has([data-error]){flex-wrap:wrap}
 @media(max-width:570px){.app-active-filter-toolbar__top{gap:6px}.app-active-filters__meta{gap:6px}}
-@media(prefers-reduced-motion:reduce){.app-active-filters__badge[data-pending]{animation:none;opacity:.65}}
+@media(prefers-reduced-motion:reduce){.app-active-filters__badge[data-pending] .app-active-filters__label{animation:none;opacity:.65}}
