@@ -46,7 +46,9 @@ const siteHeader = document.querySelector('[data-app-header]');
 if (siteHeader) {
     const contextBar = document.querySelector('[data-app-context-bar]');
     const DIRECTION_THRESHOLD_PX = 6;
-    const pinButton = contextBar?.querySelector('[data-app-header-pin]');
+    const pinControl = contextBar?.querySelector('[data-app-header-pin]');
+    // Never lock the header when its unlock control is temporarily hidden.
+    const pinButton = pinControl?.hidden ? null : pinControl;
     const pinStorageKey = 'mskba:header-pinned';
     let headerHeight = siteHeader.offsetHeight;
     let contextHeight = contextBar?.offsetHeight || 0;

@@ -20,6 +20,7 @@ use App\Modules\Venue\Application\Services\VenueProximityService;
 use App\Modules\Venue\Application\UseCases\CreateAccountVenueHandler;
 use App\Modules\Venue\Application\UseCases\FindNearbyVenuesHandler;
 use App\Modules\Venue\Application\Services\VenueCatalogDistancePreference;
+use App\Modules\Venue\Application\Services\VenueCatalogGeography;
 use App\Modules\Venue\Application\UseCases\ListVenuesHandler;
 use App\Modules\Venue\Application\UseCases\SearchVenuesHandler;
 use App\Modules\Venue\Application\UseCases\ShowEditableVenueHandler;
@@ -90,6 +91,8 @@ class VenueController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
             'city_id' => ['nullable', 'integer', 'min:1', 'exists:cities,id'],
             'district_id' => ['nullable', 'integer', 'min:1', 'exists:districts,id'],
+            'metro_station_ids' => ['nullable', 'array', 'max:500'],
+            'metro_station_ids.*' => ['required', 'integer', 'min:1', 'distinct', 'exists:metro_stations,id'],
             ...VenueTypeFilter::rules($request->query('type')),
             'operational_status' => ['nullable', Rule::enum(VenueOperationalStatusEnum::class)],
             'access' => ['nullable', Rule::in(['free', 'paid', 'approval'])],
@@ -108,6 +111,12 @@ class VenueController extends Controller
         ]);
         if (array_key_exists('type', $filters)) {
             $filters['type'] = VenueTypeFilter::canonical($filters['type']);
+        }
+        $filters = VenueCatalogGeography::normalize($filters);
+        if (VenueCatalogGeography::hasRadius($filters)) {
+            foreach (VenueCatalogGeography::PLACE_KEYS as $key) {
+                $request->query->remove($key);
+            }
         }
         $landing = $isLandingPreview ? $requestedLanding : $navigation->match($request, $filters);
         $isFragment = in_array($filters['fragment'] ?? null, ['items', 'count'], true);
@@ -185,8 +194,11 @@ class VenueController extends Controller
         // Arbitrary catalogue facets must not become indexable alternatives
         // to an editorial landing. Preserve the original clean catalogue and
         // its page-only pagination, and leave the old behaviour when gate off.
-        if ($landing === null && array_diff($originalQueryKeys, ['page']) !== []
-            && app(VenueCatalogLandingIndexPolicy::class)->enabled($request)) {
+        if ($landing === null && (
+            in_array('metro_station_ids', $originalQueryKeys, true)
+            || (array_diff($originalQueryKeys, ['page']) !== []
+                && app(VenueCatalogLandingIndexPolicy::class)->enabled($request))
+        )) {
             $landingData['metaRobots'] = 'noindex, follow';
         }
 
@@ -198,6 +210,7 @@ class VenueController extends Controller
                 'operationalStatuses' => VenueOperationalStatusEnum::cases(),
                 'myInterests' => $myInterests,
                 'geographyCities' => City::query()->with(['districts' => fn ($query) => $query->orderBy('name')])->orderBy('name')->get(),
+                'catalogMetros' => app(ListMetrostationsHandler::class)->handle(),
             ]);
 
             return $isLandingPreview ? $this->privateLandingPreview($response) : $response;
@@ -257,6 +270,7 @@ class VenueController extends Controller
             'operationalStatuses' => VenueOperationalStatusEnum::cases(),
             'myInterests' => $myInterests,
             'geographyCities' => City::query()->with(['districts' => fn ($query) => $query->orderBy('name')])->orderBy('name')->get(),
+            'catalogMetros' => app(ListMetrostationsHandler::class)->handle(),
         ]);
 
         if ($venueDistanceAvailable || in_array($filters['sort'] ?? null, ['distance', 'distance_desc'], true)) {
