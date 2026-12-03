@@ -84,8 +84,9 @@ final readonly class PublicVenueRepresentatives
 
         $people = [];
         foreach (array_chunk(array_unique($ids), 500) as $batch) {
+            // Fee suppression changes settlement, not an active contractual assignment.
             $policies = VenueCommissionPolicy::query()->whereIn('venue_id', $batch)
-                ->whereNotNull('selected_agent_id')->where('disable_all_commissions', false)
+                ->whereNotNull('selected_agent_id')
                 ->pluck('selected_agent_id', 'venue_id');
             if ($policies->isNotEmpty()) {
                 $agreements = VenueAgentAgreement::query()->whereIn('venue_id', $policies->keys()->all())

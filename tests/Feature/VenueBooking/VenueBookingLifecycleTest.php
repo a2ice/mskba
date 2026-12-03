@@ -167,6 +167,52 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('rental_conversation_messages', 2);
     }
 
+    public function test_disabling_commissions_preserves_existing_agent_conversation_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$agent, $agentActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $agreements = app(\App\Modules\Venue\Application\Services\VenueAgentAgreementService::class);
+        $agreement = $agreements->propose($venue, $agent, $admin, 'percent', '5',
+            [VenuePermissionEnum::VIEW_BOOKING_REQUESTS], 'Согласованные условия сотрудничества.');
+        $agreement = $agreements->accept($venue, $agreement, $agent, $agreement->terms_hash);
+        $agreement = $agreements->verify($venue, $agreement, $admin, 'Договор №123', 'Проверены условия сотрудничества.');
+        $agreement = $agreements->activate($venue, $agreement, $admin);
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        $incoming = $chain->edges->firstOrFail(fn ($edge) => $edge->from_role === 'customer' && $edge->to_role === 'agent');
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $first = $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Вопрос до отключения комиссий.');
+
+        $commission = app(\App\Modules\VenueBooking\Application\Services\VenueCommissionManager::class);
+        $policy = $commission->setVenue($venue, $admin, 'inherit', '0', $agreement->commission_agent_id, true);
+        $this->assertTrue($policy->disable_all_commissions);
+        $this->assertSame('active', $agreement->fresh()->status);
+        $this->assertSame(['from' => [$customer->id], 'to' => [$agent->id]], $access->currentParticipants($incoming));
+        $this->assertSame([$first->id], $messages->recent($incoming, $agentActor)->pluck('id')->all());
+        $reply = $messages->send($incoming, $agentActor, (string) \Illuminate\Support\Str::uuid(), 'Ответ после отключения комиссий.');
+        $next = $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Следующий вопрос заказчика.');
+        $this->assertSame([$first->id, $reply->id, $next->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+        $this->assertNull($access->side($incoming, $owner));
+        $this->assertNull($access->side($incoming, $manager));
+
+        $routing = app(\App\Modules\VenueBooking\Application\Services\RentalConversationRouting::class);
+        $this->assertSame($chain->nodes, $routing->plan($venue, $venue->primaryCourt()->firstOrFail(), $customer)['nodes']);
+        $commission->setVenue($venue, $admin, 'inherit', '0', $agreement->commission_agent_id, false);
+        $this->assertSame('to', $access->side($incoming, $agent));
+    }
+
     public function test_private_rental_http_api_is_scoped_and_read_markers_are_individual(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();

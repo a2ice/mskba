@@ -180,6 +180,11 @@ final class VenueAgentAgreementTest extends TestCase
         $this->assertTrue($rows[0]['is_portal_manager']);
         $other = Venue::factory()->create(['status' => \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED, 'is_published' => true]);
         $this->assertSame([$venue->id => ['agent' => true, 'manager' => true]], $public->flagsForVenues([$venue, $other]));
+        $commission = app(\App\Modules\VenueBooking\Application\Services\VenueCommissionManager::class);
+        $policy = $commission->setVenue($venue, $admin, 'inherit', '0', $record->commission_agent_id, true);
+        $this->assertTrue($policy->disable_all_commissions);
+        $this->assertSame(['Агент', 'Закреплённый менеджер MSKBA'], $public->forVenue($venue)[0]['roles']);
+        $this->assertSame([$venue->id => ['agent' => true, 'manager' => true]], $public->flagsForVenues([$venue, $other]));
         $service->deactivate($venue, $record, $admin, 'Завершено сотрудничество с агентом.');
         $this->assertSame(['Закреплённый менеджер MSKBA'], $public->forVenue($venue)[0]['roles']);
         $this->assertSame([$venue->id => ['agent' => false, 'manager' => true]], $public->flagsForVenues([$venue]));
