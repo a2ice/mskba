@@ -1,8 +1,8 @@
 {{-- Candidate: applied criteria, not the unsubmitted form. Each removal has a stable key and fallback URL. --}}
-<div class="app-active-filters" data-active-filters @if(empty($activeFilters)) data-empty @endif>
+<div class="app-active-filters" data-active-filters @isset($activeFilterSourceUrl) data-active-filter-source-url="{{ $activeFilterSourceUrl }}" @endisset @if(empty($activeFilters)) data-empty @endif>
     <div class="app-active-filters__scroll" data-active-filter-scroll tabindex="0" aria-label="Применённые фильтры">
         @foreach($activeFilters as $filter)
-            <span class="badge app-active-filters__badge" data-active-filter-key="{{ $filter['key'] }}">
+            <span class="badge app-active-filters__badge" data-active-filter-key="{{ $filter['key'] }}" @isset($filter['remove']) data-active-filter-remove-params="{{ json_encode($filter['remove'], JSON_THROW_ON_ERROR) }}" @endisset>
                 @if(!empty($filter['color']) && preg_match('/^#[0-9a-f]{6}$/i', $filter['color']))
                     <span class="app-active-filters__metro" style="--metro-color:{{ $filter['color'] }}" aria-hidden="true"></span>
                 @endif

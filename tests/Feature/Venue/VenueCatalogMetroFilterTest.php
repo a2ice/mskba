@@ -59,7 +59,18 @@ final class VenueCatalogMetroFilterTest extends TestCase
         $this->assertStringNotContainsString('MetroVenueHidden', $items->json('html'));
         $this->get(route('venues', $metro + ['view' => 'map']))->assertOk()
             ->assertSee('MetroVenueA')->assertSee('MetroVenueB')->assertDontSee('MetroVenueNear')
-            ->assertSee('name="metro_station_ids[]"', false);
+            ->assertSee('name="metro_station_ids[]"', false)
+            ->assertSee('data-active-filter-key="metro_station_ids:'.$first->id.'"', false)
+            ->assertSee('data-active-filter-key="metro_station_ids:'.$second->id.'"', false)
+            ->assertSee('data-active-filter-source-url', false)
+            ->assertSee('data-catalog-result-region', false);
+        $this->get(route('venues', ['metro_station_ids' => [$second->id], 'view' => 'map']))
+            ->assertOk()
+            ->assertDontSee('data-active-filter-key="metro_station_ids:'.$first->id.'"', false)
+            ->assertSee('data-active-filter-key="metro_station_ids:'.$second->id.'"', false)
+            ->assertSee('MetroVenueB')
+            ->assertSee('MetroVenueBoth')
+            ->assertDontSee('MetroVenueNear');
         $this->getJson(route('venues', ['metro_station_ids' => [-1]]))->assertUnprocessable()
             ->assertJsonValidationErrors('metro_station_ids.0');
         $this->getJson(route('venues', ['metro_station_ids' => 'invalid']))->assertUnprocessable()

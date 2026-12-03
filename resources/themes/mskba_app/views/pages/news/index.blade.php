@@ -20,6 +20,12 @@
     $categoryToolbarSearch = ['form' => 'news-category-filter-desktop', 'name' => 'q', 'value' => $filters['q'] ?? '', 'placeholder' => 'Название или описание', 'label' => 'Поиск публикаций', 'maxlength' => 100];
     $categoryVisibleCount = $contentItems->count();
     $categoryResultTotal = $contentItems->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
+        ->choice('type', $filters['type'] ?? null, $filterTypes, fn ($type) => $type->value, fn ($type) => $type->label());
+    if (($filters['type'] ?? '') === 'system_update' && !collect($categoryActiveFilters->all())->contains('key', 'type')) {
+        $categoryActiveFilters->one('type', 'system_update', 'Обновления платформы');
+    }
 @endphp
 @extends('theme::layouts.category')
 

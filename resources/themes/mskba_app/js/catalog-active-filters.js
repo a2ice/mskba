@@ -1,4 +1,4 @@
-// Candidate: the transport belongs to the caller. Studio uses only a local fixture adapter.
+// Shared UI controller. Studio injects a fixture adapter; catalogs inject GET transport.
 export function mountActiveFilters(root, { apply, delay = 1000, count = null }) {
     const scroll = root.querySelector('[data-active-filter-scroll]');
     const status = root.querySelector('[data-active-filter-announcement]');
@@ -40,12 +40,20 @@ export function mountActiveFilters(root, { apply, delay = 1000, count = null }) 
         try {
             const result = await apply(keys);
             if (!result || typeof result.count !== 'string') throw new Error('Invalid result');
-            const removed = chips().filter(chip => keys.includes(chip.dataset.activeFilterKey));
-            const restoreFocus = removed.some(chip => chip.contains(document.activeElement));
-            removed.forEach(chip => chip.remove());
+            const previousFocus = document.activeElement?.closest('[data-active-filter-key]');
+            const restoreFocus = previousFocus && scroll.contains(previousFocus);
+            const focusKey = previousFocus?.dataset.activeFilterKey;
+            if (result.filters) {
+                const offset = scroll.scrollLeft;
+                scroll.replaceChildren(...result.filters.querySelector('[data-active-filter-scroll]').children);
+                root.dataset.activeFilterSourceUrl = result.filters.dataset.activeFilterSourceUrl;
+                scroll.scrollLeft = offset;
+            } else {
+                chips().filter(chip => keys.includes(chip.dataset.activeFilterKey)).forEach(chip => chip.remove());
+            }
             if (count) count.textContent = result.count;
             announce('Фильтры обновлены');
-            if (restoreFocus) (scroll.querySelector('[data-active-filter-remove]') || root.closest('.app-active-filter-toolbar')?.querySelector('input[type=search]') || scroll).focus({preventScroll:true});
+            if (restoreFocus) (chips().find(chip => chip.dataset.activeFilterKey === focusKey)?.querySelector('[data-active-filter-remove]') || scroll.querySelector('[data-active-filter-remove]') || root.closest('.app-active-filter-toolbar')?.querySelector('input[type=search]') || scroll).focus({preventScroll:true});
         } catch {
             announce('Не удалось обновить фильтры. Попробуйте ещё раз.', true);
         } finally {
@@ -57,6 +65,7 @@ export function mountActiveFilters(root, { apply, delay = 1000, count = null }) 
             sync();
             root.toggleAttribute('data-empty', chips().length === 0);
             updateOverflow();
+            root.dispatchEvent(new CustomEvent('mskba:active-filters-settled', {bubbles:true}));
         }
     }
     function restartClock() {

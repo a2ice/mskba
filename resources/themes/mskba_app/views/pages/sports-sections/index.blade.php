@@ -18,6 +18,15 @@
     $categoryToolbarSearch = ['form' => 'sections-category-filter-desktop', 'name' => 'q', 'value' => $filters['q'] ?? '', 'placeholder' => 'Название или описание', 'label' => 'Поиск секций', 'maxlength' => 120];
     $categoryVisibleCount = $sections->count();
     $categoryResultTotal = $sections->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
+        ->flag('accepts_requests', $filters['accepts_requests'] ?? false, 'Принимают заявки')
+        ->flag('recruiting', $filters['recruiting'] ?? false, 'Идёт набор')
+        ->choice('training_mode', $filters['training_mode'] ?? null, $trainingModes, fn ($mode) => $mode->value, fn ($mode) => $mode->label())
+        ->choice('game_format', $filters['game_format'] ?? null, $formats, fn ($format) => $format->value, fn ($format) => $format->label())
+        ->choice('pricing_type', $filters['pricing_type'] ?? null, $pricingTypes, fn ($type) => $type->value, fn ($type) => $type->label())
+        ->choice('venue_id', $filters['venue_id'] ?? null, $venues, fn ($venue) => $venue->id, fn ($venue) => $venue->name)
+        ->choice('team_id', $filters['team_id'] ?? null, $teams, fn ($team) => $team->id, fn ($team) => $team->name);
 @endphp
 @extends('theme::layouts.category')
 

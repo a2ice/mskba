@@ -37,6 +37,15 @@ document.addEventListener('DOMContentLoaded', () => {
             radiusValue.textContent = radius.value;
             root.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed', { bubbles: true }));
         };
+        form?.addEventListener('mskba:catalog-applied', () => {
+            ++locationRequest;
+            locating = false;
+            toggle.disabled = false;
+            point = toggle.checked ? coordinates(lat.value, lon.value) : null;
+            if (dialog.open) dialog.close();
+            message(status);
+            sync();
+        });
         const clearPlaceFilters = () => {
             form?.querySelectorAll(placeFields).forEach(field => {
                 if (field.multiple) {

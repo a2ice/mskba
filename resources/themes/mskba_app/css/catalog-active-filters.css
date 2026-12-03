@@ -1,8 +1,8 @@
-/* Candidate, scoped to the new component; core layout unchanged before acceptance. */
-.panel.app-category-toolbar--compact.app-active-filter-toolbar{
+/* Accepted catalog filter strip; shared by compact category toolbars. */
+.panel.app-category-toolbar--compact.app-active-filter-toolbar,\n.app-shop--catalog .app-shop__toolbar.panel.app-category-toolbar--compact.app-active-filter-toolbar{
     display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0;
 }
-.app-active-filter-toolbar__top{display:flex;align-items:center;gap:8px;min-width:0}
+.app-active-filter-toolbar__top{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 .app-active-filters{display:flex;align-items:center;gap:8px;min-width:0;position:relative}
 .app-active-filters__scroll{display:flex;align-items:center;gap:15px;flex:1 1 0;min-width:0;
     overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:2px 1px}
@@ -26,7 +26,9 @@
 .app-active-filters[data-busy] .app-active-filters__remove{cursor:wait}
 @keyframes app-filter-pending{from{opacity:1}to{opacity:.48}}
 .app-active-filters[data-empty]:not(:has([data-error])){display:none}
-.app-active-filter-toolbar:has(.app-active-filters[data-empty]:not(:has([data-error]))){gap:0}
+.panel.app-active-filter-toolbar:has(.app-active-filters[data-empty]:not(:has([data-error]))){gap:0}
+.app-catalog-result-region{min-width:0;display:contents}
+.app-catalog-result-region>.app-active-filter-results-count{margin-top:8px}
 .app-active-filter-results-count{display:block;color:var(--muted);font-size:12px;line-height:20px;text-align:right;font-variant-numeric:tabular-nums}
 .app-active-filters__timer{width:14px;height:14px;flex:none;border-radius:50%;box-sizing:border-box;
     background:conic-gradient(from 0deg,#151515 var(--filter-progress,0%),var(--accent) 0);

@@ -107,6 +107,7 @@ import '../../../css/compact-date-range.css';
 import './catalog-filter-preview.js';
 import '../css/catalog-count-value.css';
 import './catalog-sticky-toolbar.js';
+import './catalog-active-filter-page.js';
 import '../../../js/components/venue-card-tooltips.js';
 import './shop-categories.js';
 import './shop-price-range.js';

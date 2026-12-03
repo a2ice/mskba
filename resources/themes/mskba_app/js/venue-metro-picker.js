@@ -130,6 +130,11 @@ document.addEventListener('DOMContentLoaded', () => {
             renderChips();
             if (!list.hidden) renderList();
         });
+        select.form?.addEventListener('mskba:catalog-applied', () => {
+            search.value = '';
+            renderChips();
+            closeList();
+        });
         renderChips();
         closeList();
     });
