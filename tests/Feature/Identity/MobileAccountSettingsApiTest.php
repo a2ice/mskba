@@ -5,6 +5,7 @@ namespace Tests\Feature\Identity;
 use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum as Type;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Identity\Domain\Models\UserNotificationSetting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -30,7 +31,7 @@ final class MobileAccountSettingsApiTest extends TestCase
         $user = $this->account();
         $user->forceFill(['personal_data_distribution_required_at' => null])->save();
         $user->privacySettings()->create(['type' => Type::PROFILE, 'visibility' => 'nobody']);
-        $user->notificationSettings()->create(['messenger_notifications' => 'none', 'email_notifications' => 'none']);
+        UserNotificationSetting::query()->updateOrCreate(['user_id' => $user->id], ['messenger_notifications' => 'none', 'email_notifications' => 'none']);
         $this->getJson('/api/v1/me/privacy')->assertOk()->assertJsonCount(count(Type::cases()), 'data.privacy')
             ->assertJsonPath('data.privacy.profile.visibility', 'nobody');
         $this->app['auth']->forgetGuards();
@@ -41,6 +42,25 @@ final class MobileAccountSettingsApiTest extends TestCase
         $this->patchJson('/api/v1/me/privacy', ['privacy' => ['profile' => ['visibility' => 'my_connections']]])->assertUnprocessable();
         $this->app['auth']->forgetGuards();
         $this->patchJson('/api/v1/me/privacy', ['privacy' => ['unknown' => ['visibility' => 'everyone']]])->assertUnprocessable();
+    }
+
+    public function test_selected_users_and_search_follow_existing_privacy_rules(): void
+    {
+        $user = $this->account();
+        $user->forceFill(['personal_data_distribution_required_at' => null])->save();
+        $visible = User::factory()->create(['username' => 'mobileprivacyvisible', 'status' => UserStatusEnum::UNCONFIRMED]);
+        $hidden = User::factory()->create(['username' => 'mobileprivacyhidden', 'status' => UserStatusEnum::UNCONFIRMED]);
+        $visible->forceFill(['personal_data_distribution_required_at' => null])->save();
+        $hidden->forceFill(['personal_data_distribution_required_at' => null])->save();
+        $hidden->privacySettings()->create(['type' => Type::DISCOVERABILITY, 'visibility' => 'nobody']);
+        $this->getJson('/api/v1/me/privacy/users?query=mobileprivacy')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $visible->id);
+        $this->app['auth']->forgetGuards();
+        $this->patchJson('/api/v1/me/privacy', ['privacy' => ['messages' => ['visibility' => 'selected_users', 'allowed_user_ids' => [$visible->id]]]])
+            ->assertOk()->assertJsonPath('data.privacy.messages.allowed_user_ids.0', $visible->id);
+        $this->app['auth']->forgetGuards();
+        $this->patchJson('/api/v1/me/privacy', ['privacy' => ['messages' => ['visibility' => 'nobody']]])
+            ->assertOk()->assertJsonCount(0, 'data.privacy.messages.allowed_user_ids');
     }
 
     public function test_initial_privacy_setup_cannot_be_bypassed_and_requires_consent_for_public_data(): void
@@ -81,14 +101,18 @@ final class MobileAccountSettingsApiTest extends TestCase
         $this->account();
         $this->getJson('/api/v1/me/avatars')->assertOk()->assertJsonCount(0, 'data.avatars');
         $this->app['auth']->forgetGuards();
-        $id = $this->postJson('/api/v1/me/avatars', ['avatar' => UploadedFile::fake()->image('first.png')])->assertCreated()->json('data.avatars.0.id');
+        $id = $this->post('/api/v1/me/avatars', ['avatar' => UploadedFile::fake()->image('first.png')], ['Accept' => 'application/json'])->assertCreated()->json('data.avatars.0.id');
         $this->app['auth']->forgetGuards();
-        $this->postJson('/api/v1/me/avatars', ['avatar' => UploadedFile::fake()->image('second.png')])->assertCreated()->assertJsonCount(2, 'data.avatars');
+        $this->post('/api/v1/me/avatars', ['avatar' => UploadedFile::fake()->image('second.png')], ['Accept' => 'application/json'])->assertCreated()->assertJsonCount(2, 'data.avatars');
         $this->app['auth']->forgetGuards();
         $this->patchJson("/api/v1/me/avatars/{$id}/active")->assertOk();
         $this->app['auth']->forgetGuards();
-        $this->deleteJson("/api/v1/me/avatars/{$id}")->assertOk()->assertJsonCount(1, 'data.avatars');
+        $originalToken = $this->defaultHeaders['Authorization'];
         $this->account();
         $this->patchJson("/api/v1/me/avatars/{$id}/active")->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->deleteJson("/api/v1/me/avatars/{$id}")->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', $originalToken)->deleteJson("/api/v1/me/avatars/{$id}")->assertOk()->assertJsonCount(1, 'data.avatars');
     }
 }
