@@ -65,3 +65,7 @@ membership немедленно отзывает доступ; отдельно�
 Блокировки берутся всегда в одном порядке: сначала пользователь, затем его
 настройки и связи. Это снижает риск deadlock; транзакция имеет ограниченный
 повтор при конкурентном конфликте.
+
+## Mobile REST API
+
+The owner can read and update all existing rules through [mobile account settings API](../api/mobile-account-settings.md). The same validation, consent transaction and user discovery apply. Partial update leaves omitted rules and notification preferences intact; initial setup requires explicit full selection.

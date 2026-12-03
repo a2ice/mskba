@@ -275,3 +275,5 @@ planned / deferred / needs-verification`. Ничего не закрываем �
 - [ ] 1177 - Унификация публичных страниц участников и команд ([описание](tasks/1177/description.md))
 
 - [ ] 1233 - Каталог площадок: фильтр метро и альтернативный геопоиск ([описание](tasks/1233/description.md), Issue #1233; dev-only)
+
+- [ ] 1242 - Mobile REST API: приватность, пароль и аватары ([описание](tasks/1242/description.md); DEV First)
