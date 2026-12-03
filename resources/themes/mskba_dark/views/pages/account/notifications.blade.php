@@ -29,7 +29,9 @@ $notificationPresenter = app(\App\Modules\Notification\Presentation\Presenters\U
         </div>
     @endif
 
-    @php($rentalCards = collect($applicationConversations ?? [])->filter(fn ($card) => isset($card['rental_group'])))
+    @php
+        $rentalCards = collect($applicationConversations ?? [])->filter(fn ($card) => isset($card['rental_group']));
+    @endphp
     @if($rentalCards->isNotEmpty())
         <section class="mb-4">
             <h2>Диалоги по аренде</h2>
