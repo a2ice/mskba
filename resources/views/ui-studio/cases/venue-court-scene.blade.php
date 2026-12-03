@@ -13,4 +13,8 @@
 </div><div class="vc-custom" data-custom hidden><label class="vc-field">Длина, м<input name="length" type="number" step=".1" min="3" max="60" value="25.5"></label><label class="vc-field">Ширина, м<input name="width" type="number" step=".1" min="3" max="60" value="14"></label></div><p class="vc-error" data-dimension-error hidden>Проверьте размеры: 3–60 м; для двух колец длина должна быть больше ширины.</p>
 <div class="vc-checks"><label class="vc-switch">Сетки на кольцах<input name="net" type="checkbox" checked></label><label class="vc-switch" data-fence-option>Ограждение<input name="fence" type="checkbox"></label><label class="vc-switch">Освещение<input name="lights" type="checkbox"></label><label class="vc-switch">Скамейки<input name="bench" type="checkbox"></label></div>
 </div></section></main>
-@vite('resources/js/ui-studio/venue-court-scene.js')
+@if(is_file(public_path('build/venue-court-scene-r1.js')))
+    <script type="module" src="/build/venue-court-scene-r1.js"></script>
+@else
+    @vite('resources/js/ui-studio/venue-court-scene.js')
+@endif
