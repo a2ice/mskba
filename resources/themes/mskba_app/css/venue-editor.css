@@ -140,3 +140,8 @@
     .app-venue-editor__moderation-action{width:100%}
     .app-venue-editor__moderation-action .button{width:100%}
 }
+
+/* Station is the primary suggestion; the line is secondary, not part of its label. */
+.app-venue-metro__options button{display:flex;align-items:center;gap:8px}
+.app-venue-metro__option-text{min-width:0;overflow-wrap:anywhere}
+.app-venue-metro__option-line{margin-inline-start:6px;font-weight:300;color:#617489}

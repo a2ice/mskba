@@ -116,3 +116,5 @@
 
 /* The catalog metro input is a real text field, including on iOS Safari. */
 .metro_select[data-venue-geography-metro] + .ts-wrapper .ts-control input{font-size:16px;line-height:20px}
+
+.ts-dropdown .metro-option__line{font-weight:300}

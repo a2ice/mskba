@@ -148,3 +148,5 @@
 /* Match the existing 16px input contract, including the actual dock GET form.
    The general catalog input rule has higher specificity than the editor picker. */
 .app-venues-catalog__filters [data-venue-catalog-metro] .app-venue-metro__search>input{font-size:16px}
+
+[data-venue-catalog-metro] .app-venue-metro__option-line{color:var(--muted)}

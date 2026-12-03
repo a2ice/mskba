@@ -98,3 +98,20 @@ test('actual input CSS preserves the 16px iOS contract in the component and the 
     assert.match(catalog, /\.app-venues-catalog__filters \[data-venue-catalog-metro\] \.app-venue-metro__search>input\{font-size:16px\}/);
     assert.match(legacy, /\.metro_select\[data-venue-geography-metro\] \+ \.ts-wrapper \.ts-control input\{font-size:16px/);
 });
+
+test('suggestions show station and line as separate text without parentheses; selected label stays unchanged', () => {
+    const h = fixture();
+    h.type('дин');
+    const [dot, text] = h.list.children[0].children;
+    assert.equal(dot.className, 'app-venue-metro__dot');
+    assert.equal(text.children[0].className, 'app-venue-metro__option-name');
+    assert.equal(text.children[0].textContent, 'Динамо');
+    assert.equal(text.children[1].className, 'app-venue-metro__option-line');
+    assert.equal(text.children[1].textContent, 'Замоскворецкая');
+    h.list.children[0].click();
+    assert.equal(h.chips.children[0].children[1].textContent, 'Динамо (Замоскворецкая)');
+    h.type('Большая кольцевая');
+    assert.equal(h.list.children[0].children[1].children[0].textContent, 'Петровский парк');
+    const css = read('resources/themes/mskba_app/css/venue-editor.css');
+    assert.match(css, /\.app-venue-metro__option-line\{[^}]*font-weight:300/);
+});
