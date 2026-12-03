@@ -23,9 +23,7 @@
         default => [$agent, $manager],
     };
 @endphp
-@if($template === 'mskba_app')
-    @include('ui-studio.cases.venue-public-representatives-styles')
-@endif
+@include('ui-studio.cases.venue-public-representatives-styles')
 <div class="container" style="max-width:760px;margin-inline:auto;padding-block:16px">
     @if(!empty($representatives))
         @if($template === 'mskba_app')

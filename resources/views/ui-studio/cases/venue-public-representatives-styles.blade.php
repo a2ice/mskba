@@ -6,4 +6,8 @@
 .app-venue-public-contacts .venue-public-representatives__avatar{width:44px;height:44px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:var(--surface-raised)}
 .app-venue-public-contacts .venue-public-representatives__identity{min-width:0;overflow-wrap:anywhere}
 .app-venue-public-contacts .venue-public-representatives__role{font-size:14px;line-height:20px;color:var(--muted)}
+/* Legacy venue detail: keep the actual public identity within the flex row. */
+.venue-show-section .venue-public-representatives__person{min-width:0}
+.venue-show-section .venue-public-representatives__identity{min-width:0;overflow-wrap:anywhere}
+.venue-show-section .venue-public-representatives__avatar{flex:none;object-fit:cover}
 </style>

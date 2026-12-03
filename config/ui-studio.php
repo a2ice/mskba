@@ -176,7 +176,7 @@ return [
         'venue-public-representatives' => [
             'title' => 'Представители площадки (#1145)',
             'issue' => 1061,
-            'revision' => 1,
+            'revision' => 2,
             'status' => 'Кандидат — проверка',
             'templates' => ['mskba_app', 'mskba_dark'],
             'states' => ['normal' => 'Агент и менеджер', 'agent' => 'Только агент', 'manager' => 'Только менеджер', 'combined' => 'Две роли одного человека', 'private' => 'Скрытый профиль', 'long' => 'Длинное имя', 'empty' => 'Нет представителей'],
