@@ -8,12 +8,13 @@ const source = readFileSync(
     'utf8',
 ).replace('if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());', '');
 
-function mountHeader(storage = new Map(), hasContextBar = true) {
+function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false) {
     const callbacks = new Map();
     const headerCallbacks = new Map();
     const pinCallbacks = new Map();
     const pinAttributes = new Map();
     const pin = {
+        hidden: pinHidden,
         title: '',
         setAttribute: (name, value) => pinAttributes.set(name, value),
         addEventListener: (name, cb) => {
@@ -249,4 +250,17 @@ test('compact toolbar follows sticky top and squares corners only when stuck', (
     events.get('resize')();
     flush();
     assert.equal(classes.has('is-stuck'), false);
+});
+
+
+test('a hidden pin control cannot trap a previously pinned header', () => {
+    const storage = new Map([['mskba:header-pinned', '1']]);
+    const page = mountHeader(storage, true, true);
+    page.scrollTo(300);
+    assert.equal(page.classes.has('is-scroll-revealed'), false);
+    page.clickPin();
+    assert.equal(page.classes.has('is-scroll-revealed'), false);
+    page.scrollTo(200);
+    assert.equal(page.classes.has('is-scroll-revealed'), true);
+    assert.equal(page.savedPin, '1');
 });
