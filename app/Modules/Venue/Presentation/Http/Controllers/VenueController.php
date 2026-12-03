@@ -590,6 +590,12 @@ class VenueController extends Controller
             .'. Характеристики, расписание, условия доступа и баскетбольные активности на MSKBA.';
         $seoDescription = $venue->shortDescription ?: $generatedDescription;
 
+        $seoTitle = $venue->name.' — баскетбольная площадка';
+        if (filled($venue->address?->city) && ! str_contains(mb_strtolower($venue->name), mb_strtolower($venue->address->city))) {
+            $seoTitle .= ', '.$venue->address->city;
+        }
+        $seoTitle .= ' | MSKBA';
+
         return ThemeResolver::page('venues.show', [
             'venue' => $venue,
             'nearbyVenues' => $nearbyVenues,
@@ -597,7 +603,7 @@ class VenueController extends Controller
             ...$pageSeo->resolve(
                 SeoEntityTypeEnum::VENUE,
                 $venue->id,
-                $venue->name,
+                $seoTitle,
                 $seoDescription,
                 route('venues.show', $venue->id.'-'.$venue->alias),
             ),
