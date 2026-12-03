@@ -24,7 +24,8 @@
     <strong>MSK<span style="color:var(--accent)">BA</span></strong>
     <span style="margin-inline-start:24px;color:var(--muted)">Главная / Площадки / Добавить площадку</span>
 </div>
-@include('theme::pages.venues.partials.creator-landing', [
+{!! \Illuminate\Support\Facades\View::file(resource_path('themes/mskba_app/views/pages/venues/partials/creator-landing.blade.php'), [
     'studio' => true, 'types' => \App\Modules\Venue\Domain\Enums\VenueTypeEnum::cases(), 'metros' => [],
-])
+    'initialCourts' => $initialCourts, 'courtAmenities' => $courtAmenities, 'commonAmenities' => $commonAmenities,
+])->render() !!}
 @vite('resources/themes/mskba_app/js/venue-creator.js')

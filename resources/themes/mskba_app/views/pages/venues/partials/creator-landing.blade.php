@@ -19,6 +19,15 @@
         </div>
     </div>
     <div class="venue-landing__form panel">
-        @include('theme::pages.venues.partials.create-form', ['instance' => 'venue-page', 'useWizard' => true])
+        @if($studio ?? false)
+            {!! \Illuminate\Support\Facades\View::file(resource_path('themes/mskba_app/views/pages/venues/partials/create-form.blade.php'), [
+                'instance' => 'venue-page', 'useWizard' => true, 'studio' => true,
+                'errors' => new \Illuminate\Support\ViewErrorBag(),
+                'types' => $types, 'metros' => $metros, 'initialCourts' => $initialCourts,
+                'courtAmenities' => $courtAmenities, 'commonAmenities' => $commonAmenities,
+            ])->render() !!}
+        @else
+            @include('theme::pages.venues.partials.create-form', ['instance' => 'venue-page', 'useWizard' => true])
+        @endif
     </div>
 </section>
