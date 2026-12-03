@@ -108,12 +108,14 @@
                             </a>
                             <div class="app-context-actions__separator" role="separator"></div>
                         @endif
-                        <button type="button" data-app-context-share>Поделиться</button>
+                        @unless (request()->routeIs('venues'))
+                            <button type="button" data-app-context-share>Поделиться</button>
+                        @endunless
                         <button type="button" data-context-help data-help-context="{{ app(\App\Presentation\Navigation\FaqContextResolver::class)->context() }}">Помощь</button>
                     </div>
                 </details>
                 <button type="button" class="app-context-quick app-context-header-pin"
-                        data-app-header-pin aria-pressed="false"
+                        data-app-header-pin hidden aria-pressed="false"
                         aria-label="Показать и закрепить шапку" title="Показать и закрепить шапку">
                     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
                          stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
