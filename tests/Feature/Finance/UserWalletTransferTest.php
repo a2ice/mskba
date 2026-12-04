@@ -140,6 +140,49 @@ final class UserWalletTransferTest extends TestCase
         $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
     }
 
+    public function test_notification_repair_locks_recipient_before_operation_and_is_idempotent(): void
+    {
+        $sender = $this->confirmedUser('sender');
+        $recipient = $this->confirmedUser('recipient');
+        $source = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $sender->id);
+        app(CreditWalletHandler::class)->handle(
+            $source, WalletBalanceTypeEnum::BONUS, 100,
+            WalletOperationTypeEnum::BONUS_GRANT, 'notification-order-credit',
+        );
+        $result = app(TransferUserWalletBalanceHandler::class)->handle(
+            $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS, 'notification-order-transfer',
+        );
+        UserNotification::query()->where('user_id', $recipient->id)->delete();
+        $repair = app(\App\Modules\Finance\Application\Services\NotifyWalletTransferRecipient::class);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $repair->handle($result->operation, $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS);
+            $queries = array_column($db->getQueryLog(), 'query');
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        // The lock grammar is a no-op on SQLite, but the query order must
+        // match PostgreSQL: owner row, operation row, notification.
+        $ownerQuery = $operationQuery = null;
+        foreach ($queries as $index => $sql) {
+            if ($ownerQuery === null && str_contains($sql, 'from "users"')) {
+                $ownerQuery = $index;
+            }
+            if ($operationQuery === null && str_contains($sql, 'from "wallet_operations"')) {
+                $operationQuery = $index;
+            }
+        }
+        $this->assertNotNull($ownerQuery);
+        $this->assertNotNull($operationQuery);
+        $this->assertLessThan($operationQuery, $ownerQuery);
+        $repair->handle($result->operation, $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS);
+        $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
+        $this->assertDatabaseCount('wallet_ledger_entries', 3);
+    }
+
     public function test_insufficient_bonus_rolls_back_transfer(): void
     {
         $sender = $this->confirmedUser('sender');

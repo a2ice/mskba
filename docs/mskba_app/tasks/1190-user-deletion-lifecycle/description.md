@@ -95,3 +95,9 @@ SQLite + PostgreSQL: неизменный ID, все бизнес-связи, з
 ### Стабилизация теста CI (04.12.2026)
 
 - SHA 5685314: PostgreSQL и Environment checks GREEN, полный CI: 2824 passed, 1 failed, 2 risky, 2 skipped. Единственная ошибка — nullable username случайного fixture передан как string в AdminForceDeleteUserHandler. Тест теперь намеренно создаёт аккаунт без логина и подтверждает его через уже поддерживаемый `ID <id>`. Production-код не изменён. Локально 47 tests / 345 assertions PASS. Требуется новый exact-head CI.
+
+### Дополнение ревью: порядок блокировок уведомлений перевода (04.12.2026)
+
+- SHA fca7e6f: CI #4028, PostgreSQL #1162, Environment #803 GREEN. P2 review обнаружил обратный порядок блокировок recipient user и wallet operation при конкурентном replay.
+- NotifyWalletTransferRecipient теперь блокирует и повторно читает получателя до финансовой операции, сохраняет идемпотентность уведомления, не создаёт уведомление для irreversible tombstone или изменившейся canonical identity. Тест проверяет порядок SQL-запросов и повторный repair без дублей уведомлений и ledger entries. SQLite: 53 tests / 300 assertions PASS. Реальный concurrent PostgreSQL smoke остаётся частью итоговой приёмки.
+- Новый exact-head CI/review перед merge; #1256 HOLD.
