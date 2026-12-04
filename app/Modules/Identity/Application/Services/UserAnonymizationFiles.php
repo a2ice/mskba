@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Modules\Identity\Application\Services;
+
+use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Identity\Domain\Models\Profile;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Media\Domain\Models\Media;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use LogicException;
+
+/**
+ * File deletion is deliberately separate from SQL scrubbing. A durable queue is
+ * committed together with the irreversible tombstone; a failed disk operation
+ * never restores the user or loses the exact cleanup path.
+ */
+final class UserAnonymizationFiles
+{
+    public function prepareLocked(User $user): void
+    {
+        if (DB::transactionLevel() === 0 || ! $user->trashed() || $user->isAnonymized()) {
+            throw new LogicException('Personal file planning requires a locked deleted user.');
+        }
+
+        $profileIds = DB::table('profiles')->where('user_id', $user->id)->lockForUpdate()->pluck('id');
+        $media = DB::table('media')->where(function ($query) use ($profileIds, $user): void {
+            $query->where(fn ($q) => $q->whereIn('mediable_type', ['profile', Profile::class])->whereIn('mediable_id', $profileIds))
+                ->orWhere(fn ($q) => $q->whereIn('mediable_type', ['user', User::class])->where('mediable_id', $user->id));
+        })->orderBy('id')->lockForUpdate()->get();
+        $mediaIds = $media->pluck('id');
+
+        // A personal media row must never be repurposed as a public library or
+        // event attachment. Leave ambiguous historical cases for manual review.
+        if (DB::table('site_media_assets')->whereIn('current_media_id', $mediaIds)
+            ->orWhereIn('previous_media_id', $mediaIds)->exists()
+            || DB::table('event_result_photo_tags')->whereIn('media_id', $mediaIds)->exists()) {
+            $this->deny();
+        }
+
+        foreach ($media as $item) {
+            $ownerIsProfile = in_array($item->mediable_type, ['profile', Profile::class], true);
+            $id = (int) $item->mediable_id;
+            $prefix = match (true) {
+                $ownerIsProfile && $item->collection === 'avatar' && $item->disk === 'public' => "avatars/{$id}/",
+                $ownerIsProfile && in_array($item->collection, ['player_character_face_front', 'player_character_face_left', 'player_character_face_right'], true) && $item->disk === 'local' => 'player-character-faces/'.$id.'/'.substr($item->collection, strlen('player_character_face_')).'/',
+                $ownerIsProfile && $item->collection === 'banner' && $item->disk === 'public' => "entity-banners/profile/{$id}/",
+                ! $ownerIsProfile && $item->collection === 'player_generation_logos' && $item->disk === 'local' => "player-generation-logos/{$id}/",
+                default => null,
+            };
+            if ($prefix === null || ! $this->matches($item->path, $prefix, ['webp'])) {
+                $this->deny();
+            }
+            $this->enqueue($user, $item->disk, $item->path, $mediaIds->all());
+
+            if ($item->original_path !== null || $item->original_disk !== null) {
+                if (! $ownerIsProfile || $item->collection !== 'banner' || $item->original_disk !== 'local'
+                    || ! $this->matches($item->original_path, "entity-banner-originals/profile/{$id}/", ['jpg', 'png', 'webp'])) {
+                    $this->deny();
+                }
+                $this->enqueue($user, $item->original_disk, $item->original_path, $mediaIds->all());
+            }
+        }
+
+        // All file paths have been validated before any personal row is scrubbed.
+        foreach ($media as $item) {
+            DB::table('media')->where('id', $item->id)->update([
+                'disk' => 'local', 'path' => 'deleted/media/'.$item->id,
+                'original_disk' => null, 'original_path' => null,
+                'title' => null, 'description' => null, 'source_reference' => null,
+                'crop_draft' => null, 'crop_applied' => null,
+                'mime' => null, 'size' => null, 'width' => null, 'height' => null,
+                'is_featured' => false, 'deleted_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        DB::table('audit_logs')->whereIn('auditable_type', [Media::class, 'media'])
+            ->whereIn('auditable_id', $mediaIds)
+            ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+    }
+
+    private function matches(?string $path, string $prefix, array $extensions): bool
+    {
+        if ($path === null || ! str_starts_with($path, $prefix)) {
+            return false;
+        }
+        return preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.('.implode('|', $extensions).')\z/D', substr($path, strlen($prefix))) === 1;
+    }
+
+    private function enqueue(User $user, string $disk, string $path, array $ownMediaIds): void
+    {
+        if ($this->referenced($disk, $path, $ownMediaIds)) {
+            $this->deny();
+        }
+        DB::table('user_anonymization_file_cleanup')->insertOrIgnore([
+            'user_id' => $user->id, 'disk' => $disk, 'path' => $path,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        if (! DB::table('user_anonymization_file_cleanup')->where('disk', $disk)->where('path', $path)
+            ->where('user_id', $user->id)->exists()) {
+            $this->deny();
+        }
+    }
+
+    private function referenced(string $disk, string $path, array $ownMediaIds = []): bool
+    {
+        return DB::table('media')->whereNotIn('id', $ownMediaIds)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('disk', $disk)->where('path', $path))
+                ->orWhere(fn ($q) => $q->where('original_disk', $disk)->where('original_path', $path)))->exists()
+            || DB::table('player_character_generations')->where('result_disk', $disk)->where('result_path', $path)->exists()
+            || DB::table('site_media_assets')->where('legacy_path', $path)->exists();
+    }
+
+    /** Retry only a committed cleanup entry belonging to an irreversible tombstone. */
+    public function clean(int $entryId): bool
+    {
+        $entry = DB::table('user_anonymization_file_cleanup')->where('id', $entryId)->first();
+        if ($entry === null) {
+            return true;
+        }
+
+        return DB::transaction(function () use ($entryId, $entry): bool {
+            $user = User::withTrashed()->whereKey($entry->user_id)->lockForUpdate()->first();
+            $locked = DB::table('user_anonymization_file_cleanup')->where('id', $entryId)->lockForUpdate()->first();
+            if ($locked === null) {
+                return true;
+            }
+            if (! $user?->isAnonymized() || ! $user->trashed()
+                || ! in_array($locked->disk, ['public', 'local'], true)
+                || ! $this->validQueuedPath($user, $locked->disk, $locked->path)
+                || $this->referenced($locked->disk, $locked->path)) {
+                return false;
+            }
+            $storage = Storage::disk($locked->disk);
+            // Deleting an already absent file is an idempotent success.
+            if ($storage->exists($locked->path)
+                && (! $storage->delete($locked->path) || $storage->exists($locked->path))) {
+                return false;
+            }
+            DB::table('user_anonymization_file_cleanup')->where('id', $entryId)->delete();
+
+            return true;
+        }, 3);
+    }
+
+    /** @return array{completed: int, pending: int} */
+    public function drain(int $limit = 100): array
+    {
+        $completed = 0;
+        $pending = 0;
+        $ids = DB::table('user_anonymization_file_cleanup')
+            ->orderBy('updated_at')->orderBy('id')->limit(max(1, min(500, $limit)))->pluck('id');
+
+        foreach ($ids as $id) {
+            try {
+                if ($this->clean((int) $id)) {
+                    $completed++;
+                    continue;
+                }
+            } catch (\League\Flysystem\FilesystemException) {
+                // Storage exceptions may contain a private path. Do not copy
+                // them to application logs or discard the durable retry entry.
+            }
+            $pending++;
+            // Rotate blocked entries so one inaccessible file cannot starve the queue.
+            DB::table('user_anonymization_file_cleanup')->where('id', $id)
+                ->update(['updated_at' => now()]);
+        }
+
+        return ['completed' => $completed, 'pending' => $pending];
+    }
+
+    private function validQueuedPath(User $user, string $disk, string $path): bool
+    {
+        if ($disk === 'local' && $this->matches($path, 'player-generation-logos/'.$user->id.'/', ['webp'])) {
+            return true;
+        }
+        foreach (DB::table('profiles')->where('user_id', $user->id)->pluck('id') as $id) {
+            if ($disk === 'public' && ($this->matches($path, "avatars/{$id}/", ['webp'])
+                || $this->matches($path, "entity-banners/profile/{$id}/", ['webp']))) {
+                return true;
+            }
+            if ($disk === 'local' && $this->matches($path, "entity-banner-originals/profile/{$id}/", ['jpg', 'png', 'webp'])) {
+                return true;
+            }
+            foreach (['front', 'left', 'right'] as $slot) {
+                if ($disk === 'local' && $this->matches($path, "player-character-faces/{$id}/{$slot}/", ['webp'])) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private function deny(): never
+    {
+        throw new UserCannotBeChangedException('Окончательное удаление недоступно: требуется проверка принадлежности личных медиа.', 409);
+    }
+}

@@ -22,14 +22,11 @@ final class UserAnonymization
     public function assertPrepared(User $user): void
     {
         $this->assertLockedDeleted($user);
-        $profileIds = DB::table('profiles')->where('user_id', $user->id)->lockForUpdate()->pluck('id');
-        // Until storage cleanup is implemented, never report final deletion of
-        // an account whose personal photos or generation results are still stored.
-        if (DB::table('media')->where(function ($query) use ($profileIds, $user): void {
-            $query->where(fn ($q) => $q->whereIn('mediable_type', ['profile', Profile::class])->whereIn('mediable_id', $profileIds))
-                ->orWhere(fn ($q) => $q->whereIn('mediable_type', ['user', User::class])->where('mediable_id', $user->id));
-        })->exists() || DB::table('player_character_generations')->where('user_id', $user->id)->exists()
-            || DB::table('profile_change_requests')->where('user_id', $user->id)->exists()) {
+        // AI billing/callbacks, private uniform designs and profile-change history
+        // remain separate gates; never silently purge shared business evidence.
+        if (DB::table('player_character_generations')->where('user_id', $user->id)->exists()
+            || DB::table('profile_change_requests')->where('user_id', $user->id)->exists()
+            || DB::table('uniform_designs')->where('user_id', $user->id)->whereNull('team_id')->exists()) {
             throw new UserCannotBeChangedException('Окончательное удаление временно недоступно: требуется очистка личных медиа или данных профиля.', 409);
         }
         if (DB::table('contacts')->where('contactable_type', User::class)->where('contactable_id', $user->id)->exists()) {
@@ -42,6 +39,7 @@ final class UserAnonymization
         $this->assertPrepared($user);
         $id = (int) $user->id;
         $now = now();
+        app(UserAnonymizationFiles::class)->prepareLocked($user);
         $identifier = $this->reserveIdentifiers($user);
         $profiles = DB::table('profiles')->where('user_id', $id)->pluck('id');
         $players = DB::table('player_profiles')->where('user_id', $id)->lockForUpdate()->pluck('id');

@@ -45,6 +45,13 @@ Artisan::command('venue-booking:close-expired-attendance', function (CloseExpire
     $this->info('Закрыто сборов явки: '.$handler->handle());
 })->purpose('Закрывает сборы явки с истёкшим дедлайном');
 
+Artisan::command('identity:clean-anonymized-files {--limit=100}', function (\App\Modules\Identity\Application\Services\UserAnonymizationFiles $files) {
+    $result = $files->drain((int) $this->option('limit'));
+    $this->info('Completed: '.$result['completed'].'; pending retry: '.$result['pending']);
+
+    return $result['pending'] === 0 ? 0 : 1;
+})->purpose('Retry committed personal file cleanup entries without exposing private paths');
+
 Artisan::command('identity:scan-user-duplicates', function (UserDuplicateDetector $detector) {
     $usersScanned = 0;
     $candidatesSeen = 0;
