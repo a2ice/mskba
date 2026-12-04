@@ -349,7 +349,7 @@ final class MskbaAppAccountProfileTest extends TestCase
             $response = $this->actingAs($user)->get(route($routeName))->assertOk()
                 ->assertSee('href="'.route('account.confirmation').'"', false)
                 ->assertSee('app-context-actions__attention', false)
-                ->assertSee('Подтвердить акк...')
+                ->assertSee('Подтвердить аккаунт')
                 ->assertSee('aria-label="Подтвердить аккаунт"', false);
 
             $this->assertSame(2, substr_count($response->getContent(), 'class="app-context-actions__attention"'));
@@ -358,7 +358,7 @@ final class MskbaAppAccountProfileTest extends TestCase
             @$document->loadHTML($html);
             $xpath = new \DOMXPath($document);
             $this->assertSame(1, $xpath->query(
-                '//details[@data-app-context-actions]/summary/span[contains(@class,"app-context-quick__label") and normalize-space(.)="Действия"]/following-sibling::span[contains(@class,"app-context-actions__attention")]',
+                '//details[@data-app-context-actions]/summary/span[contains(@class,"app-context-quick__label") and normalize-space(.)="Меню"]/following-sibling::span[contains(@class,"app-context-actions__attention")]',
             )->length);
 
             if ($routeName !== 'account') {
@@ -387,7 +387,7 @@ final class MskbaAppAccountProfileTest extends TestCase
             ->assertDontSee('data-account-confirmation-guide-open', false)
             ->assertDontSee('data-account-confirmation-guide-dialog', false)
             ->assertSee('app-context-actions__attention', false)
-            ->assertSee('Подтвердить акк...');
+            ->assertSee('Подтвердить аккаунт');
     }
 
     public function test_attention_dot_remains_visible_but_stops_pulsing_when_actions_are_open(): void
