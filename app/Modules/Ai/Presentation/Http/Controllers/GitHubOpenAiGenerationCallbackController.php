@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Ai\Application\Services\PlayerCharacterGenerationBilling;
 use App\Modules\Ai\Domain\Enums\PlayerCharacterGenerationStatusEnum;
 use App\Modules\Ai\Domain\Models\PlayerCharacterGeneration;
+use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -30,25 +31,21 @@ final class GitHubOpenAiGenerationCallbackController extends Controller
 
         $this->verifySignature($request, $generation->public_id, $status, $contentHash, $metadataHash);
 
-        if ($status === 'processing') {
-            PlayerCharacterGeneration::query()
-                ->whereKey($generation->id)
-                ->where('status', PlayerCharacterGenerationStatusEnum::PENDING->value)
-                ->update([
-                    'status' => PlayerCharacterGenerationStatusEnum::PROCESSING->value,
-                    'provider_run_id' => $this->nullableString($request->input('provider_run_id')),
-                    'started_at' => now(),
-                    'updated_at' => now(),
-                ]);
-
-            return response()->json(['status' => 'accepted']);
-        }
-
-        if ($status === 'failed') {
-            if ($this->markFailed($generation, $request)) {
-                $this->billing->refund($generation->refresh());
-            }
-
+        if ($status === 'processing' || $status === 'failed') {
+            DB::transaction(function () use ($generation, $request, $status): void {
+                $this->lockOwner($generation);
+                if ($status === 'processing') {
+                    PlayerCharacterGeneration::query()->whereKey($generation->id)
+                        ->where('status', PlayerCharacterGenerationStatusEnum::PENDING->value)
+                        ->update([
+                            'status' => PlayerCharacterGenerationStatusEnum::PROCESSING->value,
+                            'provider_run_id' => $this->nullableString($request->input('provider_run_id')),
+                            'started_at' => now(), 'updated_at' => now(),
+                        ]);
+                } elseif ($this->markFailed($generation, $request)) {
+                    $this->billing->refund($generation->refresh());
+                }
+            });
             return response()->json(['status' => 'accepted']);
         }
 
@@ -62,6 +59,7 @@ final class GitHubOpenAiGenerationCallbackController extends Controller
         $path = sprintf('player-character-generations/%d/%s.png', $generation->user_id, $generation->public_id);
 
         DB::transaction(function () use ($generation, $contents, $path, $request): void {
+            $this->lockOwner($generation);
             $locked = PlayerCharacterGeneration::query()->whereKey($generation->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === PlayerCharacterGenerationStatusEnum::COMPLETED) {
@@ -91,6 +89,14 @@ final class GitHubOpenAiGenerationCallbackController extends Controller
         ]);
 
         return response()->json(['status' => 'accepted']);
+    }
+
+    private function lockOwner(PlayerCharacterGeneration $generation): void
+    {
+        $owner = User::withTrashed()->whereKey($generation->user_id)->lockForUpdate()->first();
+        // Soft-deleted users can still have outstanding billing to settle;
+        // the irreversible marker is the hard boundary for every callback.
+        abort_if($owner === null || $owner->isAnonymized(), 410);
     }
 
     private function verifySignature(

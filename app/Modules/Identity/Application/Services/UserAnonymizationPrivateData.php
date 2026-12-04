@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Modules\Identity\Application\Services;
+
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Support\Facades\DB;
+use LogicException;
+
+/** Preserve IDs, decisions, shared team designs and historical conversations. */
+final class UserAnonymizationPrivateData
+{
+    public function scrubLocked(User $user): void
+    {
+        if (DB::transactionLevel() === 0 || ! $user->trashed() || $user->isAnonymized()) {
+            throw new LogicException('Personal data scrub requires a locked deleted user.');
+        }
+
+        $id = $user->id;
+        $now = now();
+        $requests = DB::table('profile_change_requests')->where('user_id', $id)->lockForUpdate()->pluck('id');
+        DB::table('profile_change_requests')->whereIn('id', $requests)->whereIn('status', ['pending', 'blocked'])
+            ->update(['status' => 'cancelled', 'cancelled_at' => $now]);
+        DB::table('profile_change_requests')->whereIn('id', $requests)->update([
+            'original_data' => '{}', 'proposed_data' => '{}', 'reason' => 'deleted',
+            'review_reason' => null, 'updated_at' => $now,
+        ]);
+        DB::table('profile_change_request_events')->whereIn('profile_change_request_id', $requests)
+            ->update(['reason' => null]);
+
+        // Personal designs are distinct from team-owned shared designs.
+        DB::table('uniform_designs')->where('user_id', $id)->whereNull('team_id')->update([
+            'name' => 'deleted', 'sizes' => '[]', 'jersey_number' => 1, 'number_enabled' => false, 'logo_source' => 'none', 'logo_team_id' => null,
+            'primary_color' => '#111924', 'secondary_color' => '#f58220',
+            'deleted_at' => $now, 'updated_at' => $now,
+        ]);
+
+        $notifications = DB::table('user_notifications')->where('user_id', $id)->lockForUpdate()->pluck('id');
+        DB::table('user_notification_deliveries')->whereIn('user_notification_id', $notifications)->update([
+            'recipient' => null, 'external_message_id' => null, 'last_error' => null, 'updated_at' => $now,
+        ]);
+        DB::table('user_notification_deliveries')->whereIn('user_notification_id', $notifications)
+            ->whereIn('status', ['pending', 'failed'])->update(['status' => 'skipped']);
+        DB::table('user_notifications')->whereIn('id', $notifications)->update([
+            'title' => 'deleted', 'body' => 'deleted', 'action_url' => null, 'action_text' => null,
+            'payload' => null, 'status' => 'read', 'updated_at' => $now,
+        ]);
+        DB::table('audit_logs')->whereIn('auditable_type', [
+            \App\Modules\Notification\Domain\Models\UserNotification::class,
+            'user_notification',
+        ])->whereIn('auditable_id', $notifications)
+            ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+        DB::table('cookie_consent_events')->where('user_id', $id)->update([
+            'user_id' => null, 'ip_address' => null, 'user_agent' => null,
+        ]);
+    }
+}

@@ -24,6 +24,7 @@ use App\Modules\Team\Domain\Models\Team;
 use App\Modules\Uniform\Domain\Models\UniformDesign;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -96,15 +97,7 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             }
         }
 
-        $playerProfile = $user->playerProfile()->first();
-        $storedCharacter = (array) data_get($playerProfile?->extra, 'character', []);
         $requestedCharacter = is_array($options['character'] ?? null) ? $options['character'] : [];
-        $character = array_merge($storedCharacter, $requestedCharacter);
-        // Legacy profile-level logo overrides cannot affect the selected uniform.
-        unset($character['with_team_logo'], $character['generation_logo_mode'], $character['generation_custom_logo_id']);
-        $character['attributes'] = PlayerCharacterAppearanceOptions::normalizeAttributes(
-            (array) ($character['attributes'] ?? []),
-        );
 
         // Backwards compatibility: older clients sent only generation_team_id.
         $uniformSource = (string) ($options['uniform_source'] ?? (
@@ -157,30 +150,42 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             }
         }
 
-        if ($playerProfile !== null) {
-            $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
-            $persistedCharacter = is_array($extra['character'] ?? null) ? $extra['character'] : [];
-            unset($persistedCharacter['with_team_logo'], $persistedCharacter['generation_logo_mode'], $persistedCharacter['generation_custom_logo_id']);
-            $extra['character'] = array_merge($persistedCharacter, $character, [
-                'generation_team_id' => $team?->id,
-                'generation_uniform_source' => $uniformSource,
-                'generation_uniform_design_id' => $uniformDesign?->id,
-            ]);
+        // Save preferences before preflight as before, but serialize every
+        // personal write with the irreversible account lifecycle. No external
+        // AI or filesystem work is performed while holding this lock.
+        [$playerProfile, $character] = DB::transaction(function () use ($user, $options, $requestedCharacter, $team, $uniformSource, $uniformDesign): array {
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $playerProfile = $lockedUser->playerProfile()->lockForUpdate()->first();
+            $character = array_merge((array) data_get($playerProfile?->extra, 'character', []), $requestedCharacter);
+            unset($character['with_team_logo'], $character['generation_logo_mode'], $character['generation_custom_logo_id']);
+            $character['attributes'] = PlayerCharacterAppearanceOptions::normalizeAttributes((array) ($character['attributes'] ?? []));
+            if ($playerProfile !== null) {
+                $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
+                $persistedCharacter = is_array($extra['character'] ?? null) ? $extra['character'] : [];
+                unset($persistedCharacter['with_team_logo'], $persistedCharacter['generation_logo_mode'], $persistedCharacter['generation_custom_logo_id']);
+                $extra['character'] = array_merge($persistedCharacter, $character, [
+                    'generation_team_id' => $team?->id,
+                    'generation_uniform_source' => $uniformSource,
+                    'generation_uniform_design_id' => $uniformDesign?->id,
+                ]);
 
-            $profileUpdates = ['extra' => $extra];
-            if (array_key_exists('height_cm', $options)) {
-                $profileUpdates['height_cm'] = $options['height_cm'];
-            }
-            if (array_key_exists('weight_kg', $options)) {
-                $profileUpdates['weight_kg'] = $options['weight_kg'];
-            }
-            if (array_key_exists('body_type', $options)) {
-                $profileUpdates['body_type'] = $options['body_type'];
+                $profileUpdates = ['extra' => $extra];
+                if (array_key_exists('height_cm', $options)) {
+                    $profileUpdates['height_cm'] = $options['height_cm'];
+                }
+                if (array_key_exists('weight_kg', $options)) {
+                    $profileUpdates['weight_kg'] = $options['weight_kg'];
+                }
+                if (array_key_exists('body_type', $options)) {
+                    $profileUpdates['body_type'] = $options['body_type'];
+                }
+
+                $playerProfile->forceFill($profileUpdates)->save();
+                return [$playerProfile->refresh(), $character];
             }
 
-            $playerProfile->forceFill($profileUpdates)->save();
-            $playerProfile->refresh();
-        }
+            return [null, $character];
+        });
 
         $references = $this->confirmedReferences($user);
         $effectiveSlots = array_fill_keys($references->keys()->all(), true);
@@ -487,19 +492,22 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
                 ->all();
             $payloadSnapshot['price_minor'] = $priceMinor;
 
-            $generation = PlayerCharacterGeneration::query()->create([
-                'public_id' => (string) Str::uuid(),
-                // References belong to the profile that initiated the request.
-                // Wallet canonicalization must not change that media owner.
-                'user_id' => $user->id,
-                'provider' => 'github_openai',
-                'status' => PlayerCharacterGenerationStatusEnum::PENDING,
-                'reference_media_ids' => $referenceMediaIds,
-                'payload_snapshot' => $payloadSnapshot,
-                'expires_at' => now()->addSeconds(
-                    max(300, (int) config('services.github_openai.generation_timeout_seconds', 1200)),
-                ),
-            ]);
+            $generation = DB::transaction(function () use ($user, $referenceMediaIds, $payloadSnapshot): PlayerCharacterGeneration {
+                User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                return PlayerCharacterGeneration::query()->create([
+                    'public_id' => (string) Str::uuid(),
+                    // References belong to the profile that initiated the request.
+                    // Wallet canonicalization must not change that media owner.
+                    'user_id' => $user->id,
+                    'provider' => 'github_openai',
+                    'status' => PlayerCharacterGenerationStatusEnum::PENDING,
+                    'reference_media_ids' => $referenceMediaIds,
+                    'payload_snapshot' => $payloadSnapshot,
+                    'expires_at' => now()->addSeconds(
+                        max(300, (int) config('services.github_openai.generation_timeout_seconds', 1200)),
+                    ),
+                ]);
+            });
 
             $generationPayload['generation_id'] = $generation->public_id;
         }
@@ -508,12 +516,13 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             $image = $this->ai->generatePlayerCharacter($generationPayload);
         } catch (AiServiceException $exception) {
             if ($generation !== null) {
-                $generation->forceFill([
-                    'status' => PlayerCharacterGenerationStatusEnum::FAILED,
+                PlayerCharacterGeneration::query()->whereKey($generation->id)
+                    ->whereIn('status', ['pending', 'processing'])->update([
+                    'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
                     'error_code' => $exception->errorCode,
                     'error_message' => $exception->getMessage(),
                     'failed_at' => now(),
-                ])->save();
+                ]);
             }
 
             if ($validatedFaceMediaIds === []) {
@@ -530,12 +539,13 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             // Never strand an unexpected provider/billing failure as "pending".
             // The billable gateway owns any compensating wallet refund.
             if ($generation !== null) {
-                $generation->forceFill([
-                    'status' => PlayerCharacterGenerationStatusEnum::FAILED,
+                PlayerCharacterGeneration::query()->whereKey($generation->id)
+                    ->whereIn('status', ['pending', 'processing'])->update([
+                    'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
                     'error_code' => 'generation_unexpected_error',
                     'error_message' => 'Генерация завершилась ошибкой. Попробуйте позже.',
                     'failed_at' => now(),
-                ])->save();
+                ]);
             }
 
             throw $exception;

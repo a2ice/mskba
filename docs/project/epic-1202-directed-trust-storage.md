@@ -15,7 +15,9 @@ Before activation:
 
 No active business behavior is delivered by this PR alone.
 
-The production AdminForceDeleteUserHandler rejects unknown references even if the FK would cascade. The explicit UserForceDeletionPreflight plan now classifies trust edges and dependent provenance as disposable social data, and allows only the verified SET NULL actor FK for provenance belonging to unrelated edges. Real handler tests cover both directions and unrelated-event retention/anonymization on SQLite and PostgreSQL CI; no changes to protected business references. Free-text reasons must not contain personal identifying information before activating writers.
+**04.12.2026 owner decision supersedes the physical deletion policy:** user-facing final deletion will anonymize the same User ID, preserving trust directions, events and actor references without activating any access. See [#1190 revised contract](../mskba_app/tasks/1190-user-deletion-lifecycle/description.md). The following description is historical and must not be used as the new deletion contract.
+
+Previously, the AdminForceDeleteUserHandler rejected unknown references even if the FK would cascade. The explicit UserForceDeletionPreflight plan now classifies trust edges and dependent provenance as disposable social data, and allows only the verified SET NULL actor FK for provenance belonging to unrelated edges. Real handler tests cover both directions and unrelated-event retention/anonymization on SQLite and PostgreSQL CI; no changes to protected business references. Free-text reasons must not contain personal identifying information before activating writers.
 
 ## Internal pair inspection and removal (next increment)
 

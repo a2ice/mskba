@@ -16,7 +16,7 @@ final class IdentityReferenceIntegrityTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'reference_fixture']);
         $ownerId = $owner->id;
-        $owner->forceDelete();
+        DB::table('users')->where('id', $owner->id)->delete();
 
         $this->expectException(QueryException::class);
         DB::table('contacts')->insert([

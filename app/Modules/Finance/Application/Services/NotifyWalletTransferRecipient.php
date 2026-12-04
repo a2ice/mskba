@@ -24,6 +24,13 @@ final readonly class NotifyWalletTransferRecipient
         WalletBalanceTypeEnum $balanceType,
     ): void {
         DB::transaction(function () use ($operation, $sender, $recipient, $amountMinor, $balanceType): void {
+            // Match transfer lock ordering: owner before operation. A replay
+            // may hold the recipient row while waiting for the operation.
+            $recipient = User::withTrashed()->whereKey($recipient->id)->lockForUpdate()->first();
+            if ($recipient === null || $recipient->isAnonymized() || $recipient->canonical_user_id !== null) {
+                return;
+            }
+
             // A shared lock serializes notification repair and concurrent replay.
             $locked = WalletOperation::query()->whereKey($operation->id)->lockForUpdate()->firstOrFail();
             $exists = UserNotification::query()
