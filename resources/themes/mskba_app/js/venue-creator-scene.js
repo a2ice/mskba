@@ -18,7 +18,6 @@ export function mountCourtScene(root, readConfig, isPinned) {
  renderer.domElement.setAttribute('aria-label','Интерактивная модель площадки. Стрелки поворачивают модель.');
  renderer.domElement.style.touchAction='pan-y';
  stage.prepend(renderer.domElement);
- fallback.hidden=true;
  const scene = new THREE.Scene();
  const camera=new THREE.OrthographicCamera(-24,24,14,-14,0.1,200);
  camera.position.set(33,25,30); camera.lookAt(0,0,0);
@@ -26,7 +25,9 @@ export function mountCourtScene(root, readConfig, isPinned) {
  orbit.target.set(0,1.3,0);
  orbit.enablePan=false; orbit.enableZoom=false; orbit.enableDamping=!reduce; orbit.dampingFactor=.085;
  orbit.update();
- orbit.minPolarAngle=orbit.getPolarAngle(); orbit.maxPolarAngle=orbit.getPolarAngle();
+ const startPolar=orbit.getPolarAngle();
+ let viewPolar=startPolar;
+ orbit.minPolarAngle=startPolar; orbit.maxPolarAngle=startPolar;
  orbit.saveState();
  let interacting=false, hovering=false, focused=false, lastTime=0;
  orbit.addEventListener('start',()=>{interacting=true;request();});
@@ -40,26 +41,48 @@ export function mountCourtScene(root, readConfig, isPinned) {
  const platform=new THREE.Group(); scene.add(platform);
  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.ShadowMaterial({opacity:.16}));
  shadow.rotation.x=-Math.PI/2; shadow.position.y=-1.85; shadow.receiveShadow=true; scene.add(shadow);
- let model=null, walls=[], frame=0, visible=true, disposed=false, animUntil=0, lastFit=0;
+ let model=null, walls=[], frame=0, visible=true, disposed=false, animUntil=0;
+ let bufferWidth=0,bufferHeight=0,bounds=null;
  const mat=(color,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const addBox=(g,w,h,d,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); a.position.set(x,y,z); a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
  const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
  const arc=(g,x,z,r,start,end,m)=>line(g,Array.from({length:65},(_,i)=>[x+Math.cos(start+(end-start)*i/64)*r,.042,z+Math.sin(start+(end-start)*i/64)*r]),m);
  const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set();model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());walls=[];};
  const surfaces={rubber:[0x365f68,0xd78b50],parquet:[0xc79561,0xaf6939],sports_pvc:[0x557ca0,0x446585],asphalt:[0x515b61,0x6a7378],concrete:[0x8d999c,0x6a7d85],acrylic:[0x4c7663,0xc17b4b],rubber_crumb:[0x80584c,0xb47552],other:[0x617580,0x9b775e]};
- // Bound the complete yaw envelope, rather than refitting each rotation.
- const fit=()=>{if(!model)return;const box=new THREE.Box3().setFromObject(model);const size=box.getSize(new THREE.Vector3()); const span=Math.hypot(size.x,size.z); const aspect=Math.max(.4,stage.clientWidth/Math.max(1,stage.clientHeight)); const h=Math.max(span*.52+size.y*1.1,span*1.08/aspect);camera.left=-h*aspect/2;camera.right=h*aspect/2;camera.top=h/2;camera.bottom=-h/2;camera.updateProjectionMatrix();renderer.setSize(stage.clientWidth,stage.clientHeight,false);};
+ // Keep the drawing buffer stable during scroll. Only a genuine width change
+ // reallocates it, and that resize is immediately followed by render in the same RAF.
+ const fit=()=>{
+  if(!bounds)return;
+  const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
+  const mobile=root.clientWidth<700;
+  const bw=Math.max(1,Math.min(1000,Math.round(root.clientWidth*(mobile?1:.6))));
+  const bh=Math.max(1,Math.round(bw/(mobile?1.5:2)));
+  if(bw!==bufferWidth||bh!==bufferHeight){
+   renderer.setSize(bw,bh,false);bufferWidth=bw;bufferHeight=bh;
+  }
+  const aspect=bufferWidth/bufferHeight;
+  const visibleHeight=Math.min(1,h/(w/aspect));
+  const span=Math.hypot(bounds.x,bounds.z);
+  const elevation=Math.max(0,Math.PI/2-viewPolar);
+  const vertical=span*Math.sin(elevation)+bounds.y*1.15;
+  const cameraHeight=Math.max(vertical*1.12/visibleHeight,span*1.08/aspect);
+  camera.left=-cameraHeight*aspect/2;camera.right=cameraHeight*aspect/2;
+  camera.top=cameraHeight/2;camera.bottom=-cameraHeight/2;camera.updateProjectionMatrix();
+ };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
   const auto=isPinned()&&!reduce&&!interacting&&!hovering&&!focused;
   const dt=lastTime?Math.min(50,t-lastTime):0;lastTime=t;
   if(auto&&dt){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dt*0.000075);camera.position.copy(orbit.target).add(p);}
+  orbit.minPolarAngle=viewPolar; orbit.maxPolarAngle=viewPolar;
   const changing=orbit.update(); const fade=animUntil>t&&!reduce;
   if(model){model.position.y=fade?-.14*Math.pow((animUntil-t)/220,2):0;}
   // Architectural cutaway: keep only walls facing away from the viewer.
   const c=camera.position.clone().sub(orbit.target);
   for(const w of walls)w.group.visible=c.dot(w.normal)<0;
+  fit();
   renderer.render(scene,camera);
+  fallback.hidden=true;
   if(changing||fade||auto)request();else lastTime=0;
  }
  function rebuild(){
@@ -116,10 +139,11 @@ export function mountCourtScene(root, readConfig, isPinned) {
   }
   if(lights){const lamp=mat(0xfff4d0,.3);lamp.emissive.set(0xffdca0);lamp.emissiveIntensity=.65;for(const s of [-1,1]){if(indoor){addBox(model,L*.65,.12,.2,0,5.6,s*W*.27,lamp);}else for(const a of [-1,1]){addBox(model,.12,5.2,.12,a*x*.8,2.6,s*(z+.55),metal);addBox(model,.65,.2,.3,a*x*.8,5.15,s*(z+.55),lamp);}}}
   if(bench){const wood=mat(0x9f7753);addBox(model,Math.min(3,L*.25),.12,.42,0,.49,z+.35,wood);for(const a of [-1,1])addBox(model,.1,.49,.32,a*.8,.245,z+.35,metal);}
-  fit();animUntil=performance.now()+220;request();
+  bounds=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  animUntil=performance.now()+220;request();
  }
  orbit.addEventListener('change',request);
- renderer.domElement.addEventListener('pointerenter',()=>{hovering=true;});
+ renderer.domElement.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')hovering=true;});
  renderer.domElement.addEventListener('pointerleave',()=>{hovering=false;request();});
  renderer.domElement.addEventListener('focus',()=>{focused=true;});
  renderer.domElement.addEventListener('blur',()=>{focused=false;request();});
@@ -132,13 +156,18 @@ export function mountCourtScene(root, readConfig, isPinned) {
  for(const type of ['pointerup','pointercancel','pointerleave'])renderer.domElement.addEventListener(type,()=>{touchStart=null;interacting=false;orbit.enabled=true;request();});
  // OrbitControls sets touch-action:none; restore vertical scrolling after construction.
  renderer.domElement.style.touchAction='pan-y';
- const ro=new ResizeObserver(()=>{fit();request();});ro.observe(stage);
- const io=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)request();else if(frame){cancelAnimationFrame(frame);frame=0;}});io.observe(stage);
+ const ro=new ResizeObserver(request);ro.observe(stage);
+ const io=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)request();else if(frame){cancelAnimationFrame(frame);frame=0;}});io.observe(root);
  const dispose=()=>{disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();shadow.geometry.dispose();shadow.material.dispose();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
  rebuild();status.textContent='Интерактивный предпросмотр';
- return {rebuild, request, dispose};
+ const setView=(progress,mobile)=>{
+  const p=Math.max(0,Math.min(1,progress));
+  viewPolar=mobile?THREE.MathUtils.lerp(startPolar,Math.PI/2-Math.PI/18,p):startPolar;
+  request();
+ };
+ return {rebuild, request, dispose, setView};
  }
  return null;
 }
