@@ -21,7 +21,7 @@ final class DeletedUserReadOnlyTest extends TestCase
             'system_role' => UserSystemRoleEnum::SUPERADMIN,
             'status' => UserStatusEnum::CONFIRMED,
         ]);
-        $target = User::factory()->create(['username' => 'deleted_view_fixture']);
+        $target = User::factory()->create(['username' => 'soft_deleted_view_fixture']);
         $target->createProfile(['first_name' => 'Тест']);
         $target->delete();
 
@@ -35,7 +35,7 @@ final class DeletedUserReadOnlyTest extends TestCase
         $html = view('filament.backoffice.deleted-user-summary', [
             'target' => $target->load('profile'),
         ])->render();
-        $this->assertStringContainsString('deleted_view_fixture', $html);
+        $this->assertStringContainsString('soft_deleted_view_fixture', $html);
         $this->assertStringContainsString('Тест', $html);
         $this->assertStringNotContainsString('wire:model', $html);
         $this->assertStringNotContainsString('mountAction', $html);

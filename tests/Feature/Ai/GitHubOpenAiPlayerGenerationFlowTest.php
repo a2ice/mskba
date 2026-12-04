@@ -183,6 +183,11 @@ final class GitHubOpenAiPlayerGenerationFlowTest extends TestCase
         $signedLogoUrl = (string) $manifest->json('team_logo_reference.url');
         $this->assertNotSame('', $signedLogoUrl);
         $this->get($signedLogoUrl)->assertOk()->assertHeader('Content-Type', 'image/webp');
+
+        // Existing signed URLs cannot expose generation inputs after deletion.
+        $user->delete();
+        $this->getJson((string) $manifestUrl)->assertStatus(410);
+        $this->get($signedLogoUrl)->assertStatus(410);
     }
 
     public function test_signed_runner_download_reads_custom_logo_from_personal_uniform_not_legacy_profile_collection(): void
