@@ -77,17 +77,24 @@ final class PlayerGenerationLogoController extends Controller
 
     public function destroy(Request $request, Media $media): JsonResponse
     {
-        abort_unless($this->owned($request)->whereKey($media->id)->exists(), 404);
-        abort_if(PlayerCharacterGeneration::query()
-            ->whereIn('user_id', $request->user()->identityIds())
-            ->whereIn('status', [
-                PlayerCharacterGenerationStatusEnum::PENDING->value,
-                PlayerCharacterGenerationStatusEnum::PROCESSING->value,
-            ])->where('expires_at', '>', now())
-            ->where('reference_media_ids->team_logo', $media->id)->exists(),
-            409, 'Логотип используется текущей генерацией.');
-        $disk = $media->disk; $path = $media->path;
-        $media->delete(); Storage::disk($disk)->delete($path);
+        DB::transaction(function () use ($request, $media): void {
+            $actor = $request->user()->canonical();
+            $ids = array_unique([$actor->id, $media->mediable_id]);
+            $users = User::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            abort_unless($users->count() === count($ids), 404);
+            $locked = $this->owned($request)->whereKey($media->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $locked->mediable_id === (int) $media->mediable_id, 404);
+            abort_if(PlayerCharacterGeneration::query()
+                ->whereIn('user_id', $request->user()->identityIds())
+                ->whereIn('status', [
+                    PlayerCharacterGenerationStatusEnum::PENDING->value,
+                    PlayerCharacterGenerationStatusEnum::PROCESSING->value,
+                ])->where('expires_at', '>', now())
+                ->where('reference_media_ids->team_logo', $locked->id)->exists(),
+                409, 'Логотип используется текущей генерацией.');
+            $locked->delete();
+            DB::afterCommit(static fn () => Storage::disk($locked->disk)->delete($locked->path));
+        });
         return response()->json(['message' => 'Логотип удалён.']);
     }
 

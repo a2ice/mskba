@@ -129,6 +129,11 @@ final class EntityBannerManager
     public function remove(Model $entity): void
     {
         DB::transaction(function () use ($entity): void {
+            if ($entity instanceof Profile) {
+                User::query()->whereKey($entity->user_id)->lockForUpdate()->firstOrFail();
+                $entity->newQuery()->whereKey($entity->getKey())
+                    ->where('user_id', $entity->user_id)->lockForUpdate()->firstOrFail();
+            }
             $banner = $entity->banner()->lockForUpdate()->first();
             if ($banner === null) {
                 return;

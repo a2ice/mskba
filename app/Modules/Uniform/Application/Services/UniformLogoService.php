@@ -65,9 +65,28 @@ final class UniformLogoService
 
     public function remove(UniformDesign $design): void
     {
+        if ($design->team_id !== null) {
+            $this->removeLocked($design);
+            return;
+        }
+
+        DB::transaction(function () use ($design): void {
+            User::query()->whereKey($design->user_id)->lockForUpdate()->firstOrFail();
+            $locked = UniformDesign::query()->whereKey($design->id)->whereNull('team_id')
+                ->where('user_id', $design->user_id)->lockForUpdate()->firstOrFail();
+            $this->removeLocked($locked);
+        });
+    }
+
+    private function removeLocked(UniformDesign $design): void
+    {
         foreach ($design->customLogo()->get() as $logo) {
             $logo->forceDelete();
-            Storage::disk($logo->disk)->delete($logo->path);
+            if (DB::transactionLevel() > 0) {
+                DB::afterCommit(static fn () => Storage::disk($logo->disk)->delete($logo->path));
+            } else {
+                Storage::disk($logo->disk)->delete($logo->path);
+            }
         }
     }
 }

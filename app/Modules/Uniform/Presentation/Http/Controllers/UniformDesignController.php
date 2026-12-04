@@ -111,8 +111,13 @@ final class UniformDesignController extends Controller
     public function destroy(Request $request, UniformDesign $design, UniformLogoService $logos): JsonResponse
     {
         $this->authorizeOwner($request, $design);
-        $logos->remove($design);
-        $design->delete();
+        DB::transaction(function () use ($request, $design, $logos): void {
+            User::query()->whereKey($request->user()->canonical()->id)->lockForUpdate()->firstOrFail();
+            $locked = UniformDesign::query()->whereKey($design->id)->whereNull('team_id')->lockForUpdate()->firstOrFail();
+            $this->authorizeOwner($request, $locked);
+            $logos->remove($locked);
+            $locked->delete();
+        });
 
         return $this->json(['message' => 'Форма удалена.']);
     }

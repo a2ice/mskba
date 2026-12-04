@@ -37,6 +37,8 @@ final class DeletedUserMediaWriteGuardTest extends TestCase
                 'x' => 0, 'y' => 0.15, 'width' => 1, 'height' => 0.444444,
             ]),
             fn () => app(ActivateProfileAvatarHandler::class)->handle($profile, $avatar->id),
+            fn () => app(\App\Modules\Identity\Application\UseCases\DeleteProfileAvatarHandler::class)->handle($profile, $avatar->id),
+            fn () => app(EntityBannerManager::class)->remove($profile),
         ] as $attempt) {
             try {
                 $attempt();
