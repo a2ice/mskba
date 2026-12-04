@@ -162,9 +162,9 @@ export function mountCourtScene(root, readConfig, isPinned) {
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
  rebuild();status.textContent='Интерактивный предпросмотр';
- const setView=(progress,mobile)=>{
+ const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
-  viewPolar=mobile?THREE.MathUtils.lerp(startPolar,Math.PI/2-Math.PI/18,p):startPolar;
+  viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-Math.PI/18,p);
   request();
  };
  return {rebuild, request, dispose, setView};
