@@ -195,7 +195,7 @@ function mountVenueCreator(root) {
     function layout(){
         scrollFrame=0;
         const visibleHeader=studio ? (document.querySelector('[data-studio-header]')?.offsetHeight||0) : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-sticky-offset'))||0);
-        const heroRect=hero.getBoundingClientRect(), narrow=root.clientWidth<700;
+        const heroRect=hero.getBoundingClientRect(), narrow=matchMedia('(max-width:699px)').matches;
         const slot=root.querySelector('[data-mobile-scene-slot]');
         const anchor=narrow&&slot ? slot.getBoundingClientRect() : null;
         // The mobile slot uses svh, not innerHeight, so Safari's toolbar cannot change the scroll range.
