@@ -1,8 +1,12 @@
 @php
-    $initialCourts = $initialCourts ?? old('initial_courts', [[
-        'name' => 'Игровая зона 1', 'environment' => '',
-        'hoops_count' => 2, 'surface_type' => null, 'amenity_ids' => [],
-    ]]);
+    $courtDefaults = [
+        'name' => 'Игровая зона 1',
+        'environment' => ($useWizard ?? false) ? 'indoor' : '',
+        'hoops_count' => 2,
+        'surface_type' => ($useWizard ?? false) ? \App\Modules\Venue\Domain\Enums\VenueSurfaceTypeEnum::PARQUET->value : null,
+        'amenity_ids' => [],
+    ];
+    $initialCourts = $initialCourts ?? old('initial_courts', [$courtDefaults]);
     $courtAmenities = $courtAmenities ?? \App\Modules\Venue\Domain\Models\Amenity::query()
         ->where('scope', 'court')->where('is_active', true)->orderBy('sort_order')->get();
 
@@ -16,7 +20,7 @@
         @endforeach
     </div>
     <template data-court-template>
-        @include('venues.partials.initial-court-row', ['index' => '__IDX__', 'court' => [], 'courtAmenities' => $courtAmenities])
+        @include('venues.partials.initial-court-row', ['index' => '__IDX__', 'court' => ($useWizard ?? false) ? $courtDefaults : [], 'courtAmenities' => $courtAmenities])
     </template>
     <button type="button" class="venue-court-creator__add" data-court-add>Добавить зал / корт</button>
     @error('initial_courts')<p role="alert">{{ $message }}</p>@enderror
