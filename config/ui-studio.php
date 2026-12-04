@@ -9,6 +9,26 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'venue-creator' => [
+            'title' => 'Площадки — добавление площадки',
+            'issue' => 1245,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/venue-creator.blade.php',
+                'resources/themes/mskba_app/views/pages/venues/partials/creator-landing.blade.php',
+                'resources/themes/mskba_app/views/pages/venues/partials/create-form.blade.php',
+                'resources/views/venues/partials/initial-courts.blade.php',
+                'resources/views/venues/partials/initial-court-row.blade.php',
+                'resources/views/venues/partials/initial-court-shared-amenities.blade.php',
+                'resources/themes/mskba_app/css/venue-creator.css',
+                'resources/themes/mskba_app/js/venue-creator.js',
+                'resources/themes/mskba_app/js/venue-creator-scene.js',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Уличный корт', 'indoor' => 'Крытый зал', 'half' => 'Одно кольцо'],
+        ],
         'catalog-active-filters' => [
             'title' => 'Каталоги — активные фильтры',
             'issue' => 1236,

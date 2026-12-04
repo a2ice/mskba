@@ -44,6 +44,21 @@ final class UiStudioAccessTest extends TestCase
             ->assertStatus(409);
     }
 
+    public function test_venue_creator_fixture_renders_without_product_database(): void
+    {
+        $this->enableStudio();
+        $this->withoutVite();
+
+        $this->withBasicAuth('reviewer', 'fixture-secret')
+            ->get('http://ui.mskba.test/uikit/venue-creator?embed=1&theme=court_day&width=390&state=half')
+            ->assertOk()
+            ->assertSee('data-venue-wizard', false)
+            ->assertSee('data-venue-studio', false)
+            ->assertSee('data-court-dimensions', false)
+            ->assertSee('data-wizard-review', false)
+            ->assertSee('data-stage', false);
+    }
+
     private function enableStudio(): void
     {
         $this->app->instance('env', 'ui-studio');

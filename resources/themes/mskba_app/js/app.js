@@ -96,6 +96,10 @@ import '../css/player-generation-options.css';
 import './venue-create-validation.js';
 import './balance-topup.js';
 import './venue-create-name.js';
+// Page-only wizard and lazy Three.js scene; the wallet dialog retains its form.
+if (document.querySelector('[data-venue-landing]')) {
+    import('./venue-creator.js').catch(() => { /* Keep the native form available if assets fail. */ });
+}
 // Reuse the production location suggestion and reverse-geolocation adapter.
 import '../../mskba_dark/js/features/address-suggest.js';
 import '../css/player-profile-workspace.css';
