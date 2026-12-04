@@ -79,44 +79,6 @@
             @endauth
         </div>
 
-        <details class="app-header-mobile" data-app-mobile-nav>
-            <summary class="icon-button app-header-mobile-toggle" aria-label="Главное меню">
-                <span class="app-header-bars" aria-hidden="true"></span>
-            </summary>
-            <nav class="app-header-mobile-panel" aria-label="Основная мобильная навигация">
-                @foreach ($items as $item)
-                    @continue(! $item['visible'])
-                    @php
-                        $children = array_values(array_filter($item['children'] ?? [], fn (array $child): bool => $child['visible'] ?? false));
-                    @endphp
-                    @if ($children !== [])
-                        <details class="app-header-mobile-group">
-                            <summary @class(['app-header-mobile-link', 'is-active' => $item['active']])>
-                                {{ $item['label'] }}
-                                <svg aria-hidden="true"><use href="#chevron-down"/></svg>
-                            </summary>
-                            <div class="app-header-mobile-children">
-                                @if ($item['url'])
-                                    <a href="{{ $item['url'] }}">Все {{ mb_strtolower($item['label']) }}</a>
-                                @endif
-                                @foreach ($children as $child)
-                                    <a href="{{ $child['url'] }}" @if ($child['active']) aria-current="page" @endif>{{ $child['label'] }}</a>
-                                @endforeach
-                            </div>
-                        </details>
-                    @elseif ($item['url'])
-                        <a class="app-header-mobile-link" href="{{ $item['url'] }}" @if ($item['active']) aria-current="page" @endif>{{ $item['label'] }}</a>
-                    @endif
-                @endforeach
-                <div class="app-header-mobile-account">
-                    @auth
-                        <a href="{{ $headerNeedsPrivacySetup ? route('account.privacy.distribution') : route('account') }}"><svg aria-hidden="true"><use href="#user"/></svg> {{ $headerNeedsPrivacySetup ? 'Завершить регистрацию' : 'Личный кабинет' }}</a>
-                        <a href="{{ route('account.notifications') }}"><svg aria-hidden="true"><use href="#message"/></svg> Сообщения</a>
-                    @else
-                        <a href="{{ route('login') }}" data-auth-trigger><svg aria-hidden="true"><use href="#user"/></svg> Войти в аккаунт</a>
-                    @endauth
-                </div>
-            </nav>
-        </details>
+
     </div>
 </header>
