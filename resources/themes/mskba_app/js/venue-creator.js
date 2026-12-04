@@ -1,4 +1,5 @@
 import '../css/venue-creator.css';
+import { resolveVenueDock } from './venue-creator-scroll.js';
 
 function mountVenueCreator(root) {
     const form = root.querySelector('[data-venue-wizard]');
@@ -16,11 +17,12 @@ function mountVenueCreator(root) {
     const sceneSummary = root.querySelector('[data-scene-summary]');
     const dockSummary = root.querySelector('[data-dock-summary]');
     const sticky = root.querySelector('[data-scene-sticky]');
+    const heroSummary = sceneName.closest('.venue-landing__summary');
     const hero = root.querySelector('.venue-landing__hero');
     const list = form.querySelector('[data-court-list]');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let step = 0, furthest = 0, row = null, scene = null, lastGeometry = '', timer, scrollFrame = 0;
-    let pinned = false, viewProgress = 0, viewMobile = false;
+    let pinned = false, viewProgress = 0;
 
     const rows = () => [...list.querySelectorAll('[data-court-entry]')];
     const get = (name, context = form) => context.querySelector('[name="'+name+'"]');
@@ -75,6 +77,7 @@ function mountVenueCreator(root) {
         const d=dimensions(entry);
         sceneSummary.textContent=[courtField('environment',entry)?.value?selected(courtField('environment',entry)):'Тип не указан',value(courtField('hoops_count',entry))==='1'?'1 кольцо':'2 кольца',d.valid?d.L+' × '+d.W+' м':'Размеры не указаны',selected(courtField('surface_type',entry))].filter(Boolean).join(' · ');
         if(dockSummary){dockSummary.querySelector('strong').textContent=sceneName.textContent;dockSummary.querySelector('span').textContent=sceneSummary.textContent;}
+        scheduleLayout();
         rows().forEach(e=>{
             e.classList.toggle('is-preview-active',e===entry);
             const button=e.querySelector('[data-preview-court]');
@@ -144,7 +147,7 @@ function mountVenueCreator(root) {
             const entry=invalid.closest('[data-court-entry]');entry.querySelector('[data-court-dimensions]').value='custom';syncDimensions(entry);
         }
         invalid.reportValidity();
-        invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'center',behavior:reduced.matches?'auto':'smooth'});
+        invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
         return false;
     }
     function advance(){if(validate(step)&&step<3)show(step+1,true);}
@@ -198,44 +201,55 @@ function mountVenueCreator(root) {
         const heroRect=hero.getBoundingClientRect(), narrow=matchMedia('(max-width:699px)').matches;
         const slot=root.querySelector('[data-mobile-scene-slot]');
         const anchor=narrow&&slot ? slot.getBoundingClientRect() : null;
-        // The mobile slot uses svh, not innerHeight, so Safari's toolbar cannot change the scroll range.
+        const rootRect=root.getBoundingClientRect();
+        const summaryRect=heroSummary.getBoundingClientRect();
+        // Keep the original summary in normal flow as a sizing/accessibility reference.
+        root.style.setProperty('--vc-summary-left',anchor?(summaryRect.left-rootRect.left)+'px':'15%');
+        root.style.setProperty('--vc-summary-width',anchor?summaryRect.width+'px':'70%');
+        const summaryHeight=dockSummary.offsetHeight+8;
         const startHeight=anchor ? Math.max(1,anchor.height) : Math.min(400,Math.max(270,heroRect.height));
-        const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(startHeight*.75,innerHeight*.28));
-        const offset=visibleHeader;
-        const range=Math.max(1,anchor ? anchor.top-heroRect.top : heroRect.height-dockHeight);
-        const progress=Math.max(0,Math.min(1,(offset-heroRect.top)/range));
-        const p=reduced.matches?(progress>=1?1:0):progress;
+        const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(170,startHeight*.48,innerHeight*.23));
+        const offset=visibleHeader+12;
         const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
         const keyboard=narrow&&editable&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
-        const dock=keyboard?Math.min(90,dockHeight):dockHeight;
-        const height=startHeight+(dock-startHeight)*p;
+        const initialTop=anchor?anchor.top-heroRect.top:Math.max(0,(heroRect.height-startHeight)/2);
+        // Final docking is based on the bottom of the complete preview, not on
+        // the earlier point when the original model alone reaches the header.
+        const endBottom=anchor?initialTop+startHeight+summaryHeight:heroRect.height-16;
+        const {progress,p,trackTop,modelHeight,groupHeight}=resolveVenueDock({
+            heroTop:heroRect.top,initialTop,initialHeight:startHeight,dockHeight,summaryHeight,endBottom,offset,reducedMotion:reduced.matches
+        });
         const widthStart=narrow?100:60, widthEnd=narrow?100:51;
         const width=widthStart+(widthEnd-widthStart)*p;
         const leftStart=narrow?0:40, leftEnd=(100-widthEnd)/2;
         const left=leftStart+(leftEnd-leftStart)*p;
-        if(anchor)root.style.setProperty('--vc-track-top',(anchor.top-root.getBoundingClientRect().top)+'px');
-        pinned=progress>=.995&&!keyboard;
-        viewProgress=p; viewMobile=narrow;
-        root.style.setProperty('--vc-height',height+'px');
-        root.style.setProperty('--vc-model-height',(height+(keyboard||narrow?0:p*dock*.16))+'px');
+        const summaryVisibility=anchor?1:Math.max(0,(p-.6)/.4);
+        pinned=progress>=1&&!keyboard;
+        viewProgress=p;
+        root.style.setProperty('--vc-track-top',(heroRect.top-rootRect.top+trackTop)+'px');
+        root.style.setProperty('--vc-height',modelHeight+'px');
+        root.style.setProperty('--vc-model-height',modelHeight+'px');
+        root.style.setProperty('--vc-group-height',groupHeight+'px');
+        root.style.setProperty('--vc-summary-opacity',String(summaryVisibility));
         root.style.setProperty('--vc-width',width+'%');
         root.style.setProperty('--vc-left',left+'%');
-        root.style.setProperty('--vc-dock-height',dock+'px');
+        root.style.setProperty('--vc-dock-height',keyboard?'0px':(dockHeight+summaryHeight)+'px');
         root.style.setProperty('--vc-glow',String(p));
         root.style.setProperty('--vc-dock-top',offset+'px');
         root.classList.toggle('is-scene-docked',pinned);
-        scene?.setView(viewProgress,viewMobile);
+        root.classList.toggle('is-scene-unpinned',Boolean(keyboard));
+        scene?.setView(viewProgress);
     }
     function scheduleLayout(){if(!scrollFrame)scrollFrame=requestAnimationFrame(layout);}
     window.addEventListener('scroll',scheduleLayout,{passive:true});
     window.addEventListener('resize',scheduleLayout,{passive:true});
     window.addEventListener('mskba:header-visibility',scheduleLayout);
     window.visualViewport?.addEventListener('resize',scheduleLayout,{passive:true});
-    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);
+    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);ro.observe(dockSummary);
     refreshRows();show(0);layout();
     import('./venue-creator-scene.js').then(({mountCourtScene})=>{
         scene=mountCourtScene(root,config,()=>pinned);
-        lastGeometry=JSON.stringify(config());scene?.setView(viewProgress,viewMobile);
+        lastGeometry=JSON.stringify(config());scene?.setView(viewProgress);
     }).catch(()=>{root.querySelector('[data-scene-status]').textContent='3D недоступно; показана схема площадки.';});
     if(studio){
         const address=form.querySelector('[data-address-suggest-input]');
