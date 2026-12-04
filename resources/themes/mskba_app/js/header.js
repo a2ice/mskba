@@ -46,6 +46,7 @@ const siteHeader = document.querySelector('[data-app-header]');
 if (siteHeader) {
     const contextBar = document.querySelector('[data-app-context-bar]');
     const DIRECTION_THRESHOLD_PX = 6;
+    const mobileTopOnly = window.matchMedia?.('(max-width: 767px)');
     const pinControl = contextBar?.querySelector('[data-app-header-pin]');
     // Never lock the header when its unlock control is temporarily hidden.
     const pinButton = pinControl?.hidden ? null : pinControl;
@@ -76,9 +77,8 @@ if (siteHeader) {
         pinButton.title = label;
     };
 
-    const updateOffsets = (visible) => {
+    const updateOffsets = (visible, visibleHeight = visible ? headerHeight : 0) => {
         const root = document.documentElement;
-        const visibleHeight = visible ? headerHeight : 0;
         const stickyOffset = visibleHeight + contextHeight;
         const state = `${visibleHeight}:${contextHeight}`;
 
@@ -93,6 +93,14 @@ if (siteHeader) {
     };
 
     const updateVisibility = () => {
+        // On narrow screens the upper bar is ordinary document content.
+        // Report its actually visible remainder, not the last scroll direction.
+        if (mobileTopOnly?.matches) {
+            siteHeader.classList.toggle('is-scroll-revealed', false);
+            const visibleHeight = Math.max(0, Math.min(headerHeight, Math.ceil(siteHeader.getBoundingClientRect().bottom)));
+            updateOffsets(visibleHeight > 0, visibleHeight);
+            return;
+        }
         // Do not revoke the revealed/sticky state at scrollY <= headerHeight.
         // At that boundary sticky naturally rejoins the in-flow header at y=0.
         // Switching the class off there causes the visible 80px jump on scroll-up.
@@ -167,6 +175,7 @@ if (siteHeader) {
         window.requestAnimationFrame(updateVisibility);
     }, { signal });
     window.addEventListener('resize', updateDimensions, { passive: true, signal });
+    mobileTopOnly?.addEventListener?.('change', updateDimensions, { signal });
 
     if ('ResizeObserver' in window) {
         const observer = new ResizeObserver(updateDimensions);
