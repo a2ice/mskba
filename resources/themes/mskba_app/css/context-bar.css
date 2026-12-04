@@ -14,6 +14,11 @@ html:has(.app-context-bar) {
     backdrop-filter: blur(12px) saturate(1.15);
     border-bottom: 1px solid var(--line);
 }
+/* On mobile the contextual row naturally follows the primary row, then sticks.
+   Do not animate its top independently of the visible primary header. */
+@media (max-width: 767px) {
+    .app-context-bar { top: 0; transition: none; }
+}
 .app-context-bar__inner {
     display: flex;
     align-items: center;
