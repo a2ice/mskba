@@ -14,6 +14,11 @@
     $categoryToolbarSearch = ['form' => 'teams-category-filter-desktop', 'name' => 'q', 'value' => $filters['q'], 'placeholder' => 'Название команды', 'label' => 'Поиск команд'];
     $categoryVisibleCount = $teams->count();
     $categoryResultTotal = $teams->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
+        ->flag('hiring', $filters['hiring'] ?? false, 'Идёт набор')
+        ->choice('sport_type', $filters['sport_type'] ?? null, \App\Modules\Team\Domain\Enums\TeamSportTypeEnum::cases(), fn ($type) => $type->value, fn ($type) => $type->label())
+        ->one('member_count', $filters['member_count'] ?? null, ['small'=>'До 5 участников', 'medium'=>'6–10 участников', 'large'=>'От 11 участников'][$filters['member_count'] ?? ''] ?? null);
 @endphp
 @extends('theme::layouts.category')
 

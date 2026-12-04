@@ -47,7 +47,8 @@ final class PageBuilderFaqDialogTest extends TestCase
 
         $html = (string) $response->getContent();
         $this->assertSame(1, substr_count($html, 'data-context-help-dialog'));
-        $this->assertStringNotContainsString('data-app-context-actions', $html);
+        $this->assertStringContainsString('data-app-context-actions', $html);
+        $this->assertStringContainsString('data-context-help ', $html);
     }
 
     public function test_faq_attributes_are_preserved_but_inline_handlers_stay_forbidden(): void

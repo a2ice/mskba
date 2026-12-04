@@ -17,6 +17,10 @@
     $categoryToolbarSearch = ['form' => 'leagues-category-filter-desktop', 'name' => 'q', 'value' => $filters['q'] ?? '', 'placeholder' => 'Название лиги', 'label' => 'Поиск лиг', 'maxlength' => 120];
     $categoryVisibleCount = $leagues->count();
     $categoryResultTotal = $leagues->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
+        ->one('status', $filters['status'] ?? null, ['active'=>'Действующие', 'archived'=>'Архивные'][$filters['status'] ?? ''] ?? null)
+        ->choice('season', $filters['season'] ?? null, $seasons, fn ($season) => $season->id, fn ($season) => $season->league->name.' — '.$season->name);
 @endphp
 @extends('theme::layouts.category')
 

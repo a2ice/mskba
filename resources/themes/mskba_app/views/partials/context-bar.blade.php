@@ -3,9 +3,7 @@
         && auth()->user()->canonical()->status === \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED;
     $isHomePage = request()->routeIs('welcome', 'home', 'homepage.original');
 @endphp
-{{-- Home keeps its clean header for guests and confirmed users. Only an
-     unconfirmed member gets the minimal contextual Actions bar there. --}}
-@if (! $isHomePage || $accountIsUnconfirmed)
+{{-- The lower bar is the persistent navigation entry on every page, including home. --}}
     @php
         $trail = $isHomePage ? [] : app(\App\Presentation\Breadcrumbs\BreadcrumbsResolver::class)->resolve($title ?? null, $breadcrumbs ?? null);
         $contextItems = $isHomePage ? [] : app(\App\Presentation\Navigation\ContextSubmenuResolver::class)->resolve();
@@ -85,41 +83,31 @@
                 </button>
                 @endunless
                 <details class="app-context-actions" data-app-context-actions>
-                    <summary class="app-context-quick app-context-actions__trigger" aria-label="Действия">
+                    <summary class="app-context-quick app-context-actions__trigger" aria-label="Меню">
                         <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
                              stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 6h16M4 12h16M4 18h16"/>
                         </svg>
-                        <span class="app-context-quick__label">Действия</span>
+                        <span class="app-context-quick__label">Меню</span>
                         @if ($showAccountConfirmation)
                             <span class="app-context-actions__attention" aria-hidden="true"></span>
                         @endif
                     </summary>
-                    <div class="app-context-actions__menu" aria-label="Контекстные действия">
-                        @if ($contextItems !== [])
-                            @include('theme::partials.context-actions-items', ['items' => $contextItems])
-                            <div class="app-context-actions__separator" role="separator"></div>
-                        @endif
-                        @if ($showAccountConfirmation)
-                            <a class="app-context-actions__verify" href="{{ route('account.confirmation') }}"
-                               aria-label="Подтвердить аккаунт">
-                                <span class="app-context-actions__attention" aria-hidden="true"></span>
-                                Подтвердить акк...
-                            </a>
-                            <div class="app-context-actions__separator" role="separator"></div>
-                        @endif
-                        <button type="button" data-app-context-share>Поделиться</button>
-                        <button type="button" data-context-help data-help-context="{{ app(\App\Presentation\Navigation\FaqContextResolver::class)->context() }}">Помощь</button>
-                    </div>
+                    @include('navigation.mskba-unified-menu', [
+                        'items' => app(\App\Presentation\Navigation\MenuResolver::class)->resolve('main'),
+                        'menuAuthenticated' => auth()->check(),
+                        'menuNeedsPrivacySetup' => auth()->check() && app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup(auth()->user()),
+                        'menuAccountUrl' => auth()->check() && app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup(auth()->user()) ? route('account.privacy.distribution') : route('account'),
+                        'menuMessagesUrl' => route('account.notifications'),
+                        'menuLoginUrl' => route('login'),
+                        'contextItems' => $contextItems,
+                        'showAccountConfirmation' => $showAccountConfirmation,
+                        'confirmationUrl' => route('account.confirmation'),
+                        'showShare' => ! request()->routeIs('venues') && (! $isHomePage || $accountIsUnconfirmed),
+                        'helpContext' => app(\App\Presentation\Navigation\FaqContextResolver::class)->context(),
+                    ])
                 </details>
-                <button type="button" class="app-context-quick app-context-header-pin"
-                        data-app-header-pin aria-pressed="false"
-                        aria-label="Показать и закрепить шапку" title="Показать и закрепить шапку">
-                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"
-                         stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="m6 9 6 6 6-6"/>
-                    </svg>
-                </button>
+
             </div>
             <span class="app-context-bar__status" role="status" aria-live="polite" data-app-context-status></span>
         </div>
@@ -129,4 +117,3 @@
             'accountConfirmationGuideHtml' => app(\App\Modules\Content\Application\Services\WelcomeAccountConfirmationGuide::class)->html(),
         ])
     @endif
-@endif

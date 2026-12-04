@@ -16,6 +16,14 @@
     $categoryToolbarSearch = ['form' => 'events-category-filter-desktop', 'name' => 'q', 'value' => $search, 'placeholder' => 'Название, описание, площадка', 'label' => 'Поиск мероприятий', 'maxlength' => 100];
     $categoryVisibleCount = $events->count();
     $categoryResultTotal = $events->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->except(['has_mini_games']));
+    $categoryActiveFilters
+        ->choice('type', $typeFilter, $types, fn ($type) => $type->value, fn ($type) => $type->label())
+        ->text('q', $search, 'Поиск: ')
+        ->choice('venue_id', $venueId, $filterVenues, fn ($venue) => $venue->id, fn ($venue) => $venue->name)
+        ->one('status', $statusFilter === 'not_cancelled' ? null : $statusFilter, ['all'=>'Все статусы', 'cancelled'=>'Отменённые'][$statusFilter] ?? null)
+        ->one('outcome', $showOutcome ? $outcome : null, ['completed'=>'Завершённые', 'cancelled'=>'Отменённые', 'unmarked'=>'Без результата'][$outcome ?? ''] ?? null)
+        ->group('period', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);
 @endphp
 @extends('theme::layouts.category')
 

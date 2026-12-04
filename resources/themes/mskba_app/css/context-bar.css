@@ -5,14 +5,19 @@ html:has(.app-context-bar) {
 }
 .app-context-bar {
     position: sticky;
-    top: var(--app-visible-header-height, var(--header-height));
+    top: 0;
     z-index: 19;
-    transition: top .28s cubic-bezier(.22, .61, .36, 1);
+    transition: none;
     /* Keep the page visible through the sticky breadcrumb row while scrolling. */
     background: color-mix(in srgb, var(--surface) 84%, transparent);
     -webkit-backdrop-filter: blur(12px) saturate(1.15);
     backdrop-filter: blur(12px) saturate(1.15);
     border-bottom: 1px solid var(--line);
+}
+/* On mobile the contextual row naturally follows the primary row, then sticks.
+   Do not animate its top independently of the visible primary header. */
+@media (max-width: 767px) {
+    .app-context-bar { top: 0; transition: none; }
 }
 .app-context-bar__inner {
     display: flex;
@@ -70,6 +75,8 @@ html:has(.app-context-bar) {
 /* Explicit pin next to the Actions menu: compact, always available on touch and
    desktop. The chevron rotates when sticky primary navigation is locked open. */
 .app-context-header-pin.app-context-quick { justify-content: center; padding: 0; }
+/* Temporarily unavailable; keep the pin mechanism for later. */
+.app-context-header-pin[hidden] { display: none; }
 .app-context-header-pin.app-context-quick:is(:hover,:focus-visible) {
     width: 44px;
     max-width: 44px;
@@ -357,3 +364,95 @@ html:has(.app-context-bar) {
 .app-account-confirm-dialog__body a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .app-account-confirm-dialog__footer{justify-content:flex-end;border-top:1px solid var(--line)}
 @media(prefers-reduced-motion:reduce){.app-context-actions__attention{animation:none}}
+
+/* Unified right-hand dropdown. The navigation scrolls independently of the
+   action strip. Scope all styles so message-thread action menus are untouched. */
+.app-context-actions > .app-unified-menu {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: min(340px, calc(100vw - 32px));
+    min-width: 0;
+    --unified-menu-max-height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 124px) - 16px - env(safe-area-inset-bottom, 0px))));
+    height: auto;
+    max-height: var(--unified-menu-max-height);
+    overflow: hidden;
+    padding: 0;
+}
+.app-context-actions:not([open]) > .app-unified-menu { display: none; }
+.app-unified-menu__navigation {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    background: var(--surface);
+    min-height: 0;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    padding: 8px;
+}
+html[data-appearance-mode="light"] .app-unified-menu__navigation { background: #fff; }
+.app-unified-menu__navigation .app-header-mobile-link,
+.app-unified-menu__navigation .app-header-mobile-account a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    list-style: none;
+}
+.app-unified-menu__navigation .app-header-mobile-link.is-active,
+.app-unified-menu__navigation a[aria-current="page"] {
+    background: var(--subtle-accent-bg);
+    color: var(--accent);
+}
+.app-unified-menu__navigation .app-header-mobile-link svg,
+.app-unified-menu__navigation .app-header-mobile-account svg {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+}
+.app-unified-menu__navigation .app-header-mobile-group[open] > summary svg { transform: rotate(180deg); }
+.app-unified-menu__navigation .app-header-mobile-children { padding: 0 0 6px 12px; }
+.app-unified-menu__navigation .app-header-mobile-children a { font-size: 13px; font-weight: 500; }
+.app-unified-menu__navigation .app-header-mobile-account { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.app-unified-menu__navigation .app-header-mobile-account a { justify-content: flex-start; }
+.app-unified-menu__actions {
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: space-around;
+    align-items: center;
+    gap: 8px;
+    min-height: 0;
+    max-height: max(61px, calc(var(--unified-menu-max-height) / 2));
+    padding: 8px;
+    border-top: 1px solid var(--line);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.app-unified-menu__actions .app-unified-menu__icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.app-unified-menu__icon > svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.app-unified-menu__icon > .app-context-actions__attention { position: absolute; top: 5px; right: 5px; }
+.app-unified-menu__sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app-unified-menu__actions .app-context-actions__nested[open] { flex-basis: 100%; }
+.app-unified-menu__actions .app-context-actions__nested-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
+@media (max-width: 768px) {
+    .app-context-actions > .app-unified-menu {
+        --unified-menu-max-height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 108px) - 106px - env(safe-area-inset-bottom, 0px))));
+    }
+}

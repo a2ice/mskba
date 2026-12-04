@@ -32,6 +32,12 @@ final class ShowCreationPageAccess
 
         $user = $request->user()?->canonical();
         $requirements = [];
+        if ($user === null && $request->routeIs('venues.create')
+            && app(ThemeResolver::class)->active() === 'mskba_app') {
+            // The new wizard defers authentication to its final confirmation.
+            // POST /venues retains its existing auth middleware.
+            return $next($request);
+        }
         if ($user === null) {
             // Keep the exact local destination, including wizard/booking parameters.
             $request->session()->put('url.intended', $request->getSchemeAndHttpHost().$request->getRequestUri());

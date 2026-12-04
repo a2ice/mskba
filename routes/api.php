@@ -14,6 +14,8 @@ use App\Modules\Venue\Presentation\Http\Controllers\Api\V1\HomepageVenueMapContr
 use App\Modules\Tournament\Presentation\Http\Controllers\Api\V1\HomepageTournamentsSceneController;
 use App\Modules\Identity\Infrastructure\Http\Middleware\EnsureActiveMobileApiUser;
 use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\MobileAuthController;
+use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\MobilePrivacyController;
+use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\MobileAccountSettingsController;
 use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\MobileAccountConfirmationController;
 use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\MobileDeleteAccountController;
 use App\Modules\Identity\Presentation\Http\Controllers\Api\V1\RestoreAccountController;
@@ -122,6 +124,40 @@ Route::middleware(['auth:sanctum', EnsureActiveMobileApiUser::class])->group(fun
     Route::post('/v1/account/confirmation', [MobileAccountConfirmationController::class, 'confirm'])
         ->middleware('throttle:5,1,mobile-account-confirm')
         ->name('api.v1.account.confirmation.complete');
+
+    Route::get('/v1/me/privacy', [MobilePrivacyController::class, 'show'])
+        ->middleware('throttle:60,1,mobile-me-privacy-show')
+        ->name('api.v1.me.privacy.show');
+
+    Route::patch('/v1/me/privacy', [MobilePrivacyController::class, 'update'])
+        ->middleware('throttle:20,1,mobile-me-privacy-update')
+        ->name('api.v1.me.privacy.update');
+
+    Route::get('/v1/me/privacy/users', [MobilePrivacyController::class, 'users'])
+        ->middleware('throttle:30,1,mobile-me-privacy-users')
+        ->name('api.v1.me.privacy.users');
+
+    Route::put('/v1/me/password', [MobileAccountSettingsController::class, 'password'])
+        ->middleware('throttle:5,1,mobile-me-password-update')
+        ->name('api.v1.me.password.update');
+
+    Route::get('/v1/me/avatars', [MobileAccountSettingsController::class, 'avatars'])
+        ->middleware('throttle:60,1,mobile-me-avatars-index')
+        ->name('api.v1.me.avatars.index');
+
+    Route::post('/v1/me/avatars', [MobileAccountSettingsController::class, 'upload'])
+        ->middleware('throttle:5,1,mobile-me-avatars-store')
+        ->name('api.v1.me.avatars.store');
+
+    Route::patch('/v1/me/avatars/{avatar}/active', [MobileAccountSettingsController::class, 'activate'])
+        ->whereNumber('avatar')
+        ->middleware('throttle:20,1,mobile-me-avatars-activate')
+        ->name('api.v1.me.avatars.activate');
+
+    Route::delete('/v1/me/avatars/{avatar}', [MobileAccountSettingsController::class, 'delete'])
+        ->whereNumber('avatar')
+        ->middleware('throttle:20,1,mobile-me-avatars-destroy')
+        ->name('api.v1.me.avatars.destroy');
 
     Route::delete('/v1/me', MobileDeleteAccountController::class)
         ->middleware('throttle:5,1')

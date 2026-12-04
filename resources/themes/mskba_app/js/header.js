@@ -39,140 +39,47 @@ document.querySelectorAll('.app-header-nav-group').forEach((menu) => {
 if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());
 
 
-/* The primary navigation reveals on upward scroll; the contextual bar stays sticky.
- * A dedicated button can pin the header until the user explicitly unpins it.
- * The shared offset drives venue anchors/sidebar and account sticky UI. */
+/* Both rows move naturally until the context bar reaches the viewport top.
+ * Publish the actual visible boundary for every downstream sticky consumer. */
 const siteHeader = document.querySelector('[data-app-header]');
 if (siteHeader) {
     const contextBar = document.querySelector('[data-app-context-bar]');
-    const DIRECTION_THRESHOLD_PX = 6;
-    const pinButton = contextBar?.querySelector('[data-app-header-pin]');
-    const pinStorageKey = 'mskba:header-pinned';
-    let headerHeight = siteHeader.offsetHeight;
-    let contextHeight = contextBar?.offsetHeight || 0;
-    let previousScrollY = Math.max(0, window.scrollY);
-    let scrollDelta = 0;
-    let scrollingUp = false;
-    // Persist only for this browser tab: normal navigation does not unexpectedly
-    // undo an explicit pin, but another tab keeps its own header preference.
-    let pinned = false;
-    try {
-        pinned = Boolean(pinButton) && window.sessionStorage?.getItem(pinStorageKey) === '1';
-    } catch { /* Strict browser privacy settings may forbid storage. */ }
+    let headerHeight = 0;
+    let contextHeight = 0;
     let previousState = '';
     let scrollFrame = null;
 
-    const navigationOpen = () => Boolean(siteHeader.querySelector('details[open]'));
-
-    const updatePinButton = () => {
-        if (!pinButton) return;
-        pinButton.setAttribute('aria-pressed', String(pinned));
-        const label = pinned
-            ? 'Скрыть шапку и вернуть автоматическое поведение'
-            : 'Показать и закрепить шапку';
-        pinButton.setAttribute('aria-label', label);
-        pinButton.title = label;
-    };
-
-    const updateOffsets = (visible) => {
-        const root = document.documentElement;
-        const visibleHeight = visible ? headerHeight : 0;
+    const updateVisibility = () => {
+        const visibleHeight = Math.max(0, Math.min(headerHeight, Math.ceil(siteHeader.getBoundingClientRect().bottom)));
         const stickyOffset = visibleHeight + contextHeight;
         const state = `${visibleHeight}:${contextHeight}`;
-
         if (state === previousState) return;
         previousState = state;
-
+        const root = document.documentElement;
         root.style.setProperty('--app-visible-header-height', `${visibleHeight}px`);
         root.style.setProperty('--app-sticky-offset', `${stickyOffset}px`);
         window.dispatchEvent(new CustomEvent('mskba:header-visibility', {
-            detail: { visible, stickyOffset, headerHeight, contextHeight },
+            detail: { visible: visibleHeight > 0, stickyOffset, headerHeight, contextHeight },
         }));
     };
-
-    const updateVisibility = () => {
-        // Do not revoke the revealed/sticky state at scrollY <= headerHeight.
-        // At that boundary sticky naturally rejoins the in-flow header at y=0.
-        // Switching the class off there causes the visible 80px jump on scroll-up.
-        // Keep the upward intent through the very top; the next downward scroll
-        // will hide the header naturally.
-        const reveal = pinned
-            || scrollingUp
-            || navigationOpen()
-            || siteHeader.contains(document.activeElement);
-
-        siteHeader.classList.toggle('is-scroll-revealed', reveal);
-        updateOffsets(reveal);
-    };
-
     const updateDimensions = () => {
         headerHeight = Math.ceil(siteHeader.offsetHeight);
         contextHeight = Math.ceil(contextBar?.offsetHeight || 0);
         updateVisibility();
     };
-
-    const onScroll = () => {
-        scrollFrame = null;
-        const current = Math.max(0, window.scrollY);
-        const diff = current - previousScrollY;
-        previousScrollY = current;
-
-        if ((diff > 0 && scrollDelta < 0) || (diff < 0 && scrollDelta > 0)) {
-            scrollDelta = 0;
-        }
-
-        scrollDelta += diff;
-
-        if (Math.abs(scrollDelta) >= DIRECTION_THRESHOLD_PX) {
-            scrollingUp = scrollDelta < 0;
-            scrollDelta = 0;
-        }
-
-        if (current <= 1) {
-            // Preserve scrollingUp at the page origin. The normal-flow and
-            // sticky top=0 positions coincide, so no handover is necessary.
-            scrollDelta = 0;
-        }
-
-        updateVisibility();
-    };
-
     window.addEventListener('scroll', () => {
-        if (scrollFrame === null) {
-            scrollFrame = window.requestAnimationFrame(onScroll);
-        }
+        if (scrollFrame !== null) return;
+        scrollFrame = window.requestAnimationFrame(() => {
+            scrollFrame = null;
+            updateVisibility();
+        });
     }, { passive: true, signal });
-
-    // A hover at the top edge must never reveal the header. Only the user's
-    // explicit button press or upward scroll may do so.
-    pinButton?.addEventListener('click', () => {
-        pinned = !pinned;
-        if (!pinned) {
-            scrollingUp = false;
-            scrollDelta = 0;
-            closeMenus();
-        }
-        try {
-            window.sessionStorage?.setItem(pinStorageKey, pinned ? '1' : '0');
-        } catch { /* Pinning still works until navigation if storage is blocked. */ }
-        updatePinButton();
-        updateVisibility();
-    }, { signal });
-
-    siteHeader.addEventListener('toggle', updateVisibility, { capture: true, signal });
-    siteHeader.addEventListener('focusin', updateVisibility, { signal });
-    siteHeader.addEventListener('focusout', () => {
-        window.requestAnimationFrame(updateVisibility);
-    }, { signal });
     window.addEventListener('resize', updateDimensions, { passive: true, signal });
-
     if ('ResizeObserver' in window) {
         const observer = new ResizeObserver(updateDimensions);
         observer.observe(siteHeader);
         if (contextBar) observer.observe(contextBar);
         signal.addEventListener('abort', () => observer.disconnect(), { once: true });
     }
-
-    updatePinButton();
     updateDimensions();
 }
