@@ -77,7 +77,9 @@ final class PageContextFaqTest extends TestCase
         ]);
         $this->get(route('venues'))->assertOk()
             ->assertDontSee('data-app-context-share', false)
-            ->assertSee('data-app-header-pin hidden', false)
+            ->assertDontSee('data-app-header-pin', false)
+            ->assertSee('data-app-context-actions', false)
+            ->assertSee('data-context-help ', false)
             ->assertDontSee('data-venue-floating-create', false)
             ->assertSee('data-help-launcher', false)
             ->assertSee('app-venues-catalog__create', false)

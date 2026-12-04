@@ -23,6 +23,7 @@ export default defineConfig({
                 'resources/themes/mskba_app/css/app.css',
                 'resources/themes/mskba_app/js/app.js',
                 'resources/themes/mskba_app/js/venue-creator.js',
+                'resources/js/ui-studio/unified-header.js',
                 'resources/themes/mskba_app/js/inertia.js',
                 'resources/themes/blank/css/app.css',
                 'resources/themes/blank/js/app.js',

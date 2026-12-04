@@ -59,6 +59,21 @@ final class UiStudioAccessTest extends TestCase
             ->assertSee('data-stage', false);
     }
 
+    public function test_unified_header_fixture_keeps_help_when_no_other_actions_exist(): void
+    {
+        $this->enableStudio();
+        $this->withoutVite();
+
+        $this->withBasicAuth('reviewer', 'fixture-secret')
+            ->get('http://ui.mskba.test/uikit/unified-header?embed=1&theme=court_day&width=390&state=help-only')
+            ->assertOk()
+            ->assertSee('app-unified-menu__navigation mskba-scroll', false)
+            ->assertSee('app-unified-menu__actions mskba-scroll', false)
+            ->assertSee('data-context-help ', false)
+            ->assertDontSee('data-app-context-share', false)
+            ->assertDontSee('data-context-placeholder=', false);
+    }
+
     private function enableStudio(): void
     {
         $this->app->instance('env', 'ui-studio');
