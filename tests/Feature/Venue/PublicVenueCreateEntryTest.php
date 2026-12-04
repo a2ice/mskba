@@ -201,7 +201,7 @@ class PublicVenueCreateEntryTest extends TestCase
             ->assertSee(route('venues.store', [], false));
     }
 
-    public function test_venue_create_places_address_first_and_shows_eligible_promotion(): void
+    public function test_venue_creator_shows_only_eligible_promotion_description_in_hero(): void
     {
         // The default test theme is mskba_dark; this regression covers mskba_app.
         config()->set('themes.active', 'mskba_app');
@@ -214,8 +214,11 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->actingAs($user)
             ->get(route('venues.create'))
             ->assertOk()
-            ->assertSeeInOrder(['app-venue-create__address', 'name="name"', 'venue-court-creator'], false)
-            ->assertSee('Добавь площадку — получи бонусы')
+            ->assertSeeInOrder(['id="venue-create-heading"', 'data-venue-hero-promotion', 'data-wizard-step="0"', 'data-wizard-step="1"', 'data-wizard-step="2"'], false)
+            ->assertSee('Регистрация')
+            ->assertDontSee('Добавь площадку — получи бонусы')
+            ->assertDontSee('Поля со звёздочкой обязательны.')
+            ->assertDontSee('class="app-venue-create__promotion"', false)
             ->assertSee('после её первой успешной модерации')
             ->assertSee('Общие удобства площадки')
             ->assertSee('data-address-metro-badges', false)
@@ -231,7 +234,9 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->actingAs($user)
             ->get(route('venues.create'))
             ->assertOk()
-            ->assertDontSee('Добавь площадку — получи бонусы');
+            ->assertDontSee('Добавь площадку — получи бонусы')
+            ->assertDontSee('data-venue-hero-promotion', false)
+            ->assertDontSee('после её первой успешной модерации');
     }
 
     public function test_proximity_check_warns_only_for_confirmed_venue_of_same_type_within_strong_radius(): void

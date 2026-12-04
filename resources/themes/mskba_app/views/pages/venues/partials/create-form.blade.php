@@ -8,6 +8,8 @@
 <form method="POST" action="{{ $studio ? '#' : route('venues.store') }}" enctype="multipart/form-data"
     class="app-venue-create" data-mskba-venue-create @if($useWizard) data-venue-wizard @endif @if($studio) data-venue-studio @endif data-success-url="{{ route('account.venues') }}">
     @csrf
+    {{-- The landing displays only the promotion description in its hero; retain the shared banner for other callers. --}}
+    @unless($useWizard)
     @php
         $venueCreationPromotions = $studio ? collect() : collect(app(\App\Modules\Promotions\Application\Queries\ResolveActivePromotions::class)
             ->forPlacement('venue_create'))
@@ -27,6 +29,7 @@
             </div>
         @endforeach
     </div>
+    @endunless
     <input type="hidden" name="creation_role" value="contributor">
     @if($useWizard)
         <nav class="venue-wizard__steps" data-wizard-nav hidden aria-label="Шаги добавления площадки">

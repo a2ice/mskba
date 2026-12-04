@@ -48,6 +48,24 @@ final class VenueCreationAuthEntryAppThemeTest extends TestCase
         $this->assertSame(url('/venues/create?from=catalog&sort=new'), session('url.intended'));
     }
 
+    public function test_creator_defaults_to_indoor_parquet_but_preserves_old_values(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($user)->get(route('venues.create'))
+            ->assertOk()
+            ->assertSee('id="venue-create-heading">Регистрация <span>площадки</span>', false)
+            ->assertSee('name="initial_courts[0][environment]" value="indoor" required data-court-environment checked', false)
+            ->assertSee('value="parquet" selected', false)
+            ->assertSee('name="initial_courts[__IDX__][environment]" value="indoor" required data-court-environment checked', false);
+
+        $this->withSession(['_old_input' => ['initial_courts' => [
+            ['name' => 'Корт', 'environment' => 'outdoor', 'surface_type' => 'asphalt', 'hoops_count' => 1],
+        ]]])->get(route('venues.create'))
+            ->assertOk()
+            ->assertSee('name="initial_courts[0][environment]" value="outdoor" required data-court-environment checked', false)
+            ->assertSee('value="asphalt" selected', false);
+    }
+
     public function test_unconfirmed_user_gets_creation_form_instead_of_auth_gate(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
