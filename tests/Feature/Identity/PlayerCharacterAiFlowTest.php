@@ -397,6 +397,9 @@ final class PlayerCharacterAiFlowTest extends TestCase
         config(['audit.enabled' => true, 'audit.ignore_console' => false]);
         $gateway = $this->bindGateway();
         $user = $this->player();
+        // Explicitly exercise the supported ID confirmation for accounts without a login.
+        $user->forceFill(['username' => null])->save();
+        $this->assertNull($user->username);
         $player = $user->playerProfile()->create([
             'height_cm' => 180, 'weight_kg' => 80,
             'extra' => ['character' => ['render_mode' => '2d']],
@@ -408,7 +411,7 @@ final class PlayerCharacterAiFlowTest extends TestCase
         $stale = $user->load('profile', 'playerProfile');
         $user->delete();
         app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
-            $admin, $user->id, $user->username, 'password', 'Synthetic fixture anonymization.',
+            $admin, $user->id, 'ID '.$user->id, 'password', 'Synthetic fixture anonymization.',
         );
 
         try {

@@ -91,3 +91,7 @@ SQLite + PostgreSQL: неизменный ID, все бизнес-связи, з
 - P2: сохранение физических параметров и character preferences выполняется под блокировкой живого пользователя с повторным чтением player profile. Проверка не переносится за создание generation row, внешние вызовы не выполняются внутри этой транзакции. Выбор основной генерации также блокирует владельца и профиль до записи. Проверены обычные/административные обновления профиля, render mode, подтверждение и review profile change requests — они уже используют user-row lock.
 - Добавлен прямой regression stale generation request после необратимого обезличивания: профиль и его аудит остаются очищенными, AI gateway не вызывается, новая generation row не создаётся.
 - Локально 47 tests / 344 assertions PASS (AI flow, signed callbacks, anonymization files, deletion lifecycle). Предыдущий SHA 490fa2f: CI, PostgreSQL и Environment checkpoints GREEN; три предыдущих review threads resolved. Новый exact-head CI/review и DEV-приёмка обязательны; #1256 HOLD.
+
+### Стабилизация теста CI (04.12.2026)
+
+- SHA 5685314: PostgreSQL и Environment checks GREEN, полный CI: 2824 passed, 1 failed, 2 risky, 2 skipped. Единственная ошибка — nullable username случайного fixture передан как string в AdminForceDeleteUserHandler. Тест теперь намеренно создаёт аккаунт без логина и подтверждает его через уже поддерживаемый `ID <id>`. Production-код не изменён. Локально 47 tests / 345 assertions PASS. Требуется новый exact-head CI.
