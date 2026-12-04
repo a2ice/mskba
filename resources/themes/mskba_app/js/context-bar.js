@@ -8,6 +8,15 @@ if (contextBar) {
     const pathMenu = contextBar.querySelector('[data-app-context-path]');
     const pathSummary = pathMenu?.querySelector('summary');
 
+    // Close upper desktop dropdowns when opening either lower menu.
+    const closeUpperMenus = () => document.querySelectorAll('[data-app-header] details[open]').forEach(item => { item.open = false; });
+    menu?.addEventListener('toggle', () => { if (menu.open) closeUpperMenus(); });
+    pathMenu?.addEventListener('toggle', () => { if (pathMenu.open) closeUpperMenus(); });
+    document.querySelectorAll('[data-app-header] details').forEach(item => item.addEventListener('toggle', () => {
+        if (!item.open) return;
+        if (menu?.open) menu.open = false;
+        if (pathMenu?.open) pathMenu.open = false;
+    }));
     // The two menus are mutually exclusive, including on touch screens.
     pathMenu?.addEventListener('toggle', () => {
         if (pathMenu.open && menu?.open) menu.open = false;
@@ -28,7 +37,10 @@ if (contextBar) {
         } else if (menu?.open) {
             // A nested submenu closes first, otherwise the main menu.
             const nested = [...menu.querySelectorAll('details[open]')].at(-1);
-            if (nested) nested.open = false;
+            if (nested) {
+                nested.open = false;
+                nested.querySelector('summary')?.focus();
+            }
             else {
                 menu.open = false;
                 summary?.focus();
@@ -52,8 +64,15 @@ if (contextBar) {
     shareButton?.addEventListener('click', async () => {
         const feedback = (message) => {
             if (status) status.textContent = message;
-            shareButton.textContent = message;
-            window.setTimeout(() => { shareButton.textContent = 'Поделиться'; }, 1800);
+            const label = shareButton.querySelector('.app-unified-menu__sr');
+            if (label) label.textContent = message;
+            shareButton.setAttribute('aria-label', message);
+            shareButton.title = message;
+            window.setTimeout(() => {
+                if (label) label.textContent = 'Поделиться';
+                shareButton.setAttribute('aria-label', 'Поделиться');
+                shareButton.title = 'Поделиться';
+            }, 1800);
         };
         if (navigator.share) {
             try {
