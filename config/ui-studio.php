@@ -12,7 +12,7 @@ return [
         'unified-header' => [
             'title' => 'Шапка — единое меню',
             'issue' => 1239,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/unified-header.blade.php',
                 'resources/views/navigation/mskba-unified-menu.blade.php',
