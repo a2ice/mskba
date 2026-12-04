@@ -363,42 +363,45 @@ final class UpdatePlayerProfileController extends Controller
             ], 422);
         }
 
-        $generation = PlayerCharacterGeneration::query()
-            ->whereIn('user_id', $request->user()->identityIds())
-            ->where('public_id', $generationId)
-            ->where('status', PlayerCharacterGenerationStatusEnum::COMPLETED->value)
-            ->whereNotNull('result_disk')
-            ->whereNotNull('result_path')
-            ->first();
+        return DB::transaction(function () use ($request, $generationId): JsonResponse {
+            $lockedUser = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $generation = PlayerCharacterGeneration::query()
+                ->whereIn('user_id', $lockedUser->identityIds())
+                ->where('public_id', $generationId)
+                ->where('status', PlayerCharacterGenerationStatusEnum::COMPLETED->value)
+                ->whereNotNull('result_disk')
+                ->whereNotNull('result_path')
+                ->first();
 
-        if ($generation === null) {
+            if ($generation === null) {
+                return response()->json([
+                    'code' => 'generation_unavailable',
+                    'message' => 'Эта генерация недоступна.',
+                ], 404);
+            }
+
+            $playerProfile = $lockedUser->playerProfile()->lockForUpdate()->first();
+            if ($playerProfile === null) {
+                return response()->json([
+                    'code' => 'profile_missing',
+                    'message' => 'Профиль игрока не найден.',
+                ], 422);
+            }
+
+            $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
+            $character = is_array($extra['character'] ?? null) ? $extra['character'] : [];
+            $character['primary_generation_id'] = $generation->public_id;
+            $extra['character'] = $character;
+            $playerProfile->forceFill(['extra' => $extra])->save();
+
             return response()->json([
-                'code' => 'generation_unavailable',
-                'message' => 'Эта генерация недоступна.',
-            ], 404);
-        }
-
-        $playerProfile = $request->user()->playerProfile()->first();
-        if ($playerProfile === null) {
-            return response()->json([
-                'code' => 'profile_missing',
-                'message' => 'Профиль игрока не найден.',
-            ], 422);
-        }
-
-        $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
-        $character = is_array($extra['character'] ?? null) ? $extra['character'] : [];
-        $character['primary_generation_id'] = $generation->public_id;
-        $extra['character'] = $character;
-        $playerProfile->forceFill(['extra' => $extra])->save();
-
-        return response()->json([
-            'message' => 'Главное изображение обновлено.',
-            'generation_id' => $generation->public_id,
-            'image_url' => route('account.player-character.generations.image', [
-                'generation' => $generation->public_id,
-            ]).'?v='.$generation->updated_at?->getTimestamp(),
-        ]);
+                'message' => 'Главное изображение обновлено.',
+                'generation_id' => $generation->public_id,
+                'image_url' => route('account.player-character.generations.image', [
+                    'generation' => $generation->public_id,
+                ]).'?v='.$generation->updated_at?->getTimestamp(),
+            ]);
+        });
     }
 
     /** @return Collection<int, Team> */

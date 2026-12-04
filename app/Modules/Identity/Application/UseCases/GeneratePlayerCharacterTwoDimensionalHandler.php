@@ -97,15 +97,7 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             }
         }
 
-        $playerProfile = $user->playerProfile()->first();
-        $storedCharacter = (array) data_get($playerProfile?->extra, 'character', []);
         $requestedCharacter = is_array($options['character'] ?? null) ? $options['character'] : [];
-        $character = array_merge($storedCharacter, $requestedCharacter);
-        // Legacy profile-level logo overrides cannot affect the selected uniform.
-        unset($character['with_team_logo'], $character['generation_logo_mode'], $character['generation_custom_logo_id']);
-        $character['attributes'] = PlayerCharacterAppearanceOptions::normalizeAttributes(
-            (array) ($character['attributes'] ?? []),
-        );
 
         // Backwards compatibility: older clients sent only generation_team_id.
         $uniformSource = (string) ($options['uniform_source'] ?? (
@@ -158,30 +150,42 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             }
         }
 
-        if ($playerProfile !== null) {
-            $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
-            $persistedCharacter = is_array($extra['character'] ?? null) ? $extra['character'] : [];
-            unset($persistedCharacter['with_team_logo'], $persistedCharacter['generation_logo_mode'], $persistedCharacter['generation_custom_logo_id']);
-            $extra['character'] = array_merge($persistedCharacter, $character, [
-                'generation_team_id' => $team?->id,
-                'generation_uniform_source' => $uniformSource,
-                'generation_uniform_design_id' => $uniformDesign?->id,
-            ]);
+        // Save preferences before preflight as before, but serialize every
+        // personal write with the irreversible account lifecycle. No external
+        // AI or filesystem work is performed while holding this lock.
+        [$playerProfile, $character] = DB::transaction(function () use ($user, $options, $requestedCharacter, $team, $uniformSource, $uniformDesign): array {
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $playerProfile = $lockedUser->playerProfile()->lockForUpdate()->first();
+            $character = array_merge((array) data_get($playerProfile?->extra, 'character', []), $requestedCharacter);
+            unset($character['with_team_logo'], $character['generation_logo_mode'], $character['generation_custom_logo_id']);
+            $character['attributes'] = PlayerCharacterAppearanceOptions::normalizeAttributes((array) ($character['attributes'] ?? []));
+            if ($playerProfile !== null) {
+                $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
+                $persistedCharacter = is_array($extra['character'] ?? null) ? $extra['character'] : [];
+                unset($persistedCharacter['with_team_logo'], $persistedCharacter['generation_logo_mode'], $persistedCharacter['generation_custom_logo_id']);
+                $extra['character'] = array_merge($persistedCharacter, $character, [
+                    'generation_team_id' => $team?->id,
+                    'generation_uniform_source' => $uniformSource,
+                    'generation_uniform_design_id' => $uniformDesign?->id,
+                ]);
 
-            $profileUpdates = ['extra' => $extra];
-            if (array_key_exists('height_cm', $options)) {
-                $profileUpdates['height_cm'] = $options['height_cm'];
-            }
-            if (array_key_exists('weight_kg', $options)) {
-                $profileUpdates['weight_kg'] = $options['weight_kg'];
-            }
-            if (array_key_exists('body_type', $options)) {
-                $profileUpdates['body_type'] = $options['body_type'];
+                $profileUpdates = ['extra' => $extra];
+                if (array_key_exists('height_cm', $options)) {
+                    $profileUpdates['height_cm'] = $options['height_cm'];
+                }
+                if (array_key_exists('weight_kg', $options)) {
+                    $profileUpdates['weight_kg'] = $options['weight_kg'];
+                }
+                if (array_key_exists('body_type', $options)) {
+                    $profileUpdates['body_type'] = $options['body_type'];
+                }
+
+                $playerProfile->forceFill($profileUpdates)->save();
+                return [$playerProfile->refresh(), $character];
             }
 
-            $playerProfile->forceFill($profileUpdates)->save();
-            $playerProfile->refresh();
-        }
+            return [null, $character];
+        });
 
         $references = $this->confirmedReferences($user);
         $effectiveSlots = array_fill_keys($references->keys()->all(), true);

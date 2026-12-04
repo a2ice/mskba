@@ -85,3 +85,9 @@ SQLite + PostgreSQL: неизменный ID, все бизнес-связи, з
 - P2: удаление личных логотипов, аватаров, reference-фото, профильных баннеров и личной формы сериализовано с обезличиванием через блокировку живого пользователя до дочерних записей. Загруженный ранее media повторно проверяется и читается под блокировкой; stale removal не пишет аудит с прежними данными. Файловые удаления по возможности после commit. Командная форма остаётся отдельной.
 - SQLite/Storage::fake: 67 tests / 632 assertions PASS, включая stale legacy-logo removal после final anonymization и ранее начатые операции с профилем, штатное удаление и чужие ресурсы.
 - PostgreSQL и Environment checkpoints для 70e32ac GREEN, включая two-connection wallet regression и исторический media audit. Новый SHA требует exact-head CI/review. PR #1257 пока draft, production #1256 HOLD.
+
+### Дополнение ревью: параметры игрока до AI-генерации (04.12.2026)
+
+- P2: сохранение физических параметров и character preferences выполняется под блокировкой живого пользователя с повторным чтением player profile. Проверка не переносится за создание generation row, внешние вызовы не выполняются внутри этой транзакции. Выбор основной генерации также блокирует владельца и профиль до записи. Проверены обычные/административные обновления профиля, render mode, подтверждение и review profile change requests — они уже используют user-row lock.
+- Добавлен прямой regression stale generation request после необратимого обезличивания: профиль и его аудит остаются очищенными, AI gateway не вызывается, новая generation row не создаётся.
+- Локально 47 tests / 344 assertions PASS (AI flow, signed callbacks, anonymization files, deletion lifecycle). Предыдущий SHA 490fa2f: CI, PostgreSQL и Environment checkpoints GREEN; три предыдущих review threads resolved. Новый exact-head CI/review и DEV-приёмка обязательны; #1256 HOLD.
