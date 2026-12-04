@@ -46,7 +46,7 @@ final class VenuePublicContextManagementActionsTest extends TestCase
         $guest = $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk();
         $guest->assertDontSee('href="'.$editUrl.'"', false);
         $guest->assertDontSee('Управление промокодами')
-            ->assertDontSee('>Найти</button>', false);
+            ->assertDontSee('aria-label="Найти"', false);
 
         foreach ([
             route('venues.show', $venue->routeIdentifier()),
@@ -54,11 +54,11 @@ final class VenuePublicContextManagementActionsTest extends TestCase
         ] as $url) {
             $response = $this->actingAs($owner)->get($url)->assertOk();
             $response->assertSee('aria-label="Контекстные действия"', false)
-                ->assertDontSee('>Редактировать</a>', false)
+                ->assertDontSee('aria-label="Редактировать"', false)
                 ->assertDontSee('>Промокоды</a>', false)
                 ->assertDontSee('Управление промокодами')
-                ->assertDontSee('>Найти</button>', false)
-                ->assertDontSee('>Найти</a>', false)
+                ->assertDontSee('aria-label="Найти"', false)
+                ->assertDontSee('aria-label="Найти"', false)
                 ->assertDontSee('app-context-actions__nested', false)
                 ->assertDontSee('href="'.$editUrl.'"', false)
                 ->assertDontSee('app-entity-edit-link', false)
@@ -108,16 +108,16 @@ final class VenuePublicContextManagementActionsTest extends TestCase
         ] as $url) {
             $this->actingAs($editor)->get($url)->assertOk()
                 ->assertSee('data-context-placeholder="Создание площадки"', false)
-                ->assertSee('href="'.$editUrl.'">Редактировать</a>', false)
+                ->assertSee('href="'.$editUrl.'" aria-label="Редактировать"', false)
                 ->assertDontSee('href="'.$backofficeEditUrl.'"', false);
 
             $this->actingAs($superadmin)->get($url)->assertOk()
-                ->assertSee('href="'.$backofficeEditUrl.'">Редактировать</a>', false)
+                ->assertSee('href="'.$backofficeEditUrl.'" aria-label="Редактировать"', false)
                 ->assertDontSee('href="'.$editUrl.'"', false);
 
             $this->actingAs($stranger)->get($url)->assertOk()
                 ->assertSee('data-context-placeholder="Создание площадки"', false)
-                ->assertDontSee('href="'.$editUrl.'">Редактировать</a>', false)
+                ->assertDontSee('href="'.$editUrl.'" aria-label="Редактировать"', false)
                 ->assertDontSee('href="'.$backofficeEditUrl.'"', false);
         }
     }
