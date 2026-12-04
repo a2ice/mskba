@@ -10,6 +10,7 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -61,12 +62,13 @@ final class AdminUserDeletionLifecycleTest extends TestCase
         ]);
     }
 
-    public function test_permanent_deletion_removes_private_fixture_and_reserves_identifiers(): void
+    public function test_permanent_deletion_scrubs_private_fixture_and_preserves_identity(): void
     {
         $actor = $this->admin();
         $target = User::factory()->create(['username' => 'deletion_fixture']);
-        $target->createProfile([]);
-        $target->forceFill(['nickname' => 'fixture_guard'])->save();
+        $profile = $target->createProfile(['first_name' => 'Personal', 'last_name' => 'Name', 'birth_date' => '1990-01-01']);
+        $target->forceFill(['nickname' => 'fixture_guard', 'password' => 'Old#pass123'])->save();
+        $target->createToken('fixture');
         $contact = $target->contacts()->create([
             'type' => ContactTypeEnum::EMAIL,
             'value' => 'force-fixture@example.org',
@@ -77,14 +79,68 @@ final class AdminUserDeletionLifecycleTest extends TestCase
             $actor, $target->id, $target->username, 'Secret#pass123', 'Удаление тестового аккаунта.',
         );
 
-        $this->assertDatabaseMissing('users', ['id' => $target->id]);
-        $this->assertDatabaseMissing('profiles', ['user_id' => $target->id]);
-        $this->assertDatabaseMissing('contacts', ['id' => $contact->id]);
+        $deleted = User::withTrashed()->findOrFail($target->id);
+        $this->assertTrue($deleted->trashed());
+        $this->assertTrue($deleted->isAnonymized());
+        $this->assertSame('deleted_'.$target->id, $deleted->username);
+        $this->assertSame($deleted->username, $deleted->nickname);
+        $this->assertNull($deleted->password);
+        $this->assertDatabaseHas('profiles', ['id' => $profile->id, 'user_id' => $target->id,
+            'first_name' => 'deleted', 'last_name' => 'deleted', 'birth_date' => null]);
+        $this->assertDatabaseHas('contacts', ['id' => $contact->id, 'value' => 'deleted_'.$contact->id,
+            'verified_at' => null, 'ownership_reserved' => false]);
+        $this->assertDatabaseMissing('contacts', ['value' => 'force-fixture@example.org']);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'deletion_fixture']);
         $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'fixture_guard']);
         $this->assertDatabaseHas('audit_logs', [
-            'auditable_id' => $target->id, 'event' => 'admin_user_force_deleted',
+            'auditable_id' => $target->id, 'event' => 'admin_user_anonymized',
         ]);
+    }
+
+    public function test_model_does_not_allow_physical_deletion(): void
+    {
+        $target = User::factory()->create(['username' => 'no_hard_delete']);
+        $target->delete();
+        foreach ([fn () => $target->forceDelete(), fn () => $target->forceDeleteQuietly()] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('A user model allowed physical deletion.');
+            } catch (UserCannotBeChangedException) {
+                $this->assertSoftDeleted('users', ['id' => $target->id]);
+            }
+        }
+    }
+
+    public function test_anonymized_identity_cannot_be_restored_or_physically_removed(): void
+    {
+        $actor = $this->admin();
+        $target = User::factory()->create(['username' => 'irreversible_fixture']);
+        $target->delete();
+        app(AdminForceDeleteUserHandler::class)->handle(
+            $actor, $target->id, $target->username, 'Secret#pass123', 'Проверка необратимости.',
+        );
+
+        try {
+            app(AdminBulkChangeUserDeletionStateHandler::class)->restore($actor, [$target->id]);
+            $this->fail('Anonymized account was restored.');
+        } catch (UserCannotBeChangedException) {
+            $this->assertTrue(User::withTrashed()->findOrFail($target->id)->isAnonymized());
+        }
+        foreach ([
+            fn () => DB::table('users')->where('id', $target->id)->update(['deleted_at' => null]),
+            fn () => DB::table('users')->where('id', $target->id)->update(['anonymized_at' => null]),
+            fn () => DB::table('users')->where('id', $target->id)->delete(),
+            fn () => User::factory()->create(['username' => 'DELETED_999999']),
+        ] as $attempt) {
+            try {
+                DB::transaction($attempt);
+                $this->fail('Storage allowed reversal or reuse of the technical namespace.');
+            } catch (QueryException) {
+                $this->assertTrue(User::withTrashed()->findOrFail($target->id)->isAnonymized());
+            }
+        }
+        $this->assertSoftDeleted('users', ['id' => $target->id]);
     }
 
     public function test_permanent_deletion_refuses_nonempty_wallet_and_leaves_everything_intact(): void
@@ -194,7 +250,7 @@ final class AdminUserDeletionLifecycleTest extends TestCase
             );
             $this->fail('A profile with an unresolved media dependency must be retained.');
         } catch (UserCannotBeChangedException $exception) {
-            $this->assertStringContainsString('media', $exception->getMessage());
+            $this->assertStringContainsString('медиа', $exception->getMessage());
         }
 
         $this->assertSoftDeleted('users', ['id' => $target->id]);

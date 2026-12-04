@@ -5,12 +5,13 @@
                 'ID' => $target->id,
                 'Логин' => $target->username,
                 'Никнейм' => $target->nickname,
-                'Состояние' => 'Удалён',
+                'Состояние' => $target->isAnonymized() ? 'Удалён навсегда' : 'Удалён',
                 'Статус до удаления' => $target->status?->label(),
                 'Системная роль' => $target->system_role?->label(),
                 'Тип аккаунта' => $target->is_test_account ? 'Тестовый' : 'Обычный',
                 'Зарегистрирован' => $target->created_at?->format('d.m.Y H:i'),
                 'Удалён' => $target->deleted_at?->format('d.m.Y H:i'),
+                'Обезличен' => $target->anonymized_at?->format('d.m.Y H:i'),
                 'Способ удаления' => $target->self_deleted_at ? 'Самостоятельное' : 'Административное',
             ] as $label => $value)
                 <div>

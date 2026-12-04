@@ -3,13 +3,11 @@
 namespace App\Filament\Backoffice\Resources\BackofficeUsers;
 
 use App\Modules\Identity\Application\UseCases\AdminBulkChangeUserDeletionStateHandler;
-use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 
 final class BackofficeUserDeletionActions
@@ -27,6 +25,7 @@ final class BackofficeUserDeletionActions
         $actor = auth('web')->user()?->canonical();
 
         return self::canSeeDeleted() && $actor !== null
+            && ! $target->isAnonymized()
             && (int) $actor->id !== (int) $target->id
             && ! in_array($target->system_role, [UserSystemRoleEnum::SUPERADMIN, UserSystemRoleEnum::SYSTEM], true)
             && $target->canonical_user_id === null
@@ -49,7 +48,9 @@ final class BackofficeUserDeletionActions
             ->visible(fn (User $record): bool => self::canViewDeleted($record))
             ->authorize(fn (User $record): bool => self::canViewDeleted($record))
             ->modalHeading('Удалённый пользователь')
-            ->modalDescription('Только просмотр. Для изменения данных необходимо восстановить аккаунт.')
+            ->modalDescription(fn (User $record): string => $record->isAnonymized()
+                ? 'Аккаунт обезличен. Восстановление невозможно.'
+                : 'Только просмотр. Для изменения данных необходимо восстановить аккаунт.')
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Закрыть')
             ->modalContent(function (User $record) {
@@ -70,48 +71,6 @@ final class BackofficeUserDeletionActions
     public static function restore(): Action
     {
         return self::action(true);
-    }
-
-    public static function forceDelete(): Action
-    {
-        return Action::make('forceDeleteUser')
-            ->label('Удалить навсегда')
-            ->icon('heroicon-o-exclamation-triangle')
-            ->color('danger')
-            ->visible(fn (User $record): bool => self::canManage($record) && $record->trashed())
-            ->modalHeading('Полное удаление пользователя')
-            ->modalDescription(fn (User $record): string => 'Пользователь: '.$record->username.' (ID '.$record->id.'). '
-                .'Действие необратимо. При наличии защищённой истории или неизвестных связей операция будет отклонена. Логин и никнейм останутся зарезервированными.')
-            ->modalSubmitActionLabel('Удалить навсегда')
-            ->schema([
-                TextInput::make('username')->label('Логин удаляемого пользователя')->required()->maxLength(255),
-                TextInput::make('password')->label('Ваш текущий пароль superadmin')->password()->required()->maxLength(255),
-                Textarea::make('reason')->label('Основание')->required()->minLength(10)->maxLength(500),
-            ])
-            ->action(function (User $record, array $data, Action $action): void {
-                abort_unless(self::canManage($record) && $record->trashed(), 403);
-
-                try {
-                    app(AdminForceDeleteUserHandler::class)->handle(
-                        auth('web')->user(), (int) $record->id,
-                        (string) $data['username'], (string) $data['password'], (string) $data['reason'],
-                    );
-                } catch (UserCannotBeChangedException $exception) {
-                    Notification::make()->danger()->title('Удаление не выполнено')->body($exception->getMessage())->send();
-                    $action->halt();
-
-                    return;
-                } catch (\Illuminate\Database\QueryException $exception) {
-                    report($exception);
-                    Notification::make()->danger()->title('Удаление не выполнено')
-                        ->body('Не удалось безопасно удалить связанные данные. Изменения отменены.')->send();
-                    $action->halt();
-
-                    return;
-                }
-
-                Notification::make()->success()->title('Пользователь удалён навсегда')->send();
-            });
     }
 
     private static function action(bool $restore): Action

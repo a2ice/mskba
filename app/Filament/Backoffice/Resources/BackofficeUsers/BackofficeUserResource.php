@@ -400,7 +400,7 @@ final class BackofficeUserResource extends Resource
                 ->badge()->formatStateUsing(fn ($record): string => $record->system_role->label()),
             TextColumn::make('staff_title')->label('Должность')->placeholder('—'),
             TextColumn::make('status')->label('Статус')
-                ->badge()->formatStateUsing(fn (User $record): string => $record->trashed() ? 'Удалён' : $record->status->label()),
+                ->badge()->formatStateUsing(fn (User $record): string => $record->isAnonymized() ? 'Удалён навсегда' : ($record->trashed() ? 'Удалён' : $record->status->label())),
             TextColumn::make('deleted_at')->label('Удалён')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true)
                 ->visible(fn (): bool => BackofficeUserDeletionActions::canSeeDeleted()),
             TextColumn::make('updated_at')->label('Изменён')->dateTime('d.m.Y H:i')->sortable(),
@@ -418,7 +418,6 @@ final class BackofficeUserResource extends Resource
                 BackofficeUserDeletionActions::viewDeleted(),
                 BackofficeUserDeletionActions::softDelete(),
                 BackofficeUserDeletionActions::restore(),
-                BackofficeUserDeletionActions::forceDelete(),
                 EditAction::make()->label('Редактировать')->visible(fn (User $record): bool => self::canEdit($record)),
                 Action::make('editDenied')
                     ->label('Редактировать')
