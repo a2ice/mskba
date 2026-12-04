@@ -33,7 +33,7 @@ return [
         'venue-creator' => [
             'title' => 'Площадки — добавление площадки',
             'issue' => 1245,
-            'revision' => 1,
+            'revision' => 2,
             'sources' => [
                 'resources/views/ui-studio/cases/venue-creator.blade.php',
                 'resources/themes/mskba_app/views/pages/venues/partials/creator-landing.blade.php',
