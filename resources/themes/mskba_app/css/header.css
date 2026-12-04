@@ -9,6 +9,16 @@
 }
 .app-site-header.is-scroll-revealed { top: 0; }
 
+/* Mobile: the primary bar returns only as the document reaches its origin. */
+@media (max-width: 767px) {
+    .app-site-header,
+    .app-site-header.is-scroll-revealed {
+        position: relative;
+        top: auto;
+        transition: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .app-site-header { transition: none; }
 }
