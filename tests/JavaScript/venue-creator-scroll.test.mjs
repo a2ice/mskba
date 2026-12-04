@@ -47,3 +47,20 @@ test('desktop and tablet share the same final geometry; reduced motion uses endp
     assert.equal(reduced.p,0);
     assert.equal(reduced.modelHeight,400);
 });
+
+
+test('header clearance is internal padding without changing the prior docking point', () => {
+    const padded={...mobile,offset:mobile.offset-12,dockPadding:12};
+    const oldEnd=resolveVenueDock({...mobile,heroTop:mobile.offset-268});
+    const end=resolveVenueDock({...padded,heroTop:mobile.offset-268});
+    assert.equal(end.progress,1);
+    assert.equal(end.paddingTop,12);
+    assert.equal(end.groupHeight,oldEnd.groupHeight+12);
+    near(mobile.offset-268+end.trackTop,padded.offset);
+    near(mobile.offset-268+end.trackTop+end.paddingTop,mobile.offset);
+    near(end.trackTop+end.groupHeight,mobile.endBottom);
+    for (let i=0;i<=end.range;i++) {
+        const d=resolveVenueDock({...padded,heroTop:padded.offset-i});
+        near(d.trackTop+d.groupHeight,mobile.endBottom);
+    }
+});
