@@ -20,7 +20,7 @@ function mountVenueCreator(root) {
     const list = form.querySelector('[data-court-list]');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let step = 0, furthest = 0, row = null, scene = null, lastGeometry = '', timer, scrollFrame = 0;
-    let pinned = false;
+    let pinned = false, viewProgress = 0, viewMobile = false;
 
     const rows = () => [...list.querySelectorAll('[data-court-entry]')];
     const get = (name, context = form) => context.querySelector('[name="'+name+'"]');
@@ -196,30 +196,35 @@ function mountVenueCreator(root) {
         scrollFrame=0;
         const visibleHeader=studio ? (document.querySelector('[data-studio-header]')?.offsetHeight||0) : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-sticky-offset'))||0);
         const heroRect=hero.getBoundingClientRect(), narrow=root.clientWidth<700;
-        const startHeight=narrow?Math.min(240,Math.max(150,innerHeight*.30)):Math.min(400,Math.max(270,heroRect.height));
-        const dockHeight=Math.round(Math.min(startHeight*.75,innerHeight*(narrow?.24:.28)));
+        const slot=root.querySelector('[data-mobile-scene-slot]');
+        const anchor=narrow&&slot ? slot.getBoundingClientRect() : null;
+        // The mobile slot uses svh, not innerHeight, so Safari's toolbar cannot change the scroll range.
+        const startHeight=anchor ? Math.max(1,anchor.height) : Math.min(400,Math.max(270,heroRect.height));
+        const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(startHeight*.75,innerHeight*.28));
         const offset=visibleHeader;
-        const range=Math.max(1,heroRect.height-dockHeight);
+        const range=Math.max(1,anchor ? anchor.top-heroRect.top : heroRect.height-dockHeight);
         const progress=Math.max(0,Math.min(1,(offset-heroRect.top)/range));
         const p=reduced.matches?(progress>=1?1:0):progress;
-        const keyboard=narrow&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
+        const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
+        const keyboard=narrow&&editable&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
         const dock=keyboard?Math.min(90,dockHeight):dockHeight;
         const height=startHeight+(dock-startHeight)*p;
         const widthStart=narrow?100:60, widthEnd=narrow?100:51;
         const width=widthStart+(widthEnd-widthStart)*p;
         const leftStart=narrow?0:40, leftEnd=(100-widthEnd)/2;
         const left=leftStart+(leftEnd-leftStart)*p;
-        root.style.setProperty('--vc-mobile-copy-height', (root.querySelector('.venue-landing__copy').offsetHeight+18)+'px');
+        if(anchor)root.style.setProperty('--vc-track-top',(anchor.top-root.getBoundingClientRect().top)+'px');
         pinned=progress>=.995&&!keyboard;
+        viewProgress=p; viewMobile=narrow;
         root.style.setProperty('--vc-height',height+'px');
-        root.style.setProperty('--vc-model-height',(height+(keyboard?0:p*dock*.16))+'px');
+        root.style.setProperty('--vc-model-height',(height+(keyboard||narrow?0:p*dock*.16))+'px');
         root.style.setProperty('--vc-width',width+'%');
         root.style.setProperty('--vc-left',left+'%');
         root.style.setProperty('--vc-dock-height',dock+'px');
         root.style.setProperty('--vc-glow',String(p));
         root.style.setProperty('--vc-dock-top',offset+'px');
         root.classList.toggle('is-scene-docked',pinned);
-        scene?.request();
+        scene?.setView(viewProgress,viewMobile);
     }
     function scheduleLayout(){if(!scrollFrame)scrollFrame=requestAnimationFrame(layout);}
     window.addEventListener('scroll',scheduleLayout,{passive:true});
@@ -230,7 +235,7 @@ function mountVenueCreator(root) {
     refreshRows();show(0);layout();
     import('./venue-creator-scene.js').then(({mountCourtScene})=>{
         scene=mountCourtScene(root,config,()=>pinned);
-        lastGeometry=JSON.stringify(config());scene?.request();
+        lastGeometry=JSON.stringify(config());scene?.setView(viewProgress,viewMobile);
     }).catch(()=>{root.querySelector('[data-scene-status]').textContent='3D недоступно; показана схема площадки.';});
     if(studio){
         const address=form.querySelector('[data-address-suggest-input]');
