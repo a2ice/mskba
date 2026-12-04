@@ -369,24 +369,29 @@ html:has(.app-context-bar) {
    action strip. Scope all styles so message-thread action menus are untouched. */
 .app-context-actions > .app-unified-menu {
     box-sizing: border-box;
-    display: grid;
-    grid-template-rows: minmax(0, 7fr) minmax(48px, 3fr);
+    display: flex;
+    flex-direction: column;
     gap: 0;
     width: min(340px, calc(100vw - 32px));
     min-width: 0;
-    height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 124px) - 16px - env(safe-area-inset-bottom, 0px))));
+    --unified-menu-max-height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 124px) - 16px - env(safe-area-inset-bottom, 0px))));
+    height: auto;
+    max-height: var(--unified-menu-max-height);
     overflow: hidden;
     padding: 0;
 }
 .app-context-actions:not([open]) > .app-unified-menu { display: none; }
 .app-unified-menu__navigation {
     box-sizing: border-box;
+    flex: 1 1 auto;
+    background: var(--surface);
     min-height: 0;
     overflow-y: scroll;
     overflow-x: hidden;
     overscroll-behavior: contain;
     padding: 8px;
 }
+html[data-appearance-mode="light"] .app-unified-menu__navigation { background: #fff; }
 .app-unified-menu__navigation .app-header-mobile-link,
 .app-unified-menu__navigation .app-header-mobile-account a {
     display: flex;
@@ -398,7 +403,7 @@ html:has(.app-context-bar) {
 }
 .app-unified-menu__navigation .app-header-mobile-link.is-active,
 .app-unified-menu__navigation a[aria-current="page"] {
-    background: var(--surface);
+    background: var(--subtle-accent-bg);
     color: var(--accent);
 }
 .app-unified-menu__navigation .app-header-mobile-link svg,
@@ -415,12 +420,13 @@ html:has(.app-context-bar) {
 .app-unified-menu__actions {
     box-sizing: border-box;
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
-    justify-content: center;
-    align-content: center;
+    justify-content: space-around;
     align-items: center;
     gap: 8px;
     min-height: 0;
+    max-height: max(61px, calc(var(--unified-menu-max-height) / 2));
     padding: 8px;
     border-top: 1px solid var(--line);
     overflow-y: auto;
@@ -447,6 +453,6 @@ html:has(.app-context-bar) {
 .app-unified-menu__actions .app-context-actions__nested-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0; }
 @media (max-width: 768px) {
     .app-context-actions > .app-unified-menu {
-        height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 108px) - 106px - env(safe-area-inset-bottom, 0px))));
+        --unified-menu-max-height: min(440px, max(100px, calc(100dvh - var(--app-sticky-offset, 108px) - 106px - env(safe-area-inset-bottom, 0px))));
     }
 }
