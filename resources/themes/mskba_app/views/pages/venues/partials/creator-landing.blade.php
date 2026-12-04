@@ -3,6 +3,7 @@
         <div class="venue-landing__copy">
             <h1 id="venue-create-heading">Добавь свою <span>площадку</span></h1>
             <p>Добавь место, где играют в баскетбол — от одного корта до площадки с несколькими игровыми зонами.</p>
+            <div class="venue-landing__mobile-scene-slot" data-mobile-scene-slot aria-hidden="true"></div>
             <div class="venue-landing__summary"><strong data-scene-name>Игровая зона 1</strong><p data-scene-summary>Предпросмотр игровой зоны</p></div>
         </div>
     </div>
