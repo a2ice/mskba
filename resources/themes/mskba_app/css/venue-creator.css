@@ -99,3 +99,15 @@
 @media(min-width:700px){.venue-landing .venue-landing__form{padding-top:48px}}
 @media(max-width:900px){.venue-landing .venue-wizard__court-layout{grid-template-columns:repeat(2,minmax(0,1fr))}.venue-landing .venue-wizard__court-layout .venue-court-entry__equipment{grid-column:1/-1;grid-row:auto}.venue-landing .venue-wizard__court-layout [data-court-dimension-picker],.venue-landing .venue-wizard__court-layout .venue-wizard__dimensions{grid-column:auto}.venue-landing.is-scene-docked .venue-landing__dock-summary{display:none}}
 @media(max-width:699px){.venue-landing .venue-wizard__court-layout{grid-template-columns:1fr}.venue-landing:not(.is-enhanced){--vc-height:200px;--vc-width:100%;--vc-left:0%}.venue-landing:not(.is-enhanced) .venue-landing__track{position:relative;inset:auto;margin-top:-210px;height:200px}.venue-landing:not(.is-enhanced) .venue-landing__model{top:0}}
+
+/* #1245 mobile acceptance: the slot reserves space; the live canvas stays in one layer. */
+.venue-landing__mobile-scene-slot{display:none}
+.venue-landing__model{overflow:hidden;isolation:isolate}
+.venue-landing__model canvas{position:absolute;left:0;top:50%;width:100%;height:auto;max-width:none;transform:translateY(-50%);display:block}
+@media(max-width:699px){
+ .venue-landing.is-enhanced .venue-landing__hero{padding-bottom:16px}
+ .venue-landing.is-enhanced .venue-landing__mobile-scene-slot{display:block;height:clamp(150px,30svh,240px);margin-top:12px}
+ .venue-landing.is-enhanced .venue-landing__track{top:var(--vc-track-top,12px)}
+ .venue-landing.is-enhanced .venue-landing__model{top:0}
+ .venue-landing.is-enhanced .venue-landing__summary{margin-top:8px}
+}
