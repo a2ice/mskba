@@ -39,6 +39,7 @@ final class AccountMyGamesController extends Controller
 
         $query = Event::query()
             ->whereIn('type', [EventTypeEnum::GAME->value, EventTypeEnum::GAME_TRAINING->value])
+            ->where(fn (Builder $q) => $q->where('draft_first', false)->orWhere('status', '!=', EventStatusEnum::DRAFT->value))
             ->where(function (Builder $query) use ($identities): void {
                 $query->whereHas('participants', fn (Builder $q) => $q->whereIn('user_id', $identities))
                     ->orWhereHas('primaryGame.admissions', fn (Builder $q) => $q->whereIn('user_id', $identities))
@@ -90,7 +91,7 @@ final class AccountMyGamesController extends Controller
                 ? $event->primaryGame?->admissions?->sortByDesc('updated_at')->first()
                 : null;
             $isOrganizer = in_array((int) $event->organizerActor?->user_id, $identities, true);
-            $past = $event->ends_at->lessThanOrEqualTo($now)
+            $past = ($event->ends_at?->lessThanOrEqualTo($now) ?? false)
                 || in_array($event->status, [EventStatusEnum::COMPLETED, EventStatusEnum::CANCELLED], true);
 
             $confirmed = $participant?->status === EventParticipantStatusEnum::CONFIRMED

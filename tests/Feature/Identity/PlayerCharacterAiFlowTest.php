@@ -391,6 +391,51 @@ final class PlayerCharacterAiFlowTest extends TestCase
         $this->assertTrue($retryGateway->generationCalled);
     }
 
+    public function test_stale_generation_cannot_restore_anonymized_player_preferences(): void
+    {
+        Storage::fake('local');
+        config(['audit.enabled' => true, 'audit.ignore_console' => false]);
+        $gateway = $this->bindGateway();
+        $user = $this->player();
+        // Explicitly exercise the supported ID confirmation for accounts without a login.
+        $user->forceFill(['username' => null])->save();
+        $this->assertNull($user->username);
+        $player = $user->playerProfile()->create([
+            'height_cm' => 180, 'weight_kg' => 80,
+            'extra' => ['character' => ['render_mode' => '2d']],
+        ]);
+        $admin = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => 'confirmed', 'password' => 'password',
+        ]);
+        $stale = $user->load('profile', 'playerProfile');
+        $user->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $admin, $user->id, 'ID '.$user->id, 'password', 'Synthetic fixture anonymization.',
+        );
+
+        try {
+            app(\App\Modules\Identity\Application\UseCases\GeneratePlayerCharacterTwoDimensionalHandler::class)
+                ->handle($stale, [
+                    'height_cm' => 195, 'weight_kg' => 99, 'body_type' => 'athletic',
+                    'character' => ['render_mode' => '3d'],
+                ]);
+            $this->fail('Stale generation accepted.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->assertDatabaseHas('player_profiles', [
+                'id' => $player->id, 'height_cm' => null, 'weight_kg' => null, 'extra' => null,
+            ]);
+        }
+        $this->assertFalse($gateway->generationCalled);
+        $this->assertSame(0, $gateway->validationCalls);
+        $this->assertDatabaseCount('player_character_generations', 0);
+        foreach (\Illuminate\Support\Facades\DB::table('audit_logs')
+            ->where('auditable_type', $player::class)->where('auditable_id', $player->id)->get() as $audit) {
+            $this->assertSame([], json_decode($audit->old_values, true));
+            $this->assertSame([], json_decode($audit->new_values, true));
+        }
+    }
+
     public function test_generation_uses_current_unsaved_character_settings(): void
     {
         Storage::fake('local');

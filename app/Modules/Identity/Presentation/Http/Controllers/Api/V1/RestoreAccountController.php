@@ -3,47 +3,26 @@
 namespace App\Modules\Identity\Presentation\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Identity\Application\UseCases\RestoreOwnAccountHandler;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 final class RestoreAccountController extends Controller
 {
-    public function requestCode(Request $request, RestoreOwnAccountHandler $restoration): JsonResponse
+    // Keep the legacy routes for older clients, but never send a code or
+    // restore an account through an unauthenticated public endpoint.
+    public function requestCode(): JsonResponse
     {
-        $validated = $request->validate([
-            'contact' => ['required', 'email', 'max:254'],
-        ]);
-
-        $restoration->requestCode(mb_strtolower(trim($validated['contact'])));
-
-        // Never reveal whether the address belongs to a deleted account.
-        return response()->json([
-            'message' => 'Если аккаунт доступен для восстановления, код отправлен на подтверждённый контакт.',
-        ]);
+        return $this->unavailable();
     }
 
-    public function confirm(Request $request, RestoreOwnAccountHandler $restoration): JsonResponse
+    public function confirm(): JsonResponse
     {
-        $validated = $request->validate([
-            'contact' => ['required', 'email', 'max:254'],
-            'code' => ['required', 'string', 'regex:/^[0-9]{6}$/D'],
-        ]);
+        return $this->unavailable();
+    }
 
-        $restored = $restoration->confirm(
-            mb_strtolower(trim($validated['contact'])),
-            $validated['code'],
-        );
-
-        if (! $restored) {
-            return response()->json([
-                'message' => 'Не удалось подтвердить восстановление. Проверьте код или запросите новый.',
-            ], 422);
-        }
-
+    private function unavailable(): JsonResponse
+    {
         return response()->json([
-            'restored' => true,
-            'message' => 'Аккаунт восстановлен. Теперь войдите заново.',
-        ]);
+            'message' => 'Самостоятельное восстановление аккаунта недоступно.',
+        ], 410);
     }
 }

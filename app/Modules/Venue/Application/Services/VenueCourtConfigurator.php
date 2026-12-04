@@ -57,6 +57,16 @@ final class VenueCourtConfigurator
                 ]);
             }
 
+            $length = $row['length_meters'] ?? null;
+            $width = $row['width_meters'] ?? null;
+            if (($length !== null || $width !== null) && (! is_numeric($length) || ! is_numeric($width)
+                || ! is_finite((float) $length) || ! is_finite((float) $width)
+                || (float) $length < 1 || (float) $length > 200 || (float) $width < 1 || (float) $width > 200)) {
+                throw ValidationException::withMessages([
+                    'initial_courts' => 'Укажите длину и ширину игровой зоны вместе, от 1 до 200 м.',
+                ]);
+            }
+
             $base = Str::slug($this->transliterator->transliterate($name));
             $base = $base ?: ($environment === VenueCourtEnvironmentEnum::OUTDOOR ? 'kort' : 'zal');
             $alias = $base;
@@ -73,6 +83,8 @@ final class VenueCourtConfigurator
                 'is_primary' => $index === 0,
                 'hoops_count' => $hoopsCount,
                 'surface_type' => $surface !== '' ? $surface : null,
+                'length_meters' => $length,
+                'width_meters' => $width,
                 'supports_halves' => $hoopsCount === 2,
                 'allows_whole' => true,
                 'allows_halves' => false,

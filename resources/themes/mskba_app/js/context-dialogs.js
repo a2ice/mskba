@@ -11,7 +11,7 @@ let pageHelp = null;
 let activeHelpTab = 'about';
 
 function showDialog(dialog, trigger) {
-    lastTrigger = trigger;
+    lastTrigger = actions?.contains(trigger) ? actions.querySelector('summary') : trigger;
     if (actions?.open) actions.open = false;
     if (!dialog?.open) dialog?.showModal();
     // Headings are not controls; put initial focus on a close action.
@@ -300,6 +300,10 @@ if (help) {
             faqSection = data.section;
             faqArticle = data.article?.alias || null;
             updateAuth(data.authenticated, data.csrf_token);
+            help.dispatchEvent(new CustomEvent('mskba:help-preference', { detail: {
+                authenticated: data.authenticated,
+                visible: data.show_help_launcher,
+            } }));
             pageHelp = usePageContext ? data.page_help : null;
             if (pageHelp) {
                 activeHelpTab = 'about';

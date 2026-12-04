@@ -1,11 +1,13 @@
 
 <div class="account-contracts-workspace">
-    <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
-        <a class="is-current" href="{{ route('account.contracts') }}" aria-current="page">Все контракты</a>
-        <a href="{{ route('account.contracts.venues') }}">Площадки</a>
-    </nav>
+    @unless($compactContractList ?? false)
+        <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
+            <a class="is-current" href="{{ route('account.contracts') }}" aria-current="page">Все контракты</a>
+            <a href="{{ route('account.contracts.venues') }}">Площадки</a>
+        </nav>
+    @endunless
     <form class="account-contracts-workspace__filters" method="GET" action="{{ route('account.contracts') }}" aria-label="Фильтры контрактов">
-        <label>Тип сущности
+        <label>Тип контракта
             <span class="select-control">
                 <select name="type">
                 <option value="">Все типы</option>
@@ -28,7 +30,7 @@
             </span>
         </label>
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
-        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">Сбросить</a>
+        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
     @if(session('status')) <p role="status" class="mb-3">{{ session('status') }}</p> @endif
     <p class="account-contracts-workspace__count" role="status">Найдено контрактов: {{ $contracts->total() }}</p>
@@ -97,7 +99,7 @@
                 </div>
             </article>
         @empty
-            <div class="account-contracts-workspace__empty">Контрактов с такими параметрами нет.</div>
+            <div class="account-contracts-workspace__empty">{{ empty($filters['type']) && empty($filters['status']) ? 'У вас ещё нет контрактов.' : 'Контрактов с такими параметрами нет.' }}</div>
         @endforelse
     </div>
     @if($contracts->hasPages())

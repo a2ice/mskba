@@ -383,7 +383,7 @@
         ],
         "summary": "Soft-delete own account",
         "operationId": "deleteOwnAccount",
-        "description": "Requires bearer token with account:delete; revokes all devices; soft-deletes the canonical user and aliases. Throttle 5/minute.",
+        "description": "Requires bearer token with account:delete; revokes all devices and external account bindings; soft-deletes the canonical user and aliases, releases verified contact ownership, and retains public identifiers (username and nickname). No optional release parameter. Self-restoration is disabled. Active obligations, unresolved rentals, wallet balances or ownership restrictions prevent deletion; the account and credentials remain unchanged on conflict. Throttle 5/minute.",
         "security": [
           {
             "sanctumBearer": []
@@ -420,6 +420,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Account deletion blocked. No deletion, contact release or credential revocation takes place. The reason is the first detected blocker; clients must handle unknown future reasons by displaying message.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "reason",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "account_deletion_blocked"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "Stable reason identifier. Current values: wallet_balance, active_rental_pre_request, active_rental, rental_payment_commitment, active_rental_coordination, active_event_organizer, venue_owner, sole_entity_owner, account_changed, contacts_changed, other. Additional values may be introduced.",
+                      "example": "wallet_balance"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "code": "account_deletion_blocked",
+                  "reason": "wallet_balance",
+                  "message": "Удаление недоступно. На кошельке остались средства. Обратитесь в поддержку."
                 }
               }
             }
@@ -1110,33 +1146,13 @@
         "tags": [
           "Авторизация"
         ],
-        "summary": "Запрос кода восстановления собственного удалённого аккаунта",
+        "summary": "Самостоятельное восстановление аккаунта отключено",
         "operationId": "requestAccountRestoration",
-        "description": "Публичный запрос. Нужен ранее подтверждённый email. Bearer не требуется; ответ не раскрывает существование аккаунта. До 3 отправок в час на контакт, минимум 60 секунд между кодами. Только для самостоятельного удаления. SMS/Telegram-каналы пока не реализованы.",
+        "description": "Устаревший endpoint оставлен для совместимости адресов старых клиентов. Код не отправляется, аккаунт не восстанавливается. Ответ не зависит от существования аккаунта.",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreAccountRequest"
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Одинаковый ответ для найденного и неизвестного контакта",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreRequestResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Ошибка запроса или подтверждения",
+          "410": {
+            "description": "Самостоятельное восстановление недоступно",
             "content": {
               "application/json": {
                 "schema": {
@@ -1146,7 +1162,7 @@
             }
           },
           "429": {
-            "description": "Ошибка запроса или подтверждения",
+            "description": "Превышен лимит запросов",
             "content": {
               "application/json": {
                 "schema": {
@@ -1155,7 +1171,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/account/restore/confirm": {
@@ -1163,33 +1180,13 @@
         "tags": [
           "Авторизация"
         ],
-        "summary": "Подтвердить восстановление удалённого аккаунта",
+        "summary": "Самостоятельное восстановление аккаунта отключено",
         "operationId": "confirmAccountRestoration",
-        "description": "Не требует Bearer: подтверждение одноразовым кодом по ранее верифицированному email. 6 цифр, 10 минут, максимум 5 попыток. Восстанавливается canonical identity с aliases и прежним ID; новые токены не выдаются.",
+        "description": "Устаревший endpoint оставлен для совместимости адресов старых клиентов. Код не отправляется, аккаунт не восстанавливается. Ответ не зависит от существования аккаунта.",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreAccountConfirmRequest"
-              }
-            }
-          }
-        },
         "responses": {
-          "200": {
-            "description": "Аккаунт восстановлен; войдите заново",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RestoreAccountResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Ошибка запроса или подтверждения",
+          "410": {
+            "description": "Самостоятельное восстановление недоступно",
             "content": {
               "application/json": {
                 "schema": {
@@ -1199,7 +1196,7 @@
             }
           },
           "429": {
-            "description": "Ошибка запроса или подтверждения",
+            "description": "Превышен лимит запросов",
             "content": {
               "application/json": {
                 "schema": {
@@ -1208,7 +1205,8 @@
               }
             }
           }
-        }
+        },
+        "deprecated": true
       }
     },
     "/api/v1/internal/editorial-news": {
@@ -2236,6 +2234,620 @@
         "parameters": [
           {
             "name": "contact",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/privacy": {
+      "get": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Настройки приватности и согласие",
+        "operationId": "mobilePrivacyShow",
+        "description": "Bearer scope: privacy:read. Все серверные типы, текущие и допустимые значения. При незавершённой первичной настройке требуется явный выбор всех типов.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobilePrivacyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Изменить настройки приватности",
+        "operationId": "mobilePrivacyUpdate",
+        "description": "Bearer scope: privacy:write. Частичное обновление после первоначальной настройки. Мои связи только для messages/group_invitations. Если требуется согласие, передать true и актуальную версию после явного подтверждения. Не изменяет уведомления.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobilePrivacyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobilePrivacyPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/privacy/users": {
+      "get": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Поиск пользователей для приватности",
+        "operationId": "mobilePrivacySearchUsers",
+        "description": "Bearer scope: privacy:read. Поиск с существующими ограничениями видимости, до 15 результатов; менее 2 символов — пустой список.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobilePrivacyUsersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/password": {
+      "put": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Установить или изменить пароль",
+        "operationId": "mobileUpdatePassword",
+        "description": "Bearer scope: password:write. Текущий пароль обязателен, если он установлен; новый пароль соответствует действующему PasswordVO.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobilePasswordChangeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobilePasswordChangeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/avatars": {
+      "get": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Список аватаров",
+        "operationId": "mobileAvatars",
+        "description": "Bearer scope: avatars:read. ",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAvatarsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Загрузить аватар",
+        "operationId": "mobileUploadAvatar",
+        "description": "Bearer scope: avatars:write. Новый аватар активен; сохраняются последние три. Сервер нормализует в WebP.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAvatarsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileAvatarUpload"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/avatars/{avatar}/active": {
+      "patch": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Выбрать активный аватар",
+        "operationId": "mobileActivateAvatar",
+        "description": "Bearer scope: avatars:write. Только свой аватар.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAvatarsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing or foreign avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "avatar",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/avatars/{avatar}": {
+      "delete": {
+        "tags": [
+          "Профиль"
+        ],
+        "summary": "Удалить аватар",
+        "operationId": "mobileDeleteAvatar",
+        "description": "Bearer scope: avatars:write. Только свой аватар; после удаления активного сервер выбирает другой.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileAvatarsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing or foreign avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "avatar",
             "in": "path",
             "required": true,
             "schema": {
@@ -4055,6 +4667,440 @@
           "id",
           "type",
           "is_verified"
+        ]
+      },
+      "MobilePrivacyUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "username"
+        ]
+      },
+      "MobilePrivacyUsersResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobilePrivacyUser"
+            }
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "MobilePrivacyRule": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "selected_users",
+              "my_connections",
+              "nobody"
+            ]
+          },
+          "default_visibility": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "selected_users",
+              "my_connections",
+              "nobody"
+            ]
+          },
+          "requires_distribution_consent": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "enum": [
+                    "everyone",
+                    "selected_users",
+                    "my_connections",
+                    "nobody"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ]
+            }
+          },
+          "allowed_user_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "allowed_users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MobilePrivacyUser"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "description",
+          "visibility",
+          "default_visibility",
+          "requires_distribution_consent",
+          "options",
+          "allowed_user_ids",
+          "allowed_users"
+        ]
+      },
+      "MobilePrivacyResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "privacy": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/MobilePrivacyRule"
+                }
+              },
+              "distribution_consent": {
+                "type": "object",
+                "properties": {
+                  "enforced": {
+                    "type": "boolean"
+                  },
+                  "requires_setup": {
+                    "type": "boolean"
+                  },
+                  "needs_acceptance": {
+                    "type": "boolean"
+                  },
+                  "allowed_types": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "discoverability",
+                        "contacts",
+                        "messages",
+                        "group_invitations",
+                        "wallet_transfer_requests",
+                        "profile",
+                        "avatar",
+                        "profile_gender",
+                        "profile_age",
+                        "role_player",
+                        "role_coach",
+                        "role_referee",
+                        "role_statistician",
+                        "role_media",
+                        "role_venue_related",
+                        "role_organizer",
+                        "player_characteristics",
+                        "player_teams",
+                        "player_sections",
+                        "player_games",
+                        "player_tournaments",
+                        "coach_sections",
+                        "media_materials",
+                        "venue_venues",
+                        "referee_events",
+                        "statistician_events"
+                      ]
+                    }
+                  },
+                  "document_version": {
+                    "type": "string"
+                  },
+                  "document_url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "enforced",
+                  "requires_setup",
+                  "needs_acceptance",
+                  "allowed_types",
+                  "document_version",
+                  "document_url"
+                ]
+              }
+            },
+            "required": [
+              "privacy",
+              "distribution_consent"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "MobilePrivacyPatchRule": {
+        "type": "object",
+        "properties": {
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "selected_users",
+              "my_connections",
+              "nobody"
+            ]
+          },
+          "allowed_user_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "MobilePrivacyPatch": {
+        "type": "object",
+        "properties": {
+          "privacy": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "discoverability": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "contacts": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "messages": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "group_invitations": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "wallet_transfer_requests": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "profile": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "avatar": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "profile_gender": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "profile_age": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_player": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_coach": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_referee": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_statistician": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_media": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_venue_related": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "role_organizer": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "player_characteristics": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "player_teams": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "player_sections": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "player_games": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "player_tournaments": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "coach_sections": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "media_materials": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "venue_venues": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "referee_events": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              },
+              "statistician_events": {
+                "$ref": "#/components/schemas/MobilePrivacyPatchRule"
+              }
+            },
+            "additionalProperties": false
+          },
+          "distribution_consent": {
+            "type": "boolean",
+            "const": true
+          },
+          "distribution_consent_version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "privacy"
+        ]
+      },
+      "MobilePasswordChangeRequest": {
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "writeOnly": true
+          },
+          "password": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 255,
+            "writeOnly": true,
+            "format": "password"
+          },
+          "password_confirmation": {
+            "type": "string",
+            "writeOnly": true,
+            "format": "password"
+          }
+        },
+        "required": [
+          "password",
+          "password_confirmation"
+        ]
+      },
+      "MobilePasswordChangeResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "requires_password_change": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "message",
+          "requires_password_change"
+        ]
+      },
+      "MobileAvatar": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "is_featured": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "is_featured"
+        ]
+      },
+      "MobileAvatarsResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "avatar_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              },
+              "avatars": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "$ref": "#/components/schemas/MobileAvatar"
+                }
+              }
+            },
+            "required": [
+              "avatar_url",
+              "avatars"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "MobileAvatarUpload": {
+        "type": "object",
+        "properties": {
+          "avatar": {
+            "type": "string",
+            "format": "binary",
+            "description": "JPEG, PNG, WebP; up to 10 MiB and 6000×6000."
+          }
+        },
+        "required": [
+          "avatar"
         ]
       }
     }

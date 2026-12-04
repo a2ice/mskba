@@ -14,7 +14,7 @@ final class EventsSubmenu implements MenuHandler
         return [
             [
                 'label' => 'Играть',
-                'url' => '#/events/configurator?type=games',
+                'url' => route('events.index', ['type' => 'game']),
                 'active' => false,
                 'visible' => true,
             ],

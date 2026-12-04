@@ -397,6 +397,8 @@ Route::prefix('backoffice/content')
             ->name('admin.content.project-update.verify-production');
         Route::put('/{contentItem:alias}', [AdminContentController::class, 'update'])
             ->name('admin.content.update');
+        Route::patch('/{contentItem:alias}/comments/{comment}', [\App\Modules\Content\Presentation\Http\Controllers\ContentCommentController::class, 'moderate'])
+            ->whereNumber('comment')->name('admin.content.comments.moderate');
         Route::post('/{contentItem:alias}/images', [AdminContentController::class, 'storeInlineImage'])
             ->name('admin.content.images.store');
         Route::delete('/{contentItem:alias}/images/{media}', [AdminContentController::class, 'destroyInlineImage'])
@@ -678,6 +680,8 @@ Route::prefix('account/venue-ownership-claims')
 
 Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
     $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+    Route::get('/venues/{venue}/pre-requests/prepare', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'prepareRequest'])
+        ->whereNumber('venue')->name('venues.pre-requests.prepare');
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
     Route::get('/account/venue-pre-requests', [$controller, 'index'])->name('account.venue-pre-requests.index');
     Route::get('/account/venue-pre-requests/{preRequest}', [$controller, 'show'])->name('account.venue-pre-requests.show');
@@ -753,6 +757,14 @@ Route::prefix('account/venue-bookings')
             Route::get('/{venueBooking}/conversation/messages/{message}/attachment', [VenueBookingConversationController::class, 'download'])->middleware('throttle:60,1')->name('account.venue-bookings.conversation.attachment');
             Route::post('/{venueBooking}/conversation/{conversation}/read', [VenueBookingConversationController::class, 'read'])->middleware('throttle:60,1')->name('account.venue-bookings.conversation.read');
         });
+        Route::get('/{venueBooking}/event/create-draft', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'createDraft'])
+            ->middleware('venue-rental-feature:booking_events')->name('account.venue-bookings.event.draft.create');
+        Route::post('/{venueBooking}/event/create-draft', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'storeDraft'])
+            ->middleware(['venue-rental-feature:booking_events', 'throttle:10,1'])->name('account.venue-bookings.event.draft.store');
+        Route::get('/{venueBooking}/event/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'fromBooking'])
+            ->middleware('venue-rental-feature:booking_events')->name('account.venue-bookings.event.link');
+        Route::post('/{venueBooking}/event/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromBooking'])
+            ->middleware(['venue-rental-feature:booking_events', 'throttle:10,1'])->name('account.venue-bookings.event.attach');
         Route::get('/{venueBooking}/event/create', [VenueBookingEventController::class, 'create'])
             ->middleware('venue-rental-feature:booking_events')
             ->name('account.venue-bookings.event.create');
@@ -810,10 +822,12 @@ Route::get('/users/{user:username}', [PublicUserProfileController::class, 'show'
 Route::get('/users/{user:username}/{role}', [PublicUserProfileController::class, 'show'])
     ->where('role', 'player|coach|referee|statistician|media|venue_related')->name('users.role');
 
-Route::prefix('events')->group(function () {
-    Route::get('/', [EventController::class, 'index'])
-        ->name('events.index')
-        ->defaults('breadcrumb', 'Мероприятия');
+Route::get('/events', [EventController::class, 'index'])->name('events.index')->defaults('breadcrumb', 'Мероприятия');
+Route::post('/events', [EventController::class, 'store'])->middleware('auth')->name('events.store');
+
+Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middleware\ProtectPreparationDraft::class)->group(function () {
+    Route::get('/quick-create/teams', \App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningTeamSearchController::class)
+        ->middleware('throttle:60,1')->name('events.funnel.teams');
     Route::get('/{event}/games/{game}', [EventGameController::class, 'show'])
         ->whereNumber('game')
         ->name('events.games.show')
@@ -823,9 +837,17 @@ Route::prefix('events')->group(function () {
         Route::get('/create', [EventController::class, 'create'])
             ->withoutMiddleware('auth')->name('events.create')
             ->defaults('breadcrumb', 'Новое мероприятие');
-        Route::post('/', [EventController::class, 'store'])->name('events.store');
         Route::post('/quick-create', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.funnel.store');
+        Route::get('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'index'])->name('events.drafts.index');
+        Route::post('/drafts', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.drafts.store');
+        Route::patch('/{event}/draft/{section}', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'save'])
+            ->where('section', 'base|schedule|participants|pricing|rental|settings')->name('events.drafts.save');
+        Route::post('/{event}/draft/check', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'check'])
+            ->middleware('throttle:60,1')->name('events.drafts.check');
+        Route::post('/{event}/draft/publish', [\App\Modules\Event\Presentation\Http\Controllers\EventDraftController::class, 'publish'])
+            ->middleware('throttle:10,1')->name('events.drafts.publish');
         Route::post('/{event}/schedule-preferences', [\App\Modules\Event\Presentation\Http\Controllers\EventFirstCreationController::class, 'schedule'])
             ->middleware('throttle:10,1')->name('events.funnel.schedule');
         Route::get('/{event}/edit', [EventController::class, 'edit'])
@@ -842,6 +864,10 @@ Route::prefix('events')->group(function () {
             ->whereNumber('interest')->middleware('throttle:10,1')->name('events.interests.proposals.store');
         Route::post('/{event}/interests/{interest}/proposals/{proposal}/decline', [EventVenueInterestConversationController::class, 'decline'])
             ->whereNumber('interest')->whereNumber('proposal')->name('events.interests.proposals.decline');
+        Route::get('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'fromEvent'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
+        Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])
             ->middleware('throttle:20,1')->name('events.booking.quote');
         Route::post('/{event}/booking', [EventVenueBookingController::class, 'store'])
@@ -892,6 +918,9 @@ Route::prefix('events')->group(function () {
             ->middleware('throttle:30,1')->whereNumber('photo')->name('events.result.photos.update');
         Route::delete('/{event}/result/photos/{photo}', [EventController::class, 'destroyResultPhoto'])
             ->middleware('throttle:20,1')->whereNumber('photo')->name('events.result.photos.destroy');
+        Route::post('/{event}/planned-games', [\App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningController::class, 'store'])->name('events.planned-games.store');
+        Route::put('/{event}/planned-games/{game}', [\App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningController::class, 'update'])->whereNumber('game')->name('events.planned-games.update');
+        Route::delete('/{event}/planned-games/{game}', [\App\Modules\Event\Presentation\Http\Controllers\EventGamePlanningController::class, 'destroy'])->whereNumber('game')->name('events.planned-games.destroy');
         Route::post('/{event}/games', [GameController::class, 'createMiniGame'])->name('events.games.store');
         Route::get('/{event}/games/{game}/manage', [NestedGameController::class, 'manage'])->whereNumber('game')->name('events.games.manage');
         Route::put('/{event}/games/{game}', [NestedGameController::class, 'update'])->whereNumber('game')->name('events.games.update');
@@ -1066,22 +1095,40 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.settings.dashboard')->defaults('breadcrumb', 'Дашборд');
         Route::post('/settings/dashboard', [AccountDashboardPreferencesController::class, 'update'])
             ->middleware('throttle:12,1')->name('account.settings.dashboard.update');
+        Route::get('/profile/overview', function (ThemeResolver $themes) {
+            if ($themes->active() !== 'mskba_app') {
+                return redirect()->route('account');
+            }
+
+            return ThemeResolver::page('account.section-overview', ['sectionKey' => 'profile', 'heading' => 'Профиль']);
+        })->name('account.profile.overview')->defaults('breadcrumb', 'Профиль');
+        Route::get('/participation', function (ThemeResolver $themes) {
+            if ($themes->active() !== 'mskba_app') {
+                return redirect()->route('account');
+            }
+
+            return ThemeResolver::page('account.section-overview', ['sectionKey' => 'participation', 'heading' => 'Участие']);
+        })->name('account.participation')->defaults('breadcrumb', 'Участие');
+        Route::get('/roles/overview', fn () => redirect()->route('account.roles'))
+            ->name('account.roles.overview')->defaults('breadcrumb', 'Роли в проекте');
         Route::get('/profile', AccountProfileController::class)
             ->name('account.profile')->defaults('breadcrumb', 'Профиль');
         Route::patch('/profile', UpdateAccountProfileController::class)
             ->middleware('throttle:20,1')
             ->name('account.profile.update');
-        Route::get('/my-games', AccountMyGamesController::class)
-            ->name('account.my-games')->defaults('breadcrumb', 'Мои игры');
+        Route::get('/my-events', \App\Modules\Event\Presentation\Http\Controllers\AccountMyEventsController::class)
+            ->name('account.my-events')->defaults('breadcrumb', 'Мои мероприятия');
+        Route::get('/my-games', fn (\Illuminate\Http\Request $request) => redirect()->route('account.my-events', [...$request->query(), 'type' => 'game']))
+            ->name('account.my-games')->defaults('breadcrumb', 'Мои мероприятия');
+        Route::get('/my-trainings', fn (\Illuminate\Http\Request $request) => redirect()->route('account.my-events', [...$request->query(), 'type' => 'training']))
+            ->name('account.my-trainings')->defaults('breadcrumb', 'Мои мероприятия');
         Route::get('/leagues', [LeagueManagementController::class, 'myLeagues'])
             ->name('account.leagues.index')->defaults('breadcrumb', 'Мои лиги');
         // Role-driven entry points in MSKBA App. Functional screens are introduced
         // incrementally; legacy theme keeps its established account routes.
         foreach ([
-            ['my-trainings', 'account.my-trainings', 'Мои тренировки', 'Твои тренировки и подбор новых занятий.'],
             ['my-bookings', 'account.my-bookings', 'Бронирования', 'Запросы и бронирования площадок.'],
             ['venue-schedule', 'account.venue-schedule', 'Расписание', 'Календарь и доступность твоих площадок.'],
-            ['my-events', 'account.my-events', 'Мои мероприятия', 'Мероприятия, в которых ты участвуешь или которые организуешь.'],
             ['my-tournaments', 'account.my-tournaments', 'Мои турниры', 'Турниры и твоя роль в них.'],
             ['referee-assignments', 'account.referee-assignments', 'Судейские назначения', 'Матчи, где требуется твоя работа судьи.'],
             ['statistics', 'account.statistics', 'Статистика', 'Матчи и данные, с которыми ты работаешь.'],
@@ -1164,7 +1211,12 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.player-character.generations.show');
         Route::get('/participation/player/generations/{generation}/image', PlayerCharacterGenerationImageController::class)
             ->name('account.player-character.generations.image');
-        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings');
+        Route::get('/settings', [AccountController::class, 'settings'])->name('account.settings.overview')->defaults('breadcrumb', 'Настройки');
+        Route::get('/settings/general', [AccountController::class, 'settings'])->name('account.settings')->defaults('breadcrumb', 'Настройки');
+        Route::get('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'index'])
+            ->name('account.settings.interface')->defaults('breadcrumb', 'Интерфейс');
+        Route::patch('/settings/interface', [\App\Modules\Identity\Presentation\Http\Controllers\AccountInterfaceSettingsController::class, 'update'])
+            ->middleware('throttle:20,1')->name('account.settings.interface.update');
         Route::patch('/settings/homepage', UpdateHomepagePreferenceController::class)
             ->middleware('throttle:12,1')->name('account.settings.homepage.update');
         Route::patch('/settings/appearance', UpdateDesignThemePreferenceController::class)
@@ -1178,6 +1230,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
         Route::put('/settings/notifications', UpdateAccountNotificationSettingsController::class)
             ->middleware('throttle:12,1')
             ->name('account.settings.notifications.update');
+        Route::get('/settings/privacy', [AccountController::class, 'settings'])->name('account.settings.privacy')->defaults('breadcrumb', 'Приватность');
         Route::put('/settings/privacy', UpdateAccountPrivacySettingsController::class)
             ->middleware('throttle:20,1')
             ->name('account.settings.privacy.update');
@@ -1191,6 +1244,12 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->middleware('throttle:60,1')->name('account.notifications.direct.access');
         Route::post('/notifications/users/{user}/messages', [DirectMessagesController::class, 'send'])
             ->middleware('throttle:direct-messages')->name('account.notifications.direct.send');
+        Route::get('/notifications/threads/game-invitation/{context}', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'show'])->whereNumber('context')->name('account.notifications.threads.game-invitation')->defaults('breadcrumb', 'Приглашение на игру');
+        Route::patch('/notifications/threads/game-invitation/{context}/read', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'read'])->whereNumber('context')->middleware('throttle:60,1')->name('account.notifications.threads.game-invitation.read');
+        Route::get('/notifications/threads/game-invitation/{context}/state', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'state'])->whereNumber('context')->middleware('throttle:60,1')->name('account.notifications.threads.game-invitation.state');
+        Route::post('/notifications/threads/game-invitation/{context}/messages', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'message'])->whereNumber('context')->middleware('throttle:20,1')->name('account.notifications.threads.game-invitation.messages');
+        Route::post('/notifications/threads/game-invitation/{context}/admissions/{admission}/notify-teammates', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'notifyTeammates'])->whereNumber(['context', 'admission'])->middleware('throttle:10,1')->name('account.notifications.threads.game-invitation.notify-teammates');
+        Route::post('/notifications/threads/game-invitation/{context}/admissions/{admission}/respond', [\App\Modules\Event\Presentation\Http\Controllers\GameInvitationThreadController::class, 'respond'])->whereNumber(['context', 'admission'])->middleware('throttle:20,1')->name('account.notifications.threads.game-invitation.respond');
         Route::get('/notifications/threads/profile/{changeRequest}', [ProfileRequestThreadController::class, 'show'])->name('account.notifications.threads.profile')->defaults('breadcrumb', 'Изменение данных');
         Route::get('/notifications/threads/profile/{changeRequest}/history', [ProfileRequestThreadController::class, 'history'])->middleware('throttle:60,1')->name('account.notifications.threads.profile.history');
         Route::patch('/notifications/threads/profile/{changeRequest}/read', [ProfileRequestThreadController::class, 'read'])->middleware('throttle:60,1')->name('account.notifications.threads.profile.read');

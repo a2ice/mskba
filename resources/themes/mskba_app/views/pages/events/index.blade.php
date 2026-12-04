@@ -1,22 +1,29 @@
 @php
-    $title = 'Мероприятия';
-    $metaDescription = 'Баскетбольные игры, тренировки и спортивные мероприятия Москвы: выбирай подходящие события на MSKBA.';
-    $canonicalUrl = $events->currentPage() > 1 ? route('events.index', ['page' => $events->currentPage()]) : route('events.index');
+    $title = $catalogTitle;
     $paginationPrevUrl = $events->previousPageUrl();
     $paginationNextUrl = $events->nextPageUrl();
     $categoryTitle = $title;
-    $categoryDescription = 'Найди баскетбольную игру или тренировку рядом с собой.';
+    $categoryDescription = $catalogDescription;
     $categoryRootId = 'events-catalog';
     $categorySidebarLabel = 'Навигация и фильтры мероприятий';
     $categoryView = request('view') === 'list' ? 'list' : 'cards';
     $categoryBaseUrl = route('events.index');
-    $categoryViewQuery = request()->except(['view', 'page', 'fragment']);
-    $categoryResetUrl = $categoryBaseUrl.($categoryView === 'list' ? '?view=list' : '');
+    $categoryViewQuery = request()->except(['view', 'page', 'fragment', 'has_mini_games']);
+    $categoryResetUrl = route('events.index', array_filter(['type' => $typeFilter, 'view' => $categoryView === 'list' ? 'list' : null]));
+    $eventNavigationQuery = array_filter(['view' => $categoryView === 'list' ? 'list' : null]);
     $categoryToolbarCount = 'Найдено '.$events->total().' мероприятий';
     $categoryCompactToolbar = true;
     $categoryToolbarSearch = ['form' => 'events-category-filter-desktop', 'name' => 'q', 'value' => $search, 'placeholder' => 'Название, описание, площадка', 'label' => 'Поиск мероприятий', 'maxlength' => 100];
     $categoryVisibleCount = $events->count();
     $categoryResultTotal = $events->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->except(['has_mini_games']));
+    $categoryActiveFilters
+        ->choice('type', $typeFilter, $types, fn ($type) => $type->value, fn ($type) => $type->label())
+        ->text('q', $search, 'Поиск: ')
+        ->choice('venue_id', $venueId, $filterVenues, fn ($venue) => $venue->id, fn ($venue) => $venue->name)
+        ->one('status', $statusFilter === 'not_cancelled' ? null : $statusFilter, ['all'=>'Все статусы', 'cancelled'=>'Отменённые'][$statusFilter] ?? null)
+        ->one('outcome', $showOutcome ? $outcome : null, ['completed'=>'Завершённые', 'cancelled'=>'Отменённые', 'unmarked'=>'Без результата'][$outcome ?? ''] ?? null)
+        ->group('period', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);
 @endphp
 @extends('theme::layouts.category')
 
@@ -27,11 +34,10 @@
 @section('category-sidebar')
     <h2>Мероприятия</h2>
     <nav class="app-category__nav" aria-label="Разделы мероприятий">
-        <a href="{{ route('events.index') }}" @class(['is-active' => !filled($typeFilter)])>Все мероприятия</a>
-        <a href="{{ route('events.index', ['type' => 'games']) }}" @class(['is-active' => $typeFilter === 'games'])>Игры</a>
+        <a href="{{ route('events.index', $eventNavigationQuery) }}" @class(['is-active' => !filled($typeFilter)])>Все мероприятия</a>
         @foreach($types as $eventType)
-            <a href="{{ route('events.index', ['type' => $eventType->value]) }}"
-               @class(['is-active' => $typeFilter === $eventType->value])>{{ $eventType->label() }}</a>
+            <a href="{{ route('events.index', [...$eventNavigationQuery, 'type' => $eventType->value]) }}"
+               @class(['is-active' => $typeFilter === $eventType->value])>{{ $eventType === \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME ? 'Игры' : 'Тренировки' }}</a>
         @endforeach
     </nav>
     <div class="app-category__separator" aria-hidden="true"></div>
@@ -45,11 +51,10 @@
         <div class="app-category__mobile-filters-body">
             <h2>Мероприятия</h2>
             <nav class="app-category__nav" aria-label="Разделы мероприятий">
-                <a href="{{ route('events.index') }}" @class(['is-active' => !filled($typeFilter)])>Все мероприятия</a>
-                <a href="{{ route('events.index', ['type' => 'games']) }}" @class(['is-active' => $typeFilter === 'games'])>Игры</a>
+                <a href="{{ route('events.index', $eventNavigationQuery) }}" @class(['is-active' => !filled($typeFilter)])>Все мероприятия</a>
                 @foreach($types as $eventType)
-                    <a href="{{ route('events.index', ['type' => $eventType->value]) }}"
-                        @class(['is-active' => $typeFilter === $eventType->value])>{{ $eventType->label() }}</a>
+                    <a href="{{ route('events.index', [...$eventNavigationQuery, 'type' => $eventType->value]) }}"
+                        @class(['is-active' => $typeFilter === $eventType->value])>{{ $eventType === \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME ? 'Игры' : 'Тренировки' }}</a>
                 @endforeach
             </nav>
             <h2>Фильтры</h2>
@@ -82,8 +87,8 @@
                     <p>{{ $event->venue->name }}@if($event->venue->raw_address) · {{ $event->venue->raw_address }}@endif</p>
                 @endif
                 <p>Участники: {{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : '' }}</p>
-                @if($event->games->isNotEmpty() && $event->type !== \App\Modules\Event\Domain\Enums\EventTypeEnum::GAME)
-                    <p>Мини-игры: {{ $event->games->count() }}</p>
+                @if($event->games->isNotEmpty())
+                    <p>Игры: {{ $event->games->count() }}</p>
                 @endif
                 @if($event->description)<p class="app-category__description">{{ \Illuminate\Support\Str::limit($event->description, 145) }}</p>@endif
                 <a class="button secondary app-category__details" href="{{ $eventUrl }}">Подробнее</a>
@@ -91,9 +96,9 @@
         </article>
     @empty
         <section class="panel app-category__empty">
-            <h2>Мероприятия не найдены</h2>
+            <h2>{{ $catalogTitle }} не найдены</h2>
             <p>Попробуйте изменить условия поиска или сбросить параметры.</p>
-            <a class="button secondary" href="{{ route('events.index') }}">Сбросить параметры</a>
+            <a class="button secondary" href="{{ $categoryResetUrl }}">Сбросить параметры</a>
         </section>
     @endforelse
 @endsection

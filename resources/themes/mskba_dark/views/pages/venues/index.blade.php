@@ -1,7 +1,7 @@
 @php
     $title = $landing->h1 ?? 'Площадки';
     $currentView = in_array(($filters['view'] ?? null), ['list', 'map'], true) ? $filters['view'] : 'cards';
-    $activeFilterCount = collect(['type', 'operational_status', 'access', 'radius_km', 'city_id', 'district_id'])
+    $activeFilterCount = collect(['type', 'operational_status', 'access', 'radius_km', 'city_id', 'district_id', 'metro_station_ids'])
         ->filter(fn ($key) => filled($filters[$key] ?? null))
         ->count() + (int) ($filters['rental_configured'] ?? false);
     $mapVenues = collect($venues)
@@ -51,6 +51,9 @@
         </label>
         @foreach((array) ($filters['type'] ?? []) as $selectedType)
             <input type="hidden" name="type[]" value="{{ $selectedType }}">
+        @endforeach
+        @foreach($filters['metro_station_ids'] ?? [] as $selectedMetro)
+            <input type="hidden" name="metro_station_ids[]" value="{{ $selectedMetro }}">
         @endforeach
         @foreach(['operational_status', 'access', 'latitude', 'longitude', 'radius_km', 'city_id', 'district_id', 'rental_configured'] as $filterKey)
             @if(filled($filters[$filterKey] ?? null))

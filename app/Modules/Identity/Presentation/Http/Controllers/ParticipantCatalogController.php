@@ -6,6 +6,8 @@ use App\Modules\Identity\Application\Services\PublicUserProfileService;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Notification\Application\Services\DirectMessageBlockService;
+use App\Modules\Notification\Application\Services\DirectMessageRecipientAccess;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -13,7 +15,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 final class ParticipantCatalogController
 {
-    public function __invoke(Request $request, PublicUserProfileService $profiles): Response
+    public function __invoke(Request $request, PublicUserProfileService $profiles): Response|\Illuminate\Http\JsonResponse
     {
         $presetRoleValue = (string) ($request->route('participant_role') ?? '');
         $presetRole = $presetRoleValue !== '' ? UserParticipationRoleEnum::tryFrom($presetRoleValue) : null;
@@ -64,10 +66,24 @@ final class ParticipantCatalogController
             })
             ->values();
 
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($items->count());
+        }
+
         $page = max(1, $request->integer('page', 1));
         $perPage = 18;
+        $visibleCandidates = $candidates->keyBy('id');
+        $messageAccess = app(DirectMessageRecipientAccess::class);
+        $blocks = app(DirectMessageBlockService::class);
+        $visibleItems = $items->forPage($page, $perPage)->values()->map(function (array $item) use ($visibleCandidates, $profiles, $viewer, $messageAccess, $blocks): array {
+            $subject = $visibleCandidates->get($item['id']);
+            $item['details'] = $subject && $item['url'] ? $profiles->catalogDetails($subject, $viewer) : [];
+            $item['message_recipient_id'] = $subject && $item['url'] && $messageAccess->canSend($subject, $viewer, $blocks) ? $subject->id : null;
+
+            return $item;
+        });
         $participants = new LengthAwarePaginator(
-            $items->forPage($page, $perPage)->values(),
+            $visibleItems,
             $items->count(),
             $perPage,
             $page,

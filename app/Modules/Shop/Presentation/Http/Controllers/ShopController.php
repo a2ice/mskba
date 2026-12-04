@@ -17,12 +17,12 @@ use Illuminate\Http\Response;
 
 final class ShopController extends Controller
 {
-    public function index(Request $request, ShopCatalogService $catalog): Response
+    public function index(Request $request, ShopCatalogService $catalog): Response|\Illuminate\Http\JsonResponse
     {
         return $this->catalog($request, $catalog);
     }
 
-    public function category(Request $request, ShopCategory $category, ShopCatalogService $catalog): Response
+    public function category(Request $request, ShopCategory $category, ShopCatalogService $catalog): Response|\Illuminate\Http\JsonResponse
     {
         return $this->catalog($request, $catalog, $category);
     }
@@ -32,7 +32,7 @@ final class ShopController extends Controller
         return ThemeResolver::page('shop.create');
     }
 
-    private function catalog(Request $request, ShopCatalogService $catalog, ?ShopCategory $category = null): Response
+    private function catalog(Request $request, ShopCatalogService $catalog, ?ShopCategory $category = null): Response|\Illuminate\Http\JsonResponse
     {
         $visibleIds = $catalog->visibleCategoryIds();
         abort_if($category && ! in_array($category->id, $visibleIds, true), 404);
@@ -85,6 +85,10 @@ final class ShopController extends Controller
                     ->where('value', $filters[$code])->whereHas('attribute',
                         fn ($q) => $q->where('code', $code)));
             }
+        }
+
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($products->count());
         }
 
         match ($filters['sort']) {

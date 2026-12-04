@@ -143,7 +143,7 @@ final class MskbaAppAccountRolesTest extends TestCase
         ]);
         $this->get(route('account.roles'))->assertOk()
             ->assertSee('Участие')
-            ->assertSee('Мои команды');
+            ->assertSee('Команды');
     }
 
     public function test_ajax_role_toggle_preserves_roles_inside_profile_group(): void
@@ -155,8 +155,8 @@ final class MskbaAppAccountRolesTest extends TestCase
 
             return new \DOMXPath($dom);
         };
-        $profile = '//nav[@aria-label="Разделы аккаунта"]/descendant::details[summary/span[text()="Профиль"]]';
-        $group = $profile.'/descendant::details[summary/span[text()="Роли в проекте"]]';
+        $profile = '//nav[@aria-label="Разделы аккаунта"]/descendant::details[summary[@aria-label="Подразделы: Профиль"]]';
+        $group = $profile.'/descendant::details[summary[@aria-label="Подразделы: Роли в проекте"]]';
         $directLink = $profile.'/descendant::a[span[text()="Роли в проекте"]]';
 
         $before = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
@@ -168,8 +168,9 @@ final class MskbaAppAccountRolesTest extends TestCase
         $afterPlayer = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
         $this->assertSame(3, $afterPlayer->query($profile.'[@open]')->length);
         $this->assertSame(3, $afterPlayer->query($group.'[@open]')->length);
-        $this->assertSame(0, $afterPlayer->query($directLink)->length);
-        $this->assertSame(3, $afterPlayer->query($group.'//a[span[text()="Все роли"]]')->length);
+        $this->assertSame(3, $afterPlayer->query($directLink)->length);
+        $this->assertSame(0, $afterPlayer->query($group.'//a[span[text()="Все роли"]]')->length);
+        $this->assertSame(3, $afterPlayer->query($directLink.'[@aria-current="page"]')->length);
         $this->assertSame(3, $afterPlayer->query($group.'//a[span[text()="Игрок"]]')->length);
 
         $this->toggle('coach')->assertOk()->assertJsonPath('enabled', true);

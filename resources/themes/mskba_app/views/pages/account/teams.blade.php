@@ -8,6 +8,7 @@
 @endsection
 
 @section('account-content')
+    @include('components.modal-help-tooltip-styles')
     <section class="app-team-section account-collection account-collection--teams" aria-labelledby="account-teams-heading" data-app-team-actions>
 
 
@@ -150,7 +151,7 @@
                 <p class="app-team-gate-explanation">
                     Для продолжения необходимо завершить регистрацию.
                     <button type="button"
-                            class="app-team-gate-help-trigger"
+                            class="app-team-gate-help-trigger modal-help-trigger"
                             data-team-gate-help-trigger
                             aria-label="Почему нужно завершить регистрацию?"
                             aria-describedby="team-registration-gate-tip"
@@ -163,7 +164,7 @@
             </footer>
             {{-- Outside the scrollable modal body so the overlay cannot be clipped. --}}
             <p id="team-registration-gate-tip"
-               class="app-team-gate-tooltip"
+               class="app-team-gate-tooltip modal-help-tooltip"
                data-team-gate-tooltip
                role="tooltip"
                hidden>Всего один простой шаг и мы вернем тебя к поиску команды.</p>

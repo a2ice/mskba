@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 final class EventParticipationPricing
 {
-    public const DEFAULT_COMMENT = 'Стоимость участия рассчитана исходя из общей стоимости мероприятия и планируемого числа участников. Если участников будет больше, разницу вернут; если меньше — стоимость может увеличиться.';
+    public const DEFAULT_COMMENT = 'Стоимость участия рассчитана исходя из общей стоимости мероприятия и планируемого числа участников.';
 
     public const INCLUSION_LABELS = [
         'rent' => 'Аренда зала',
@@ -58,7 +58,7 @@ final class EventParticipationPricing
                 continue;
             }
             $price = $data[$prefix.'_price'] ?? null;
-            $comment = trim((string) ($data[$prefix.'_comment'] ?? ''));
+            $comment = trim((string) ($data[$prefix.'_comment'] ?? ($event?->cost_inclusions[$key]['comment'] ?? '')));
             $items[$key] = [
                 'price' => $price === null || $price === '' ? null : (string) $price,
                 'comment' => $comment === '' ? null : $comment,
@@ -83,6 +83,7 @@ final class EventParticipationPricing
             'total_cost' => ['nullable', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
             'participant_cost' => ['nullable', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
             'participant_cost_auto' => ['sometimes', 'boolean'],
+            'total_cost_auto' => ['sometimes', 'boolean'],
             'cost_comment' => ['nullable', 'string', 'max:2000'],
             'save_cost_comment_default' => ['sometimes', 'boolean'],
         ];
@@ -95,13 +96,32 @@ final class EventParticipationPricing
         return $user?->default_event_cost_comment ?? self::DEFAULT_COMMENT;
     }
 
-    /** Price is an organizer's estimate; it is never derived from a rental quote. */
+    /** Organizer's estimate, independent of any booking or binding rental quote. */
     public function attributes(Actor $actor, array $data, ?Event $event = null): array
     {
-        $inclusions = $this->inclusionAttributes($data, $event);
+        // A free event has no payable inclusions, including stale submitted fields.
+        if (array_key_exists('is_paid', $data) && ! filter_var($data['is_paid'], FILTER_VALIDATE_BOOLEAN)) {
+            return [
+                'cost_inclusions' => [],
+                'is_paid' => false, 'total_cost_minor' => null, 'participant_cost_minor' => null,
+                'participant_cost_auto' => true, 'total_cost_auto' => false, 'cost_comment' => null,
+            ];
+        }
+
+        $inclusions = filter_var($data['is_paid'] ?? $event?->is_paid ?? false, FILTER_VALIDATE_BOOLEAN)
+            ? $this->inclusionAttributes($data, $event)
+            : ($event === null || array_key_exists('cost_inclusions_present', $data) ? ['cost_inclusions' => []] : []);
         if (! array_key_exists('is_paid', $data)) {
-            if ($event?->is_paid && $event->participant_cost_auto && array_key_exists('max_participants', $data)) {
-                return [...$inclusions, 'participant_cost_minor' => $this->share($event->total_cost_minor, $data['max_participants'])];
+            if ($event?->is_paid) {
+                $total = $event->total_cost_minor;
+                if ($event->total_cost_auto && array_key_exists('cost_inclusions_present', $data)) {
+                    $total = $this->sumInclusions($inclusions['cost_inclusions'] ?? []);
+                    $inclusions['total_cost_minor'] = $total;
+                }
+                if ($event->participant_cost_auto && $total !== null && ($total !== $event->total_cost_minor || array_key_exists('max_participants', $data))) {
+                    $capacity = array_key_exists('max_participants', $data) ? $data['max_participants'] : $event->max_participants;
+                    $inclusions['participant_cost_minor'] = $this->share($total, $capacity);
+                }
             }
 
             return $inclusions;
@@ -111,15 +131,10 @@ final class EventParticipationPricing
         if ($validated->fails()) {
             throw new ValidationException($validated);
         }
-        if (! filter_var($data['is_paid'], FILTER_VALIDATE_BOOLEAN)) {
-            return [
-                ...$inclusions,
-                'is_paid' => false, 'total_cost_minor' => null, 'participant_cost_minor' => null,
-                'participant_cost_auto' => true, 'cost_comment' => null,
-            ];
-        }
-
-        $total = $this->minor($data['total_cost'] ?? null, 'total_cost');
+        $totalAuto = filter_var($data['total_cost_auto'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $total = $totalAuto
+            ? $this->sumInclusions($inclusions['cost_inclusions'] ?? $event?->cost_inclusions ?? [])
+            : $this->minor($data['total_cost'] ?? null, 'total_cost');
         $auto = filter_var($data['participant_cost_auto'] ?? true, FILTER_VALIDATE_BOOLEAN);
         $participant = $auto
             ? $this->share($total, $data['max_participants'] ?? null)
@@ -138,8 +153,25 @@ final class EventParticipationPricing
         return [
             ...$inclusions,
             'is_paid' => true, 'total_cost_minor' => $total, 'participant_cost_minor' => $participant,
-            'participant_cost_auto' => $auto, 'cost_comment' => $comment,
+            'participant_cost_auto' => $auto, 'total_cost_auto' => $totalAuto, 'cost_comment' => $comment,
         ];
+    }
+
+    private function sumInclusions(array $items): int
+    {
+        $total = 0;
+        foreach ($items as $item) {
+            $amount = $item['price'] ?? null;
+            if ($amount === null || $amount === '' || (float) $amount === 0.0) {
+                continue;
+            }
+            $total += $this->minor($amount, 'total_cost');
+        }
+        if ($total <= 0 || $total > 9999999999) {
+            throw ValidationException::withMessages(['total_cost' => 'Укажите корректную общую стоимость мероприятия.']);
+        }
+
+        return $total;
     }
 
     private function minor(mixed $amount, string $field): int

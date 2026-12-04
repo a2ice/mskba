@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Domain\Models\Profile;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Media\Domain\Models\Media;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,10 @@ final class ActivateProfileAvatarHandler
     public function handle(Profile $profile, int $avatarId): Media
     {
         return DB::transaction(function () use ($profile, $avatarId): Media {
-            $lockedProfile = Profile::query()->whereKey($profile->id)->lockForUpdate()->firstOrFail();
+            // Lock the live owner before the profile, matching account deletion.
+            User::query()->whereKey($profile->user_id)->lockForUpdate()->firstOrFail();
+            $lockedProfile = Profile::query()->whereKey($profile->id)
+                ->where('user_id', $profile->user_id)->lockForUpdate()->firstOrFail();
 
             $avatars = $lockedProfile->avatars()
                 ->lockForUpdate()

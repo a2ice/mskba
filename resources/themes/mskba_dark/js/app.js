@@ -57,6 +57,8 @@ import './features/score-range.js';
 import './features/player-character-generation-sync.js';
 import './features/player-character-stage.js';
 import './features/tooltips.js';
+import '../../../js/components/compact-date-range.js';
+import '../../../css/compact-date-range.css';
 import './features/catalog-filter-defaults.js';
 import './features/mobile-sidebar-navigation.js';
 import './features/sticky-header.js';
@@ -85,6 +87,7 @@ import '../../mskba_app/css/venue-description-rich.css';
 import '../../mskba_app/js/venue-play-funnel.js';
 import '../../mskba_app/js/event-quick-create.js';
 import '../../mskba_app/js/quick-event-venue-selector.js';
+import '../../mskba_app/js/event-draft-editor.js';
 import '../../mskba_app/js/venue-favorite-main.js';
 import './features/venue-heading-polish.js';
 import './features/venue-activity.js';
@@ -163,8 +166,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.querySelectorAll('.metro_select').forEach((select) => {
+        const catalogMetro = select.hasAttribute('data-venue-geography-metro');
         new TomSelect(select, {
             create: false,
+            ...(catalogMetro ? {
+                openOnFocus: false,
+                onDropdownOpen() {
+                    if (!this.control_input.value.trim()) this.close();
+                },
+                onType(query) {
+                    if (!query.trim()) this.close();
+                },
+            } : {}),
             placeholder: select.dataset.placeholder || 'Начните вводить станцию метро...',
             plugins: ['remove_button'],
             render: {

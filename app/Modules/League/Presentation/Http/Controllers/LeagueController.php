@@ -28,7 +28,7 @@ final class LeagueController extends Controller
         TournamentStatusEnum::CANCELLED->value,
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\JsonResponse
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
@@ -54,9 +54,12 @@ final class LeagueController extends Controller
                 'teams' => fn ($teams) => $teams->competitionEligible(),
             ])
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
-            ->orderBy('name')
-            ->paginate(12)
-            ->withQueryString();
+            ->orderBy('name');
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($leagues->count());
+        }
+
+        $leagues = $leagues->paginate(12)->withQueryString();
 
         $seasons = LeagueSeason::query()
             ->whereIn('status', self::PUBLIC_STATUSES)

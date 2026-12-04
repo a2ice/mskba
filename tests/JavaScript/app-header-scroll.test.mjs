@@ -8,12 +8,13 @@ const source = readFileSync(
     'utf8',
 ).replace('if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());', '');
 
-function mountHeader(storage = new Map(), hasContextBar = true) {
+function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false, mobile = false) {
     const callbacks = new Map();
     const headerCallbacks = new Map();
     const pinCallbacks = new Map();
     const pinAttributes = new Map();
     const pin = {
+        hidden: pinHidden,
         title: '',
         setAttribute: (name, value) => pinAttributes.set(name, value),
         addEventListener: (name, cb) => {
@@ -37,7 +38,7 @@ function mountHeader(storage = new Map(), hasContextBar = true) {
             if (!headerCallbacks.has(name)) headerCallbacks.set(name, []);
             headerCallbacks.get(name).push(cb);
         },
-        getBoundingClientRect: () => ({ bottom: classes.has('is-scroll-revealed') ? 80 : -80 }),
+        getBoundingClientRect: () => ({ bottom: 80 - window.scrollY }),
     };
     const context = {
         offsetHeight: 44,
@@ -60,6 +61,7 @@ function mountHeader(storage = new Map(), hasContextBar = true) {
     };
     const window = {
         scrollY: 0,
+        matchMedia: query => ({ matches: mobile && query === '(max-width: 767px)' }),
         sessionStorage: {
             getItem: key => storage.get(key) ?? null,
             setItem: (key, value) => storage.set(key, value),
@@ -102,114 +104,53 @@ function mountHeader(storage = new Map(), hasContextBar = true) {
     };
 }
 
-test('upward reveal remains sticky across the natural top-of-page boundary', () => {
-    const page = mountHeader();
-    page.scrollTo(300);
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-
-    page.scrollTo(200);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-
-    // Old behavior revoked the class at <= headerHeight (80px),
-    // causing the visually observed jump during an upward scroll.
-    page.scrollTo(80);
-    page.scrollTo(40);
-    page.scrollTo(1);
-    page.scrollTo(0);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-    assert.equal(page.cssVars.get('--app-sticky-offset'), '124px');
-
-    // The first intentional down-scroll hides it again.
-    page.scrollTo(20);
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-    assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
+test('all widths use natural header scrolling, independent of direction or pin preference', () => {
+    for (const mobile of [false, true]) {
+        const storage = new Map([['mskba:header-pinned', '1']]);
+        const page = mountHeader(storage, true, true, mobile);
+        assert.equal(page.cssVars.get('--app-sticky-offset'), '124px');
+        for (const y of [500, 300, 600, 100, 80]) {
+            page.scrollTo(y);
+            assert.equal(page.classes.has('is-scroll-revealed'), false);
+            assert.equal(page.cssVars.get('--app-visible-header-height'), '0px');
+            assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
+        }
+        for (const y of [60, 40, 20, 0, 20, 40, 80]) {
+            page.scrollTo(y);
+            assert.equal(page.cssVars.get('--app-visible-header-height'), (80-y)+'px');
+            assert.equal(page.cssVars.get('--app-sticky-offset'), (124-y)+'px');
+        }
+        page.clickPin();
+        assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
+    }
 });
 
-test('hovering the upper viewport or header never reveals the navigation', () => {
-    const page = mountHeader();
-    page.scrollTo(500);
-    page.moveMouse(0);
-    page.enterHeader();
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-    assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
-});
-
-test('pin button reveals the header, survives downward scrolling and rotates its chevron', () => {
-    const page = mountHeader();
-    page.scrollTo(500);
-    assert.equal(page.pressed, 'false');
-
-    page.clickPin();
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-    assert.equal(page.cssVars.get('--app-sticky-offset'), '124px');
-    assert.equal(page.pressed, 'true');
-    assert.match(page.pinLabel, /Скрыть шапку/);
-
-    page.scrollTo(800);
-    page.scrollTo(1200);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-
-    page.clickPin();
-    assert.equal(page.pressed, 'false');
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-    assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
-    assert.match(page.pinLabel, /закрепить шапку/);
-
-    // The legacy upward-scroll reveal is restored immediately after unpin.
-    page.scrollTo(1100);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-    page.scrollTo(1200);
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-});
-
-test('unpin hides a previously upward-revealed header immediately', () => {
-    const page = mountHeader();
-    page.scrollTo(500);
+test('header without a contextual bar publishes only the visible upper row', () => {
+    const page = mountHeader(new Map(), false);
     page.scrollTo(400);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
-    page.clickPin();
-    assert.equal(page.pressed, 'true');
-    page.clickPin();
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
+    page.scrollTo(200);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '0px');
+    page.scrollTo(25);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '55px');
 });
 
-test('pin preference survives navigation within the same tab', () => {
-    const storage = new Map();
-    const first = mountHeader(storage);
-    first.clickPin();
-    assert.equal(first.savedPin, '1');
-
-    const nextPage = mountHeader(storage);
-    assert.equal(nextPage.pressed, 'true');
-    nextPage.scrollTo(600);
-    assert.equal(nextPage.classes.has('is-scroll-revealed'), true);
-
-    nextPage.clickPin();
-    assert.equal(nextPage.savedPin, '0');
-    assert.equal(mountHeader(storage).pressed, 'false');
-});
-
-test('the contextual toggle is a real, keyboard-accessible button with a rotated active icon', () => {
-    const fs = readFileSync;
-    const markup = fs(new URL('../../resources/themes/mskba_app/views/partials/context-bar.blade.php', import.meta.url), 'utf8');
-    const css = fs(new URL('../../resources/themes/mskba_app/css/context-bar.css', import.meta.url), 'utf8');
-    const javascript = source;
-    assert.match(markup, /<button[^>]+data-app-header-pin[^>]+aria-pressed="false"/s);
-    assert.match(markup, /m6 9 6 6 6-6/);
-    assert.match(css, /\.app-context-header-pin\[aria-pressed="true"\]\s*>\s*svg\s*\{\s*transform:\s*rotate\(180deg\)/);
-    assert.match(javascript, /sessionStorage\?\.setItem/);
-    assert.doesNotMatch(javascript, /addEventListener\('pointermove'/);
-});
-
-test('a home page without contextual controls never traps a stored pin', () => {
-    const storage = new Map([['mskba:header-pinned', '1']]);
-    const page = mountHeader(storage, false);
-    assert.equal(page.pressed, undefined);
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-    page.scrollTo(500);
-    assert.equal(page.classes.has('is-scroll-revealed'), false);
-    page.scrollTo(300);
-    assert.equal(page.classes.has('is-scroll-revealed'), true);
+test('only the contextual row owns the hamburger; the unified panel has independently scrolling navigation and icon actions', () => {
+    const read = path => readFileSync(new URL('../../resources/themes/mskba_app/'+path, import.meta.url), 'utf8');
+    assert.doesNotMatch(read('views/partials/header.blade.php'), /data-app-mobile-nav/);
+    const markup = read('views/partials/context-bar.blade.php');
+    assert.match(markup, /data-app-context-actions/);
+    assert.match(markup, /navigation\.mskba-unified-menu/);
+    assert.doesNotMatch(markup, /data-app-header-pin/);
+    const panel = readFileSync(new URL('../../resources/views/navigation/mskba-unified-menu.blade.php', import.meta.url), 'utf8');
+    assert.match(panel, /app-unified-menu__navigation mskba-scroll/);
+    assert.match(panel, /app-unified-menu__actions mskba-scroll/);
+    assert.match(panel, /data-context-help/);
+    const menuCss = read('css/context-bar.css');
+    assert.match(menuCss, /\.app-context-actions > \.app-unified-menu\s*\{[^}]*flex-direction: column;[^}]*height: auto;[^}]*max-height: var\(--unified-menu-max-height\)/);
+    assert.match(menuCss, /\.app-unified-menu__navigation\s*\{[^}]*flex: 1 1 auto;[^}]*background: var\(--surface\);[^}]*overflow-y: scroll/);
+    assert.match(menuCss, /html\[data-appearance-mode="light"\] \.app-unified-menu__navigation \{ background: #fff; \}/);
+    assert.match(menuCss, /\.app-unified-menu__actions\s*\{[^}]*flex: 0 0 auto;[^}]*justify-content: space-around;[^}]*padding: 8px/);
+    assert.match(read('css/header.css'), /\.app-site-header\s*\{[^}]*position: relative/);
 });
 
 test('compact toolbar follows sticky top and squares corners only when stuck', () => {

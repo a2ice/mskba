@@ -1,3 +1,5 @@
+import { readCatalogCount, renderCatalogCount } from './catalog-count-value.js';
+
 // Shared mobile dock: one overlay and one focus trap for Play, Menu and contextual filters.
 const dock = document.querySelector('[data-app-mobile-primary]');
 
@@ -40,11 +42,24 @@ if (dock) {
         { selector: '[data-participant-catalog-filters]', title: 'Фильтры участников' },
         { selector: '.app-favorites__filter-form', title: 'Фильтры избранного', ajax: true },
         { selector: '.app-play-interests__filters', title: 'Фильтры подписок', ajax: true },
-        { selector: '.app-my-games__filters', title: 'Мои игры', navigation: true },
+        { selector: '.app-my-events > .account-collection__filters', title: 'Фильтры мероприятий' },
+        { selector: '[data-unified-contract-filters]', title: 'Фильтры контрактов' },
+        { selector: '.app-my-games__filters', title: 'Игры', navigation: true },
     ];
     const definition = origins.map(spec => ({ ...spec, source: document.querySelector(spec.selector) }))
         .find(spec => spec.source);
     const original = definition?.source ?? null;
+    const accountNavigation = dock.querySelector('[data-context-account-navigation]');
+    const hasFilters = Boolean(original && !definition.navigation
+        && (original.matches('form') || original.querySelector('form')));
+    const navigationOnly = Boolean((definition || accountNavigation) && !hasFilters);
+    const hasContextNavigation = Boolean(accountNavigation || original?.querySelector('nav') || navigationOnly);
+    const contextLabel = accountNavigation ? 'Аккаунт'
+        : hasContextNavigation ? 'Раздел' : definition ? 'Фильтры' : 'Поиск';
+    const contextTitle = accountNavigation ? 'Аккаунт'
+        : hasContextNavigation ? (hasFilters ? 'Раздел и фильтры' : 'Раздел')
+            : definition?.title ?? 'Поиск по MSKBA';
+    const contextAriaLabel = (closing = false) => (closing ? 'Закрыть: ' : 'Открыть: ') + contextLabel;
     const toolbarSearch = definition && !definition.ajax && !definition.navigation
         ? document.querySelector('.app-category-toolbar--compact .app-category-toolbar__search')
         : null;
@@ -63,7 +78,7 @@ if (dock) {
         if (landingCount !== null && landingCount !== undefined) return Number(landingCount);
         const url = new URL(window.location.href);
         const keys = new Set(['q', 'search', 'type', 'status', 'period', 'date_from', 'date_to',
-            'outcome', 'venue_id', 'has_mini_games', 'query', 'season', 'training_mode',
+            'outcome', 'venue_id', 'query', 'season', 'training_mode',
             'game_format', 'pricing_type', 'team_id', 'accepts_requests', 'recruiting',
             'tag', 'product_type', 'stock', 'color', 'size', 'min_price', 'max_price',
             'sport_type', 'member_count', 'hiring', 'access', 'operational_status',
@@ -71,8 +86,21 @@ if (dock) {
         const defaults = { period: ['upcoming', 'all'], status: ['not_cancelled'] };
         let count = 0;
         let venueTypeCounted = false;
+        let venueMetroCounted = false;
+        const radiusActive = ['latitude', 'longitude', 'radius_km'].every(key => Boolean(url.searchParams.get(key)));
         for (const [rawKey, val] of url.searchParams) {
-            const key = /^type\[(?:\d*)\]$/.test(rawKey) && /^\/venues(?:\/|$)/.test(url.pathname) ? 'type' : rawKey;
+            const isVenueCatalog = /^\/venues(?:\/|$)/.test(url.pathname);
+            const key = isVenueCatalog && /^(type|metro_station_ids)\[(?:\d*)\]$/.test(rawKey) ? rawKey.split('[')[0] : rawKey;
+            if (isVenueCatalog && radiusActive && ['metro_station_ids', 'city_id', 'district_id'].includes(key)) continue;
+            if (isVenueCatalog && key === 'metro_station_ids' && val) {
+                if (!venueMetroCounted) count++;
+                venueMetroCounted = true;
+                continue;
+            }
+            if (isVenueCatalog && ['city_id', 'district_id'].includes(key) && val) {
+                count++;
+                continue;
+            }
             if (key === 'type' && /^\/venues(?:\/|$)/.test(url.pathname) && val) {
                 if (venueTypeCounted) continue;
                 venueTypeCounted = true;
@@ -124,11 +152,20 @@ if (dock) {
         const numeric = source?.hasAttribute('data-context-result-total')
             ? (/^\d+$/.test(explicit) ? explicit : null)
             : (text.match(/(?:^|\D)(\d[\d\s]*)\s*$/u)?.[1]?.replace(/\s/g, '') ?? null);
-        if (filterResultValue) filterResultValue.textContent = numeric ?? '—';
+        const pending = activeForm?.querySelector('[data-catalog-preview-value]');
+        renderCatalogCount(filterResultValue, readCatalogCount(pending) ?? numeric ?? '—');
     };
 
+    document.addEventListener('mskba:catalog-filter-count-updated', updateCount);
+
+    document.addEventListener('mskba:catalog-preview-count', event => {
+        if (filterResultValue && event.target === activeForm) {
+            renderCatalogCount(filterResultValue, event.detail.value);
+        }
+    });
+
     const setExpanded = (value) => {
-        expanded = Boolean(value);
+        expanded = navigationOnly || Boolean(value);
         filterPanel?.classList.toggle('is-expanded', expanded);
         filterExpand?.setAttribute('aria-expanded', String(expanded));
         const hint = expanded ? 'Свернуть фильтры' : 'Развернуть фильтры';
@@ -141,9 +178,13 @@ if (dock) {
         if (mounted || !filterHost || !globalForm) return;
         mounted = true;
         filterHost.replaceChildren();
+        filterLabel.textContent = contextLabel;
+        filterTitle.textContent = contextTitle;
+        contexts.filter.toggle?.setAttribute('aria-label', contextAriaLabel());
+        filterPanel?.classList.toggle('is-navigation-only', navigationOnly);
+        filterPanel?.classList.toggle('has-context-navigation', hasContextNavigation);
+        dock.classList.toggle('has-context-section', Boolean(definition || accountNavigation));
         if (definition && original) {
-            filterLabel.textContent = 'Поиск';
-            filterTitle.textContent = definition.title;
             globalForm.hidden = true;
             if (definition.ajax) {
                 // Keep the real form inside its original component: its JS resolves
@@ -158,10 +199,11 @@ if (dock) {
                     copy.querySelectorAll('label[for="' + previous + '"]')
                         .forEach(label => { label.htmlFor = el.id; });
                 });
-                copy.querySelectorAll('[data-favorites-reset],[data-subscriptions-reset]')
+                copy.querySelectorAll('[data-favorites-reset],[data-subscriptions-reset],button[type="submit"]')
                     .forEach(el => { el.hidden = true; });
                 filterHost.append(copy);
                 activeForm = copy;
+                copy.addEventListener('submit', event => { event.preventDefault(); apply?.click(); });
             } else {
                 placeholder = document.createComment('mobile filters original position');
                 original.parentNode?.insertBefore(placeholder, original);
@@ -173,19 +215,21 @@ if (dock) {
             }
             // Use one visible catalog search, associated with the real mobile GET form.
             if (toolbarSearch && activeForm?.id) {
-                replacedSearch = activeForm.querySelector('input[type="search"]');
+                replacedSearch = activeForm.querySelector('input[type="search"][name]');
                 if (replacedSearch && replacedSearch !== toolbarSearch) {
                     replacedSearch.disabled = true;
                 }
                 toolbarSearch.setAttribute('form', activeForm.id);
                 activeSearch = toolbarSearch;
             } else {
-                activeSearch = activeForm?.querySelector('input[type="search"]')
+                activeSearch = activeForm?.querySelector('input[type="search"]:not([data-venue-metro-search]):not([data-address-suggest-input])')
                     ?? activeForm?.elements?.namedItem('search') ?? null;
             }
+        } else if (accountNavigation) {
+            globalForm.hidden = true;
+            activeForm = null;
+            activeSearch = null;
         } else {
-            filterLabel.textContent = 'Поиск';
-            filterTitle.textContent = 'Поиск по MSKBA';
             globalForm.hidden = false;
             activeForm = globalForm;
             activeSearch = globalSearch;
@@ -193,11 +237,7 @@ if (dock) {
         const usesToolbarSearch = Boolean(toolbarSearch && activeSearch === toolbarSearch);
         filterPanel?.classList.toggle('is-toolbar-search', usesToolbarSearch);
         dock.classList.toggle('has-catalog-toolbar-search', usesToolbarSearch);
-        if (usesToolbarSearch) {
-            filterLabel.textContent = 'Фильтры';
-            contexts.filter.toggle?.setAttribute('aria-label', 'Открыть фильтры');
-        }
-        filterPreview.hidden = usesToolbarSearch || !activeSearch;
+        filterPreview.hidden = navigationOnly || usesToolbarSearch || !activeSearch;
         if (activeSearch && !usesToolbarSearch) {
             quickSearch.value = activeSearch.value;
             quickSearch.placeholder = activeSearch.placeholder || 'Что хотите найти?';
@@ -205,8 +245,10 @@ if (dock) {
                 if (document.activeElement !== quickSearch) quickSearch.value = activeSearch.value;
             });
         }
+        activeForm?.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed'));
         updateCount();
-        setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
+        setExpanded(hasContextNavigation || Boolean(toolbarSearch && activeSearch === toolbarSearch)
+            || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
     };
 
     const unmountFilters = () => {
@@ -241,7 +283,7 @@ if (dock) {
         current.panel.hidden = true;
         current.toggle?.setAttribute('aria-expanded', 'false');
         current.toggle?.setAttribute('aria-label', opened === 'menu' ? 'Открыть меню'
-            : opened === 'play' ? 'Открыть раздел Играть' : toolbarSearch ? 'Открыть фильтры' : 'Открыть поиск');
+            : opened === 'play' ? 'Открыть раздел Играть' : contextAriaLabel());
         backdrop.hidden = true;
         document.body.classList.remove('app-mobile-primary-open');
         opened = null;
@@ -255,7 +297,8 @@ if (dock) {
         if (name === 'filter') {
             mountFilters();
             updateCount();
-            setExpanded(Boolean(toolbarSearch && activeSearch === toolbarSearch) || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
+            setExpanded(hasContextNavigation || Boolean(toolbarSearch && activeSearch === toolbarSearch)
+            || (definition ? activeCount > 0 : Boolean(globalSearch?.value)));
         }
         const item = contexts[name];
         if (!item?.panel || !item?.toggle) return;
@@ -264,7 +307,7 @@ if (dock) {
         backdrop.hidden = false;
         document.body.classList.add('app-mobile-primary-open');
         item.toggle.setAttribute('aria-expanded', 'true');
-        item.toggle.setAttribute('aria-label', name === 'filter' ? 'Закрыть фильтры' : 'Закрыть меню');
+        item.toggle.setAttribute('aria-label', name === 'filter' ? contextAriaLabel(true) : 'Закрыть меню');
         // Opening filters should not summon the iOS keyboard unexpectedly.
         item.panel.querySelector('[data-app-mobile-primary-close]')?.focus({ preventScroll: true });
     };
@@ -280,7 +323,8 @@ if (dock) {
     // The standard subscription wizard is a native top-layer dialog. Release
     // the dock focus trap before Vue opens it; never create a second wizard.
     filterPanel?.addEventListener('click', event => {
-        if (event.target.closest?.('[data-subscription-create]')) close(false);
+        // Category navigation is moved after listeners are registered.
+        if (event.target.closest?.('[data-subscription-create], [data-context-filter-host] nav a[href], [data-context-filter-host] .app-my-games__filters a[href]')) close(false);
     });
 
     let backdropPointer = null;
@@ -347,11 +391,11 @@ if (dock) {
                 originalElement.value = element.value;
                 changed.push(originalElement);
             }
-            if (changed.length) {
-                // Both original AJAX handlers listen to change, either on form or controls.
-                const dispatcher = definition.selector.includes('favorites')
-                    ? changed[0] : original.querySelector('select');
-                dispatcher?.dispatchEvent(new Event('change', { bubbles: true }));
+            if (definition.selector.includes('subscriptions') || definition.selector.includes('play-interests')) {
+                // Subscription filters apply only on explicit submit.
+                original.requestSubmit();
+            } else if (changed.length) {
+                changed[0].dispatchEvent(new Event('change', { bubbles: true }));
             }
             close(true);
         } else if (definition?.navigation) {
@@ -392,6 +436,9 @@ if (dock) {
         }
         if (current.searchParams.get('type') === 'system_update' && current.pathname.startsWith('/news')) {
             url.searchParams.set('type', 'system_update');
+        }
+        if (/^\/events\/?$/.test(current.pathname) && current.searchParams.get('type')) {
+            url.searchParams.set('type', current.searchParams.get('type'));
         }
         window.location.assign(url);
     });

@@ -40,6 +40,10 @@ final class CreateUserNotificationHandler
             'payload' => $data->payload,
         ]);
 
+        if (User::withTrashed()->whereKey($targetUserId)->whereNotNull('anonymized_at')->exists()) {
+            return $notification;
+        }
+
         if ($internal) {
             $this->counterStore->forget($targetUserId);
             if ($deferEventUntilCommit && DB::transactionLevel() > 0) {

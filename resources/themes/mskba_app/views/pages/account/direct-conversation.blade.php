@@ -39,7 +39,7 @@
                     <button type="submit" form="direct-thread-unblock" data-direct-unblock-action {{ $blockedByMe ? '' : 'hidden' }}>Разблокировать пользователя</button>
                     <button type="submit" form="direct-thread-block" data-direct-block-action {{ $blockedByMe ? 'hidden' : '' }}>Заблокировать пользователя</button>
                     <a href="{{ route('account.notifications') }}">Все сообщения</a>
-                    <a href="{{ route('account.settings') }}">Настройки приватности</a>
+                    <a href="{{ route('account.settings.privacy') }}">Настройки приватности</a>
                 </div>
             </details>
             <button class="button primary" type="submit" data-chat-send @disabled(!$canSend)>Отправить</button>

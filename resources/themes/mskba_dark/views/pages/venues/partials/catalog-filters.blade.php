@@ -25,8 +25,20 @@
         @disabled($currentView === 'cards')
     >
 
-    @include('components.venue-catalog-geography-filter', ['geographyTheme' => 'dark'])
+    <label class="default-category-filter__field">
+        <span>Метро</span>
+        <select name="metro_station_ids[]" multiple class="form-select metro_select"
+            data-venue-geography-metro data-placeholder="Начните вводить станцию или линию">
+            @foreach($catalogMetros as $metro)
+                @php($metroHex = ltrim(trim((string) $metro->lineColor), '#'))
+                @php($metroColor = preg_match('/\A[0-9a-fA-F]{6}\z/', $metroHex) ? '#'.$metroHex : '#64748b')
+                <option value="{{ $metro->id }}" data-line-name="{{ $metro->lineName }}" data-line-color="{{ $metroColor }}"
+                    @selected(in_array((int) $metro->id, $filters['metro_station_ids'] ?? [], true))>{{ $metro->name }}@if($metro->lineName) ({{ $metro->lineName }})@endif</option>
+            @endforeach
+        </select>
+    </label>
     @include('components.venue-catalog-nearby-filter', ['scope' => $scope])
+    @include('components.venue-catalog-geography-filter', ['geographyTheme' => 'dark'])
     @include('components.venue-catalog-rental-filter')
 
     @include('components.venue-catalog-type-filter', ['typeFilterTheme' => 'dark'])

@@ -79,9 +79,10 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]/details/summary[@aria-label="Показать путь страницы"]')->length);
         $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//summary/span[contains(@class,"app-context-quick__label")]')->length);
         $this->assertSame(1, $xpath->query('//nav[@aria-label="Навигационная цепочка"]')->length);
-        $this->assertSame(3, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li')->length);
-        $this->assertSame(2, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li/a')->length);
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/span[@aria-current="page" and text()="Профиль"]')->length);
+        $this->assertSame(4, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li')->length);
+        $this->assertSame(3, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li/a')->length);
+        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[3]/a[@href="'.route('account.profile.overview').'" and text()="Профиль"]')->length);
+        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/span[@aria-current="page" and text()="Общие данные"]')->length);
         $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/a')->length);
     }
 
@@ -93,7 +94,7 @@ final class MskbaAppContextBarCompactTest extends TestCase
         @$doc->loadHTML($html);
         $xpath = new \DOMXPath($doc);
         $this->assertSame(1, $xpath->query('//button[contains(@class,"app-context-quick") and @data-app-context-back and @aria-label="Назад"]')->length);
-        $this->assertSame(1, $xpath->query('//details[@data-app-context-actions]/summary[contains(@class,"app-context-quick") and @aria-label="Действия"]')->length);
+        $this->assertSame(1, $xpath->query('//details[@data-app-context-actions]/summary[contains(@class,"app-context-quick") and @aria-label="Меню"]')->length);
         $this->assertSame(1, $xpath->query('//details[@data-app-context-actions]/div[contains(@class,"app-context-actions__menu")]')->length);
         // Existing actions and fallback navigation remain available.
         $this->assertSame(1, $xpath->query('//button[@data-app-context-share]')->length);
@@ -105,30 +106,21 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $user = User::factory()->create([
             'status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED,
         ]);
-
-        // Events have a contextual "Играть" action followed by the global links.
         $html = $this->actingAs($user)->get(route('events.index'))->assertOk()->getContent();
         $document = new \DOMDocument;
-        @$document->loadHTML($html);
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
         $xpath = new \DOMXPath($document);
-        $menu = $xpath->query('//div[contains(@class, "app-context-actions__menu")]')->item(0);
-        $this->assertNotNull($menu);
-
-        $elements = [];
-        foreach ($menu->childNodes as $node) {
-            if ($node instanceof \DOMElement) {
-                $elements[] = $node;
-            }
+        $menu = '//details[@data-app-context-actions]/div[contains(@class,"app-unified-menu")]';
+        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Основная навигация в меню"]')->length);
+        $actions = $xpath->query($menu.'/div[@aria-label="Контекстные действия"]/*');
+        $this->assertSame(4, $actions->length);
+        $this->assertSame('Играть', $actions->item(0)->getAttribute('aria-label'));
+        $this->assertSame('Подтвердить аккаунт', $actions->item(1)->getAttribute('aria-label'));
+        $this->assertTrue($actions->item(2)->hasAttribute('data-app-context-share'));
+        $this->assertTrue($actions->item(3)->hasAttribute('data-context-help'));
+        foreach ($actions as $action) {
+            $this->assertSame(1, $xpath->query('.//svg', $action)->length);
         }
-
-        $this->assertCount(6, $elements);
-        $this->assertSame('Играть', trim($elements[0]->textContent));
-        $this->assertSame('app-context-actions__separator', $elements[1]->getAttribute('class'));
-        $this->assertSame('app-context-actions__verify', $elements[2]->getAttribute('class'));
-        $this->assertSame('Подтвердить акк...', trim($elements[2]->textContent));
-        $this->assertSame('app-context-actions__separator', $elements[3]->getAttribute('class'));
-        $this->assertTrue($elements[4]->hasAttribute('data-app-context-share'));
-        $this->assertTrue($elements[5]->hasAttribute('data-context-help'));
     }
 
     public function test_confirmation_is_first_when_there_are_no_contextual_actions(): void
@@ -138,23 +130,13 @@ final class MskbaAppContextBarCompactTest extends TestCase
         ]);
         $html = $this->actingAs($user)->get(route('account.roles'))->assertOk()->getContent();
         $document = new \DOMDocument;
-        @$document->loadHTML($html);
+        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
         $xpath = new \DOMXPath($document);
-        $menu = $xpath->query('//div[contains(@class, "app-context-actions__menu")]')->item(0);
-        $this->assertNotNull($menu);
-
-        $elements = [];
-        foreach ($menu->childNodes as $node) {
-            if ($node instanceof \DOMElement) {
-                $elements[] = $node;
-            }
-        }
-
-        $this->assertCount(4, $elements);
-        $this->assertSame('app-context-actions__verify', $elements[0]->getAttribute('class'));
-        $this->assertSame('app-context-actions__separator', $elements[1]->getAttribute('class'));
-        $this->assertTrue($elements[2]->hasAttribute('data-app-context-share'));
-        $this->assertTrue($elements[3]->hasAttribute('data-context-help'));
+        $actions = $xpath->query('//details[@data-app-context-actions]//div[@aria-label="Контекстные действия"]/*');
+        $this->assertSame(3, $actions->length);
+        $this->assertSame('Подтвердить аккаунт', $actions->item(0)->getAttribute('aria-label'));
+        $this->assertTrue($actions->item(1)->hasAttribute('data-app-context-share'));
+        $this->assertTrue($actions->item(2)->hasAttribute('data-context-help'));
     }
 
     public function test_unconfirmed_member_sees_confirmation_action_across_the_portal(): void
@@ -163,7 +145,7 @@ final class MskbaAppContextBarCompactTest extends TestCase
 
         foreach (['account', 'account.roles', 'events.index', 'venues', 'news.index'] as $name) {
             $html = $this->actingAs($user)->get(route($name))->assertOk()->getContent();
-            $this->assertSame(1, substr_count($html, 'Подтвердить акк...'), $name);
+            $this->assertSame(1, substr_count($html, 'aria-label="Подтвердить аккаунт"'), $name);
             $this->assertSame(2, substr_count($html, 'class="app-context-actions__attention"'), $name);
             $this->assertStringContainsString('href="'.route('account.confirmation').'"', $html, $name);
         }
@@ -174,23 +156,31 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $user = User::factory()->create(['status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED]);
         $html = $this->actingAs($user)->get(route('account.confirmation'))->assertOk()->getContent();
         $this->assertStringContainsString('data-app-context-actions', $html);
-        $this->assertStringNotContainsString('Подтвердить акк...', $html);
+        $this->assertStringNotContainsString('aria-label="Подтвердить аккаунт"', $html);
         $this->assertStringNotContainsString('class="app-context-actions__attention"', $html);
     }
 
-    public function test_home_keeps_clean_layout_except_for_unconfirmed_member_actions(): void
+    public function test_home_always_has_unified_menu_and_help_without_back_navigation(): void
     {
         $guest = $this->get(route('welcome'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('data-app-context-bar', $guest);
+        $this->assertSame(1, substr_count($guest, 'data-app-context-bar'));
+        $this->assertStringContainsString('data-app-context-actions', $guest);
+        $this->assertStringContainsString('data-context-help ', $guest);
+        $this->assertStringNotContainsString('data-app-context-back', $guest);
+        $this->assertStringNotContainsString('data-app-mobile-nav', $guest);
 
         $confirmed = User::factory()->create(['status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::CONFIRMED]);
         $confirmedHtml = $this->actingAs($confirmed)->get(route('homepage.original'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('data-app-context-bar', $confirmedHtml);
+        $this->assertSame(1, substr_count($confirmedHtml, 'data-app-context-bar'));
+        $this->assertStringContainsString('data-app-context-actions', $confirmedHtml);
+        $this->assertStringContainsString('data-context-help ', $confirmedHtml);
+        $this->assertStringNotContainsString('data-app-context-back', $confirmedHtml);
+        $this->assertStringNotContainsString('data-app-mobile-nav', $confirmedHtml);
 
         $unconfirmed = User::factory()->create(['status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED]);
         $html = $this->actingAs($unconfirmed)->get(route('homepage.original'))->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'data-app-context-bar'));
-        $this->assertSame(1, substr_count($html, 'Подтвердить акк...'));
+        $this->assertSame(1, substr_count($html, 'aria-label="Подтвердить аккаунт"'));
         $this->assertSame(2, substr_count($html, 'class="app-context-actions__attention"'));
         $this->assertStringNotContainsString('data-app-context-back', $html);
         $this->assertStringNotContainsString('aria-label="Навигационная цепочка"', $html);
@@ -199,11 +189,11 @@ final class MskbaAppContextBarCompactTest extends TestCase
     public function test_confirmed_user_and_guest_have_no_confirmation_action(): void
     {
         $guestHtml = $this->get(route('news.index'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('Подтвердить акк...', $guestHtml);
+        $this->assertStringNotContainsString('aria-label="Подтвердить аккаунт"', $guestHtml);
 
         $confirmed = User::factory()->create(['status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::CONFIRMED]);
         $html = $this->actingAs($confirmed)->get(route('events.index'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('Подтвердить акк...', $html);
+        $this->assertStringNotContainsString('aria-label="Подтвердить аккаунт"', $html);
         $this->assertStringNotContainsString('class="app-context-actions__attention"', $html);
     }
 

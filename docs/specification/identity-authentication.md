@@ -132,3 +132,11 @@ backoffice.access, backoffice.user.create и identity.user.personal_edit
 ## Telegram
 
 Стабильная идентичность Telegram хранится как `telegram_user_id`. `@username` удобен для человека, но может измениться; при каждом доверенном Telegram-входе его нормализованная копия обновляется в metadata подтверждённого контакта. Наличие одного только совпавшего `@username` без активного подтверждённого Telegram-контакта не позволяет войти.
+
+## Mobile password change
+
+See [mobile account settings API](../api/mobile-account-settings.md) for Bearer-scoped password change through the existing SetUserPasswordHandler and validation.
+
+## Окончательное удаление аккаунта (#1190, 04.12.2026)
+
+Владелец отменил физическое удаление пользователей: soft delete допускает административное восстановление, окончательное удаление — необратимое обезличивание с сохранением ID/истории. `anonymized_at` защищает tombstone; префикс `deleted_` закрыт для новых логинов/никнеймов. Предыдущий запрет повторного использования исходных идентификаторов сохраняется. Контакты освобождаются при новом soft delete, публичное восстановление отключено. Подробный [контракт и состояние реализации #1190](../mskba_app/tasks/1190-user-deletion-lifecycle/description.md): первый серверный инкремент, окончательное действие пока скрыто до полного PII/media gate; production release заблокирован.

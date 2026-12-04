@@ -66,7 +66,7 @@ final class EventTimeComment
             'starts_at' => $start->copy()->setTimezone($databaseTimezone),
             'ends_at' => $end->copy()->setTimezone($databaseTimezone),
             'time_confirmed' => true,
-            'status' => $event->status === EventStatusEnum::DRAFT ? EventStatusEnum::PUBLISHED : $event->status,
+            'status' => $event->status === EventStatusEnum::DRAFT && ! $event->isPreparationDraft() ? EventStatusEnum::PUBLISHED : $event->status,
             'proposed_time_options' => $event->proposed_time_options !== null
                 ? [['starts_at' => $start->copy()->setTimezone($localTimezone)->format('Y-m-d\TH:i'),
                     'duration_minutes' => (int) $start->diffInMinutes($end)]]

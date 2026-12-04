@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
         let point = toggle.checked ? coordinates(lat.value, lon.value) : null;
         let draft = null, mode = 'address', map = null, marker = null, loading = false, generation = 0;
         let externalSelection = null;
+        let locationRequest = 0, locating = false;
+        const form = root.closest('form');
+        const placeFields = '[data-venue-geography-city], [data-venue-geography-district], [data-venue-geography-metro]';
 
         const message = (node, text = '') => { node.textContent = text; node.hidden = !text; };
         const sync = () => {
@@ -32,7 +35,41 @@ document.addEventListener('DOMContentLoaded', () => {
             lat.value = point?.[0] ?? '';
             lon.value = point?.[1] ?? '';
             radiusValue.textContent = radius.value;
+            root.dispatchEvent(new CustomEvent('mskba:catalog-filter-changed', { bubbles: true }));
         };
+        form?.addEventListener('mskba:catalog-applied', () => {
+            ++locationRequest;
+            locating = false;
+            toggle.disabled = false;
+            point = toggle.checked ? coordinates(lat.value, lon.value) : null;
+            if (dialog.open) dialog.close();
+            message(status);
+            sync();
+        });
+        const clearPlaceFilters = () => {
+            form?.querySelectorAll(placeFields).forEach(field => {
+                if (field.multiple) {
+                    if (field.tomselect) field.tomselect.clear(true);
+                    else Array.from(field.options).forEach(option => { option.selected = false; });
+                } else field.value = '';
+                field.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        };
+        const activateNearby = selected => {
+            clearPlaceFilters();
+            point = selected;
+            sync();
+        };
+        form?.addEventListener('change', event => {
+            const field = event.target;
+            if (!field?.matches(placeFields) || !field.value || (!point && !locating)) return;
+            ++locationRequest;
+            locating = false;
+            toggle.disabled = false;
+            point = null;
+            sync();
+            message(status);
+        });
         const updateDraft = value => { draft = value; confirm.disabled = !draft; };
         const destroyMap = () => {
             if (map) map.destroy();
@@ -110,8 +147,10 @@ document.addEventListener('DOMContentLoaded', () => {
             open('Не удалось получить местоположение. Выберите адрес или точку на карте.');
         });
         toggle.addEventListener('change', async () => {
-            if (!toggle.checked) { point = null; sync(); message(status); return; }
+            if (!toggle.checked) { ++locationRequest; locating = false; point = null; sync(); message(status); return; }
             sync();
+            const token = ++locationRequest;
+            locating = true;
             toggle.disabled = true;
             message(status, 'Определяем местоположение…');
             let timer;
@@ -120,14 +159,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     getCurrentCoordinates(),
                     new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 13000); })
                 ]);
+                if (token !== locationRequest) return;
                 const selected = coordinates(result.latitude, result.longitude);
                 if (!selected) throw new Error('coordinates');
-                point = selected;
-                sync();
+                activateNearby(selected);
                 document.dispatchEvent(new CustomEvent('mskba:venue-geolocation', { detail: { latitude: selected[0], longitude: selected[1] } }));
             } catch {
-                open('Не удалось получить местоположение. Выберите адрес или точку на карте.');
-            } finally { clearTimeout(timer); toggle.disabled = false; message(status); }
+                if (token === locationRequest) open('Не удалось получить местоположение. Выберите адрес или точку на карте.');
+            } finally {
+                clearTimeout(timer);
+                if (token === locationRequest) {
+                    locating = false;
+                    toggle.disabled = false;
+                    message(status);
+                }
+            }
         });
         radius.addEventListener('input', () => { radiusValue.textContent = radius.value; });
         find('[data-nearby-change]').addEventListener('click', () => open());
@@ -150,8 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 selection.select({ latitude: selected[0], longitude: selected[1] });
                 return;
             }
-            point = draft;
-            sync();
+            activateNearby(draft);
             dialog.close();
         });
         let pressedOutside = false;

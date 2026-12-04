@@ -15,9 +15,9 @@
         <textarea class="form-control" name="time_comment" rows="3" maxlength="2000">{{ old('time_comment', $timeCommentEvent?->time_comment ?? $timeCommentDefault) }}</textarea>
     </label>
     <small class="muted">Отображается в подсказке рядом с датой, пока время не подтверждено.</small>
-    <label style="display:flex;align-items:flex-start;gap:8px">
+    <label class="check-label" style="display:flex;align-items:center;gap:8px">
         <input type="checkbox" name="save_time_comment_default" value="1" @checked(old('save_time_comment_default', false))>
-        Использовать этот комментарий по умолчанию
+        <span>Использовать этот комментарий по умолчанию</span>
     </label>
     @error('time_comment') <small role="alert">{{ $message }}</small> @enderror
 </div>

@@ -37,7 +37,7 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
         foreach ([
             ['url' => route('venues'), 'heading' => 'Площадки'],
             ['url' => route('shop.index'), 'heading' => 'Магазин'],
-            ['url' => route('news.index'), 'heading' => 'Новости'],
+            ['url' => route('news.index'), 'heading' => 'Новости', 'view' => 'list'],
             ['url' => route('events.index'), 'heading' => 'Мероприятия'],
             ['url' => route('tournaments.index'), 'heading' => 'Турниры'],
             ['url' => route('sports-sections.index'), 'heading' => 'Секции'],
@@ -46,8 +46,8 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             $this->get($catalog['url'])
                 ->assertOk()
                 ->assertSee('data-default-category', false)
-                ->assertSee('data-default-category-view="cards"', false)
-                ->assertSee('data-default-category-results="cards"', false)
+                ->assertSee('data-default-category-view="'.($catalog['view'] ?? 'cards').'"', false)
+                ->assertSee('data-default-category-results="'.($catalog['view'] ?? 'cards').'"', false)
                 ->assertSee('app-catalog-tools__views', false)
                 ->assertSee($catalog['heading'])
                 ->assertSee('id="mskba-app"', false)
@@ -120,17 +120,33 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
     {
         foreach ([
             route('news.index', ['type' => 'material', 'view' => 'list']),
-            route('events.index', ['type' => 'games', 'view' => 'list']),
+            route('events.index', ['type' => 'game', 'view' => 'list']),
             route('tournaments.index', ['period' => 'upcoming', 'view' => 'list']),
             route('sports-sections.index', ['recruiting' => 1, 'view' => 'list']),
             route('leagues.index', ['status' => 'archived', 'view' => 'list']),
         ] as $url) {
-            $this->get($url)->assertOk()
+            $response = $this->get($url)->assertOk()
                 ->assertSee('data-default-category-view="list"', false)
                 ->assertSee('data-default-category-results="list"', false)
-                ->assertSee('app-category__items--list', false)
-                ->assertSee('name="view" value="list"', false);
+                ->assertSee('app-category__items--list', false);
+            if (! str_contains($url, '/feed')) {
+                $response->assertSee('name="view" value="list"', false);
+            }
         }
+    }
+
+    public function test_news_defaults_to_list_and_cards_are_explicit(): void
+    {
+        $this->get(route('news.index'))->assertOk()
+            ->assertSee('data-default-category-view="list"', false)
+            ->assertSee('href="'.route('news.index', ['view' => 'cards']).'"', false)
+            ->assertDontSee('name="view" value="list"', false);
+        $this->get(route('news.index', ['view' => 'cards']))->assertOk()
+            ->assertSee('data-default-category-view="cards"', false)
+            ->assertSee('name="view" value="cards"', false);
+        $this->get(route('news.index', ['view' => 'list']))->assertOk()
+            ->assertSee('data-default-category-view="list"', false)
+            ->assertDontSee('name="view" value="list"', false);
     }
 
     public function test_news_search_and_type_filter_real_records_only(): void
@@ -158,6 +174,17 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             ->assertSee('Уникальный мяч в новости')
             ->assertDontSee('Другая публикация')
             ->assertSee(route('news.show', 'unique-ball-news'), false);
+
+        $this->get(route('news.show', 'unique-ball-news'))->assertOk()
+            ->assertSee('id="news-article"', false)
+            ->assertSee('news-category-filter-desktop', false)
+            ->assertSee('news-category-filter-mobile', false)
+            ->assertSee('app-news-meta', false)
+            ->assertSee('id="news-comments"', false)
+            ->assertSee('data-news-count="views"', false)
+            ->assertSee('data-favorite-type="content"', false)
+            ->assertSee('Расширенные фильтры')
+            ->assertDontSee('aria-label="Вернуться к новостям"', false);
 
         $this->get(route('news.index', ['q' => 'отсутствует']))
             ->assertOk()
@@ -225,6 +252,8 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
         ]);
 
         $this->get(route('events.index', ['type' => 'games']))
+            ->assertStatus(301)->assertRedirect(route('events.index', ['type' => 'game']));
+        $this->get(route('events.index'))
             ->assertOk()
             ->assertSee('Открытая игра категории')
             ->assertSee('Игровая тренировка категории');
@@ -248,6 +277,61 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             ->assertOk()
             ->assertSee('Секция единого каталога')
             ->assertSee(route('sports-sections.show', $section), false);
+    }
+
+    public function test_event_catalog_dates_are_authoritative_and_count_matches_results(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-01 12:00:00', 'Europe/Moscow'));
+        foreach ([
+            ['Прошлая игра диапазона', '2026-11-28 15:00:00', EventTypeEnum::GAME],
+            ['Текущая игра диапазона', '2026-12-01 15:00:00', EventTypeEnum::GAME],
+            ['Последняя игра месяца', '2026-12-31 15:00:00', EventTypeEnum::GAME],
+            ['За пределами месяца', '2027-01-01 15:00:00', EventTypeEnum::GAME],
+            ['Тренировка диапазона', '2026-12-15 15:00:00', EventTypeEnum::TRAINING],
+        ] as [$title, $date, $type]) {
+            $start = \Illuminate\Support\Carbon::parse($date, 'Europe/Moscow')->utc();
+            Event::factory()->create(['title' => $title, 'type' => $type, 'starts_at' => $start,
+                'ends_at' => $start->copy()->addHour(),
+                'status' => \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED,
+                'visibility' => \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC]);
+        }
+        $this->get(route('events.index', ['type' => 'game']))->assertOk()
+            ->assertSee('<h1 id="events-catalog-title">Игры</h1>', false)
+            ->assertSee('<title>Баскетбольные игры в Москве · MSKBA</title>', false)
+            ->assertSee('rel="canonical" href="'.route('events.index', ['type' => 'game']).'"', false)
+            ->assertSee('name="date_from" value="2026-12-01"', false)
+            ->assertSee('name="date_to" value="2026-12-31"', false)
+            ->assertSee('Текущая игра диапазона')->assertSee('Последняя игра месяца')
+            ->assertDontSee('Прошлая игра диапазона')->assertDontSee('За пределами месяца')
+            ->assertDontSee('Тренировка диапазона')
+            ->assertDontSee('<select name="period">', false)->assertDontSee('<select name="type">', false);
+        $this->getJson(route('events.index', ['type' => 'game', 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 2]);
+        $this->getJson(route('events.index', ['type' => 'game', 'has_mini_games' => 1, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 2]);
+        $this->get(route('events.index', ['type' => 'game', 'has_mini_games' => 1]))->assertOk()
+            ->assertSee('создай свою — пригласи друзей')
+            ->assertSee('Текущая игра диапазона')
+            ->assertDontSee('name="has_mini_games"', false);
+        $this->get(route('events.index'))->assertOk()
+            ->assertSee('создай своё — пригласи друзей')
+            ->assertDontSee('name="has_mini_games"', false)
+            ->assertDontSee('С играми в программе')
+            ->assertDontSee('С мини-играми');
+        $this->getJson(route('events.index', ['type' => 'training', 'has_mini_games' => 1, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 1]);
+        $range = ['type' => 'game', 'date_from' => '2026-11-28', 'date_to' => '2026-12-01'];
+        $this->get(route('events.index', $range))->assertOk()
+            ->assertSee('Прошлая игра диапазона')->assertSee('Текущая игра диапазона')
+            ->assertDontSee('Последняя игра месяца');
+        $this->getJson(route('events.index', [...$range, 'fragment' => 'count']))
+            ->assertOk()->assertExactJson(['total' => 2]);
+        $this->get(route('events.index', ['type' => 'training']))->assertOk()
+            ->assertSee('<h1 id="events-catalog-title">Тренировки</h1>', false)
+            ->assertSee('организуй свою — пригласи друзей')
+            ->assertDontSee('name="has_mini_games"', false)
+            ->assertSee('Тренировка диапазона')->assertDontSee('Текущая игра диапазона');
+        $this->travelBack();
     }
 
     public function test_all_category_urls_remain_noindex_on_dev(): void

@@ -157,10 +157,11 @@ final readonly class EventVenueInterestService
     public function releaseLinkedBooking(VenueBooking $booking): void
     {
         $event = Event::withTrashed()->where('booking_id', $booking->id)->lockForUpdate()->first();
-        if ($event === null || (! $event->booking_deferred && ! $event->trashed())) {
+        if ($event === null || (! $event->booking_deferred && ! $event->draft_first && ! data_get($event->booking_snapshot, 'independent_link') && ! $event->trashed())) {
             return;
         }
 
+        $independent = $event->draft_first || data_get($event->booking_snapshot, 'independent_link');
         $event->forceFill([
             'booking_id' => null,
             'booking_snapshot' => null,
@@ -168,7 +169,11 @@ final readonly class EventVenueInterestService
         ])->save();
         $booking->forceFill(['event_id' => null])->save();
         if (! $event->trashed()) {
-            $this->reopen($event);
+            if ($independent) {
+                $this->withdraw($event);
+            } else {
+                $this->reopen($event);
+            }
             DB::afterCommit(static fn () => event(new EventChanged($event->id)));
         } else {
             // Keep the demand hidden while the event is deleted. Restore will

@@ -17,6 +17,10 @@
     $categoryToolbarSearch = ['form' => 'tournaments-category-filter-desktop', 'name' => 'query', 'value' => $query ?? '', 'placeholder' => 'Найти турнир', 'label' => 'Поиск турниров', 'maxlength' => 120];
     $categoryVisibleCount = $tournaments->count();
     $categoryResultTotal = $tournaments->total();
+    $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
+    $categoryActiveFilters->text('query', $query ?? null, 'Поиск: ')
+        ->one('period', $period === 'all' ? null : $period, ['current'=>'Текущие', 'upcoming'=>'Предстоящие', 'past'=>'Прошедшие'][$period] ?? null)
+        ->group('dates', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);
 @endphp
 @extends('theme::layouts.category')
 

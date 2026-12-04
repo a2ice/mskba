@@ -1,9 +1,11 @@
 
 <div class="account-contracts-workspace">
-    <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
-        <a href="{{ route('account.contracts') }}">Все контракты</a>
-        <a class="is-current" href="{{ route('account.contracts.venues') }}" aria-current="page">Площадки</a>
-    </nav>
+    @unless($compactContractList ?? false)
+        <nav class="account-contracts-workspace__tabs" aria-label="Разделы моих контрактов">
+            <a href="{{ route('account.contracts') }}">Все контракты</a>
+            <a class="is-current" href="{{ route('account.contracts.venues') }}" aria-current="page">Площадки</a>
+        </nav>
+    @endunless
     <form class="account-contracts-workspace__filters account-contracts-workspace__filters--venues" method="GET" action="{{ route('account.contracts.venues') }}" aria-label="Поиск своих площадок">
         <label>Площадка
             <input name="q" type="search" maxlength="120" placeholder="Название или адрес" value="{{ $filters['q'] ?? '' }}">
@@ -12,9 +14,12 @@
             <span class="select-control">
                 <select name="status">
                 <option value="">Все статусы</option>
-                <option value="active" @selected(($filters['status'] ?? '') === 'active')>Действующий</option>
-                <option value="inactive" @selected(($filters['status'] ?? '') === 'inactive')>Недействующий</option>
-                <option value="none" @selected(($filters['status'] ?? '') === 'none')>Ещё без контракта</option>
+                @foreach($venueContractStatuses as $status)
+                    <option value="{{ $status->value }}" @selected(($filters['status'] ?? '') === $status->value)>{{ $status->label() }}</option>
+                @endforeach
+                @if(($filters['status'] ?? '') === 'none')
+                    <option value="none" selected>Ещё без контракта</option>
+                @endif
             </select>
                 @include('account.partials.native-select-chevron')
             </span>
@@ -31,7 +36,7 @@
             </span>
         </label>
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
-        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts.venues') }}">Сбросить</a>
+        <a class="account-contracts-workspace__reset" href="{{ route('account.contracts.venues') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
     <p class="account-contracts-workspace__count" role="status">Найдено площадок: {{ $venues->total() }}</p>
     <div class="account-contracts-workspace__cards">
@@ -45,16 +50,7 @@
                         <p class="account-contracts-workspace__eyebrow">{{ $venue->type->label() }}</p>
                         <h2><a href="{{ route('venues.show', $venue->routeIdentifier()) }}">{{ $venue->name }}</a></h2>
                     </div>
-                    <span class="account-contracts-workspace__status {{ $card['effective'] ? 'is-active' : '' }}">
-                        @if($card['restriction'])Заблокировано
-                        @elseif($card['effective'])Контракт действует
-                        @elseif($card['claim']?->status === \App\Modules\Venue\Domain\Enums\VenueOwnershipClaimStatusEnum::PENDING)На рассмотрении
-                        @elseif($card['claim']?->status === \App\Modules\Venue\Domain\Enums\VenueOwnershipClaimStatusEnum::DRAFT)Черновик заявки
-                        @elseif($card['claim']?->status === \App\Modules\Venue\Domain\Enums\VenueOwnershipClaimStatusEnum::REJECTED)Отклонено — можно подать повторно
-                        @elseif($card['contracts'] !== [])Контракт не действует
-                        @else Требуется подтверждение
-                        @endif
-                    </span>
+                    <span class="account-contracts-workspace__status is-{{ $card['display_status']->tone() }}">{{ $card['display_status']->label() }}</span>
                 </div>
                 @if($venue->raw_address)
                     <p class="account-contracts-workspace__address">{{ $venue->raw_address }}</p>

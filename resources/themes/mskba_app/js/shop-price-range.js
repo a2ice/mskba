@@ -7,11 +7,12 @@ document.querySelectorAll('[data-shop-price-range]').forEach(root => {
     const minLabel = root.querySelector('[data-shop-price-label="min"]');
     const maxLabel = root.querySelector('[data-shop-price-label="max"]');
     if (!from || !to || !minField || !maxField || !minLabel || !maxLabel) return;
-    const floor = Math.max(0, Number(root.dataset.priceFloor) || 0);
-    const ceiling = Math.max(floor + 1, Number(root.dataset.priceCeiling) || 1000);
     const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 
     function sync(changed) {
+        const floor = Math.max(0, Number(root.dataset.priceFloor) || 0);
+        const ceiling = Math.max(floor + 1, Number(root.dataset.priceCeiling) || 1000);
+
         let low = Math.max(floor, Math.min(ceiling, Number(from.value) || floor));
         let high = Math.max(floor, Math.min(ceiling, Number(to.value) || floor));
         if (low > high) {
@@ -33,5 +34,6 @@ document.querySelectorAll('[data-shop-price-range]').forEach(root => {
 
     from.addEventListener('input', () => sync(from));
     to.addEventListener('input', () => sync(to));
+    root.closest('form')?.addEventListener('mskba:catalog-applied', () => sync(null));
     sync(null);
 });

@@ -27,6 +27,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 use InvalidArgumentException;
@@ -197,40 +198,43 @@ final class UpdatePlayerProfileController extends Controller
 
     private function deleteFaceReference(UpdatePlayerProfileRequest $request): JsonResponse
     {
-        if ($this->hasActiveGeneration($request->user())) {
+        return DB::transaction(function () use ($request): JsonResponse {
+            $user = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            if ($this->hasActiveGeneration($user)) {
+                return response()->json([
+                    'code' => 'generation_in_progress',
+                    'message' => 'Дождитесь завершения генерации, прежде чем удалять фотографии лица.',
+                ], 409);
+            }
+
+            $slot = $request->faceReferenceSlot();
+            $profile = $user->profile()->lockForUpdate()->first();
+            if ($slot === null || $profile === null) {
+                return response()->json([
+                    'code' => 'face_reference_missing',
+                    'message' => 'Не удалось определить фотографию лица.',
+                ], 422);
+            }
+
+            $reference = $profile->media()
+                ->where('collection', PlayerCharacterFaceReferenceOptions::collectionForSlot($slot))
+                ->where('source_reference', PlayerCharacterFaceReferenceOptions::AI_VALIDATED_REFERENCE)
+                ->latest('id')->lockForUpdate()
+                ->first();
+
+            if ($reference !== null) {
+                $disk = $reference->disk;
+                $path = $reference->path;
+                $reference->forceDelete();
+                DB::afterCommit(static fn () => Storage::disk($disk)->delete($path));
+            }
+
             return response()->json([
-                'code' => 'generation_in_progress',
-                'message' => 'Дождитесь завершения генерации, прежде чем удалять фотографии лица.',
-            ], 409);
-        }
-
-        $slot = $request->faceReferenceSlot();
-        $profile = $request->user()->profile;
-        if ($slot === null || $profile === null) {
-            return response()->json([
-                'code' => 'face_reference_missing',
-                'message' => 'Не удалось определить фотографию лица.',
-            ], 422);
-        }
-
-        $reference = $profile->media()
-            ->where('collection', PlayerCharacterFaceReferenceOptions::collectionForSlot($slot))
-            ->where('source_reference', PlayerCharacterFaceReferenceOptions::AI_VALIDATED_REFERENCE)
-            ->latest('id')
-            ->first();
-
-        if ($reference !== null) {
-            $disk = $reference->disk;
-            $path = $reference->path;
-            $reference->forceDelete();
-            Storage::disk($disk)->delete($path);
-        }
-
-        return response()->json([
-            'slot' => $slot,
-            'deleted' => true,
-            'message' => 'Фотография удалена.',
-        ]);
+                'slot' => $slot,
+                'deleted' => true,
+                'message' => 'Фотография удалена.',
+            ]);
+        });
     }
 
     private function hasActiveGeneration(User $user): bool
@@ -359,42 +363,45 @@ final class UpdatePlayerProfileController extends Controller
             ], 422);
         }
 
-        $generation = PlayerCharacterGeneration::query()
-            ->whereIn('user_id', $request->user()->identityIds())
-            ->where('public_id', $generationId)
-            ->where('status', PlayerCharacterGenerationStatusEnum::COMPLETED->value)
-            ->whereNotNull('result_disk')
-            ->whereNotNull('result_path')
-            ->first();
+        return DB::transaction(function () use ($request, $generationId): JsonResponse {
+            $lockedUser = User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            $generation = PlayerCharacterGeneration::query()
+                ->whereIn('user_id', $lockedUser->identityIds())
+                ->where('public_id', $generationId)
+                ->where('status', PlayerCharacterGenerationStatusEnum::COMPLETED->value)
+                ->whereNotNull('result_disk')
+                ->whereNotNull('result_path')
+                ->first();
 
-        if ($generation === null) {
+            if ($generation === null) {
+                return response()->json([
+                    'code' => 'generation_unavailable',
+                    'message' => 'Эта генерация недоступна.',
+                ], 404);
+            }
+
+            $playerProfile = $lockedUser->playerProfile()->lockForUpdate()->first();
+            if ($playerProfile === null) {
+                return response()->json([
+                    'code' => 'profile_missing',
+                    'message' => 'Профиль игрока не найден.',
+                ], 422);
+            }
+
+            $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
+            $character = is_array($extra['character'] ?? null) ? $extra['character'] : [];
+            $character['primary_generation_id'] = $generation->public_id;
+            $extra['character'] = $character;
+            $playerProfile->forceFill(['extra' => $extra])->save();
+
             return response()->json([
-                'code' => 'generation_unavailable',
-                'message' => 'Эта генерация недоступна.',
-            ], 404);
-        }
-
-        $playerProfile = $request->user()->playerProfile()->first();
-        if ($playerProfile === null) {
-            return response()->json([
-                'code' => 'profile_missing',
-                'message' => 'Профиль игрока не найден.',
-            ], 422);
-        }
-
-        $extra = is_array($playerProfile->extra) ? $playerProfile->extra : [];
-        $character = is_array($extra['character'] ?? null) ? $extra['character'] : [];
-        $character['primary_generation_id'] = $generation->public_id;
-        $extra['character'] = $character;
-        $playerProfile->forceFill(['extra' => $extra])->save();
-
-        return response()->json([
-            'message' => 'Главное изображение обновлено.',
-            'generation_id' => $generation->public_id,
-            'image_url' => route('account.player-character.generations.image', [
-                'generation' => $generation->public_id,
-            ]).'?v='.$generation->updated_at?->getTimestamp(),
-        ]);
+                'message' => 'Главное изображение обновлено.',
+                'generation_id' => $generation->public_id,
+                'image_url' => route('account.player-character.generations.image', [
+                    'generation' => $generation->public_id,
+                ]).'?v='.$generation->updated_at?->getTimestamp(),
+            ]);
+        });
     }
 
     /** @return Collection<int, Team> */

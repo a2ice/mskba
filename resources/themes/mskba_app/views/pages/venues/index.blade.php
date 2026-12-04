@@ -23,13 +23,13 @@
     $categoryEnableSorting = true;
     $categoryCompactToolbar = true;
     $venueAdvancedFiltersActive = collect(['city_id', 'district_id', 'type', 'operational_status', 'access'])->contains(fn ($key) => filled($filters[$key] ?? null));
-    $categorySortValue = ($filters['sort'] ?? '') === 'distance' && !$venueDistanceAvailable ? '' : ($filters['sort'] ?? '');
-    $categorySortChoices = [
-        '' => 'По названию (А–Я)',
-        'name_desc' => 'По названию (Я–А)',
-        'new' => 'Сначала новые',
+    $categorySortValue = in_array($filters['sort'] ?? '', ['distance', 'distance_desc'], true) && !$venueDistanceAvailable ? '' : ($filters['sort'] ?? '');
+    $categorySortGroups = [
+        ['label' => 'Рейтинг', 'asc' => 'rating_asc', 'desc' => 'rating_desc', 'default' => 'desc', 'ascHint' => 'По возрастанию', 'descHint' => 'По убыванию'],
+        ['label' => 'Название', 'asc' => 'name_asc', 'desc' => 'name_desc', 'default' => 'asc', 'ascHint' => 'По возрастанию', 'descHint' => 'По убыванию'],
+        ['label' => 'Опубликовано', 'asc' => 'old', 'desc' => 'new', 'default' => 'desc', 'ascHint' => 'Сначала более ранние', 'descHint' => 'Сначала новые'],
     ];
-    if (!($isLandingPreview ?? false)) $categorySortChoices['distance'] = 'По удаленности';
+    if (!($isLandingPreview ?? false)) $categorySortGroups[] = ['label' => 'Удалённость', 'asc' => 'distance', 'desc' => 'distance_desc', 'default' => 'asc', 'ascHint' => 'Сначала ближе', 'descHint' => 'Сначала дальше', 'distance' => true];
     $categorySidebarLabel = 'Фильтры площадок';
     $categoryResultTotal = $total;
     $venuePageQuery = array_filter(
@@ -49,6 +49,27 @@
         $canonicalUrl = $venuePageUrl($page);
         $metaTitle = 'Баскетбольные площадки Москвы — страница '.$page.' | MSKBA';
     }
+    if (!($isLandingPreview ?? false)) {
+        // Use the effective, validated filters (also on editorial SEO landings).
+        $chipQuery = request()->except(['page', 'fragment']);
+        foreach (array_keys($chipQuery) as $key) {
+            if (in_array($key, ['city_id', 'district_id', 'metro_station_ids', 'type'], true) && !isset($filters[$key])) unset($chipQuery[$key]);
+        }
+        $chipQuery = array_replace($chipQuery, \Illuminate\Support\Arr::except($filters, ['page', 'fragment']));
+        $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips(route('venues'), $chipQuery);
+        $categoryActiveFilters
+            ->each('metro_station_ids', $filters['metro_station_ids'] ?? [], $catalogMetros, fn ($m) => $m->id, fn ($m) => $m->name, fn ($m) => $m->lineColor)
+            ->group('nearby', isset($filters['latitude'], $filters['longitude'], $filters['radius_km']) ? 'Рядом со мной · '.$filters['radius_km'].' км' : null, ['latitude', 'longitude', 'radius_km'])
+            ->flag('has_upcoming_events', $filters['has_upcoming_events'] ?? false, 'Есть ближайшие мероприятия'.(isset($filters['event_days']) ? ' · '.$filters['event_days'].' дн.' : ''), ['event_days'])
+            ->flag('rental_configured', $filters['rental_configured'] ?? false, 'Есть аренда')
+            ->flag('my_interests', $filters['my_interests'] ?? false, 'Мои интересы', ['interest_id'])
+            ->one('city_id', $filters['city_id'] ?? null, $geographyCities->firstWhere('id', (int) ($filters['city_id'] ?? 0))?->name, ['district_id'])
+            ->choice('district_id', $filters['district_id'] ?? null, $geographyCities->flatMap(fn ($city) => $city->districts), fn ($d) => $d->id, fn ($d) => $d->name)
+            ->each('type', $filters['type'] ?? [], $types, fn ($type) => $type->value, fn ($type) => $type->label())
+            ->choice('operational_status', $filters['operational_status'] ?? null, $operationalStatuses, fn ($status) => $status->value, fn ($status) => $status->label())
+            ->one('access', $filters['access'] ?? null, ['free'=>'Бесплатно', 'paid'=>'Платно', 'approval'=>'По подтверждению'][$filters['access'] ?? ''] ?? null)
+            ->text('search', $filters['search'] ?? null, 'Поиск: ');
+    }
 @endphp
 @extends('theme::layouts.category')
 
@@ -66,10 +87,15 @@
 
 @section('category-sidebar')
             <h2>Поиск площадок</h2>
-            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
+            <form id="venue-catalog-filter-form" method="GET" action="{{ route('venues') }}" class="app-venues-catalog__filters" data-catalog-preview-endpoint="{{ route('venues') }}" @if(isset($landing)) data-venue-landing-filter-count="{{ count($landing->criteria()) }}" @endif>
                 @if(in_array($currentView, ['list', 'map'], true))<input type="hidden" name="view" value="{{ $currentView }}">@endif
                 @if(filled($categorySortValue))<input type="hidden" name="sort" value="{{ $categorySortValue }}">@endif
                 <div class="app-venues-catalog__filter-fields">
+                    @include('theme::pages.venues.partials.editor-metro-picker', [
+                        'metros' => $catalogMetros, 'selectedMetroIds' => $filters['metro_station_ids'] ?? [],
+                        'metroField' => 'metro_station_ids[]', 'metroPickerId' => 'venue-catalog-metro',
+                        'metroLabel' => 'Метро', 'pending' => false, 'catalogMetro' => true,
+                    ])
                     <div class="app-venues-catalog__checkbox-group">
                     @include('components.venue-catalog-nearby-filter', ['scope' => 'app'])
                     <div data-catalog-range-filter>
@@ -158,6 +184,7 @@
                         </div>
                     </details>
                 </div>
+                @include('theme::components.catalog-preview-count', ['total' => $total])
                 <div class="app-venues-catalog__filter-actions">
                     @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
                     <button class="button primary" type="submit">Применить</button>

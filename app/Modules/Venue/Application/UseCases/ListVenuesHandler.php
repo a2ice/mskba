@@ -17,6 +17,7 @@ use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\Venue\Application\Services\VenueProximityService;
 use App\Modules\Venue\Application\Services\VenueCourtDiscoveryAccess;
 use App\Modules\Venue\Application\Services\VenueTypeFilter;
+use App\Modules\Venue\Application\Services\VenueCatalogGeography;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
@@ -33,7 +34,7 @@ final class ListVenuesHandler
         private readonly RecommendVenuesForIntent $interestMatcher,
     ) {}
 
-    /** @param array{search?: string|null, city_id?: int|string|null, district_id?: int|string|null, type?: string|array|null, operational_status?: string|null, access?: string|null, sort?: string|null, has_upcoming_events?: bool|int|string|null, event_days?: int|string|null, latitude?: float|string|null, longitude?: float|string|null, radius_km?: int|string|null} $filters */
+    /** @param array{search?: string|null, city_id?: int|string|null, district_id?: int|string|null, metro_station_ids?: list<int|string>, type?: string|array|null, operational_status?: string|null, access?: string|null, sort?: string|null, has_upcoming_events?: bool|int|string|null, event_days?: int|string|null, latitude?: float|string|null, longitude?: float|string|null, radius_km?: int|string|null} $filters */
     /** @param Collection<int, PlayIntent>|null $matchingInterests */
     public function handle(?User $user, ?Actor $actor = null, array $filters = [], ?Collection $matchingInterests = null, ?array $onlyVenueIds = null, bool $configuredRentalOnly = false, ?array $distanceOrigin = null): array
     {
@@ -43,6 +44,7 @@ final class ListVenuesHandler
         $bootstrapOwnedVenueIds = $this->accessResolver->bootstrapOwnedVenueIdsFor($user);
         $actorOwnedVenueIds = $this->accessResolver->actorOwnedVenueIdsFor($actor);
 
+        $filters = VenueCatalogGeography::normalize($filters);
         $types = VenueTypeFilter::values($filters['type'] ?? null);
         $venues = $this->listVenuesBuilder->build(function ($query) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $filters, $onlyVenueIds, $types): void {
             // Hidden venues are managed through Filament/account rather than
@@ -73,6 +75,10 @@ final class ListVenuesHandler
                             ->when(isset($filters['district_id']), fn ($query) => $query->where('district_id', (int) $filters['district_id']));
                     });
                 })
+                ->when(! empty($filters['metro_station_ids']), function ($filtered) use ($filters): void {
+                    $filtered->whereHas('location.metroStations', fn ($stations) => $stations
+                        ->whereIn('metro_stations.id', $filters['metro_station_ids']));
+                })
                 ->when($types !== [], function ($filtered) use ($types): void {
                     $filtered->where(function ($any) use ($types): void {
                         foreach ($types as $type) {
@@ -91,8 +97,8 @@ final class ListVenuesHandler
         })
             ->with('courts.media')
             ->when(
-                ($filters['sort'] ?? null) === 'new',
-                fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'),
+                in_array($filters['sort'] ?? null, ['new', 'old'], true),
+                fn ($query) => $query->orderBy('created_at', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc')->orderBy('id', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc'),
                 function ($query) use ($filters): void {
                     $direction = ($filters['sort'] ?? null) === 'name_desc' ? 'desc' : 'asc';
                     $query->orderBy('name', $direction)->orderBy('id');
@@ -121,11 +127,32 @@ final class ListVenuesHandler
 
         // Apply distance to the complete eligible catalogue before any pagination.
         // Missing coordinates remain visible, after every geocoded venue.
-        if (($filters['sort'] ?? null) === 'distance' && $distanceOrigin !== null) {
-            $venues = $venues->sortBy(fn (Venue $venue) =>
+        $sort = $filters['sort'] ?? null;
+        if (in_array($sort, ['rating_asc', 'rating_desc'], true)) {
+            $venues = $venues->sort(function (Venue $a, Venue $b) use ($sort): int {
+                $left = $a->published_reviews_avg_rating;
+                $right = $b->published_reviews_avg_rating;
+                if ($left === null || $right === null) {
+                    return ($left === null) <=> ($right === null);
+                }
+
+                return (round((float) $left, 1) <=> round((float) $right, 1)) * ($sort === 'rating_desc' ? -1 : 1);
+            })->values();
+        }
+        if (in_array($sort, ['distance', 'distance_desc'], true) && $distanceOrigin !== null) {
+            $distances = $venues->mapWithKeys(fn (Venue $venue) => [$venue->id =>
                 $this->proximity->distanceToCoordinates(
                     $venue, $distanceOrigin['latitude'], $distanceOrigin['longitude'],
-                ) ?? INF)->values();
+                )]);
+            $venues = $venues->sort(function (Venue $a, Venue $b) use ($distances, $sort): int {
+                $left = $distances->get($a->id);
+                $right = $distances->get($b->id);
+                if ($left === null || $right === null) {
+                    return ($left === null) <=> ($right === null);
+                }
+
+                return ($left <=> $right) * ($sort === 'distance_desc' ? -1 : 1);
+            })->values();
         }
 
         $policies = VenueBookingPolicy::query()
@@ -195,6 +222,7 @@ final class ListVenuesHandler
 
                 return new VenueListItemDTO(
                     id: $venue->id,
+                    rating: $venue->published_reviews_avg_rating === null ? null : round((float) $venue->published_reviews_avg_rating, 1),
                     name: $venue->name,
                     alias: $venue->alias,
                     type: $venue->type->label(),

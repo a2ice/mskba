@@ -1,3 +1,5 @@
+import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from '../../../../js/components/section-scrollspy.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     initVenueAnchors();
     initVenueHeroSlider();
@@ -150,10 +152,10 @@ function initVenueAnchors() {
     let frame = null;
     const updateActiveFromScroll = () => {
         frame = null;
-        const activationLine = Math.max(120, window.innerHeight * 0.3);
-        const active = sections
-            .filter((section) => section.getBoundingClientRect().top <= activationLine)
-            .at(-1);
+        const visibleNav = [pageNavigation, document.querySelector('[data-venue-mobile-nav]')].find(nav => nav && nav.getClientRects().length);
+        const top = visibleNav ? Math.max(0, visibleNav.getBoundingClientRect().bottom) : 120;
+        const activationLine = sectionActivationLine(top, visibleContentBottom(window, document));
+        const active = activeSectionAt(sections, activationLine, isDocumentEnd(window, document));
 
         if (active) {
             setActiveSection(active.id);

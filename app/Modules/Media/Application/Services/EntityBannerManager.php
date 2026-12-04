@@ -2,6 +2,8 @@
 
 namespace App\Modules\Media\Application\Services;
 
+use App\Modules\Identity\Domain\Models\Profile;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Media\Domain\Models\Media;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +75,13 @@ final class EntityBannerManager
 
         try {
             return DB::transaction(function () use ($entity, $source, $published, $rendered, $crop): Media {
-                $entity->newQuery()->whereKey($entity->getKey())->lockForUpdate()->firstOrFail();
+                if ($entity instanceof Profile) {
+                    User::query()->whereKey($entity->user_id)->lockForUpdate()->firstOrFail();
+                    $entity->newQuery()->whereKey($entity->getKey())
+                        ->where('user_id', $entity->user_id)->lockForUpdate()->firstOrFail();
+                } else {
+                    $entity->newQuery()->whereKey($entity->getKey())->lockForUpdate()->firstOrFail();
+                }
                 $current = $entity->banner()->lockForUpdate()->first();
                 if ($current instanceof Media) {
                     $current->delete();
@@ -121,6 +129,11 @@ final class EntityBannerManager
     public function remove(Model $entity): void
     {
         DB::transaction(function () use ($entity): void {
+            if ($entity instanceof Profile) {
+                User::query()->whereKey($entity->user_id)->lockForUpdate()->firstOrFail();
+                $entity->newQuery()->whereKey($entity->getKey())
+                    ->where('user_id', $entity->user_id)->lockForUpdate()->firstOrFail();
+            }
             $banner = $entity->banner()->lockForUpdate()->first();
             if ($banner === null) {
                 return;

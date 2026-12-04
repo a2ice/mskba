@@ -46,7 +46,7 @@ use InvalidArgumentException;
 
 final class TournamentController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|\Illuminate\Http\JsonResponse
     {
         $validated = $request->validate([
             'period' => ['nullable', Rule::in(['all', 'current', 'upcoming', 'past'])],
@@ -73,9 +73,12 @@ final class TournamentController extends Controller
                 ->whereNotNull('tournament_closed_at')
                 ->orWhere(fn ($dated) => $dated->whereNotNull('ends_on')->where('ends_on', '<', $now->toDateString()))))
             ->orderByDesc('starts_on')
-            ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
+            ->orderByDesc('id');
+        if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
+            return \App\Presentation\Http\CatalogPreviewCount::response($tournaments->count());
+        }
+
+        $tournaments = $tournaments->paginate(20)->withQueryString();
 
         return ThemeResolver::page('tournaments.index', [
             'period' => $period,

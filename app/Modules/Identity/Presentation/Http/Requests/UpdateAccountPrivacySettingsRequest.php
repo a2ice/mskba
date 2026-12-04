@@ -20,8 +20,10 @@ final class UpdateAccountPrivacySettingsRequest extends FormRequest
 
     public function rules(): array
     {
+        $mobile = $this->routeIs('api.v1.me.privacy.update');
+
         return [
-            'privacy' => ['required', 'array'],
+            'privacy' => $mobile ? ['required', 'array:'.implode(',', array_column(UserPrivacySettingTypeEnum::cases(), 'value')), 'min:1'] : ['required', 'array'],
             'privacy.*' => ['required', 'array'],
             'privacy.*.visibility' => ['required', Rule::enum(UserPrivacyVisibilityEnum::class)],
             'privacy.*.allowed_user_ids' => ['nullable', 'array', 'max:100'],
@@ -35,6 +37,7 @@ final class UpdateAccountPrivacySettingsRequest extends FormRequest
             'messenger_notifications' => ['nullable', Rule::enum(UserMessengerNotificationPreferenceEnum::class)],
             'email_notifications' => ['nullable', Rule::enum(UserMessengerNotificationPreferenceEnum::class)],
             'distribution_consent' => ['sometimes', 'accepted'],
+            'distribution_consent_version' => $mobile ? ['sometimes', 'string', 'max:100'] : ['nullable', 'string'],
         ];
     }
 
@@ -42,13 +45,16 @@ final class UpdateAccountPrivacySettingsRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
                 $privacy = $this->input('privacy', []);
 
                 $user = $this->user()?->canonical();
                 $distributionConsents = app(PersonalDataDistributionConsentService::class);
 
                 foreach (UserPrivacySettingTypeEnum::cases() as $type) {
-                    if (! array_key_exists($type->value, $privacy) && ! in_array($type, [UserPrivacySettingTypeEnum::DISCOVERABILITY, UserPrivacySettingTypeEnum::CONTACTS, UserPrivacySettingTypeEnum::MESSAGES, UserPrivacySettingTypeEnum::GROUP_INVITATIONS], true)) {
+                    if (! array_key_exists($type->value, $privacy) && ($this->routeIs('api.v1.me.privacy.update') || ! in_array($type, [UserPrivacySettingTypeEnum::DISCOVERABILITY, UserPrivacySettingTypeEnum::CONTACTS, UserPrivacySettingTypeEnum::MESSAGES, UserPrivacySettingTypeEnum::GROUP_INVITATIONS], true))) {
                         continue;
                     }
                     $setting = $privacy[$type->value] ?? null;
@@ -135,21 +141,21 @@ final class UpdateAccountPrivacySettingsRequest extends FormRequest
         return $this->boolean('distribution_consent');
     }
 
-    public function messengerNotifications(): UserMessengerNotificationPreferenceEnum
+    public function messengerNotifications(): ?UserMessengerNotificationPreferenceEnum
     {
         $value = $this->validated('messenger_notifications');
 
         return is_string($value)
             ? UserMessengerNotificationPreferenceEnum::from($value)
-            : UserMessengerNotificationPreferenceEnum::ALL;
+            : null;
     }
 
-    public function emailNotifications(): UserMessengerNotificationPreferenceEnum
+    public function emailNotifications(): ?UserMessengerNotificationPreferenceEnum
     {
         $value = $this->validated('email_notifications');
 
         return is_string($value)
             ? UserMessengerNotificationPreferenceEnum::from($value)
-            : UserMessengerNotificationPreferenceEnum::ALL;
+            : null;
     }
 }

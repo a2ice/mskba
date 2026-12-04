@@ -1,4 +1,4 @@
-<form id="tournaments-category-filter-{{ $scope ?? 'desktop' }}" class="app-category__filters" method="GET" action="{{ route('tournaments.index') }}">
+<form id="tournaments-category-filter-{{ $scope ?? 'desktop' }}" class="app-category__filters" method="GET" action="{{ route('tournaments.index') }}" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset>
     @if(($categoryView ?? 'cards') === 'list')<input type="hidden" name="view" value="list">@endif
     @if(($scope ?? 'desktop') === 'mobile')
     <label><span>Название турнира</span>
@@ -21,8 +21,13 @@
     <label><span>Дата по</span><input type="date" name="date_to" value="{{ $dateTo ?? '' }}"></label>
         </div>
     </details>
+    @isset($categoryResultTotal)
+    <div class="app-catalog-filter-footer">
+        @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])
+    @endisset
     <div class="app-category__filter-actions">
         @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])
         <button class="button primary" type="submit">Применить</button>
     </div>
+    @isset($categoryResultTotal)</div>@endisset
 </form>

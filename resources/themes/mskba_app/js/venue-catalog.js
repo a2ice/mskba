@@ -22,6 +22,7 @@ document.querySelectorAll('[data-catalog-range-filter]').forEach(root => {
     toggle.addEventListener('change', sync);
     range.addEventListener('input', sync);
     window.addEventListener('pageshow', sync);
+    root.closest('form')?.addEventListener('mskba:catalog-applied', sync);
     sync();
 });
 
@@ -38,6 +39,7 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     };
     checkbox?.addEventListener('change', sync);
     window.addEventListener('pageshow', sync);
+    root.closest('form')?.addEventListener('mskba:catalog-applied', sync);
     sync();
 
     // A help control must work on touchscreen, not just on hover.
@@ -75,7 +77,7 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
 });
 
 /* Venue infinite scrolling. Use the existing project loading spinner. */
-(() => {
+function mountVenueInfiniteCatalog() {
     const root = document.querySelector('[data-venue-infinite-catalog]');
     if (!root) return;
     const items = root.querySelector('[data-venue-items]');
@@ -86,6 +88,8 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     const nextLink = root.querySelector('[data-venue-next-page]');
     const counter = root.querySelector('[data-venue-visible-count]');
     if (!items || !sentinel || !spinner || !error || !counter) return;
+    const lifecycle = new AbortController();
+    const {signal} = lifecycle;
 
     let nextPage = Number(root.dataset.nextPage) || null;
     let busy = false;
@@ -93,7 +97,7 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     const ids = new Set([...items.querySelectorAll('[data-venue-id]')].map(el => el.dataset.venueId));
 
     async function load() {
-        if (busy || failed || !nextPage || document.visibilityState === 'hidden') return;
+        if (signal.aborted || busy || failed || !nextPage || document.visibilityState === 'hidden') return;
         busy = true;
         spinner.hidden = false;
         error.hidden = true;
@@ -104,10 +108,11 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
             url.searchParams.set('fragment', 'items');
             const response = await fetch(url, {
                 headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                credentials: 'same-origin',
+                credentials: 'same-origin', signal,
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
             const result = await response.json();
+            if (signal.aborted) return;
             if (typeof result.html !== 'string' || typeof result.has_more !== 'boolean') {
                 throw new Error('Invalid response');
             }
@@ -136,13 +141,14 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
             }
             if (!nextPage) observer.disconnect();
         } catch {
+            if (signal.aborted) return;
             failed = true;
             error.hidden = false;
         } finally {
             busy = false;
             spinner.hidden = true;
-            root.removeAttribute('aria-busy');
-            if (!failed && nextPage && sentinel.getBoundingClientRect().top < innerHeight + 300) {
+            if (!signal.aborted) root.removeAttribute('aria-busy');
+            if (!signal.aborted && !failed && nextPage && sentinel.getBoundingClientRect().top < innerHeight + 300) {
                 requestAnimationFrame(() => void load());
             }
         }
@@ -154,19 +160,27 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
         if (entries.some(entry => entry.isIntersecting)) void load();
     }, { rootMargin: '300px 0px' });
     if (nextPage) observer.observe(sentinel);
-    retry?.addEventListener('click', () => { failed = false; void load(); });
-})();
+    retry?.addEventListener('click', () => { failed = false; void load(); }, {signal});
+    return () => {
+        lifecycle.abort();
+        observer.disconnect();
+        root.removeAttribute('aria-busy');
+    };
+}
 
 
 /* Map mode renders every access-aware, filtered venue (including venues beyond
  * the initial card page). Yandex clusters are rebuilt for each GET-filter result.
  * The map is only initialized when the map view is actually displayed. */
-(() => {
+function mountVenueCatalogMap() {
     const frame = document.querySelector('[data-venue-catalog-map-frame]');
     const canvas = frame?.querySelector('[data-venue-catalog-map]');
     const pointsNode = frame?.querySelector('[data-venue-catalog-map-points]');
     const status = frame?.querySelector('[data-venue-catalog-map-status]');
     if (!frame || !canvas || !pointsNode || !status) return;
+    const lifecycle = new AbortController();
+    const {signal} = lifecycle;
+    let mountedMap = null;
 
     const escapeHtml = value => {
         const node = document.createElement('span');
@@ -187,6 +201,7 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     // A long infinite-scroll list may have left the browser far below the
     // map's position. Correct the restored scroll before Yandex measures it.
     const restoreMapViewport = () => {
+        if (signal.aborted) return;
         const rect = frame.getBoundingClientRect();
         const stickyOffset = parseFloat(getComputedStyle(document.documentElement)
             .getPropertyValue('--app-sticky-offset')) || 0;
@@ -201,21 +216,22 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     const afterPaint = callback => requestAnimationFrame(() => requestAnimationFrame(callback));
     afterPaint(restoreMapViewport);
     // The browser can restore scroll after DOMContentLoaded (notably Safari).
-    window.addEventListener('pageshow', () => afterPaint(restoreMapViewport));
+    window.addEventListener('pageshow', () => afterPaint(restoreMapViewport), {signal});
 
     if (!canvas.dataset.yandexMapApiKey) {
         status.textContent = 'Ключ Яндекс Карт не настроен.';
-        return;
+        return () => lifecycle.abort();
     }
     if (points.length === 0) {
         status.textContent = 'Нет площадок с координатами.';
-        return;
+        return () => lifecycle.abort();
     }
 
     const coords = point => [Number(point.latitude), Number(point.longitude)];
     const first = coords(points[0]);
 
     const fitPoints = map => {
+        if (signal.aborted) return;
         map.container.fitToViewport();
         const latitudes = points.map(point => Number(point.latitude));
         const longitudes = points.map(point => Number(point.longitude));
@@ -233,7 +249,7 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
                 preciseZoom: true,
                 zoomMargin: 28,
             })).then(() => {
-                if (map.getZoom() > 16) map.setZoom(16);
+                if (!signal.aborted && map.getZoom() > 16) map.setZoom(16);
             }).catch(() => {});
         }
     };
@@ -263,7 +279,8 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
     loadYandexMaps(canvas.dataset.yandexMapApiKey)
         .then(() => new Promise(resolve => window.ymaps.ready(resolve)))
         .then(() => {
-            const map = new window.ymaps.Map(canvas, {
+            if (signal.aborted || !canvas.isConnected) return;
+            const map = mountedMap = new window.ymaps.Map(canvas, {
                 center: first,
                 zoom: points.length === 1 ? 15 : 10,
                 controls: ['zoomControl', 'fullscreenControl', 'geolocationControl'],
@@ -285,10 +302,64 @@ document.querySelectorAll('[data-venue-interest-filter]').forEach(root => {
             map.geoObjects.add(clusterer);
             status.hidden = true;
             afterPaint(() => fitPoints(map));
-            window.addEventListener('resize', () => afterPaint(() => fitPoints(map)), { passive: true });
+            window.addEventListener('resize', () => afterPaint(() => fitPoints(map)), { passive: true, signal });
         })
         .catch(() => {
+            if (signal.aborted) return;
             status.hidden = false;
             status.textContent = 'Не удалось загрузить карту. Попробуйте обновить страницу.';
         });
-})();
+    return () => {
+        lifecycle.abort();
+        mountedMap?.destroy();
+    };
+}
+
+
+let disposeInfinite = mountVenueInfiniteCatalog();
+let disposeMap = mountVenueCatalogMap();
+document.addEventListener('mskba:catalog-results-replacing', event => {
+    if (event.detail.page.id !== 'venues-catalog') return;
+    disposeInfinite?.();
+    disposeMap?.();
+});
+document.addEventListener('mskba:catalog-results-updated', event => {
+    if (event.detail.page.id !== 'venues-catalog') return;
+    disposeInfinite = mountVenueInfiniteCatalog();
+    disposeMap = mountVenueCatalogMap();
+});
+
+// Remember each criterion's last applied direction, not a cancelled choice.
+// Current URL wins over session preferences, including legacy sort values.
+function syncSortDirections() {
+    const key = 'mskba:venue-catalog:sort-directions:v1';
+    let preferences = {};
+    try { preferences = JSON.parse(sessionStorage.getItem(key) || '{}') || {}; } catch {}
+    for (const row of document.querySelectorAll('[data-venue-sort-row]')) {
+        const {sortAsc, sortDesc, sortSelected, sortAscHint, sortDescHint} = row.dataset;
+        let direction = row.dataset.sortDirection;
+        if (sortSelected === '1') preferences[sortAsc] = direction;
+        else if (['asc', 'desc'].includes(preferences[sortAsc])) direction = preferences[sortAsc];
+        const name = row.querySelector('[data-venue-sort-name]');
+        const arrow = row.querySelector('[data-venue-sort-direction]');
+        if (!name || !arrow) continue;
+        const opposite = direction === 'asc' ? 'desc' : 'asc';
+        for (const [link, value] of [[name, direction], [arrow, opposite]]) {
+            const url = new URL(link.href, location.href);
+            url.searchParams.set('sort', value === 'asc' ? sortAsc : sortDesc);
+            link.href = url.href;
+        }
+        row.dataset.sortDirection = direction;
+        const hint = opposite === 'asc' ? sortAscHint : sortDescHint;
+        arrow.title = hint;
+        arrow.setAttribute('aria-label', name.textContent.trim() + ': ' + hint);
+        const triangle = arrow.querySelector('[data-sort-triangle]');
+        if (direction === 'asc') triangle?.setAttribute('transform', 'rotate(180 8 8)');
+        else triangle?.removeAttribute('transform');
+    }
+    try { sessionStorage.setItem(key, JSON.stringify(preferences)); } catch {}
+}
+document.addEventListener('DOMContentLoaded', syncSortDirections);
+document.addEventListener('mskba:catalog-results-updated', event => {
+    if (event.detail.page.id === 'venues-catalog') syncSortDirections();
+});

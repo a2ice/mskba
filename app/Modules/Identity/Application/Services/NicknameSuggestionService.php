@@ -4,6 +4,7 @@ namespace App\Modules\Identity\Application\Services;
 
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 
 final class NicknameSuggestionService
 {
@@ -25,7 +26,11 @@ final class NicknameSuggestionService
     public function isAvailableFor(User $user, string $candidate): bool
     {
         $candidate = strtolower(trim($candidate));
-        if (! preg_match('/^[a-z][a-z0-9_]{2,29}$/', $candidate)) {
+        if (str_starts_with($candidate, 'deleted_') || ! preg_match('/^[a-z][a-z0-9_]{2,29}$/', $candidate)) {
+            return false;
+        }
+
+        if (DB::table('reserved_usernames')->where('identifier', $candidate)->exists()) {
             return false;
         }
 
@@ -69,6 +74,9 @@ final class NicknameSuggestionService
     {
         $user = $user->canonical();
         $occupied = [];
+        foreach (DB::table('reserved_usernames')->where('identifier', 'like', self::NEUTRAL_BASE.'%')->pluck('identifier') as $identifier) {
+            $occupied[$identifier] = true;
+        }
 
         $rows = User::withTrashed()
             ->whereNotIn('id', $user->identityIds())
