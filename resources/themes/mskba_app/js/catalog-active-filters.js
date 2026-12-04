@@ -1,5 +1,5 @@
 // Shared UI controller. Studio injects a fixture adapter; catalogs inject GET transport.
-export function mountActiveFilters(root, { apply, delay = 1000, count = null }) {
+export function mountActiveFilters(root, { apply, delay = 1500, count = null }) {
     const scroll = root.querySelector('[data-active-filter-scroll]');
     const status = root.querySelector('[data-active-filter-announcement]');
     const pending = new Set();
