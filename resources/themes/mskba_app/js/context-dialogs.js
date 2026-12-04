@@ -11,7 +11,7 @@ let pageHelp = null;
 let activeHelpTab = 'about';
 
 function showDialog(dialog, trigger) {
-    lastTrigger = trigger;
+    lastTrigger = actions?.contains(trigger) ? actions.querySelector('summary') : trigger;
     if (actions?.open) actions.open = false;
     if (!dialog?.open) dialog?.showModal();
     // Headings are not controls; put initial focus on a close action.

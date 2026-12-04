@@ -1,16 +1,18 @@
 @php
-    $initialCourts = old('initial_courts', [[
-        'name' => 'Игровая зона 1', 'environment' => '',
-        'hoops_count' => 2, 'surface_type' => null, 'amenity_ids' => [],
-    ]]);
-    $courtAmenities = \App\Modules\Venue\Domain\Models\Amenity::query()
+    $courtDefaults = [
+        'name' => 'Игровая зона 1',
+        'environment' => ($useWizard ?? false) ? 'indoor' : '',
+        'hoops_count' => 2,
+        'surface_type' => ($useWizard ?? false) ? \App\Modules\Venue\Domain\Enums\VenueSurfaceTypeEnum::PARQUET->value : null,
+        'amenity_ids' => [],
+    ];
+    $initialCourts = $initialCourts ?? old('initial_courts', [$courtDefaults]);
+    $courtAmenities = $courtAmenities ?? \App\Modules\Venue\Domain\Models\Amenity::query()
         ->where('scope', 'court')->where('is_active', true)->orderBy('sort_order')->get();
-    $commonAmenities = \App\Modules\Venue\Domain\Models\Amenity::query()
-        ->where('scope', 'venue')->where('is_active', true)->orderBy('sort_order')->get();
-    $selectedCommon = array_map('intval', (array) old('amenity_ids', []));
+
 @endphp
 <section class="venue-court-creator" data-venue-court-creator>
-    <h3>Залы и корты *</h3>
+    @unless($useWizard ?? false)<h3>Залы и корты *</h3>@endunless
     <p>Нужно добавить хотя бы одну игровую зону. У одной площадки могут быть крытые залы и уличные корты.</p>
     <div data-court-list class="venue-court-creator__list">
         @foreach($initialCourts as $index => $court)
@@ -18,22 +20,13 @@
         @endforeach
     </div>
     <template data-court-template>
-        @include('venues.partials.initial-court-row', ['index' => '__IDX__', 'court' => [], 'courtAmenities' => $courtAmenities])
+        @include('venues.partials.initial-court-row', ['index' => '__IDX__', 'court' => ($useWizard ?? false) ? $courtDefaults : [], 'courtAmenities' => $courtAmenities])
     </template>
     <button type="button" class="venue-court-creator__add" data-court-add>Добавить зал / корт</button>
     @error('initial_courts')<p role="alert">{{ $message }}</p>@enderror
-    <fieldset class="venue-court-creator__shared">
-        <legend>Общие удобства площадки</legend>
-        <div class="venue-court-entry__choices">
-            @foreach($commonAmenities as $amenity)
-                <label>
-                    <input type="checkbox" name="amenity_ids[]" value="{{ $amenity->id }}"
-                        @checked(in_array((int) $amenity->id, $selectedCommon, true))>
-                    {{ $amenity->name }}
-                </label>
-            @endforeach
-        </div>
-    </fieldset>
+    @unless($useWizard ?? false)
+        @include('venues.partials.initial-court-shared-amenities')
+    @endunless
 </section>
 <style>
 .venue-court-creator{border:1px solid var(--line,#ddd);border-radius:12px;padding:16px;margin:20px 0}
@@ -65,7 +58,7 @@
             rows.forEach((row, i) => {
                 row.querySelector('[data-court-caption]').textContent = 'Зал / корт ' + (i + 1);
                 row.querySelector('[data-court-remove]').hidden = rows.length < 2;
-                const env = row.querySelector('[data-court-environment]').value;
+                const env = row.querySelector('[data-court-environment]:checked, select[data-court-environment]')?.value || '';
                 row.querySelectorAll('[data-applicability]').forEach(label => {
                     const valid = env !== '' && ['all',env].includes(label.dataset.applicability);
                     label.hidden = !valid;
