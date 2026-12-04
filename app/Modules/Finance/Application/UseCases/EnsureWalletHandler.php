@@ -6,6 +6,9 @@ use App\Modules\Finance\Application\Services\WalletOwnerResolver;
 use App\Modules\Finance\Domain\Enums\WalletOwnerTypeEnum;
 use App\Modules\Finance\Domain\Enums\WalletTypeEnum;
 use App\Modules\Finance\Domain\Models\Wallet;
+use App\Modules\Finance\Domain\Exceptions\WalletException;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Support\Facades\DB;
 
 final readonly class EnsureWalletHandler
 {
@@ -24,11 +27,19 @@ final readonly class EnsureWalletHandler
             throw new \InvalidArgumentException('В первой версии Finance поддерживает только RUB.');
         }
 
-        return Wallet::query()->firstOrCreate([
-            'owner_type' => $ownerType->value,
-            'owner_id' => $canonicalOwnerId,
-            'type' => $walletType->value,
-            'currency' => $currency,
-        ]);
+        return DB::transaction(function () use ($ownerType, $canonicalOwnerId, $walletType, $currency): Wallet {
+            if ($ownerType === WalletOwnerTypeEnum::USER) {
+                $owner = User::query()->whereKey($canonicalOwnerId)->lockForUpdate()->first();
+                if ($owner === null || $owner->canonical_user_id !== null || $owner->isAnonymized()) {
+                    throw new WalletException('Владелец кошелька недоступен.');
+                }
+            }
+            return Wallet::query()->firstOrCreate([
+                'owner_type' => $ownerType->value,
+                'owner_id' => $canonicalOwnerId,
+                'type' => $walletType->value,
+                'currency' => $currency,
+            ]);
+        });
     }
 }

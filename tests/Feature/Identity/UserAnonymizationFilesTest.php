@@ -240,4 +240,39 @@ final class UserAnonymizationFilesTest extends TestCase
         $this->assertTrue(User::withTrashed()->findOrFail($user->id)->isAnonymized());
     }
 
+
+    public function test_removed_personal_media_audit_is_scrubbed_but_unrelated_audit_retained(): void
+    {
+        [$actor, $user, $profile] = $this->fixture();
+        config(['audit.enabled' => true, 'audit.ignore_console' => false]);
+        $media = $profile->media()->create([
+            'collection' => 'avatar', 'disk' => 'public',
+            'path' => 'avatars/'.$profile->id.'/'.Str::uuid().'.webp',
+            'title' => 'private historical filename',
+        ]);
+        $media->update(['title' => 'private changed filename']);
+        $media->forceDelete();
+        $otherProfile = User::factory()->create()->createProfile([]);
+        $other = $otherProfile->media()->create([
+            'collection' => 'avatar', 'disk' => 'public',
+            'path' => 'avatars/'.$otherProfile->id.'/'.Str::uuid().'.webp',
+            'title' => 'unrelated historical filename',
+        ]);
+        $other->forceDelete();
+        $type = \App\Modules\Media\Domain\Models\Media::class;
+        $ownAudit = DB::table('audit_logs')->where('auditable_type', $type)->where('auditable_id', $media->id);
+        $otherAudit = DB::table('audit_logs')->where('auditable_type', $type)->where('auditable_id', $other->id);
+        $this->assertGreaterThanOrEqual(2, (clone $ownAudit)->count());
+        $original = $otherAudit->get()->toArray();
+        $this->assertNotEmpty($original);
+        $user->delete();
+        $this->anonymize($actor, $user);
+        foreach ($ownAudit->get() as $audit) {
+            $this->assertSame([], json_decode($audit->old_values, true));
+            $this->assertSame([], json_decode($audit->new_values, true));
+            $this->assertSame([], json_decode($audit->metadata, true));
+        }
+        $this->assertEquals($original, $otherAudit->get()->toArray());
+    }
+
 }

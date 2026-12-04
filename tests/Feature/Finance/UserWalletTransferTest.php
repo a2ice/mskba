@@ -63,6 +63,47 @@ final class UserWalletTransferTest extends TestCase
         $this->assertSame('user', $notification->payload['transfer_origin']);
     }
 
+    public function test_stale_confirmed_recipient_cannot_receive_money_after_anonymization(): void
+    {
+        $sender = $this->confirmedUser('stale_sender');
+        $recipient = $this->confirmedUser('stale_recipient');
+        $admin = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => UserStatusEnum::CONFIRMED, 'password' => 'password',
+        ]);
+        $wallets = app(EnsureWalletHandler::class);
+        $source = $wallets->handle(WalletOwnerTypeEnum::USER, $sender->id);
+        $destination = $wallets->handle(WalletOwnerTypeEnum::USER, $recipient->id);
+        app(CreditWalletHandler::class)->handle(
+            $source, WalletBalanceTypeEnum::BONUS, 100,
+            WalletOperationTypeEnum::BONUS_GRANT, 'stale-source-credit',
+        );
+        $stale = $recipient->fresh();
+        $recipient->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $admin, $recipient->id, $recipient->username, 'password', 'Synthetic fixture anonymization.',
+        );
+
+        foreach ([
+            fn () => app(TransferUserWalletBalanceHandler::class)->handle(
+                $sender, $stale, 10, WalletBalanceTypeEnum::BONUS, 'stale-transfer',
+            ),
+            fn () => app(CreditWalletHandler::class)->handle(
+                $destination, WalletBalanceTypeEnum::BONUS, 10,
+                WalletOperationTypeEnum::BONUS_GRANT, 'stale-destination-credit',
+            ),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Anonymized recipient received funds.');
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|WalletException) {
+                $this->assertSame(0, $destination->fresh()->bonus_balance_minor);
+                $this->assertSame(100, $source->fresh()->bonus_balance_minor);
+            }
+        }
+        $this->assertDatabaseCount('wallet_operations', 1);
+    }
+
     public function test_bonus_transfer_is_idempotent(): void
     {
         $sender = $this->confirmedUser('sender');

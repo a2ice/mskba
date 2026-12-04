@@ -81,6 +81,64 @@ final class UserAnonymizationFiles
         DB::table('audit_logs')->whereIn('auditable_type', [Media::class, 'media'])
             ->whereIn('auditable_id', $mediaIds)
             ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+        $this->scrubRemovedMediaAudits($user, $profileIds->all(), $designIds->all());
+    }
+
+    /** Recover ownership from full historical snapshots, not the audit actor. */
+    private function scrubRemovedMediaAudits(User $user, array $profiles, array $designs): void
+    {
+        $owners = [
+            'profile' => $profiles, Profile::class => $profiles,
+            'user' => [$user->id], User::class => [$user->id],
+            'uniform_design' => $designs, \App\Modules\Uniform\Domain\Models\UniformDesign::class => $designs,
+        ];
+        $base = DB::table('audit_logs')->whereIn('auditable_type', [Media::class, 'media'])
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('media')->whereColumn('media.id', 'audit_logs.auditable_id'));
+
+        // Use the connection grammar for JSON extraction and cast to text so
+        // historical numeric and string IDs are handled on both SQL engines.
+        $grammar = DB::connection()->getQueryGrammar();
+        $candidates = (clone $base)->where(function ($query) use ($owners, $grammar): void {
+            foreach (['old_values', 'new_values'] as $column) {
+                foreach ($owners as $type => $ids) {
+                    if ($ids === []) {
+                        continue;
+                    }
+                    $query->orWhere(fn ($q) => $q->where($column.'->mediable_type', $type)
+                        ->whereIn(DB::raw('CAST('.$grammar->wrap($column.'->mediable_id').' AS TEXT)'), array_map('strval', $ids)));
+                }
+            }
+        })->select('auditable_id')->distinct()->orderBy('auditable_id');
+
+        $candidates->chunkById(100, function ($rows) use ($base, $owners): void {
+            foreach ($rows as $row) {
+                $logs = (clone $base)->where('auditable_id', $row->auditable_id)->lockForUpdate()->get();
+                $verified = false;
+                foreach ($logs as $log) {
+                    foreach ([$log->old_values, $log->new_values] as $json) {
+                        $snapshot = json_decode((string) $json, true);
+                        if (! is_array($snapshot)) {
+                            continue;
+                        }
+                        if (! array_key_exists('mediable_type', $snapshot) && ! array_key_exists('mediable_id', $snapshot)) {
+                            continue;
+                        }
+                        // A reassigned/shared or partially specified owner needs
+                        // review; do not erase another entity's audit evidence.
+                        if (! isset($snapshot['mediable_type'], $snapshot['mediable_id'])
+                            || ! in_array((string) $snapshot['mediable_id'],
+                                array_map('strval', $owners[$snapshot['mediable_type']] ?? []), true)) {
+                            $this->deny();
+                        }
+                        $verified = true;
+                    }
+                }
+                if ($verified) {
+                    DB::table('audit_logs')->whereIn('id', $logs->pluck('id'))
+                        ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+                }
+            }
+        }, 'auditable_id');
     }
 
     /** Preserve generation IDs for financial ledger references. */

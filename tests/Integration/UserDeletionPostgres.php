@@ -101,6 +101,45 @@ $assert(DB::table('user_trust_connection_events')->where('source_type', 'event_i
 $assert($lifecycle->remove($grantA, $grantB), 'mutual grant removal failed');
 $assert($grant(98702) === UserTrustGrantResult::Suppressed, 'removed trust was recreated');
 $assert($lifecycle->inspect($grantB, $grantA)?->hasRecordedConnection === true, 'reverse grant was removed');
+$target->forceFill(['status' => UserStatusEnum::CONFIRMED])->save();
+$sender = User::factory()->create(['username' => 'ci_wallet_sender', 'status' => UserStatusEnum::CONFIRMED]);
+$wallets = app(\App\Modules\Finance\Application\UseCases\EnsureWalletHandler::class);
+$ownerType = \App\Modules\Finance\Domain\Enums\WalletOwnerTypeEnum::USER;
+$sourceWallet = $wallets->handle($ownerType, $sender->id);
+$targetWallet = $wallets->handle($ownerType, $target->id);
+$credit = app(\App\Modules\Finance\Application\UseCases\CreditWalletHandler::class);
+$bonus = \App\Modules\Finance\Domain\Enums\WalletBalanceTypeEnum::BONUS;
+$grantType = \App\Modules\Finance\Domain\Enums\WalletOperationTypeEnum::BONUS_GRANT;
+$credit->handle($sourceWallet, $bonus, 100, $grantType, 'ci-wallet-sender-fixture');
+$transfer = app(\App\Modules\Finance\Application\UseCases\TransferUserWalletBalanceHandler::class);
+$staleRecipient = $target->fresh();
+$config = config('database.connections.pgsql');
+config(['database.connections.wallet_peer' => $config]);
+$walletPeer = DB::connection('wallet_peer');
+$walletPeer->beginTransaction();
+try {
+    // The second connection holds the exact lock used by account anonymization.
+    $walletPeer->table('users')->where('id', $target->id)->lockForUpdate()->first();
+    DB::statement("SET lock_timeout = '500ms'");
+    foreach ([
+        fn () => $credit->handle($targetWallet, $bonus, 10, $grantType, 'ci-wallet-locked-credit'),
+        fn () => $transfer->handle($sender, $staleRecipient, 10, $bonus, 'ci-wallet-locked-transfer'),
+    ] as $attempt) {
+        try {
+            $attempt();
+            throw new RuntimeException('Wallet writer bypassed the user lifecycle lock.');
+        } catch (QueryException $exception) {
+            $assert((string) ($exception->errorInfo[0] ?? $exception->getCode()) === '55P03', 'unexpected wallet lock error');
+        }
+    }
+} finally {
+    DB::statement('RESET lock_timeout');
+    $walletPeer->rollBack();
+    DB::disconnect('wallet_peer');
+}
+$assert($targetWallet->fresh()->bonus_balance_minor === 0, 'locked recipient balance changed');
+$assert($sourceWallet->fresh()->bonus_balance_minor === 100, 'locked sender balance changed');
+
 $target->delete();
 
 config(['database.connections.deletion_peer' => config('database.connections.pgsql')]);
@@ -118,6 +157,19 @@ try {
 }
 
 $deleted = User::withTrashed()->findOrFail($target->id);
+foreach ([
+    fn () => $credit->handle($targetWallet, $bonus, 10, $grantType, 'ci-wallet-anonymized-credit'),
+    fn () => $transfer->handle($sender, $staleRecipient, 10, $bonus, 'ci-wallet-anonymized-transfer'),
+] as $attempt) {
+    try {
+        $attempt();
+        throw new RuntimeException('Anonymized user received funds.');
+    } catch (\App\Modules\Finance\Domain\Exceptions\WalletException|\Illuminate\Database\Eloquent\ModelNotFoundException) {
+        $assert($targetWallet->fresh()->bonus_balance_minor === 0, 'anonymized wallet balance changed');
+        $assert($sourceWallet->fresh()->bonus_balance_minor === 100, 'sender balance changed after rejected transfer');
+    }
+}
+
 $assert($deleted->trashed() && $deleted->isAnonymized(), 'target ID or marker was not retained');
 $assert($deleted->username === 'deleted_'.$target->id && $deleted->password === null, 'identity was not scrubbed');
 $assert(DB::table('contacts')->where('id', $contact->id)->where('value', 'deleted_'.$contact->id)->whereNull('verified_at')->exists(), 'contact was not scrubbed');
