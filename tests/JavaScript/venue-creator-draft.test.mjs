@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeVenueDraft, validVenueDraft, draftCourtIndices, remapVenueFields } from '../../resources/themes/mskba_app/js/venue-creator-draft.js';
+
+test('multipart draft retains photo and repeated fields but never the old CSRF token', () => {
+    const photo={size:4096,name:'court.png'};
+    const fields=[
+        ['_token','old-secret'], ['name','Корт'], ['photo',photo],
+        ['initial_courts[0][name]','Первый'], ['initial_courts[4][name]','Второй'],
+        ['initial_courts[4][amenity_ids][]','7'], ['initial_courts[4][amenity_ids][]','8'],
+        ['location[address_selected]','1'], ['location[metro_station_ids][]','10'],
+    ];
+    const draft=makeVenueDraft(fields,'/venues/create?from=catalog',100);
+    assert.equal(draft.photo,photo);
+    assert.ok(!draft.fields.some(([name])=>name==='_token'));
+    assert.deepEqual(draftCourtIndices(draft.fields),['0','4']);
+    const restored=remapVenueFields(draft.fields,['0','1']);
+    assert.deepEqual(restored.get('initial_courts[1][name]'),['Второй']);
+    assert.deepEqual(restored.get('initial_courts[1][amenity_ids][]'),['7','8']);
+    assert.deepEqual(restored.get('location[address_selected]'),['1']);
+    assert.deepEqual(restored.get('location[metro_station_ids][]'),['10']);
+    assert.ok(!restored.has('initial_courts[4][name]'));
+});
+
+test('draft is bound to the exact return URL and expires after 30 minutes', () => {
+    const draft=makeVenueDraft([['name','Корт']],'/venues/create?from=catalog',100);
+    assert.ok(validVenueDraft(draft,draft.path,100));
+    assert.ok(validVenueDraft(draft,draft.path,100+30*60*1000));
+    assert.ok(!validVenueDraft(draft,draft.path,101+30*60*1000));
+    assert.ok(!validVenueDraft(draft,'/venues/create',100));
+    assert.ok(!validVenueDraft(draft,draft.path,99));
+    assert.throws(()=>makeVenueDraft([['photo',{size:10*1024*1024+1}]],draft.path));
+});

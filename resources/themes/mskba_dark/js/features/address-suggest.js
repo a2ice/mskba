@@ -68,6 +68,12 @@ function initAddressSuggest(container) {
     input.addEventListener('address-suggest:sync', () => {
         setAddressControlState(clearButton, input.value.trim() === '' ? 'idle' : 'clear');
     });
+    input.addEventListener('address-suggest:restored', () => {
+        if (container.querySelector('[data-address-selected]')?.value !== '1') return;
+        updateMetroSummary(metroSelect, metroSummary);
+        setAddressControlState(clearButton, 'clear');
+        checkProximity();
+    });
 
     clearButton?.addEventListener('click', () => {
         clearTimeout(timer);

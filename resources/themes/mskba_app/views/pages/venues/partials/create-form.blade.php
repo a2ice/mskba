@@ -139,7 +139,13 @@
             <span data-wizard-count hidden>Шаг 1 из 4</span>
             <button type="button" class="app-player-workspace__primary" data-wizard-next hidden>Продолжить →</button>
         @endif
-        <button class="app-player-workspace__primary" type="submit" data-venue-submit>Добавить площадку</button>
+        <button class="app-player-workspace__primary" type="submit" data-venue-submit @if($useWizard && !$studio && auth()->guest()) disabled @endif>Добавить площадку</button>
+        @if($useWizard && !$studio)
+            @guest
+                <button type="button" hidden data-venue-auth-trigger data-auth-trigger data-auth-mode="login" data-auth-redirect="{{ request()->getRequestUri() }}">Войти</button>
+                <noscript><p>Для продолжения без потери данных включите JavaScript или <a href="{{ route('login', ['redirect_to' => request()->getRequestUri()]) }}">войдите</a> перед заполнением.</p></noscript>
+            @endguest
+        @endif
         <p role="status" aria-live="polite" data-venue-create-status></p>
     </div>
 </form>

@@ -228,6 +228,7 @@ document.querySelectorAll('[data-mskba-venue-create]').forEach(form => {
                 throw new Error(messages.slice(0, 3).join(' ') || payload.message || 'Не удалось сохранить площадку.');
             }
             if (status) status.textContent = payload.warning || payload.message || 'Площадка добавлена.';
+            form.dispatchEvent(new CustomEvent('venue-create:saved'));
             window.location.assign(payload.management_url || form.dataset.successUrl);
         } catch (error) {
             if (status) status.textContent = error.message || 'Не удалось сохранить площадку.';
