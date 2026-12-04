@@ -64,3 +64,17 @@ test('header clearance is internal padding without changing the prior docking po
         near(d.trackTop+d.groupHeight,mobile.endBottom);
     }
 });
+
+test('without summary the model docks at the hero bottom and tabs fit below it', () => {
+    const input={initialTop:130,initialHeight:210,dockHeight:130,summaryHeight:0,endBottom:356,offset:44,dockPadding:12};
+    const first=resolveVenueDock({...input,heroTop:44});
+    const last=resolveVenueDock({...input,heroTop:44-first.range});
+    assert.equal(first.progress,0);
+    assert.equal(last.progress,1);
+    assert.equal(last.groupHeight,142);
+    near(last.trackTop+last.groupHeight,input.endBottom);
+    for(let i=0;i<=first.range;i++){
+        const d=resolveVenueDock({...input,heroTop:44-i});
+        assert.ok(44-i+d.trackTop>=44-0.001);
+    }
+});
