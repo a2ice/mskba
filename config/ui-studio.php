@@ -9,6 +9,27 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'unified-header' => [
+            'title' => 'Шапка — единое меню',
+            'issue' => 1239,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/unified-header.blade.php',
+                'resources/views/navigation/mskba-unified-menu.blade.php',
+                'resources/views/navigation/mskba-context-icons.blade.php',
+                'resources/themes/mskba_app/views/partials/header.blade.php',
+                'resources/themes/mskba_app/views/partials/context-bar.blade.php',
+                'resources/themes/mskba_app/css/header.css',
+                'resources/themes/mskba_app/css/context-bar.css',
+                'resources/themes/mskba_app/js/header.js',
+                'resources/themes/mskba_app/js/context-bar.js',
+                'resources/js/ui-studio/unified-header.js',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Контекстные действия', 'help-only' => 'Только помощь', 'confirmation' => 'Подтверждение аккаунта'],
+        ],
         'venue-creator' => [
             'title' => 'Площадки — добавление площадки',
             'issue' => 1245,
