@@ -3,11 +3,14 @@
 namespace App\Filament\Backoffice\Resources\BackofficeUsers;
 
 use App\Modules\Identity\Application\UseCases\AdminBulkChangeUserDeletionStateHandler;
+use App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Illuminate\Support\Facades\DB;
 use Filament\Notifications\Notification;
 
 final class BackofficeUserDeletionActions
@@ -71,6 +74,56 @@ final class BackofficeUserDeletionActions
     public static function restore(): Action
     {
         return self::action(true);
+    }
+
+    public static function canAnonymize(User $target): bool
+    {
+        return self::canManage($target) && $target->trashed();
+    }
+
+    public static function anonymize(): Action
+    {
+        return Action::make('anonymizeDeletedUser')
+            ->label('Удалить навсегда')
+            ->icon('heroicon-o-exclamation-triangle')
+            ->color('danger')
+            ->visible(fn (User $record): bool => self::canAnonymize($record))
+            ->authorize(fn (User $record): bool => self::canAnonymize($record))
+            ->modalHeading('Окончательное удаление')
+            ->modalDescription(fn (User $record): string => 'Подтверждение: '.(filled($record->username) ? $record->username : 'ID '.$record->id)
+                .'. Личные данные будут обезличены, история останется. Восстановление невозможно. Очистка файлов может завершиться отдельно.')
+            ->modalSubmitActionLabel('Удалить навсегда')
+            ->schema([
+                TextInput::make('username')->label('Логин или указанный ID')->required()->maxLength(255),
+                TextInput::make('password')->label('Ваш текущий пароль')->password()->required()->maxLength(255),
+                Textarea::make('reason')->label('Основание')->required()->minLength(10)->maxLength(500),
+            ])
+            ->action(function (User $record, array $data, Action $action): void {
+                abort_unless(self::canAnonymize($record), 403);
+                try {
+                    app(AdminForceDeleteUserHandler::class)->handle(
+                        auth('web')->user(), (int) $record->id, (string) $data['username'],
+                        (string) $data['password'], (string) $data['reason'],
+                    );
+                } catch (UserCannotBeChangedException $exception) {
+                    Notification::make()->danger()->title('Удаление не выполнено')->body($exception->getMessage())->send();
+                    $action->halt();
+                    return;
+                } catch (\Illuminate\Database\QueryException $exception) {
+                    // SQL bindings may include personal data. Do not copy the query into notifications.
+                    Notification::make()->danger()->title('Удаление не выполнено')
+                        ->body('Не удалось безопасно обезличить данные. Изменения отменены.')->send();
+                    $action->halt();
+                    return;
+                }
+                $pending = DB::table('user_anonymization_file_cleanup')->where('user_id', $record->id)->exists();
+                if ($pending) {
+                    Notification::make()->warning()->title('Аккаунт обезличен')
+                        ->body('Восстановление невозможно. Очистка файлов ещё выполняется.')->send();
+                } else {
+                    Notification::make()->success()->title('Пользователь обезличен')->send();
+                }
+            });
     }
 
     private static function action(bool $restore): Action

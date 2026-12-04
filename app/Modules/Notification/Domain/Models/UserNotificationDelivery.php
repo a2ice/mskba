@@ -5,6 +5,8 @@ namespace App\Modules\Notification\Domain\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable([
     'user_notification_id',
@@ -20,6 +22,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 final class UserNotificationDelivery extends Model
 {
+    public function save(array $options = [])
+    {
+        return DB::transaction(function () use ($options) {
+            $ownerId = UserNotification::query()->whereKey($this->user_notification_id)->value('user_id');
+            $owner = User::withTrashed()->whereKey($ownerId)->lockForUpdate()->first();
+            if ($owner?->isAnonymized()) {
+                $this->forceFill([
+                    'recipient' => null, 'external_message_id' => null, 'last_error' => null,
+                    'status' => $this->status === 'sent' ? 'sent' : 'skipped',
+                ]);
+            }
+
+            return parent::save($options);
+        });
+    }
+
     protected function casts(): array
     {
         return [

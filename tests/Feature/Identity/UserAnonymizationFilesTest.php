@@ -143,4 +143,101 @@ final class UserAnonymizationFilesTest extends TestCase
         $this->assertDatabaseCount('user_anonymization_file_cleanup', 0);
     }
 
+
+    public function test_terminal_generation_and_profile_request_are_scrubbed_without_losing_ids(): void
+    {
+        [$actor, $user, $profile] = $this->fixture();
+        $publicId = (string) Str::uuid();
+        $path = 'player-character-generations/'.$user->id.'/'.$publicId.'.png';
+        Storage::disk('local')->put($path, 'synthetic image');
+        $generation = DB::table('player_character_generations')->insertGetId([
+            'public_id' => $publicId, 'user_id' => $user->id, 'provider' => 'github_openai',
+            'status' => 'completed', 'reference_media_ids' => '[1]', 'payload_snapshot' => '{"fixture":"private"}',
+            'result_disk' => 'local', 'result_path' => $path, 'result_mime' => 'image/png',
+            'provider_run_id' => 'fixture', 'completed_at' => now(),
+        ]);
+        $request = DB::table('profile_change_requests')->insertGetId([
+            'user_id' => $user->id, 'status' => 'pending', 'original_data' => '{"first_name":"Original"}',
+            'proposed_data' => '{"first_name":"Proposed"}', 'reason' => 'Private fixture',
+        ]);
+        $design = DB::table('uniform_designs')->insertGetId([
+            'user_id' => $user->id, 'name' => 'Personal fixture', 'sizes' => '[]', 'logo_source' => 'custom',
+        ]);
+        $logo = 'uniform-designs/'.$user->id.'/'.Str::uuid().'.webp';
+        Storage::disk('local')->put($logo, 'synthetic logo');
+        DB::table('media')->insert([
+            'mediable_type' => 'uniform_design', 'mediable_id' => $design,
+            'collection' => 'uniform_design_logo', 'disk' => 'local', 'path' => $logo,
+        ]);
+        $user->delete();
+        $this->anonymize($actor, $user);
+        $this->assertDatabaseHas('player_character_generations', [
+            'id' => $generation, 'public_id' => $publicId, 'user_id' => $user->id,
+            'status' => 'completed', 'result_path' => null, 'provider_run_id' => null,
+            'error_code' => 'account_anonymized',
+        ]);
+        $this->assertSame('{}', DB::table('player_character_generations')->where('id', $generation)->value('payload_snapshot'));
+        $this->assertDatabaseHas('profile_change_requests', ['id' => $request, 'status' => 'cancelled', 'reason' => 'deleted']);
+        $this->assertDatabaseHas('uniform_designs', ['id' => $design, 'name' => 'deleted', 'logo_source' => 'none']);
+        $this->assertDatabaseCount('user_anonymization_file_cleanup', 2);
+        $this->assertSame(['completed' => 2, 'pending' => 0], app(UserAnonymizationFiles::class)->drain());
+        Storage::disk('local')->assertMissing([$path, $logo]);
+    }
+
+    public function test_active_generation_blocks_final_anonymization(): void
+    {
+        [$actor, $user, $profile] = $this->fixture();
+        DB::table('player_character_generations')->insert([
+            'public_id' => (string) Str::uuid(), 'user_id' => $user->id, 'provider' => 'github_openai',
+            'status' => 'processing', 'reference_media_ids' => '[]', 'payload_snapshot' => '{}',
+        ]);
+        $user->delete();
+        try {
+            $this->anonymize($actor, $user);
+            $this->fail('An unresolved generation was anonymized.');
+        } catch (UserCannotBeChangedException) {
+            $this->assertFalse(User::withTrashed()->findOrFail($user->id)->isAnonymized());
+        }
+        $this->assertDatabaseCount('user_anonymization_file_cleanup', 0);
+    }
+
+
+    public function test_late_notification_write_cannot_repopulate_personal_data(): void
+    {
+        [$actor, $user, $profile] = $this->fixture();
+        $notification = \App\Modules\Notification\Domain\Models\UserNotification::query()->create([
+            'user_id' => $user->id, 'type' => 'system', 'status' => 'new',
+            'title' => 'Private fixture', 'body' => 'Private fixture', 'payload' => ['private' => 'fixture'],
+        ]);
+        $delivery = \App\Modules\Notification\Domain\Models\UserNotificationDelivery::query()->create([
+            'user_notification_id' => $notification->id, 'channel' => 'email',
+            'recipient' => 'fixture@example.test', 'status' => 'pending',
+        ]);
+        $user->delete();
+        $this->anonymize($actor, $user);
+        $notification->update(['title' => 'Late fixture', 'body' => 'Late fixture', 'payload' => ['private' => 'late']]);
+        $delivery->update(['recipient' => 'late@example.test', 'last_error' => 'Private fixture', 'status' => 'failed']);
+        $this->assertDatabaseHas('user_notifications', [
+            'id' => $notification->id, 'title' => 'deleted', 'body' => 'deleted', 'payload' => null, 'status' => 'read',
+        ]);
+        $this->assertDatabaseHas('user_notification_deliveries', [
+            'id' => $delivery->id, 'recipient' => null, 'last_error' => null, 'status' => 'skipped',
+        ]);
+    }
+
+    public function test_legacy_user_contact_is_scrubbed_without_touching_other_owners(): void
+    {
+        [$actor, $user, $profile] = $this->fixture();
+        $contact = DB::table('contacts')->insertGetId([
+            'contactable_type' => User::class, 'contactable_id' => $user->id,
+            'type' => 'email', 'value' => 'legacy-fixture@example.test', 'verified_at' => now(),
+        ]);
+        $user->delete();
+        $this->anonymize($actor, $user);
+        $this->assertDatabaseHas('contacts', [
+            'id' => $contact, 'value' => 'deleted_'.$contact, 'verified_at' => null, 'ownership_reserved' => false,
+        ]);
+        $this->assertTrue(User::withTrashed()->findOrFail($user->id)->isAnonymized());
+    }
+
 }

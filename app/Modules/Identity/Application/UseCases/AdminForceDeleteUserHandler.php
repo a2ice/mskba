@@ -53,9 +53,9 @@ final class AdminForceDeleteUserHandler
                 || in_array($target->system_role, [UserSystemRoleEnum::SUPERADMIN, UserSystemRoleEnum::SYSTEM], true)) {
                 throw new UserCannotBeChangedException('Окончательное удаление этого аккаунта недоступно.');
             }
-            if (! is_string($target->username) || $target->username === ''
-                || strcasecmp(trim($login), $target->username) !== 0) {
-                throw new UserCannotBeChangedException('Введите логин удаляемого пользователя.');
+            $confirmation = filled($target->username) ? $target->username : 'ID '.$target->id;
+            if (strcasecmp(trim($login), $confirmation) !== 0) {
+                throw new UserCannotBeChangedException('Введите указанный логин или ID удаляемого пользователя.');
             }
 
             // Historical business relations are retained, not recursively deleted.

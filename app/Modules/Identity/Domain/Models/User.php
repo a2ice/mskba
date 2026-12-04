@@ -378,6 +378,12 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->anonymized_at !== null;
     }
 
+    public function anonymizationFilesPending(): bool
+    {
+        return $this->isAnonymized()
+            && \Illuminate\Support\Facades\DB::table('user_anonymization_file_cleanup')->where('user_id', $this->id)->exists();
+    }
+
     public function isConfirmed(): bool
     {
         return $this->status === UserStatusEnum::CONFIRMED;

@@ -13,25 +13,14 @@ use Illuminate\Support\Str;
 use LogicException;
 
 /**
- * Staged core of irreversible identity scrubbing. Caller holds the user and
- * contact ownership locks. The administrative action is deliberately hidden
- * until the remaining private media and derived data cleanup is reviewed.
+ * Irreversible identity scrubbing. Caller holds the user and contact ownership
+ * locks. The private file queue and all data changes commit atomically.
  */
 final class UserAnonymization
 {
     public function assertPrepared(User $user): void
     {
         $this->assertLockedDeleted($user);
-        // AI billing/callbacks, private uniform designs and profile-change history
-        // remain separate gates; never silently purge shared business evidence.
-        if (DB::table('player_character_generations')->where('user_id', $user->id)->exists()
-            || DB::table('profile_change_requests')->where('user_id', $user->id)->exists()
-            || DB::table('uniform_designs')->where('user_id', $user->id)->whereNull('team_id')->exists()) {
-            throw new UserCannotBeChangedException('Окончательное удаление временно недоступно: требуется очистка личных медиа или данных профиля.', 409);
-        }
-        if (DB::table('contacts')->where('contactable_type', User::class)->where('contactable_id', $user->id)->exists()) {
-            throw new UserCannotBeChangedException('Требуется проверка устаревших личных контактов.', 409);
-        }
     }
 
     public function scrubLocked(User $user): void
@@ -39,11 +28,14 @@ final class UserAnonymization
         $this->assertPrepared($user);
         $id = (int) $user->id;
         $now = now();
-        app(UserAnonymizationFiles::class)->prepareLocked($user);
+        $files = app(UserAnonymizationFiles::class);
+        $files->scrubGenerationsLocked($user);
+        $files->prepareLocked($user);
+        app(UserAnonymizationPrivateData::class)->scrubLocked($user);
         $identifier = $this->reserveIdentifiers($user);
         $profiles = DB::table('profiles')->where('user_id', $id)->pluck('id');
         $players = DB::table('player_profiles')->where('user_id', $id)->lockForUpdate()->pluck('id');
-        $contacts = DB::table('contacts')->where('contactable_type', 'user')->where('contactable_id', $id)->lockForUpdate()->pluck('id');
+        $contacts = DB::table('contacts')->whereIn('contactable_type', ['user', User::class])->where('contactable_id', $id)->lockForUpdate()->pluck('id');
         $verifications = DB::table('contact_verifications')->whereIn('contact_id', $contacts)->lockForUpdate()->pluck('id');
 
         // Direct updates avoid writing the original PII back into audit events.

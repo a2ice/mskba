@@ -83,6 +83,10 @@ final class SendUserNotificationToTelegramJob implements ShouldQueue
             'failed_at' => null,
         ]);
 
+        if ($delivery->status === 'skipped' || ! $canonicalUser->newQuery()->whereKey($canonicalUser->id)->exists()) {
+            return;
+        }
+
         try {
             $response = $client->call('sendMessage', $builder->build($notification, $account->private_chat_id));
             $messageId = data_get($response, 'result.message_id');

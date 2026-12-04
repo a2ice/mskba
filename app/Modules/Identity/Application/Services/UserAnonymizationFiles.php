@@ -24,9 +24,12 @@ final class UserAnonymizationFiles
         }
 
         $profileIds = DB::table('profiles')->where('user_id', $user->id)->lockForUpdate()->pluck('id');
-        $media = DB::table('media')->where(function ($query) use ($profileIds, $user): void {
+        $designIds = DB::table('uniform_designs')->where('user_id', $user->id)
+            ->whereNull('team_id')->lockForUpdate()->pluck('id');
+        $media = DB::table('media')->where(function ($query) use ($profileIds, $designIds, $user): void {
             $query->where(fn ($q) => $q->whereIn('mediable_type', ['profile', Profile::class])->whereIn('mediable_id', $profileIds))
-                ->orWhere(fn ($q) => $q->whereIn('mediable_type', ['user', User::class])->where('mediable_id', $user->id));
+                ->orWhere(fn ($q) => $q->whereIn('mediable_type', ['user', User::class])->where('mediable_id', $user->id))
+                ->orWhere(fn ($q) => $q->whereIn('mediable_type', ['uniform_design', \App\Modules\Uniform\Domain\Models\UniformDesign::class])->whereIn('mediable_id', $designIds));
         })->orderBy('id')->lockForUpdate()->get();
         $mediaIds = $media->pluck('id');
 
@@ -46,6 +49,8 @@ final class UserAnonymizationFiles
                 $ownerIsProfile && in_array($item->collection, ['player_character_face_front', 'player_character_face_left', 'player_character_face_right'], true) && $item->disk === 'local' => 'player-character-faces/'.$id.'/'.substr($item->collection, strlen('player_character_face_')).'/',
                 $ownerIsProfile && $item->collection === 'banner' && $item->disk === 'public' => "entity-banners/profile/{$id}/",
                 ! $ownerIsProfile && $item->collection === 'player_generation_logos' && $item->disk === 'local' => "player-generation-logos/{$id}/",
+                in_array($item->mediable_type, ['uniform_design', \App\Modules\Uniform\Domain\Models\UniformDesign::class], true)
+                    && $item->collection === 'uniform_design_logo' && $item->disk === 'local' => 'uniform-designs/'.$user->id.'/',
                 default => null,
             };
             if ($prefix === null || ! $this->matches($item->path, $prefix, ['webp'])) {
@@ -76,6 +81,53 @@ final class UserAnonymizationFiles
         DB::table('audit_logs')->whereIn('auditable_type', [Media::class, 'media'])
             ->whereIn('auditable_id', $mediaIds)
             ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+    }
+
+    /** Preserve generation IDs for financial ledger references. */
+    public function scrubGenerationsLocked(User $user): void
+    {
+        $rows = DB::table('player_character_generations')->where('user_id', $user->id)
+            ->orderBy('id')->lockForUpdate()->get();
+        foreach ($rows as $row) {
+            if (! in_array($row->status, ['completed', 'failed'], true)) {
+                throw new UserCannotBeChangedException('Сначала завершите расчёты по текущей AI-генерации.', 409);
+            }
+            if ($row->status === 'failed') {
+                $charge = DB::table('wallet_operations')->where('idempotency_key', 'pcg:'.$row->public_id.':charge')->first();
+                if ($charge !== null) {
+                    $entries = DB::table('wallet_ledger_entries')->where('operation_id', $charge->id)->get();
+                    foreach ($entries as $entry) {
+                        if ($entry->amount_minor >= 0) {
+                            continue;
+                        }
+                        $refund = DB::table('wallet_operations')
+                            ->where('idempotency_key', 'pcg:'.$row->public_id.':refund:'.$entry->balance_type)->first();
+                        if ($refund === null || (int) DB::table('wallet_ledger_entries')
+                            ->where('operation_id', $refund->id)->where('wallet_id', $entry->wallet_id)
+                            ->where('balance_type', $entry->balance_type)->sum('amount_minor') !== -(int) $entry->amount_minor) {
+                            throw new UserCannotBeChangedException('Сначала завершите возврат оплаты за AI-генерацию.', 409);
+                        }
+                    }
+                }
+            }
+            if ($row->result_path !== null || $row->result_disk !== null) {
+                $prefix = 'player-character-generations/'.$user->id.'/';
+                if ($row->result_disk !== 'local' || ! $this->matches($row->result_path, $prefix, ['png'])
+                    || $row->result_path !== $prefix.$row->public_id.'.png') {
+                    $this->deny();
+                }
+                // Remove the generation's own reference before checking for others.
+                DB::table('player_character_generations')->where('id', $row->id)
+                    ->update(['result_disk' => null, 'result_path' => null]);
+                $this->enqueue($user, 'local', $row->result_path, []);
+            }
+            DB::table('player_character_generations')->where('id', $row->id)->update([
+                'reference_media_ids' => '[]', 'payload_snapshot' => '{}',
+                'result_disk' => null, 'result_path' => null, 'result_mime' => null, 'result_size' => null,
+                'provider_run_id' => null, 'error_message' => null, 'error_code' => 'account_anonymized',
+                'expires_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
 
     private function matches(?string $path, string $prefix, array $extensions): bool
@@ -171,7 +223,9 @@ final class UserAnonymizationFiles
 
     private function validQueuedPath(User $user, string $disk, string $path): bool
     {
-        if ($disk === 'local' && $this->matches($path, 'player-generation-logos/'.$user->id.'/', ['webp'])) {
+        if ($disk === 'local' && ($this->matches($path, 'player-generation-logos/'.$user->id.'/', ['webp'])
+            || $this->matches($path, 'player-character-generations/'.$user->id.'/', ['png'])
+            || $this->matches($path, 'uniform-designs/'.$user->id.'/', ['webp']))) {
             return true;
         }
         foreach (DB::table('profiles')->where('user_id', $user->id)->pluck('id') as $id) {

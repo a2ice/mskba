@@ -9,6 +9,7 @@ use App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable([
     'user_id',
@@ -24,6 +25,24 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class UserNotification extends Model
 {
     use Auditable;
+
+    /** Serialize the personal copy and its audit with irreversible deletion. */
+    public function save(array $options = [])
+    {
+        return DB::transaction(function () use ($options) {
+            $owner = User::withTrashed()->whereKey($this->user_id)->lockForUpdate()->first();
+            if ($owner?->isAnonymized()) {
+                $this->forceFill([
+                    'title' => 'deleted', 'body' => 'deleted', 'action_url' => null,
+                    'action_text' => null, 'payload' => null, 'status' => UserNotificationStatusEnum::READ,
+                ]);
+                // Never reintroduce PII through audit of a stale model.
+                return static::withoutEvents(fn () => parent::save($options));
+            }
+
+            return parent::save($options);
+        });
+    }
 
     public function user(): BelongsTo
     {

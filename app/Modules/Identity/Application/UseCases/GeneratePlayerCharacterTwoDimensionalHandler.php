@@ -24,6 +24,7 @@ use App\Modules\Team\Domain\Models\Team;
 use App\Modules\Uniform\Domain\Models\UniformDesign;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -487,19 +488,22 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
                 ->all();
             $payloadSnapshot['price_minor'] = $priceMinor;
 
-            $generation = PlayerCharacterGeneration::query()->create([
-                'public_id' => (string) Str::uuid(),
-                // References belong to the profile that initiated the request.
-                // Wallet canonicalization must not change that media owner.
-                'user_id' => $user->id,
-                'provider' => 'github_openai',
-                'status' => PlayerCharacterGenerationStatusEnum::PENDING,
-                'reference_media_ids' => $referenceMediaIds,
-                'payload_snapshot' => $payloadSnapshot,
-                'expires_at' => now()->addSeconds(
-                    max(300, (int) config('services.github_openai.generation_timeout_seconds', 1200)),
-                ),
-            ]);
+            $generation = DB::transaction(function () use ($user, $referenceMediaIds, $payloadSnapshot): PlayerCharacterGeneration {
+                User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                return PlayerCharacterGeneration::query()->create([
+                    'public_id' => (string) Str::uuid(),
+                    // References belong to the profile that initiated the request.
+                    // Wallet canonicalization must not change that media owner.
+                    'user_id' => $user->id,
+                    'provider' => 'github_openai',
+                    'status' => PlayerCharacterGenerationStatusEnum::PENDING,
+                    'reference_media_ids' => $referenceMediaIds,
+                    'payload_snapshot' => $payloadSnapshot,
+                    'expires_at' => now()->addSeconds(
+                        max(300, (int) config('services.github_openai.generation_timeout_seconds', 1200)),
+                    ),
+                ]);
+            });
 
             $generationPayload['generation_id'] = $generation->public_id;
         }
@@ -508,12 +512,13 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             $image = $this->ai->generatePlayerCharacter($generationPayload);
         } catch (AiServiceException $exception) {
             if ($generation !== null) {
-                $generation->forceFill([
-                    'status' => PlayerCharacterGenerationStatusEnum::FAILED,
+                PlayerCharacterGeneration::query()->whereKey($generation->id)
+                    ->whereIn('status', ['pending', 'processing'])->update([
+                    'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
                     'error_code' => $exception->errorCode,
                     'error_message' => $exception->getMessage(),
                     'failed_at' => now(),
-                ])->save();
+                ]);
             }
 
             if ($validatedFaceMediaIds === []) {
@@ -530,12 +535,13 @@ final readonly class GeneratePlayerCharacterTwoDimensionalHandler
             // Never strand an unexpected provider/billing failure as "pending".
             // The billable gateway owns any compensating wallet refund.
             if ($generation !== null) {
-                $generation->forceFill([
-                    'status' => PlayerCharacterGenerationStatusEnum::FAILED,
+                PlayerCharacterGeneration::query()->whereKey($generation->id)
+                    ->whereIn('status', ['pending', 'processing'])->update([
+                    'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
                     'error_code' => 'generation_unexpected_error',
                     'error_message' => 'Генерация завершилась ошибкой. Попробуйте позже.',
                     'failed_at' => now(),
-                ])->save();
+                ]);
             }
 
             throw $exception;

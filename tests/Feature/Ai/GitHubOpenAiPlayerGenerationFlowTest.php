@@ -344,6 +344,33 @@ final class GitHubOpenAiPlayerGenerationFlowTest extends TestCase
         ]);
     }
 
+    public function test_late_signed_callback_cannot_write_after_final_anonymization(): void
+    {
+        $user = User::factory()->create(['username' => 'ai_anon_fixture']);
+        $admin = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => 'confirmed', 'password' => 'password',
+        ]);
+        $generation = PlayerCharacterGeneration::query()->create([
+            'public_id' => (string) Str::uuid(), 'user_id' => $user->id,
+            'provider' => 'github_openai', 'status' => PlayerCharacterGenerationStatusEnum::COMPLETED,
+            'reference_media_ids' => [], 'payload_snapshot' => ['private' => 'fixture'],
+        ]);
+        $user->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $admin, $user->id, $user->username, 'password', 'Synthetic fixture anonymization.',
+        );
+        $url = route('integrations.github-openai.player-character.callback', $generation->public_id);
+        $this->postSignedCallback($url, $generation->public_id, 'processing')->assertStatus(410);
+        $this->postSignedCallback($url, $generation->public_id, 'failed')->assertStatus(410);
+        $this->postSignedCallback($url, $generation->public_id, 'completed', $this->transparentPng())->assertStatus(410);
+        $this->assertDatabaseHas('player_character_generations', [
+            'id' => $generation->id, 'result_path' => null, 'error_code' => 'account_anonymized',
+            'provider_run_id' => null,
+        ]);
+        Storage::disk('local')->assertMissing('player-character-generations/'.$user->id.'/'.$generation->public_id.'.png');
+    }
+
     private function postSignedCallback(
         string $url,
         string $generationId,

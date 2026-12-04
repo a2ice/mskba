@@ -2,11 +2,13 @@
 
 namespace App\Modules\Uniform\Application\Services;
 
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Media\Application\Services\WebpImageNormalizer;
 use App\Modules\Media\Domain\Models\Media;
 use App\Modules\Uniform\Domain\Models\UniformDesign;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class UniformLogoService
@@ -14,6 +16,22 @@ final class UniformLogoService
     public function __construct(private readonly WebpImageNormalizer $normalizer) {}
 
     public function upload(UniformDesign $design, UploadedFile $file): void
+    {
+        if ($design->team_id !== null) {
+            $this->uploadLocked($design, $file);
+            return;
+        }
+
+        DB::transaction(function () use ($design, $file): void {
+            User::query()->whereKey($design->user_id)->lockForUpdate()->firstOrFail();
+            $locked = UniformDesign::query()->whereKey($design->id)->whereNull('team_id')
+                ->where('user_id', $design->user_id)->lockForUpdate()->firstOrFail();
+            $this->uploadLocked($locked, $file);
+            $design->setRelation('customLogo', $locked->customLogo);
+        });
+    }
+
+    private function uploadLocked(UniformDesign $design, UploadedFile $file): void
     {
         $image = $this->normalizer->normalize($file->get(), 500);
         $path = 'uniform-designs/'.$design->user_id.'/'.Str::uuid().'.webp';

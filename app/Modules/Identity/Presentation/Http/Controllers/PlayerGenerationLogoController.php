@@ -11,6 +11,7 @@ use App\Modules\Media\Domain\Models\Media;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -40,21 +41,24 @@ final class PlayerGenerationLogoController extends Controller
         }
         $user = $request->user()->canonical();
         $media = Cache::lock('player-generation-logo:'.$user->id, 12)->block(5, function () use ($request, $user, $image): Media {
-            abort_if($this->owned($request)->count() >= 3, 422, 'Можно сохранить не более трёх логотипов.');
-            $path = 'player-generation-logos/'.$user->id.'/'.Str::uuid().'.webp';
-            abort_unless(Storage::disk('local')->put($path, $image['contents']), 503);
-            try {
-                return Media::query()->create([
-                    'mediable_type' => User::class, 'mediable_id' => $user->id,
-                    'collection' => self::COLLECTION, 'disk' => 'local', 'path' => $path,
-                    'title' => mb_substr((string) $request->file('logo')->getClientOriginalName(), 0, 200),
-                    'mime' => 'image/webp', 'size' => strlen($image['contents']),
-                    'width' => $image['width'], 'height' => $image['height'],
-                ]);
-            } catch (\Throwable $e) {
-                Storage::disk('local')->delete($path);
-                throw $e;
-            }
+            return DB::transaction(function () use ($request, $user, $image): Media {
+                User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                abort_if($this->owned($request)->count() >= 3, 422, 'Можно сохранить не более трёх логотипов.');
+                $path = 'player-generation-logos/'.$user->id.'/'.Str::uuid().'.webp';
+                abort_unless(Storage::disk('local')->put($path, $image['contents']), 503);
+                try {
+                    return Media::query()->create([
+                        'mediable_type' => User::class, 'mediable_id' => $user->id,
+                        'collection' => self::COLLECTION, 'disk' => 'local', 'path' => $path,
+                        'title' => mb_substr((string) $request->file('logo')->getClientOriginalName(), 0, 200),
+                        'mime' => 'image/webp', 'size' => strlen($image['contents']),
+                        'width' => $image['width'], 'height' => $image['height'],
+                    ]);
+                } catch (\Throwable $e) {
+                    Storage::disk('local')->delete($path);
+                    throw $e;
+                }
+            });
         });
         return response()->json(['logo' => $this->present($media)], 201,
             ['Cache-Control' => 'private, no-store']);

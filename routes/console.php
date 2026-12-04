@@ -227,6 +227,11 @@ Schedule::command('venue-booking:close-expired-attendance')
     ->everyMinute()
     ->withoutOverlapping();
 
+Schedule::command('identity:clean-anonymized-files')
+    ->everyMinute()
+    ->onOneServer()
+    ->withoutOverlapping();
+
 Schedule::command('identity:scan-user-duplicates')
     ->dailyAt('03:15')
     ->withoutOverlapping();

@@ -82,6 +82,10 @@ final class SendUserNotificationEmailJob implements ShouldQueue
             'failed_at' => null,
         ]);
 
+        if ($delivery->status === 'skipped' || ! $canonicalUser->newQuery()->whereKey($canonicalUser->id)->exists()) {
+            return;
+        }
+
         try {
             Mail::to($email->value)->send(new UserNotificationMail($notification));
             $delivery->update(['status' => 'sent', 'sent_at' => now()]);
