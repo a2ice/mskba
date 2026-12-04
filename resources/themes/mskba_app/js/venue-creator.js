@@ -209,15 +209,16 @@ function mountVenueCreator(root) {
         const summaryHeight=dockSummary.offsetHeight+8;
         const startHeight=anchor ? Math.max(1,anchor.height) : Math.min(400,Math.max(270,heroRect.height));
         const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(170,startHeight*.48,innerHeight*.23));
-        const offset=visibleHeader+12;
+        const offset=visibleHeader;
+        const dockPadding=12;
         const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
         const keyboard=narrow&&editable&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
         const initialTop=anchor?anchor.top-heroRect.top:Math.max(0,(heroRect.height-startHeight)/2);
         // Final docking is based on the bottom of the complete preview, not on
         // the earlier point when the original model alone reaches the header.
         const endBottom=anchor?initialTop+startHeight+summaryHeight:heroRect.height-16;
-        const {progress,p,trackTop,modelHeight,groupHeight}=resolveVenueDock({
-            heroTop:heroRect.top,initialTop,initialHeight:startHeight,dockHeight,summaryHeight,endBottom,offset,reducedMotion:reduced.matches
+        const {progress,p,trackTop,modelHeight,paddingTop,groupHeight}=resolveVenueDock({
+            heroTop:heroRect.top,initialTop,initialHeight:startHeight,dockHeight,summaryHeight,endBottom,offset,dockPadding,reducedMotion:reduced.matches
         });
         const widthStart=narrow?100:60, widthEnd=narrow?100:51;
         const width=widthStart+(widthEnd-widthStart)*p;
@@ -230,10 +231,11 @@ function mountVenueCreator(root) {
         root.style.setProperty('--vc-height',modelHeight+'px');
         root.style.setProperty('--vc-model-height',modelHeight+'px');
         root.style.setProperty('--vc-group-height',groupHeight+'px');
+        root.style.setProperty('--vc-padding-top',paddingTop+'px');
         root.style.setProperty('--vc-summary-opacity',String(summaryVisibility));
         root.style.setProperty('--vc-width',width+'%');
         root.style.setProperty('--vc-left',left+'%');
-        root.style.setProperty('--vc-dock-height',keyboard?'0px':(dockHeight+summaryHeight)+'px');
+        root.style.setProperty('--vc-dock-height',keyboard?'0px':(dockHeight+summaryHeight+dockPadding)+'px');
         root.style.setProperty('--vc-glow',String(p));
         root.style.setProperty('--vc-dock-top',offset+'px');
         root.classList.toggle('is-scene-docked',pinned);
