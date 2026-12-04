@@ -35,10 +35,10 @@
             @endforeach
         </nav>
         <section data-wizard-step="0" class="venue-wizard__panel">
-            <h2 tabindex="-1">Как выглядит игровая зона?</h2>
+            <h2>Как выглядит игровая зона?</h2>
             @include('venues.partials.initial-courts', ['useAppSelects' => true, 'useWizard' => true])
         </section>
-        <section data-wizard-step="1" class="venue-wizard__panel"><h2 tabindex="-1">Где находится площадка?</h2>
+        <section data-wizard-step="1" class="venue-wizard__panel"><h2>Где находится площадка?</h2>
     @endif
     <fieldset class="app-venue-create__address" data-address-suggest data-address-proximity-url="{{ route('venues.proximity-check') }}">
         <legend>Адрес площадки *</legend>
@@ -75,7 +75,7 @@
     </select>
     @if($useWizard)
         </section>
-        <section data-wizard-step="2" class="venue-wizard__panel"><h2 tabindex="-1">Расскажи о площадке</h2>
+        <section data-wizard-step="2" class="venue-wizard__panel"><h2>Расскажи о площадке</h2>
     @endif
     <div class="app-venue-create__grid">
         <label class="app-venue-create__field">Название *
@@ -124,7 +124,7 @@
     @if($useWizard)
         </section>
         <section data-wizard-step="3" class="venue-wizard__panel" hidden>
-            <h2 tabindex="-1">Всё верно?</h2>
+            <h2>Всё верно?</h2>
             <p>Проверь данные перед добавлением.</p>
             <div class="venue-wizard__review" data-wizard-review></div>
             <p>После добавления площадку можно дополнить и отправить на модерацию.</p>
