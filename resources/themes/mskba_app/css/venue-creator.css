@@ -104,16 +104,14 @@
  .venue-landing.is-enhanced .venue-landing__mobile-scene-slot{display:block;height:clamp(150px,30svh,240px);margin-top:12px}
  .venue-landing.is-enhanced .venue-landing__track{top:var(--vc-track-top,12px)}
  .venue-landing.is-enhanced .venue-landing__model{top:0}
- .venue-landing.is-enhanced }
+}
 
 /* A single sticky preview with internal clearance and an opaque warm background. */
 .venue-landing.is-enhanced .venue-landing__track{top:var(--vc-track-top,24px)}
 .venue-landing.is-enhanced .venue-landing__sticky{height:var(--vc-group-height,var(--vc-height));box-sizing:border-box;padding-top:var(--vc-padding-top,0px)}
 .venue-landing.is-enhanced .venue-landing__model{top:var(--vc-padding-top,0px)}
 .venue-landing.is-enhanced .venue-landing__glow{background:var(--vc-hero-background);border-radius:0 0 16px 16px}
-.venue-landing.is-enhanced .venue-landing.is-scene-unpinned .venue-landing__sticky{position:relative;top:0}
-@media(max-width:699px){
- .venue-landing.is-enhanced  }
+.venue-landing.is-scene-unpinned .venue-landing__sticky{position:relative;top:0}
 
 /* Native sticky tabs, below the one canvas. Form content remains document-scrolled. */
 .venue-landing.is-enhanced .venue-wizard__steps{position:sticky;top:calc(var(--vc-dock-top) + var(--vc-dock-height));z-index:2;box-shadow:0 -8px 0 var(--surface),0 8px 0 var(--surface);scroll-margin-top:calc(var(--vc-dock-top) + var(--vc-dock-height))}
