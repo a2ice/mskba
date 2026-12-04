@@ -54,7 +54,7 @@ export function mountCourtScene(root, readConfig, isPinned) {
  const fit=()=>{
   if(!bounds)return;
   const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
-  const mobile=root.clientWidth<700;
+  const mobile=matchMedia('(max-width:699px)').matches;
   const bw=Math.max(1,Math.min(1000,Math.round(root.clientWidth*(mobile?1:.6))));
   const bh=Math.max(1,Math.round(bw/(mobile?1.5:2)));
   if(bw!==bufferWidth||bh!==bufferHeight){
