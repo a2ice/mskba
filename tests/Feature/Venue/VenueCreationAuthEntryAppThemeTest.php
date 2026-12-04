@@ -60,7 +60,7 @@ final class VenueCreationAuthEntryAppThemeTest extends TestCase
 
         $this->withSession(['_old_input' => ['initial_courts' => [
             ['name' => 'Корт', 'environment' => 'outdoor', 'surface_type' => 'asphalt', 'hoops_count' => 1],
-        ]]]])->get(route('venues.create'))
+        ]]])->get(route('venues.create'))
             ->assertOk()
             ->assertSee('name="initial_courts[0][environment]" value="outdoor" required data-court-environment checked', false)
             ->assertSee('value="asphalt" selected', false);
