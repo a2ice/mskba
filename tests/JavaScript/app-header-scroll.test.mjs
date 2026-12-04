@@ -145,7 +145,11 @@ test('only the contextual row owns the hamburger; the unified panel has independ
     assert.match(panel, /app-unified-menu__navigation mskba-scroll/);
     assert.match(panel, /app-unified-menu__actions mskba-scroll/);
     assert.match(panel, /data-context-help/);
-    assert.match(read('css/context-bar.css'), /grid-template-rows: minmax\(0, 7fr\) minmax\(48px, 3fr\)/);
+    const menuCss = read('css/context-bar.css');
+    assert.match(menuCss, /\.app-context-actions > \.app-unified-menu\s*\{[^}]*flex-direction: column;[^}]*height: auto;[^}]*max-height: var\(--unified-menu-max-height\)/);
+    assert.match(menuCss, /\.app-unified-menu__navigation\s*\{[^}]*flex: 1 1 auto;[^}]*background: var\(--surface\);[^}]*overflow-y: scroll/);
+    assert.match(menuCss, /html\[data-appearance-mode="light"\] \.app-unified-menu__navigation \{ background: #fff; \}/);
+    assert.match(menuCss, /\.app-unified-menu__actions\s*\{[^}]*flex: 0 0 auto;[^}]*justify-content: space-around;[^}]*padding: 8px/);
     assert.match(read('css/header.css'), /\.app-site-header\s*\{[^}]*position: relative/);
 });
 
