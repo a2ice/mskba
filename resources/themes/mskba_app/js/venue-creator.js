@@ -1,5 +1,6 @@
 import '../css/venue-creator.css';
 import { resolveVenueDock } from './venue-creator-scroll.js';
+import { saveVenueDraft, loadVenueDraft, clearVenueDraft, hasVenueDraft, draftCourtIndices, remapVenueFields } from './venue-creator-draft.js';
 
 function mountVenueCreator(root) {
     const form = root.querySelector('[data-venue-wizard]');
@@ -13,16 +14,15 @@ function mountVenueCreator(root) {
     const submit = form.querySelector('[data-venue-submit]');
     const count = form.querySelector('[data-wizard-count]');
     const status = form.querySelector('[data-venue-create-status]');
-    const sceneName = root.querySelector('[data-scene-name]');
-    const sceneSummary = root.querySelector('[data-scene-summary]');
-    const dockSummary = root.querySelector('[data-dock-summary]');
     const sticky = root.querySelector('[data-scene-sticky]');
-    const heroSummary = sceneName.closest('.venue-landing__summary');
     const hero = root.querySelector('.venue-landing__hero');
     const list = form.querySelector('[data-court-list]');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let step = 0, furthest = 0, row = null, scene = null, lastGeometry = '', timer, scrollFrame = 0;
-    let pinned = false, viewProgress = 0;
+    let pinned = false, viewProgress = 0, restoredPhoto = null, savingDraft = false;
+    const authTrigger = form.querySelector('[data-venue-auth-trigger]');
+    const authenticated = () => document.querySelector('meta[name="mskba-authenticated"]')?.content === '1';
+    const returnPath = location.pathname + location.search;
 
     const rows = () => [...list.querySelectorAll('[data-court-entry]')];
     const get = (name, context = form) => context.querySelector('[name="'+name+'"]');
@@ -71,13 +71,8 @@ function mountVenueCreator(root) {
         l.required = needed; w.required = needed;
         // Inputs remain enabled and part of the one canonical POST.
     }
-    function updateSummary() {
+    function updatePreview() {
         const entry=active(); if (!entry) return;
-        sceneName.textContent=value(courtField('name',entry))||'Игровая зона';
-        const d=dimensions(entry);
-        sceneSummary.textContent=[courtField('environment',entry)?.value?selected(courtField('environment',entry)):'Тип не указан',value(courtField('hoops_count',entry))==='1'?'1 кольцо':'2 кольца',d.valid?d.L+' × '+d.W+' м':'Размеры не указаны',selected(courtField('surface_type',entry))].filter(Boolean).join(' · ');
-        if(dockSummary){dockSummary.querySelector('strong').textContent=sceneName.textContent;dockSummary.querySelector('span').textContent=sceneSummary.textContent;}
-        scheduleLayout();
         rows().forEach(e=>{
             e.classList.toggle('is-preview-active',e===entry);
             const button=e.querySelector('[data-preview-court]');
@@ -98,9 +93,9 @@ function mountVenueCreator(root) {
                 b.dataset.previewCourt='';b.textContent='Предпросмотр';e.insertBefore(b,e.querySelector('.venue-wizard__court-layout')||e.querySelector('.venue-court-entry__grid'));
             }
         });
-        updateSummary();
+        updatePreview();
     }
-    function selectRow(entry) { if(entry&&list.contains(entry)){row=entry;updateSummary();} }
+    function selectRow(entry) { if(entry&&list.contains(entry)){row=entry;updatePreview();} }
     const format = (label,text) => {const div=document.createElement('div');const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text||'Не указано';div.append(dt,dd);return div;};
     function review() {
         const host=form.querySelector('[data-wizard-review]'); host.replaceChildren();
@@ -112,7 +107,7 @@ function mountVenueCreator(root) {
             box.append(h,edit,dl);host.append(box);
         };
         card('Площадка и расположение',1,[['Адрес',value(form.querySelector('[data-address-suggest-input]'))],['Метро',form.querySelector('[data-address-metro-summary]')?.textContent?.trim()]]);
-        card('Детали площадки',2,[['Название',value(get('name'))],['Тип',selected(get('type'))],['Условия посещения',selected(get('access_type'))],['Фото',get('photo')?.files?.[0]?.name||'Не добавлено'],['Удобства',[...form.querySelectorAll('.venue-court-creator__shared input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')],['Краткое описание',value(get('short_description'))],['Подробное описание',value(get('full_description'))]]);
+        card('Детали площадки',2,[['Название',value(get('name'))],['Тип',selected(get('type'))],['Условия посещения',selected(get('access_type'))],['Фото',get('photo')?.files?.[0]?.name||restoredPhoto?.name||'Не добавлено'],['Удобства',[...form.querySelectorAll('.venue-court-creator__shared input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')],['Краткое описание',value(get('short_description'))],['Подробное описание',value(get('full_description'))]]);
         rows().forEach((entry,i)=>{
             const d=dimensions(entry);
             card(value(courtField('name',entry))||'Зал / корт '+(i+1),0,[['Тип',selected(courtField('environment',entry))],['Кольца',selected(courtField('hoops_count',entry))],['Покрытие',selected(courtField('surface_type',entry))],['Размеры',d.valid?d.L+' × '+d.W+' м':'Не указаны'],['Оснащение',[...entry.querySelectorAll('.venue-court-entry__equipment input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')]]);
@@ -126,9 +121,11 @@ function mountVenueCreator(root) {
         if(step===3)review();
         if(move){
             tabs[step]?.focus({preventScroll:true});
-            const rect=nav.getBoundingClientRect();
-            const top=sticky.getBoundingClientRect().bottom+12;
-            if(rect.top<top||rect.top>innerHeight*.65)nav.scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
+            const panelRect=panels[step].getBoundingClientRect();
+            const top=Math.max(sticky.getBoundingClientRect().bottom,nav.getBoundingClientRect().bottom)+18;
+            if(panelRect.top<top||panelRect.top>innerHeight*.65){
+                panels[step].scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
+            }
         }
         scheduleLayout();
     }
@@ -168,9 +165,9 @@ function mountVenueCreator(root) {
     form.addEventListener('focusin',e=>selectRow(e.target.closest('[data-court-entry]')));
     form.addEventListener('change',e=>{
         const entry=e.target.closest('[data-court-entry]');
-        if(entry){row=entry;if(e.target.matches('[data-court-dimensions]'))syncDimensions(entry,true);updateSummary();}
+        if(entry){row=entry;if(e.target.matches('[data-court-dimensions]'))syncDimensions(entry,true);updatePreview();}
     });
-    form.addEventListener('input',e=>{const entry=e.target.closest('[data-court-entry]');if(entry){row=entry;updateSummary();}});
+    form.addEventListener('input',e=>{const entry=e.target.closest('[data-court-entry]');if(entry){row=entry;updatePreview();}});
     form.addEventListener('invalid',e=>{const n=fieldPanel(e.target);if(n>=0&&n!==step)show(n);},true);
     form.addEventListener('venue-create:server-errors',e=>{
         const keys=Object.keys(e.detail?.errors||{});
@@ -183,10 +180,97 @@ function mountVenueCreator(root) {
             if(entry){entry.querySelector('[data-court-dimensions]').value='custom';syncDimensions(entry);}
         }
     });
+    // The guest continuation is explicit. No network write until auth and a
+    // fresh confirmation; use the existing shared submit handler afterwards.
+    async function requestAuthentication() {
+        if(savingDraft) return;
+        savingDraft=true;submit.disabled=true;
+        status.textContent='Сохраняем заполненные данные перед входом…';
+        try {
+            await saveVenueDraft(new FormData(form), returnPath);
+            status.textContent='После входа вернёмся к проверке площадки.';
+            authTrigger.click();
+        } catch {
+            status.textContent='Не удалось сохранить данные перед входом. Не закрывайте страницу; проверьте доступность хранилища браузера и размер фото (до 10 МБ).';
+        } finally { savingDraft=false;submit.disabled=false; }
+    }
+
+    const photoInput=get('photo');
+    let photoNote;
+    function showRestoredPhoto() {
+        photoNote?.remove();
+        if(!restoredPhoto) return;
+        photoNote=document.createElement('span');
+        photoNote.className='venue-wizard__restored-photo';
+        const label=document.createElement('span');
+        label.textContent='Сохранено фото: '+restoredPhoto.name+' ';
+        const remove=document.createElement('button');
+        remove.type='button';remove.className='venue-wizard__edit';remove.textContent='Убрать';
+        remove.addEventListener('click',()=>{restoredPhoto=null;photoNote.remove();});
+        photoNote.append(label,remove);photoInput.after(photoNote);
+    }
+    photoInput?.addEventListener('change',()=>{restoredPhoto=null;photoNote?.remove();});
+    form.addEventListener('formdata',e=>{
+        if(restoredPhoto&&!photoInput?.files?.length) e.formData.set('photo',restoredPhoto,restoredPhoto.name);
+        // AuthDialog can regenerate the session token during inline login.
+        const csrf=document.querySelector('meta[name="csrf-token"]')?.content;
+        if(csrf) e.formData.set('_token',csrf);
+    });
+    form.addEventListener('venue-create:saved',clearVenueDraft);
+
+    async function restoreDraft() {
+        if(studio||!hasVenueDraft()) return;
+        form.inert=true;
+        try {
+            const draft=await loadVenueDraft(returnPath);
+            if(!draft) return;
+            const indices=draftCourtIndices(draft.fields);
+            if(!indices.length||indices.length>10) throw new Error('Invalid court count');
+            while(rows().length>indices.length) rows().at(-1).querySelector('[data-court-remove]').click();
+            while(rows().length<indices.length) {
+                const before=rows().length;
+                form.querySelector('[data-court-add]').click();
+                if(rows().length===before) throw new Error('Cannot restore courts');
+            }
+            const values=remapVenueFields(draft.fields,rows().map(e=>e.dataset.index));
+            for(const field of form.elements) {
+                if(!field.name||['_token','photo'].includes(field.name)) continue;
+                const entries=values.get(field.name)||[];
+                if(field.type==='checkbox'||field.type==='radio') field.checked=entries.includes(field.value);
+                else if(field.multiple&&field.options) for(const option of field.options) option.selected=entries.includes(option.value);
+                else if(entries.length) field.value=entries[0];
+            }
+            // Recompute conditional amenities only after all row fields are restored.
+            for(const entry of rows()) {
+                courtField('environment',entry)?.dispatchEvent(new Event('change',{bubbles:true}));
+                const picker=entry.querySelector('[data-court-dimensions]');
+                if(picker){
+                    const d=dimensions(entry);
+                    const preset=d.valid?d.L+'x'+d.W:'';
+                    picker.value=d.known?([...picker.options].some(o=>o.value===preset)?preset:'custom'):'';
+                }
+            }
+            restoredPhoto=draft.photo||null;
+            showRestoredPhoto();
+            get('name')?.dispatchEvent(new Event('input',{bubbles:true}));
+            const address=form.querySelector('[data-address-suggest-input]');
+            address?.dispatchEvent(new Event('address-suggest:sync'));
+            address?.dispatchEvent(new Event('address-suggest:restored'));
+            ensureAddress();
+            refreshRows();furthest=3;show(3,true);
+            status.textContent='Данные восстановлены. Проверьте их и подтвердите добавление площадки.';
+        } catch {
+            status.textContent='Не удалось восстановить сохранённые данные. Черновик можно повторно открыть в этой вкладке.';
+        } finally { form.inert=false; }
+    }
+
     form.addEventListener('submit',e=>{
         if(step!==3){e.preventDefault();e.stopImmediatePropagation();advance();return;}
         for(let i=0;i<3;i++){if(!validate(i)){e.preventDefault();e.stopImmediatePropagation();return;}}
-        if(studio){e.preventDefault();e.stopImmediatePropagation();status.textContent='Демонстрация: данные не отправлены.';}
+        if(studio){e.preventDefault();e.stopImmediatePropagation();status.textContent='Демонстрация: данные не отправлены.';return;}
+        if(authTrigger&&!authenticated()){
+            e.preventDefault();e.stopImmediatePropagation();void requestAuthentication();
+        }
     },true);
     form.addEventListener('keydown',e=>{
         if(e.key==='Enter'&&e.target.matches('input:not([type=file]):not([data-address-suggest-input])')&&step!==3){e.preventDefault();advance();}
@@ -202,11 +286,7 @@ function mountVenueCreator(root) {
         const slot=root.querySelector('[data-mobile-scene-slot]');
         const anchor=narrow&&slot ? slot.getBoundingClientRect() : null;
         const rootRect=root.getBoundingClientRect();
-        const summaryRect=heroSummary.getBoundingClientRect();
-        // Keep the original summary in normal flow as a sizing/accessibility reference.
-        root.style.setProperty('--vc-summary-left',anchor?(summaryRect.left-rootRect.left)+'px':'15%');
-        root.style.setProperty('--vc-summary-width',anchor?summaryRect.width+'px':'70%');
-        const summaryHeight=dockSummary.offsetHeight+8;
+        const summaryHeight=0;
         const startHeight=anchor ? Math.max(1,anchor.height) : Math.min(400,Math.max(270,heroRect.height));
         const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(170,startHeight*.48,innerHeight*.23));
         const offset=visibleHeader;
@@ -214,9 +294,8 @@ function mountVenueCreator(root) {
         const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
         const keyboard=narrow&&editable&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
         const initialTop=anchor?anchor.top-heroRect.top:Math.max(0,(heroRect.height-startHeight)/2);
-        // Final docking is based on the bottom of the complete preview, not on
-        // the earlier point when the original model alone reaches the header.
-        const endBottom=anchor?initialTop+startHeight+summaryHeight:heroRect.height-16;
+        // Finish the camera transition as the bottom of the hero reaches the dock.
+        const endBottom=heroRect.height;
         const {progress,p,trackTop,modelHeight,paddingTop,groupHeight}=resolveVenueDock({
             heroTop:heroRect.top,initialTop,initialHeight:startHeight,dockHeight,summaryHeight,endBottom,offset,dockPadding,reducedMotion:reduced.matches
         });
@@ -224,7 +303,6 @@ function mountVenueCreator(root) {
         const width=widthStart+(widthEnd-widthStart)*p;
         const leftStart=narrow?0:40, leftEnd=(100-widthEnd)/2;
         const left=leftStart+(leftEnd-leftStart)*p;
-        const summaryVisibility=anchor?1:Math.max(0,(p-.6)/.4);
         pinned=progress>=1&&!keyboard;
         viewProgress=p;
         root.style.setProperty('--vc-track-top',(heroRect.top-rootRect.top+trackTop)+'px');
@@ -232,7 +310,7 @@ function mountVenueCreator(root) {
         root.style.setProperty('--vc-model-height',modelHeight+'px');
         root.style.setProperty('--vc-group-height',groupHeight+'px');
         root.style.setProperty('--vc-padding-top',paddingTop+'px');
-        root.style.setProperty('--vc-summary-opacity',String(summaryVisibility));
+        root.style.setProperty('--vc-tabs-height',nav.offsetHeight+'px');
         root.style.setProperty('--vc-width',width+'%');
         root.style.setProperty('--vc-left',left+'%');
         root.style.setProperty('--vc-dock-height',keyboard?'0px':(dockHeight+summaryHeight+dockPadding)+'px');
@@ -247,8 +325,11 @@ function mountVenueCreator(root) {
     window.addEventListener('resize',scheduleLayout,{passive:true});
     window.addEventListener('mskba:header-visibility',scheduleLayout);
     window.visualViewport?.addEventListener('resize',scheduleLayout,{passive:true});
-    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);ro.observe(dockSummary);
+    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);ro.observe(nav);
     refreshRows();show(0);layout();
+    submit.disabled=false;
+    if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>void restoreDraft(),{once:true});
+    else void restoreDraft();
     import('./venue-creator-scene.js').then(({mountCourtScene})=>{
         scene=mountCourtScene(root,config,()=>pinned);
         lastGeometry=JSON.stringify(config());scene?.setView(viewProgress);
