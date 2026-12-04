@@ -1,8 +1,17 @@
+@php
+    $venueCreationPromotions = ($studio ?? false) ? collect() : collect(app(\App\Modules\Promotions\Application\Queries\ResolveActivePromotions::class)
+        ->forPlacement('venue_create'))->where('reward_code', 'venue_first_approval');
+    $promotionDescriptions = $venueCreationPromotions->pluck('description')->filter();
+@endphp
 <section class="container venue-landing" data-venue-landing aria-labelledby="venue-create-heading">
     <div class="venue-landing__hero">
         <div class="venue-landing__copy">
-            <h1 id="venue-create-heading">Добавь свою <span>площадку</span></h1>
-            <p>Добавь место, где играют в баскетбол — от одного корта до площадки с несколькими игровыми зонами.</p>
+            <h1 id="venue-create-heading">Регистрация <span>площадки</span></h1>
+            @forelse($promotionDescriptions as $description)
+                <p data-venue-hero-promotion>{{ $description }}</p>
+            @empty
+                <p>Добавь место, где играют в баскетбол — от одного корта до площадки с несколькими игровыми зонами.</p>
+            @endforelse
             <div class="venue-landing__mobile-scene-slot" data-mobile-scene-slot aria-hidden="true"></div>
             <div class="venue-landing__summary"><strong data-scene-name>Игровая зона 1</strong><p data-scene-summary>Предпросмотр игровой зоны</p></div>
         </div>
