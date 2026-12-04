@@ -122,7 +122,7 @@ function mountVenueCreator(root) {
         back.hidden=step===0;next.hidden=step===3;submit.hidden=step!==3;count.textContent='Шаг '+(step+1)+' из 4';
         if(step===3)review();
         if(move){
-            const h=panels[step].querySelector('h2');h?.focus({preventScroll:true});
+            tabs[step]?.focus({preventScroll:true});
             const rect=nav.getBoundingClientRect();
             const top=sticky.getBoundingClientRect().bottom+12;
             if(rect.top<top||rect.top>innerHeight*.65)nav.scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
