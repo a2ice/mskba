@@ -8,7 +8,7 @@ const source = readFileSync(
     'utf8',
 ).replace('if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());', '');
 
-function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false) {
+function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false, mobile = false) {
     const callbacks = new Map();
     const headerCallbacks = new Map();
     const pinCallbacks = new Map();
@@ -38,7 +38,7 @@ function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = fals
             if (!headerCallbacks.has(name)) headerCallbacks.set(name, []);
             headerCallbacks.get(name).push(cb);
         },
-        getBoundingClientRect: () => ({ bottom: classes.has('is-scroll-revealed') ? 80 : -80 }),
+        getBoundingClientRect: () => ({ bottom: mobile ? 80 - window.scrollY : classes.has('is-scroll-revealed') ? 80 : -80 }),
     };
     const context = {
         offsetHeight: 44,
@@ -61,6 +61,7 @@ function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = fals
     };
     const window = {
         scrollY: 0,
+        matchMedia: query => ({ matches: mobile && query === '(max-width: 767px)' }),
         sessionStorage: {
             getItem: key => storage.get(key) ?? null,
             setItem: (key, value) => storage.set(key, value),
@@ -263,4 +264,33 @@ test('a hidden pin control cannot trap a previously pinned header', () => {
     page.scrollTo(200);
     assert.equal(page.classes.has('is-scroll-revealed'), true);
     assert.equal(page.savedPin, '1');
+});
+
+
+test('mobile primary header remains hidden during reverse scroll until its natural top boundary', () => {
+    const page = mountHeader(new Map(), true, true, true);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '124px');
+    for (const y of [500, 300, 600, 100, 80]) {
+        page.scrollTo(y);
+        assert.equal(page.classes.has('is-scroll-revealed'), false);
+        assert.equal(page.cssVars.get('--app-visible-header-height'), '0px');
+        assert.equal(page.cssVars.get('--app-sticky-offset'), '44px');
+    }
+    for (const y of [60, 40, 20, 0, 20, 40, 80]) {
+        page.scrollTo(y);
+        assert.equal(page.classes.has('is-scroll-revealed'), false);
+        assert.equal(page.cssVars.get('--app-visible-header-height'), (80-y)+'px');
+        assert.equal(page.cssVars.get('--app-sticky-offset'), (124-y)+'px');
+    }
+});
+
+test('mobile home without context bar publishes only the naturally visible upper bar', () => {
+    const page = mountHeader(new Map(), false, true, true);
+    page.scrollTo(400);
+    page.scrollTo(200);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '0px');
+    page.scrollTo(25);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '55px');
+    page.scrollTo(0);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '80px');
 });
