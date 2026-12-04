@@ -52,6 +52,27 @@ final class VenueCreationAuthEntryAppThemeTest extends TestCase
         $this->assertDatabaseCount('venues', 0);
     }
 
+    public function test_existing_login_returns_guest_to_exact_venue_creator_url(): void
+    {
+        $target = '/venues/create?from=catalog&sort=new';
+        $user = User::factory()->create([
+            'username' => 'venue_creator_return',
+            'password' => 'password',
+            'status' => UserStatusEnum::CONFIRMED,
+        ]);
+        $this->get($target)->assertOk()->assertSee('data-venue-auth-trigger', false);
+        $this->postJson(route('auth.login'), [
+            'login' => $user->username,
+            'password' => 'password',
+            'redirect_to' => $target,
+        ])->assertOk()->assertJsonPath('redirect_url', url($target));
+        $this->assertAuthenticatedAs($user);
+        $this->get($target)->assertOk()
+            ->assertSee('data-venue-wizard', false)
+            ->assertDontSee('data-venue-auth-trigger', false);
+        $this->assertDatabaseCount('venues', 0);
+    }
+
     public function test_creator_defaults_to_indoor_parquet_but_preserves_old_values(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
