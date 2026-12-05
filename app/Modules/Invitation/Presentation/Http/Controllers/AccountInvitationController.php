@@ -31,6 +31,9 @@ final class AccountInvitationController
         if ($request->session()->get('account_invitation_token') !== $token) {
             $request->session()->forget('account_invitation_started');
             app(InvitationIntentSession::class)->clear($request);
+            if ($request->session()->get('url.intended') === route('account-invitations.continue')) {
+                $request->session()->forget('url.intended');
+            }
         }
         $request->session()->put('account_invitation_token', $token);
 
@@ -60,7 +63,6 @@ final class AccountInvitationController
 
         return response()->view('invitations.show', [
             'invitation' => $invitation,
-            'token' => $token,
             'currentUser' => $current,
             'intent' => $intent,
             'formKey' => $intents->formKey($invitation),
@@ -112,7 +114,7 @@ final class AccountInvitationController
             && $invitation->accepted_user_id !== null
             && $user->isSameIdentity((int) $invitation->accepted_user_id), 403);
 
-        app(InvitationIntentSession::class)->assertForm($request, $invitation, false);
+        app(InvitationIntentSession::class)->assertForm($request, $invitation);
         $manager->advance($invitation, $user);
 
         return redirect()->route('account-invitations.continue')
@@ -127,7 +129,7 @@ final class AccountInvitationController
         $token = (string) $request->session()->get('account_invitation_token', '');
         $invitation = $manager->findByToken($token);
         $intents = app(InvitationIntentSession::class);
-        $intents->assertForm($request, $invitation, false);
+        $intents->assertForm($request, $invitation);
         if ($manager->markInterested($invitation)) {
             $request->session()->put('account_invitation_started', $invitation->token_hash);
             $intents->remember($request, $invitation, 'accept');
@@ -201,7 +203,7 @@ final class AccountInvitationController
         $token = (string) $request->session()->get('account_invitation_token', '');
         $invitation = $manager->findByToken($token);
         $intents = app(InvitationIntentSession::class);
-        $intents->assertForm($request, $invitation, false);
+        $intents->assertForm($request, $invitation);
         abort_if($intents->current($request, $invitation) === 'decline', 409);
         abort_unless($invitation->status === 'pending'
             && ! $invitation->isExpired() && $invitation->accepted_user_id === null, 410);
@@ -296,7 +298,7 @@ final class AccountInvitationController
         try {
             $invitation = $manager->findByToken($token);
             $intents = app(InvitationIntentSession::class);
-            $intents->assertForm($request, $invitation, false);
+            $intents->assertForm($request, $invitation);
             abort_if($intents->current($request, $invitation) === 'decline', 409);
             [$accepted, $firstAcceptance] = DB::transaction(function () use ($manager, $invitation, $user): array {
                 Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();

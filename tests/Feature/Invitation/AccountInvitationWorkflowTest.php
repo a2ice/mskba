@@ -46,6 +46,44 @@ final class AccountInvitationWorkflowTest extends TestCase
         return [$issuer, $venue, $invitation, $token];
     }
 
+    /** Submit the same revision binding as the real browser form. */
+    private function postInvitation(string $uri, array $data = [])
+    {
+        $token = session()->get('account_invitation_token');
+        $invitation = is_string($token)
+            ? AccountInvitation::query()->where('token_hash', hash('sha256', $token))->first()
+            : null;
+        if ($invitation !== null && ! array_key_exists('invitation_form_key', $data)) {
+            $data['invitation_form_key'] = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)
+                ->formKey($invitation);
+        }
+
+        return $this->post($uri, $data);
+    }
+
+    public function test_acceptance_and_registration_require_current_rendered_revision(): void
+    {
+        [, , $first, $firstToken] = $this->invite('stale-first@example.test');
+        [, , $second, $secondToken] = $this->invite('stale-second@example.test');
+        $intents = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class);
+        $stale = $intents->formKey($first);
+        $this->get(route('account-invitations.show', $firstToken))->assertRedirect();
+        $this->get(route('account-invitations.show', $secondToken))->assertRedirect();
+
+        $this->post(route('account-invitations.interest'))->assertStatus(409);
+        $this->post(route('account-invitations.register'), ['invitation_form_key' => $stale])
+            ->assertStatus(409);
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($user)->post(route('account-invitations.accept'), ['accept_invitation' => '1'])
+            ->assertStatus(409);
+        $this->post(route('account-invitations.accept'), [
+            'accept_invitation' => '1', 'invitation_form_key' => $stale,
+        ])->assertStatus(409);
+        $this->assertNull($first->fresh()->accepted_user_id);
+        $this->assertNull($second->fresh()->accepted_user_id);
+        $this->assertFalse($user->hasVerifiedPrimaryContact());
+    }
+
     public function test_view_only_tracks_open_and_never_verifies_contact(): void
     {
         [, , $invitation, $token] = $this->invite();
@@ -119,7 +157,7 @@ final class AccountInvitationWorkflowTest extends TestCase
             ->getByName('account-invitations.interest')->methods());
         $this->assertNull($invitation->fresh()->interested_at);
 
-        $this->post(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
         $invitation->refresh();
         $this->assertNotNull($invitation->interested_at);
         $this->assertSame('Заинтересован', $invitation->invitationStatusLabel());
@@ -130,7 +168,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $firstInterest = $invitation->interested_at->toIso8601String();
 
         $this->travel(1)->minutes();
-        $this->post(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
         $this->get(route('account-invitations.continue'))->assertOk();
         $this->assertSame($firstInterest, $invitation->fresh()->interested_at->toIso8601String());
         $this->assertSame(1, $invitation->events()->where('event', 'interested')->count());
@@ -142,14 +180,14 @@ final class AccountInvitationWorkflowTest extends TestCase
         [$issuer, , $revoked, $revokedToken] = $this->invite('revoked-interest@example.test');
         app(AccountInvitationManager::class)->revoke($revoked, $issuer);
         $this->get(route('account-invitations.show', $revokedToken))->assertRedirect();
-        $this->post(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
         $this->assertNull($revoked->fresh()->interested_at);
         $this->assertFalse($revoked->events()->where('event', 'interested')->exists());
 
         [, , $expired, $expiredToken] = $this->invite('expired-interest@example.test');
         $this->travel(8)->days();
         $this->get(route('account-invitations.show', $expiredToken))->assertRedirect();
-        $this->post(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect(route('account-invitations.continue'));
         $this->assertNull($expired->fresh()->interested_at);
         $this->assertFalse($expired->events()->where('event', 'interested')->exists());
     }
@@ -162,7 +200,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->get(route('account-invitations.show', $token))->assertRedirect();
         $manager->renew($invitation, $issuer, 14);
         $this->assertFalse($manager->markInterested($stale));
-        $this->post(route('account-invitations.interest'))->assertNotFound();
+        $this->postInvitation(route('account-invitations.interest'))->assertNotFound();
         $this->assertNull($invitation->fresh()->interested_at);
         $this->assertFalse($invitation->events()->where('event', 'interested')->exists());
     }
@@ -172,11 +210,11 @@ final class AccountInvitationWorkflowTest extends TestCase
         [, , $invitation, $token] = $this->invite('bookingdesk99@example.test');
         $this->followingRedirects()->get(route('account-invitations.show', $token))->assertOk()
             ->assertSee('Вы получили приглашение')->assertDontSee('inv-proposed-username');
-        $this->post(route('account-invitations.interest'))->assertRedirect();
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
         $this->get(route('account-invitations.continue'))->assertOk()
             ->assertSee('bookingdesk')->assertSee('inv-proposed-username');
         $this->assertNull($invitation->fresh()->accepted_user_id);
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.register'), [
             'proposed_username' => 'bookingdesk',
             'username' => 'ignored_custom',
             'password' => 'SafePass#2026',
@@ -191,9 +229,9 @@ final class AccountInvitationWorkflowTest extends TestCase
     {
         [, , $invitation, $token] = $this->invite('bookingdesk99@example.test');
         $this->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.interest'))->assertRedirect();
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
         User::factory()->create(['username' => 'bookingdesk']);
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.register'), [
             'proposed_username' => 'bookingdesk',
             'password' => 'SafePass#2026',
             'password_confirmation' => 'SafePass#2026',
@@ -202,7 +240,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         ])->assertRedirect(route('account-invitations.continue'))->assertSessionHasErrors('username');
         $this->assertNull($invitation->fresh()->accepted_user_id);
         $this->get(route('account-invitations.continue'))->assertOk()->assertSee('bookingdesk777');
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.register'), [
             'proposed_username' => 'bookingdesk777',
             'custom_username' => '1',
             'username' => 'my_booking_login',
@@ -218,8 +256,8 @@ final class AccountInvitationWorkflowTest extends TestCase
     {
         [, , $invitation, $token] = $this->invite('systemdesk99@example.test');
         $this->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.interest'))->assertRedirect();
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
+        $this->postInvitation(route('account-invitations.register'), [
             'proposed_username' => 'systemdesk',
             'password' => 'ignored-invalid-password',
             'privacy_consent' => '1',
@@ -241,14 +279,14 @@ final class AccountInvitationWorkflowTest extends TestCase
     {
         [, , $invitation, $token] = $this->invite('customdesk@example.test');
         $this->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.interest'))->assertRedirect();
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
         $data = ['proposed_username' => 'customdesk', 'custom_password' => '1',
             'password' => 'SafePass#2026', 'password_confirmation' => 'wrong',
             'privacy_consent' => '1', 'accept_invitation' => '1'];
-        $this->post(route('account-invitations.register'), $data)->assertSessionHasErrors('password');
+        $this->postInvitation(route('account-invitations.register'), $data)->assertSessionHasErrors('password');
         $this->assertNull($invitation->fresh()->accepted_user_id);
         $data['password_confirmation'] = $data['password'];
-        $this->post(route('account-invitations.register'), $data)->assertRedirect(route('account-invitations.continue'));
+        $this->postInvitation(route('account-invitations.register'), $data)->assertRedirect(route('account-invitations.continue'));
         $user = User::findOrFail($invitation->fresh()->accepted_user_id);
         $this->assertFalse((bool) $user->is_temporary_password);
         $this->assertTrue(Hash::check($data['password'], $user->password));
@@ -260,7 +298,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         [, , $invitation, $token] = $this->invite('failuredesk@example.test');
         config()->set('mail.default', 'log');
         $this->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.register'), [
             'proposed_username' => 'failuredesk',
             'privacy_consent' => '1',
             'accept_invitation' => '1',
@@ -275,7 +313,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         [$issuer, $venue, $invitation, $token] = $this->invite();
 
         $this->get(route('account-invitations.show', $token))->assertRedirect(route('account-invitations.continue'));
-        $this->post(route('account-invitations.register'), [
+        $this->postInvitation(route('account-invitations.register'), [
             'username' => 'venue_invitee',
             'password' => 'SafePass#2026',
             'password_confirmation' => 'SafePass#2026',
@@ -320,14 +358,14 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->get(route('account-invitations.continue'))->assertOk();
         $this->assertFalse($user->hasVerifiedPrimaryContact());
 
-        $this->post(route('account-invitations.accept'), [
+        $this->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertRedirect(route('account-invitations.continue'));
 
         $this->assertTrue($user->hasVerifiedPrimaryContact());
         $this->assertSame($user->id, $invitation->fresh()->accepted_user_id);
         $originalHash = $user->password;
-        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->postInvitation(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
         $this->assertSame($originalHash, $user->fresh()->password);
         $this->assertNull(Mail::sent(AccountInvitationAcceptedMail::class)->sole()->generatedPassword);
     }
@@ -338,10 +376,10 @@ final class AccountInvitationWorkflowTest extends TestCase
         $one = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $two = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $this->get(route('account-invitations.show', $token));
-        $this->actingAs($one)->post(route('account-invitations.accept'), [
+        $this->actingAs($one)->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertRedirect();
-        $this->actingAs($two)->post(route('account-invitations.accept'), [
+        $this->actingAs($two)->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertForbidden();
         $this->assertSame($one->id, $invitation->fresh()->accepted_user_id);
@@ -364,7 +402,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
 
         $this->get(route('account-invitations.show', $token));
-        $this->actingAs($user)->post(route('account-invitations.accept'), [
+        $this->actingAs($user)->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertRedirect();
 
@@ -382,11 +420,11 @@ final class AccountInvitationWorkflowTest extends TestCase
             ->assertSee('data-invitation-auto-resume', false);
         $this->assertSame('pending', $invitation->fresh()->status);
         $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $venue->id, 'user_id' => $user->id]);
-        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])
+        $this->postInvitation(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])
             ->assertRedirect(route('account-invitations.continue'));
         $this->get(route('account-invitations.continue'))->assertOk();
         $this->assertSame('completed', $invitation->fresh()->status);
-        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
+        $this->postInvitation(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
         $this->assertSame(1, $invitation->events()->where('event', 'contract_linked')->count());
         $this->assertDatabaseHas('contract_memberships', [
             'scope_type' => 'venue', 'scope_id' => $venue->id,
@@ -399,7 +437,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         [, $venue, $invitation, $token] = $this->invite('return@example.test', 'staff');
         $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $this->actingAs($user)->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->postInvitation(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
         $this->assertSame('awaiting_account', $invitation->fresh()->progress);
 
         $key = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($invitation);
@@ -414,7 +452,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->assertSame('pending', $invitation->fresh()->status);
         $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $venue->id, 'user_id' => $user->id]);
 
-        $this->post(route('account-invitations.resume'), [
+        $this->postInvitation(route('account-invitations.resume'), [
             'invitation_id' => $invitation->public_id, 'invitation_form_key' => $key,
         ])->assertRedirect(route('account-invitations.continue'));
         $this->assertSame('completed', $invitation->fresh()->status);
@@ -427,7 +465,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $recipient = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $outsider = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $this->actingAs($recipient)->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->postInvitation(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
         $key = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($invitation);
         $this->post(route('account-invitations.confirmation'), ['invitation_form_key' => 'stale'])->assertStatus(409);
         $this->actingAs($outsider)->post(route('account-invitations.confirmation'), [
@@ -442,11 +480,11 @@ final class AccountInvitationWorkflowTest extends TestCase
         $recipient = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $outsider = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
         $this->actingAs($recipient)->get(route('account-invitations.show', $token))->assertRedirect();
-        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertForbidden();
+        $this->postInvitation(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertForbidden();
         $this->assertNull($invitation->fresh()->accepted_user_id);
-        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
-        $this->post(route('account-invitations.resume'), ['invitation_id' => 'stale-form'])->assertStatus(409);
-        $this->actingAs($outsider)->post(route('account-invitations.resume'), [
+        $this->postInvitation(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->postInvitation(route('account-invitations.resume'), ['invitation_id' => 'stale-form'])->assertStatus(409);
+        $this->actingAs($outsider)->postInvitation(route('account-invitations.resume'), [
             'invitation_id' => $invitation->public_id,
         ])->assertForbidden();
         $this->assertSame($recipient->id, $invitation->fresh()->accepted_user_id);
@@ -469,7 +507,7 @@ final class AccountInvitationWorkflowTest extends TestCase
 
         $this->actingAs($user)->followingRedirects()->get(route('account-invitations.show', $token))->assertOk();
         $this->assertSame('awaiting_account', $invitation->fresh()->progress);
-        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
+        $this->postInvitation(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
         $this->get(route('account-invitations.continue'))->assertOk()->assertSee('Ожидается согласование полномочий');
         $this->assertSame('awaiting_authorization', $invitation->fresh()->progress);
         $this->assertSame($user->id, $invitation->fresh()->accepted_user_id);
@@ -596,7 +634,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->get(route('account-invitations.show', $token))->assertRedirect();
         $this->withSession([
             '_previous' => ['url' => url('/assets/design-themes/court_day/example.js')],
-        ])->post(route('account-invitations.register'), [
+        ])->postInvitation(route('account-invitations.register'), [
             'username' => 'invalid username',
             'password' => 'weak',
             'password_confirmation' => 'weak',
@@ -617,7 +655,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->get(route('account-invitations.show', $token))->assertRedirect();
         $this->withSession([
             '_previous' => ['url' => url('/assets/design-themes/court_day/example.js')],
-        ])->post(route('account-invitations.register'), [
+        ])->postInvitation(route('account-invitations.register'), [
             'username' => 'valid_invited_user',
             'password' => 'SafePass#2026',
             'password_confirmation' => 'SafePass#2026',
@@ -635,7 +673,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->actingAs($user)->get(route('account-invitations.show', $token));
         $this->withSession([
             '_previous' => ['url' => url('/assets/design-themes/court_day/example.js')],
-        ])->post(route('account-invitations.accept'), [])
+        ])->postInvitation(route('account-invitations.accept'), [])
             ->assertRedirect(route('account-invitations.continue'))
             ->assertSessionHasErrors(['accept_invitation']);
 
@@ -649,7 +687,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->get(route('account-invitations.show', $token))->assertRedirect();
         $invitation->forceFill(['expires_at' => now()->subMinute()])->save();
 
-        $this->actingAs($user)->post(route('account-invitations.accept'), [
+        $this->actingAs($user)->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertStatus(410);
         $this->assertFalse($user->hasVerifiedPrimaryContact());
@@ -657,7 +695,7 @@ final class AccountInvitationWorkflowTest extends TestCase
         $newUrl = app(AccountInvitationManager::class)->renew($invitation, $issuer);
         $this->get($newUrl)->assertRedirect();
         app(AccountInvitationManager::class)->revoke($invitation, $issuer);
-        $this->post(route('account-invitations.accept'), [
+        $this->postInvitation(route('account-invitations.accept'), [
             'accept_invitation' => '1',
         ])->assertStatus(410);
         $this->assertFalse($user->hasVerifiedPrimaryContact());

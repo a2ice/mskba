@@ -93,12 +93,8 @@ final class InvitationIntentSession
         return hash_hmac('sha256', (string) $invitation->public_id, $invitation->token_hash);
     }
 
-    public function assertForm(Request $request, AccountInvitation $invitation, bool $required = true): void
+    public function assertForm(Request $request, AccountInvitation $invitation): void
     {
-        if (! $required && ! $request->has('invitation_form_key')) {
-            return;
-        }
-
         $key = $request->input('invitation_form_key');
         abort_unless(is_string($key) && hash_equals($this->formKey($invitation), $key), 409);
     }
