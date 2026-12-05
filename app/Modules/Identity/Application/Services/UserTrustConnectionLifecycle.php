@@ -158,6 +158,66 @@ final class UserTrustConnectionLifecycle
         });
     }
 
+    /**
+     * Inactive storage boundary for a confirmed personal blacklist action.
+     * The future caller must establish the actor, use the same outer
+     * transaction and acquire the canonical identity locks in the same order
+     * before changing the blacklist. This method does not modify that list.
+     *
+     * A block suppresses both existing directions permanently until a
+     * separately agreed explicit renewal. Removing the block never restores
+     * either edge. No empty edges or history are created for unknown pairs.
+     *
+     * @return int Number of physical edges newly tombstoned.
+     */
+    public function recordExistingPersonalBlock(User $blocker, User $blocked): int
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new InvalidArgumentException('Existing block transaction required.');
+        }
+
+        return DB::transaction(function () use ($blocker, $blocked): int {
+            $pair = $this->lockPair($blocker, $blocked);
+            if ($pair === null || $pair[0]->isBlocked()) {
+                throw new InvalidArgumentException('Доверенная связь недоступна для изменения.');
+            }
+
+            [$blockerRoot, , $blockerIds, $blockedIds] = $pair;
+            if (! DB::table('direct_message_blocks')
+                ->whereIn('blocker_user_id', $blockerIds)
+                ->whereIn('blocked_user_id', $blockedIds)->exists()) {
+                throw new InvalidArgumentException('Personal block not found for acting identity.');
+            }
+
+            $edges = UserTrustConnection::query()
+                ->where(function (Builder $query) use ($blockerIds, $blockedIds): void {
+                    $query->where(fn (Builder $q) => $q->whereIn('owner_user_id', $blockerIds)
+                        ->whereIn('trusted_user_id', $blockedIds))
+                        ->orWhere(fn (Builder $q) => $q->whereIn('owner_user_id', $blockedIds)
+                            ->whereIn('trusted_user_id', $blockerIds));
+                })->whereNull('removed_at')->orderBy('id')->lockForUpdate()->get();
+
+            if ($edges->isEmpty()) {
+                return 0;
+            }
+
+            $now = now();
+            $key = 'personal-block:'.Str::uuid();
+            foreach ($edges as $edge) {
+                $edge->update(['removed_at' => $now]);
+                $edge->events()->create([
+                    'actor_user_id' => $blockerRoot->id,
+                    'action' => 'removed',
+                    'event_key' => $key,
+                    'reason' => 'Personal blacklist suppression',
+                    'occurred_at' => $now,
+                ]);
+            }
+
+            return $edges->count();
+        });
+    }
+
     /** @param list<int> $ownerIds @param list<int> $trustedIds */
     private function blocked(User $ownerRoot, User $trustedRoot, array $ownerIds, array $trustedIds): bool
     {
