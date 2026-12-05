@@ -99,6 +99,18 @@ final readonly class TransferUserWalletBalanceHandler
             $performedBy,
             $adminReason,
         ): WalletTransferResult {
+            // Match the irreversible account lifecycle's user-row lock.
+            // Re-read both participants: caller models may predate soft deletion.
+            $lockedUsers = User::withTrashed()->whereKey([$sender->id, $recipient->id])
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ([$sender->id, $recipient->id] as $userId) {
+                $current = $lockedUsers->get($userId);
+                if ($current === null || $current->trashed() || $current->isAnonymized()
+                    || ! $current->isConfirmed() || $current->canonical_user_id !== null) {
+                    throw new WalletException('Переводы доступны только между активными подтверждёнными аккаунтами.');
+                }
+            }
+
             $lockedWallets = Wallet::query()
                 ->whereIn('id', [$sourceWallet->id, $destinationWallet->id])
                 ->orderBy('id')

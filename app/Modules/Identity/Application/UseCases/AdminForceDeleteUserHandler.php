@@ -5,7 +5,8 @@ namespace App\Modules\Identity\Application\UseCases;
 use App\Modules\Audit\Domain\Models\AuditLog;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\UserDeletionContactRelease;
-use App\Modules\Identity\Application\Services\UserForceDeletionPreflight;
+use App\Modules\Identity\Application\Services\UserAnonymization;
+use App\Modules\Identity\Application\Services\UserDeletionObligationGuard;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Models\User;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 
+/** Legacy class name retained while the irreversible anonymization contract replaces hard deletion. */
 final class AdminForceDeleteUserHandler
 {
     public function handle(?User $actor, int $userId, string $login, string $password, string $reason): void
@@ -45,35 +47,29 @@ final class AdminForceDeleteUserHandler
             $actor = User::query()->whereKey($actor->id)->lockForUpdate()->first();
             $this->assertSuperadmin($actor);
             $target = User::withTrashed()->whereKey($userId)->lockForUpdate()->first();
-            if ($target === null || ! $target->trashed()
+            if ($target === null || ! $target->trashed() || $target->isAnonymized()
                 || (int) $actor->id === $userId || $target->canonical_user_id !== null
                 || $target->aliases()->withTrashed()->exists()
                 || in_array($target->system_role, [UserSystemRoleEnum::SUPERADMIN, UserSystemRoleEnum::SYSTEM], true)) {
-                throw new UserCannotBeChangedException('Полное удаление этого аккаунта недоступно.');
+                throw new UserCannotBeChangedException('Окончательное удаление этого аккаунта недоступно.');
             }
-            if (! is_string($target->username) || $target->username === ''
-                || strcasecmp(trim($login), $target->username) !== 0) {
-                throw new UserCannotBeChangedException('Введите логин удаляемого пользователя.');
+            $confirmation = filled($target->username) ? $target->username : 'ID '.$target->id;
+            if (strcasecmp(trim($login), $confirmation) !== 0) {
+                throw new UserCannotBeChangedException('Введите указанный логин или ID удаляемого пользователя.');
             }
 
-            // Preflight must succeed before any deletion. Unknown or protected
-            // relations cannot be silently changed by a cascading FK.
-            $plan = app(UserForceDeletionPreflight::class)->plan($target);
+            // Historical business relations are retained, not recursively deleted.
+            app(UserDeletionObligationGuard::class)->assertMayDelete([$userId]);
+            $anonymization = app(UserAnonymization::class);
+            $anonymization->assertPrepared($target);
             $release->releaseLocked([$userId], $snapshot);
+            $anonymization->scrubLocked($target);
 
-            foreach (array_reverse($plan, true) as $table => $ids) {
-                if ($ids !== []) {
-                    DB::table($table)->whereIn('id', $ids)->delete();
-                }
-            }
-
-            // The database trigger reserves both username and nickname in
-            // the same transaction. The target's PII is not copied into audit.
             AuditLog::query()->create([
                 'actor_id' => app(CurrentActorResolver::class)->resolve($actor, null)?->id,
                 'auditable_type' => User::class,
                 'auditable_id' => $userId,
-                'event' => 'admin_user_force_deleted',
+                'event' => 'admin_user_anonymized',
                 'old_values' => [],
                 'new_values' => [],
                 'metadata' => ['actor_user_id' => $actor->id, 'reason' => $reason],

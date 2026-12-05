@@ -31,7 +31,7 @@ final class ReservedUserIdentifiersTest extends TestCase
         $user = User::factory()->create(['username' => 'former_player']);
         $user->forceFill(['nickname' => 'former_guard'])->save();
         // Direct deletion here tests only the database invariant, not admin eligibility.
-        $user->forceDelete();
+        DB::table('users')->where('id', $user->id)->delete();
 
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
         $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'former_player']);
@@ -49,7 +49,7 @@ final class ReservedUserIdentifiersTest extends TestCase
         $user = User::factory()->create(['username' => 'rollback_player']);
         DB::beginTransaction();
         try {
-            $user->forceDelete();
+            DB::table('users')->where('id', $user->id)->delete();
             $this->assertDatabaseHas('reserved_usernames', ['identifier' => 'rollback_player']);
         } finally {
             DB::rollBack();

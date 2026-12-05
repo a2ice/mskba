@@ -17,6 +17,8 @@ final class GitHubOpenAiGenerationManifestController extends Controller
         PlayerCharacterGeneration $generation,
         PlayerCharacterGenerationPromptBuilder $promptBuilder,
     ): JsonResponse {
+        abort_unless($generation->user()->exists(), 410);
+
         abort_unless(
             in_array($generation->status, [
                 PlayerCharacterGenerationStatusEnum::PENDING,

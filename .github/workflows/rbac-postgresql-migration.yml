@@ -95,3 +95,5 @@ jobs:
         run: php tests/Integration/UserDeletionPostgres.php
       - name: Verify identity reference integrity on PostgreSQL
         run: php artisan test --filter=IdentityReferenceIntegrityTest
+      - name: Verify irreversible personal data and file cleanup on PostgreSQL
+        run: php artisan test --filter=UserAnonymizationFilesTest

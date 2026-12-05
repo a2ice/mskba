@@ -16,6 +16,7 @@ final class GitHubOpenAiGenerationReferenceController extends Controller
 {
     public function __invoke(PlayerCharacterGeneration $generation, string $slot): Response
     {
+        abort_unless($generation->user()->exists(), 410);
         abort_if($generation->expires_at?->isPast(), 410);
 
         if ($slot === 'team_logo') {

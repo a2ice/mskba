@@ -8,6 +8,7 @@ use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Contact\Domain\Models\ContactVerification;
 use App\Modules\Identity\Domain\Enums\AccountDeletionBlockReason;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use App\Modules\Vk\Domain\Models\VkAccount;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,7 +24,7 @@ use LogicException;
 final class UserDeletionContactRelease
 {
     /** @param list<int> $identityIds
-     *  @return list<array{id: int, type: string, value: string, owner: int}>
+     *  @return list<array{id: int, type: string, value: string, owner: int, owner_type: string}>
      */
     public function lockOwnership(array $identityIds): array
     {
@@ -43,7 +44,7 @@ final class UserDeletionContactRelease
 
     /**
      * @param list<int> $identityIds
-     * @param list<array{id: int, type: string, value: string, owner: int}> $snapshot
+     * @param list<array{id: int, type: string, value: string, owner: int, owner_type: string}> $snapshot
      */
     public function releaseLocked(array $identityIds, array $snapshot): void
     {
@@ -84,7 +85,7 @@ final class UserDeletionContactRelease
     private function contacts(array $identityIds): Builder
     {
         return Contact::query()->withTrashed()
-            ->where('contactable_type', 'user')
+            ->whereIn('contactable_type', ['user', User::class])
             ->whereIn('contactable_id', $identityIds);
     }
 
@@ -97,6 +98,7 @@ final class UserDeletionContactRelease
                 'type' => $contact->type->value,
                 'value' => (string) $contact->value,
                 'owner' => (int) $contact->contactable_id,
+                'owner_type' => (string) $contact->contactable_type,
             ];
         }
 
