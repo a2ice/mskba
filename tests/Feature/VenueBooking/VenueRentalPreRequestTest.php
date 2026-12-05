@@ -372,6 +372,74 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('events', 0);
     }
 
+    public function test_admin_banner_contract_does_not_grant_rental_access_without_separate_accepted_permission(): void
+    {
+        [, , $venue] = $this->venue();
+        [, , $otherVenue] = $this->venue();
+        [, $actor] = $this->person();
+        [$recipient] = $this->person();
+        $pre = $this->pre($venue, $actor);
+        $otherPre = $this->pre($otherVenue, $actor);
+        $admin = User::factory()->create([
+            'status' => UserStatusEnum::CONFIRMED,
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $editor = app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class);
+        $contracts = app(\App\Modules\Contract\Application\Services\EntityContractManager::class);
+        $venueEditor = app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class);
+        $rentals = app(VenueRentalPreRequests::class);
+
+        $this->actingAs($admin);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('backoffice'));
+        $contract = $editor->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::VENUE->value,
+            'scope_id' => $venue->id,
+            'user_id' => $recipient->id,
+            'name' => 'Баннер площадки',
+            'permissions' => [VenuePermissionEnum::EDIT_BANNER->value],
+            'change_reason' => 'Проверка изоляции полномочий',
+        ]);
+
+        $this->assertSame('pending', $contract->membership->invitation_status->value);
+        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['banner']);
+        $this->assertFalse($rentals->can($recipient, $pre));
+        $contracts->respond($contract->membership, $recipient, true);
+        $this->assertTrue($venueEditor->capabilities($recipient, $venue)['banner']);
+        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['general']);
+        $this->assertFalse($venueEditor->capabilities($recipient, $otherVenue)['banner']);
+        $this->actingAs($recipient)->get(route('account.venue-pre-requests.show', $pre))->assertForbidden();
+
+        $this->actingAs($admin);
+        $contract = $editor->update($contract, [
+            'name' => $contract->name,
+            'status' => ContractStatusEnum::ACTIVE->value,
+            'permissions' => [VenuePermissionEnum::EDIT_BANNER->value, VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value],
+            'change_reason' => 'Дополнительные полномочия требуют согласия',
+        ]);
+        $this->assertSame('pending', $contract->membership->invitation_status->value);
+        $this->assertFalse($rentals->can($recipient, $pre));
+        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['banner']);
+        $contracts->respond($contract->membership, $recipient, true);
+
+        $this->actingAs($recipient)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
+        $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();
+        $this->post(route('account.venue-pre-requests.offer', $pre))->assertForbidden();
+        $this->assertTrue($venueEditor->capabilities($recipient, $venue)['banner']);
+        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['general']);
+
+        $this->actingAs($admin);
+        $editor->update($contract, [
+            'name' => $contract->name,
+            'status' => ContractStatusEnum::INACTIVE->value,
+            'change_reason' => 'Отзыв тестового контракта',
+        ]);
+        $this->actingAs($recipient)->get(route('account.venue-pre-requests.show', $pre))->assertForbidden();
+        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['banner']);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('events', 0);
+    }
+
     public function test_dashboard_inbox_respects_court_grants_and_revocation(): void
     {
         config()->set('features.venue_rental.portal', true);
