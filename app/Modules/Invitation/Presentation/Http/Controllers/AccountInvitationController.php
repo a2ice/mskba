@@ -84,7 +84,7 @@ final class AccountInvitationController
         // Bind a rendered form to its invitation, even if another tab changed the session.
         abort_unless(is_string($request->input('invitation_id'))
             && hash_equals((string) $invitation->public_id, $request->input('invitation_id')), 409);
-        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed()
+        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
             && $invitation->accepted_user_id !== null
             && $user->isSameIdentity((int) $invitation->accepted_user_id), 403);
 

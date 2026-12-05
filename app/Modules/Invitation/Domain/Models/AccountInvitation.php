@@ -2,9 +2,16 @@
 
 namespace App\Modules\Invitation\Domain\Models;
 
+use App\Modules\Contact\Domain\Enums\ContactTypeEnum;
 use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Domain\Enums\InvitationCategoryEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationContextKindEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationPurposeEnum;
+use App\Modules\Invitation\Domain\ValueObjects\InvitationContext;
+use App\Modules\Invitation\Domain\ValueObjects\InvitationDescriptor;
+use App\Modules\Invitation\Domain\ValueObjects\InvitationRecipient;
 use App\Modules\Invitation\Domain\Enums\InvitationInteractionStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +36,34 @@ class AccountInvitation extends Model
             'views_count' => 'integer',
             'proposed_permissions' => 'array',
         ];
+    }
+
+    /** Existing persisted administrative adapter, not an unrestricted context model. */
+    public function isVenueAdministration(): bool
+    {
+        return $this->scope_type === 'venue'
+            && (int) $this->scope_id > 0
+            && in_array($this->role, ['owner', 'staff', 'manager', 'booking_operator'], true)
+            && $this->contact_type === ContactTypeEnum::EMAIL->value
+            && is_string($this->contact_value)
+            && filter_var($this->contact_value, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    public function descriptor(): InvitationDescriptor
+    {
+        if (! $this->isVenueAdministration()) {
+            throw new \LogicException('Unsupported administrative invitation record.');
+        }
+
+        return new InvitationDescriptor(
+            new InvitationContext(
+                InvitationCategoryEnum::ADMINISTRATIVE,
+                InvitationContextKindEnum::VENUE,
+                (int) $this->scope_id,
+                InvitationPurposeEnum::VENUE_REPRESENTATION,
+            ),
+            InvitationRecipient::contact(ContactTypeEnum::EMAIL, $this->contact_value),
+        );
     }
 
     public function grantedMembership(): BelongsTo
