@@ -91,3 +91,8 @@ UI desktop+mobile, стоимость refresh и rate limits, отсутстви
 неразрешённых внешних запросов, соглашение по ответственности за
 подтверждение брони и поступление денег. На `dev` сначала можно
 проверять только безопасные fixtures/ручные источники.
+
+
+### FindSport: variable grid
+
+See [source and native rental steps](findsport-variable-daily-grid.md#variable-source-and-native-steps-2026-12-05) for the current import contract, including APIA Arena (5-minute source / configurable native step).
