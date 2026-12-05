@@ -32,6 +32,10 @@ final readonly class VenueEditLinkResolver
             return route('account.venues.edit', $venue->routeIdentifier());
         }
 
+        if (app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)->capabilities($user, $venue)['banner']) {
+            return route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']);
+        }
+
         if ($user->isConfirmed()
             && $user->hasSystemRole(UserSystemRoleEnum::SUPERADMIN)
             && VenueResource::canEdit($venue)) {
