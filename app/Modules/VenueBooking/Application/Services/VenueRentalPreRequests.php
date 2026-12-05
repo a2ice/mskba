@@ -96,6 +96,7 @@ final readonly class VenueRentalPreRequests
             $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
             abort_unless($venue->isPubliclyVisible(), 404);
             $court = VenueCourt::query()->where('venue_id', $venue->id)->lockForUpdate()->findOrFail($court->id);
+            abort_unless($court->isPublished(), 404);
             if (app(VenueUserRestrictionService::class)->active($venue, $user, VenueUserRestrictionTypeEnum::RENTAL_REQUEST) !== null) {
                 abort(403, 'Подача заявок на эту площадку ограничена.');
             }

@@ -86,6 +86,35 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->actingAs($customer)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
     }
 
+    public function test_hidden_court_rejects_new_public_inquiry_but_preserves_existing_request(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $key = (string) Str::uuid();
+        $existing = $this->pre($venue, $actor, $key);
+
+        $court->update(['is_published' => false]);
+        $this->assertSame($existing->id, $this->pre($venue, $actor, $key)->id);
+        $this->actingAs($customer)->get(route('account.venue-pre-requests.show', $existing))->assertOk();
+
+        // The stale object deliberately still reflects the old publication state.
+        $this->assertHttpFailure(404, fn () => app(VenueRentalPreRequests::class)->create(
+            $actor, $venue, $court->fresh()->forceFill(['is_published' => true]),
+            CarbonImmutable::parse('2026-11-18 12:00:00', 'Europe/Moscow'),
+            60, VenueBookingScopeEnum::WHOLE, (string) Str::uuid(),
+        ));
+        $this->postJson(route('venues.pre-requests.store', $venue->id), [
+            'venue_court_id' => $court->id,
+            'starts_at' => '2026-11-18 12:00:00+03:00',
+            'duration_minutes' => 60,
+            'scope' => VenueBookingScopeEnum::WHOLE->value,
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertNotFound();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     public function test_unknown_occupancy_mode_uses_non_occupying_request_and_preserves_proposal_flow(): void
     {
         [, $representative, $venue] = $this->venue();
@@ -270,6 +299,77 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertTrue($service->can($superadmin, $pre, 'offer'));
         [, , $otherVenue] = $this->venue();
         $this->assertFalse($service->can($agent, $this->pre($otherVenue, $actor), 'offer'));
+    }
+
+    public function test_invited_booking_operator_can_offer_only_for_granted_venue_until_revoked(): void
+    {
+        config()->set('mail.default', 'smtp');
+        \Illuminate\Support\Facades\Mail::fake();
+        [, , $venue] = $this->venue();
+        [, , $otherVenue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $pre = $this->pre($venue, $actor);
+        $otherPre = $this->pre($otherVenue, $actor);
+        $issuer = User::factory()->create([
+            'status' => UserStatusEnum::CONFIRMED,
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $operator = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $invitations = app(\App\Modules\Invitation\Application\Services\AccountInvitationManager::class);
+        [$invitation, $url] = $invitations->create(
+            $issuer, 'booking-operator@example.test', 'venue', $venue->id,
+            'booking_operator', 'Приглашение оператора', null, 7,
+        );
+        $token = basename(parse_url($url, PHP_URL_PATH));
+        $rentals = app(VenueRentalPreRequests::class);
+
+        $this->actingAs($operator)->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->get(route('account-invitations.continue'))->assertOk();
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->assertFalse($rentals->can($operator, $pre, 'offer'));
+        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->assertSame('awaiting_account', $invitation->fresh()->progress);
+        $this->assertNull($invitation->fresh()->granted_membership_id);
+        $this->assertFalse($rentals->can($operator->fresh(), $pre, 'offer'));
+
+        $operator->createProfile([
+            'first_name' => 'Иван', 'last_name' => 'Оператор',
+            'birth_date' => '1990-01-01', 'gender' => 'male',
+        ]);
+        $operator->confirmAccount();
+        $operator->refresh();
+        // Exercise the existing domain continuation; its HTTP transport may
+        // change when the shared invitation lifecycle is introduced.
+        $completed = $invitations->advance($invitation->fresh(), $operator);
+        $this->assertSame('completed', $completed->status);
+        $membership = $completed->grantedMembership;
+        $this->assertNotNull($membership);
+        $this->assertSame('booking_operator', $membership->access_level);
+        $this->assertEquals($venue->id, $membership->scope_id);
+
+        $this->actingAs($operator)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
+        $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();
+        $this->post(route('account.venue-pre-requests.offer', $otherPre))->assertForbidden();
+        $this->post(route('account.venue-pre-requests.offer', $pre))->assertRedirect();
+        $booking = VenueBooking::query()->where('pre_request_id', $pre->id)->sole();
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $booking->status);
+        $this->assertSame($customer->id, $booking->requester_user_id);
+        $this->assertNull($booking->hold_expires_at);
+
+        app(\App\Modules\Venue\Application\UseCases\ManageVenueMembershipHandler::class)
+            ->revoke($venue, $membership, $issuer);
+        $this->actingAs($operator->fresh())->get(route('account.venue-pre-requests.show', $pre))->assertForbidden();
+        $this->post(route('account.venue-pre-requests.offer', $pre))->assertForbidden();
+
+        $invitations->advance($completed->fresh(), $operator->fresh());
+        $this->assertSame('completed', $completed->fresh()->status);
+        $this->assertEquals($membership->id, $completed->fresh()->granted_membership_id);
+        $this->assertSame(1, $completed->events()->where('event', 'contract_linked')->count());
+        $this->assertFalse($rentals->can($operator->fresh(), $pre, 'offer'));
+        $this->assertSame(ContractStatusEnum::INACTIVE, $membership->fresh()->contract->status);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('events', 0);
     }
 
     public function test_dashboard_inbox_respects_court_grants_and_revocation(): void

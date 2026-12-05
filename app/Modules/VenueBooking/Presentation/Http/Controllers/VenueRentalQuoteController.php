@@ -183,7 +183,7 @@ final class VenueRentalQuoteController extends Controller
         $quote = VenueBookingQuote::query()
             ->where('venue_id', $venue->id)->where('public_id', $input['quote_id'])
             ->firstOrFail();
-        $court = $venue->courts()->find($quote->venue_court_id);
+        $court = $venue->courts()->published()->find($quote->venue_court_id);
         if ($court === null || $court->trashed()) {
             return response()->json(['available' => false, 'reason' => 'unavailable']);
         }

@@ -155,6 +155,15 @@ final readonly class RequestVenueBookingHandler
                         );
                     }
 
+                    // Publication governs new public demand, not existing obligations.
+                    // An existing inquiry can still be handled by its authorized parties.
+                    if ($preRequest === null && (! $venue->isPubliclyVisible() || ! $court->isPublished())) {
+                        throw new VenueBookingTransitionException(
+                            'Выбранный зал больше недоступен для новой заявки.',
+                            'BOOKING_SCOPE_UNAVAILABLE',
+                        );
+                    }
+
                     // A quote is a price offer, not a time hold. Another
                     // booking may have occupied the slot while the requester
                     // was reviewing the price. Recheck inside the venue lock,
