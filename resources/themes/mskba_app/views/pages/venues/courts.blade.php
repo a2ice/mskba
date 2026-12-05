@@ -54,14 +54,10 @@
                 </div>
 
                 @if($canEditCourt)
-                    <form class="app-rental-pricing__form" method="POST"
+                    <form class="app-rental-pricing__form venue-landing venue-r56-edit" data-venue-landing data-court-editor method="POST" enctype="multipart/form-data"
                           action="{{ route('account.venues.courts.update', $courtRoute) }}">
                         @csrf @method('PUT')
                         <div class="app-rental-pricing__grid">
-                            <label class="field-group" for="court-{{ $court->id }}-name">
-                                <span>Название</span>
-                                <input id="court-{{ $court->id }}-name" type="text" name="name" maxlength="120" required value="{{ $court->name }}">
-                            </label>
                             <label class="field-group" for="court-{{ $court->id }}-alias">
                                 <span>Ссылка (alias)</span>
                                 <input id="court-{{ $court->id }}-alias" type="text" name="alias" maxlength="120" value="{{ $court->alias }}">
@@ -70,50 +66,8 @@
                                 <span>Порядок</span>
                                 <input id="court-{{ $court->id }}-order" type="number" name="sort_order" min="0" max="65535" required value="{{ $court->sort_order }}">
                             </label>
-                            <label class="field-group" for="court-{{ $court->id }}-hoops">
-                                <span>Количество колец</span>
-                                <span class="select-control">
-                                    <select name="hoops_count" id="court-{{ $court->id }}-hoops">
-                                    @foreach([1,2] as $hoops)
-                                        <option value="{{ $hoops }}" @selected((int) $court->hoops_count === $hoops)>{{ $hoops }}</option>
-                                    @endforeach
-                                </select>
-                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                                </span>
-                            </label>
-                            <label class="field-group" for="court-{{ $court->id }}-surface">
-                                <span>Покрытие</span>
-                                <span class="select-control">
-                                    <select id="court-{{ $court->id }}-surface" name="surface_type">
-                                    <option value="">Не указано</option>
-                                    @foreach($surfaceTypes as $surface)
-                                        <option value="{{ $surface->value }}" @selected($court->surface_type?->value === $surface->value)>{{ $surface->label() }}</option>
-                                    @endforeach
-                                </select>
-                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                                </span>
-                            </label>
-                            <label class="field-group" for="court-{{ $court->id }}-length">
-                                <span>Длина игровой зоны, м</span>
-                                <input id="court-{{ $court->id }}-length" type="number" name="length_meters" step="0.01" min="1" max="200" value="{{ $court->length_meters }}">
-                            </label>
-                            <label class="field-group" for="court-{{ $court->id }}-width">
-                                <span>Ширина игровой зоны, м</span>
-                                <input id="court-{{ $court->id }}-width" type="number" name="width_meters" step="0.01" min="1" max="200" value="{{ $court->width_meters }}">
-                            </label>
-                            <label class="field-group" for="court-{{ $court->id }}-environment">
-                                <span>Тип зала</span>
-                                <span class="select-control">
-                                    <select id="court-{{ $court->id }}-environment" name="environment">
-                                    <option value="">Не указано</option>
-                                    @foreach($courtEnvironments as $environment)
-                                        <option value="{{ $environment->value }}" @selected($court->environment?->value === $environment->value)>{{ $environment->label() }}</option>
-                                    @endforeach
-                                </select>
-                                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                                </span>
-                            </label>
                         </div>
+                        @include('venues.partials.court-configurator-edit', ['model' => $court])
                         <div class="app-rental-pricing__grid">
                             <label class="field-group" for="court-{{ $court->id }}-short-description">
                                 <span>Краткое описание</span>
@@ -124,7 +78,6 @@
                                 <textarea id="court-{{ $court->id }}-full-description" name="full_description" rows="6" maxlength="10000" placeholder="Наследовать описание площадки">{{ $court->full_description }}</textarea>
                             </label>
                         </div>
-                        @include('venues.partials.court-amenities', ['court' => $court, 'courtAmenities' => $courtAmenities])
                         <label class="check-label">
                             <input type="hidden" name="allows_whole" value="0">
                             <input type="checkbox" name="allows_whole" value="1" @checked($court->allows_whole)>

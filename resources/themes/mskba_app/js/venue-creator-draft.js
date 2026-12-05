@@ -12,7 +12,7 @@ export function makeVenueDraft(formData, path, now = Date.now()) {
         if (name === 'photo' && typeof value !== 'string') {
             if (value.size > 10 * 1024 * 1024) throw new Error('Фото должно быть не больше 10 МБ.');
             if (value.size > 0) photo = value;
-        } else if (/^initial_courts\[\d+\]\[banner_image\]$/.test(name) && typeof value !== 'string') {
+        } else if (/^initial_courts\[\d+\]\[(?:banner_image|center_logo_image)\]$/.test(name) && typeof value !== 'string') {
             if(value.size>5*1024*1024)throw new Error('Изображение баннера должно быть не больше 5 МБ.');
             if(value.size>0)bannerFiles.push([name,value]);
         } else if (typeof value === 'string') {

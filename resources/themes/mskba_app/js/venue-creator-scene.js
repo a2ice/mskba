@@ -123,6 +123,34 @@ export function mountCourtScene(root, readConfig, isPinned) {
   addBox(model,L+1.6,.13,W+1.6,0,-.16,0,rim);
   addBox(model,L+.5,.12,W+.5,0,-.06,0,floor);
   if(!half&&marking==="good"&&cfg.centerFill)disk(model,0,0,Math.min(1.8,W*.175),center);
+  const logo=cfg.centerLogo;
+  if(logo){
+   const diameter=Math.min(Math.min(L,W),Math.max(.1,logo.diameter));
+   const span=Math.min(Math.min(L,W),diameter*Math.max(1,logo.overflow?logo.scale:1)*Math.SQRT2);
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+   const ctx=canvas.getContext('2d');
+   if(ctx){
+    const c=512,r=diameter/span*c;
+    if(logo.backgroundMode==='solid'){ctx.fillStyle=logo.background;ctx.beginPath();ctx.arc(c,c,r,0,Math.PI*2);ctx.fill();}
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    bannerTextures.add(texture);
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005}));
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.name='court-center-logo';model.add(mesh);
+    if(logo.url){
+     const img=new Image();
+     img.onload=()=>{
+      if(!bannerTextures.has(texture))return;
+      ctx.save();
+      if(!logo.overflow){ctx.beginPath();ctx.arc(c,c,r,0,Math.PI*2);ctx.clip();}
+      ctx.translate(c,c);ctx.rotate(logo.rotation*Math.PI/180);
+      const size=r*2*logo.scale,fit=size/Math.max(img.naturalWidth,img.naturalHeight);
+      const w=img.naturalWidth*fit,h=img.naturalHeight*fit;
+      ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore();texture.needsUpdate=true;request();
+     };
+     img.src=logo.url;
+    }
+   }
+  }
   const x=L/2,z=W/2, keyD=Math.min(5.8,L*.42), keyW=Math.min(4.9,W*.48);
   for(const side of (half?[-1]:[-1,1])){
    const edge=side*x, inside=-side;

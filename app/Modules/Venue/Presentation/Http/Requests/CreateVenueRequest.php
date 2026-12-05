@@ -44,6 +44,7 @@ class CreateVenueRequest extends FormRequest
             'initial_courts.*.surface_type' => ['nullable', Rule::enum(VenueSurfaceTypeEnum::class)],
             ...VenueCourtVisualConfiguration::rules('initial_courts.*.'),
             'initial_courts.*.banner_image' => ['nullable', 'required_if:initial_courts.*.visual_settings.banner.mode,image', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
+            'initial_courts.*.center_logo_image' => ['nullable', 'required_if:initial_courts.*.visual_settings.center_logo.enabled,1,true', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
             'initial_courts.*.amenity_ids' => ['nullable', 'array'],
             'initial_courts.*.amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],
             'amenity_ids' => ['nullable', 'array'],

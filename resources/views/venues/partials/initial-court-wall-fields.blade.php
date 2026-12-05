@@ -62,7 +62,7 @@
         <label class="venue-r5-color" data-banner-solid>Цвет фона<input type="color" name="{{ $prefix }}[banner][background_color]" value="{{ $banner['background_color'] ?? '#ffffff' }}"></label>
         <label class="venue-r5-color" data-banner-text>Текст<input type="color" name="{{ $prefix }}[banner][text_color]" value="{{ $banner['text_color'] ?? '#18212b' }}"></label>
         <label class="venue-r5-wide" data-banner-image>Изображение
-            <input type="file" data-banner-file name="initial_courts[{{ $index }}][banner_image]" accept="image/jpeg,image/png,image/webp">
+            <input type="file" data-banner-file data-existing-url="{{ isset($mediaUrls) ? ($mediaUrls->get('court_banner')?->publicUrl() ?? '') : '' }}" name="initial_courts[{{ $index }}][banner_image]" accept="image/jpeg,image/png,image/webp">
             <small>JPEG, PNG или WebP, до 5 МБ. Для надписи или граффити без фона используйте PNG/WebP с прозрачностью.</small>
         </label>
         <p class="venue-r5-wide" data-banner-enabled>Баннер расположен по центру свободной части выбранной стены, ниже окон.</p>

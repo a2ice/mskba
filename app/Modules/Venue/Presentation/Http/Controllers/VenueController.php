@@ -519,6 +519,24 @@ class VenueController extends Controller
                 $bannerWarnings[] = 'Не удалось сохранить изображение баннера зала «'.$court->name.'».';
             }
         }
+        foreach (array_values($request->validated('initial_courts', [])) as $index => $row) {
+            $court = $createdCourts->get($index);
+            if ($court === null || ! ($court->visual_settings['center_logo']['enabled'] ?? false)) {
+                continue;
+            }
+            try {
+                $file = $row['center_logo_image'] ?? null;
+                if (! $file instanceof \Illuminate\Http\UploadedFile) {
+                    throw new \RuntimeException('Изображение логотипа не получено.');
+                }
+                app(\App\Modules\Venue\Application\Services\VenueCourtBannerManager::class)->storeNew(
+                    $court, $file->get(), \App\Modules\Venue\Application\Services\VenueCourtBannerManager::LOGO_COLLECTION,
+                );
+            } catch (\Throwable $exception) {
+                report($exception);
+                $bannerWarnings[] = 'Не удалось сохранить логотип зала «'.$court->name.'».';
+            }
+        }
         if ($request->hasFile('photo')) {
             try {
                 $contents = $request->file('photo')->get();

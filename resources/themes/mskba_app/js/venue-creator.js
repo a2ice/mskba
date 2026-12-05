@@ -3,12 +3,13 @@ import { resolveVenueR5Dock } from './venue-creator-scroll.js';
 import { saveVenueDraft, loadVenueDraft, clearVenueDraft, hasVenueDraft, draftCourtIndices, remapVenueFields } from './venue-creator-draft.js';
 
 function mountVenueCreator(root) {
-    const form = root.querySelector('[data-venue-wizard]');
+    const editing=root.hasAttribute('data-court-editor');
+    const form = editing?root:root.querySelector('[data-venue-wizard]');
     if (!form) return;
     const studio = form.hasAttribute('data-venue-studio');
     const panels = [...form.querySelectorAll('[data-wizard-step]')];
     const nav = form.querySelector('[data-wizard-nav]');
-    const tabs = [...nav.querySelectorAll('[data-wizard-go]')];
+    const tabs = [...(nav?.querySelectorAll('[data-wizard-go]')||[])];
     const back = form.querySelector('[data-wizard-back]');
     const next = form.querySelector('[data-wizard-next]');
     const submit = form.querySelector('[data-venue-submit]');
@@ -63,7 +64,8 @@ function mountVenueCreator(root) {
     }));
     function bannerUrl(input) {
         const file=input?.files?.[0];
-        if(!file || file.size>5*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) return '';
+        if(!file)return input?.dataset.existingUrl||'';
+        if(file.size>5*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) return '';
         const previous=bannerUrls.get(input);
         if(previous?.file===file)return previous.url;
         if(previous)URL.revokeObjectURL(previous.url);
@@ -89,6 +91,14 @@ function mountVenueCreator(root) {
             height:Number(read('height_meters',1)),text:read('text',''),
             backgroundMode:read('background_mode','solid'),background:read('background_color','#ffffff'),textColor:read('text_color','#18212b'),
             url:mode==='image'?bannerUrl(entry.querySelector('[data-banner-file]')):''};
+    }
+    function logoConfig(entry,factor){
+        if(!entry.querySelector('[data-logo-enabled]')?.checked)return null;
+        const read=(key,fallback)=>nestedValue(entry,'[center_logo]['+key+']',fallback);
+        return {diameter:Number(read('circle_size',3.6))*factor,scale:Number(read('logo_scale',100))/100,
+            rotation:Number(read('rotation_deg',0)),backgroundMode:read('background_mode','transparent'),
+            background:read('background_color','#ffffff'),overflow:!!entry.querySelector('input[type=checkbox][name$="[center_logo][allow_overflow]"]')?.checked,
+            url:bannerUrl(entry.querySelector('[data-logo-file]'))};
     }
     if(studio) root.addEventListener('venue-creator:inspect',e=>{if(typeof e.detail==='function')e.detail(scene?.inspect());});
     const geometrySignature = cfg => JSON.stringify(Object.fromEntries(Object.entries(cfg).filter(([key])=>!colorKeys.includes(key))));
@@ -121,6 +131,23 @@ function mountVenueCreator(root) {
             const percent=wall.querySelector('input[type=range]');
             wall.querySelector('[data-wall-percent]').textContent=percent.value+'%';
         }
+        const logoEnabled=!!entry.querySelector('[data-logo-enabled]')?.checked;
+        conditional('[data-logo-option]',logoEnabled);
+        conditional('[data-logo-solid]',logoEnabled&&nestedValue(entry,'[center_logo][background_mode]','transparent')==='solid');
+        const logoFile=entry.querySelector('[data-logo-file]');
+        if(logoFile){
+            logoFile.required=logoEnabled&&!logoFile.dataset.existingUrl&&(!editing||form.querySelector('[name=save_visual_configuration]').checked);
+            const file=logoFile.files?.[0];
+            logoFile.setCustomValidity(file&&file.size>5*1024*1024?'Размер логотипа не должен превышать 5 МБ.':
+                file&&!['image/jpeg','image/png','image/webp'].includes(file.type)?'Выберите PNG, WebP или JPEG.':'');
+        }
+        const diameter=entry.querySelector('input[name$="[center_logo][circle_size]"]');
+        const scale=Number(nestedValue(entry,'[center_logo][logo_scale]',100))/100;
+        const overflow=entry.querySelector('input[type=checkbox][name$="[center_logo][allow_overflow]"]')?.checked;
+        const dim=dimensions(entry);
+        if(diameter)diameter.setCustomValidity(logoEnabled&&dim.valid&&Number(diameter.value)*(overflow?Math.max(1,scale):1)>Math.min(dim.L,dim.W)?'Размер логотипа превышает размеры игровой зоны.':'');
+        const angle=entry.querySelector('[data-logo-angle]');
+        if(angle)angle.textContent=nestedValue(entry,'[center_logo][rotation_deg]',0);
         const bannerMode=entry.querySelector('[data-banner-mode]')?.value||'none';
         conditional('[data-banner-enabled]',indoor&&bannerMode!=='none');
         conditional('[data-banner-text]',indoor&&bannerMode==='text');
@@ -130,7 +157,7 @@ function mountVenueCreator(root) {
         const image=banner?.querySelector('[data-banner-file]');
         const text=banner?.querySelector('input[name$="[text]"]');
         if(image){
-            image.required=indoor&&bannerMode==='image';
+            image.required=indoor&&bannerMode==='image'&&!image.dataset.existingUrl&&(!editing||form.querySelector('[name=save_visual_configuration]').checked);
             const file=image.files?.[0];
             image.setCustomValidity(file&&file.size>5*1024*1024?'Размер изображения не должен превышать 5 МБ.':
                 file&&!['image/jpeg','image/png','image/webp'].includes(file.type)?'Выберите JPEG, PNG или WebP.':'');
@@ -150,6 +177,13 @@ function mountVenueCreator(root) {
         if(bh){
             bh.required=indoor&&bannerMode!=='none';
             bh.setCustomValidity(height&&Number(bh.value)>height?'Высота баннера превышает свободную высоту стены.':'');
+        }
+        if(editing){
+            for(const label of entry.querySelectorAll('[data-applicability]')){
+                const valid=['all',courtField('environment',entry)?.value].includes(label.dataset.applicability);
+                label.hidden=!valid;
+                label.querySelector('input').disabled=!valid;
+            }
         }
         const disabled = {line_color:marking==='none',key_fill:marking==='none',
             key_color:marking==='none'||!visualFlag('key_fill',entry),
@@ -178,7 +212,7 @@ function mountVenueCreator(root) {
         const indoor = courtField('environment',entry)?.value==='indoor';
         const surface = courtField('surface_type',entry)?.value || 'other';
         const marking = courtField('marking_condition',entry)?.value || 'good';
-        return {half,L,W,known:d.known,valid:true,indoor,surface,marking,
+        return {half,L,W,known:d.known,valid:true,indoor,surface,marking,centerLogo:logoConfig(entry,factor),
             ceiling:indoor?(Number(courtField('ceiling_height_meters',entry)?.value)||7.5):7.5,
             surfaceColor:visualValue('surface_color',entry,surfaceTints[surface]||'#bdbdbd'),
             lineColor:visualValue('line_color',entry,'#ffffff'),keyColor:visualValue('key_color',entry,'#a96a42'),
@@ -259,6 +293,40 @@ function mountVenueCreator(root) {
         for(let host=field?.closest('details');host;host=host.parentElement?.closest('details'))host.open=true;
     }
 
+    if(editing){
+        root.classList.add('is-enhanced');
+        const entry=active();
+        const saveVisual=form.querySelector('[name=save_visual_configuration]');
+        function update(e){
+            if(e?.target?.matches('[data-court-dimensions]'))syncDimensions(entry,true);
+            if(e?.target?.name?.includes('[visual_settings]')||e?.target?.matches('[data-logo-file],[data-banner-file],[name$="[ceiling_height_meters]"],[name$="[marking_condition]"]'))saveVisual.checked=true;
+            if(e?.target?.name?.endsWith('[surface_type]')){
+                const field=visualField('surface_color',entry);
+                if(field)field.value=surfaceTints[e.target.value]||'#bdbdbd';
+            }
+            entry.querySelector('[data-court-caption]').textContent=value(courtField('name',entry));
+            syncVisual(entry);updatePreview();
+        }
+        syncDimensions(entry);update();
+        form.addEventListener('change',update);
+        form.addEventListener('input',update);
+        form.addEventListener('invalid',e=>revealField(e.target),true);
+        expandButton.addEventListener('click',()=>{
+            expanded=!expanded;sticky.classList.toggle('is-expanded',expanded);
+            stage.classList.toggle('is-expanded',expanded);
+            expandButton.setAttribute('aria-expanded',String(expanded));
+            expandButton.textContent=expanded?'×':'⛶';scene?.request();
+        });
+        window.addEventListener('keydown',e=>{if(e.key==='Escape'&&expanded)expandButton.click();});
+        cameraAngle.addEventListener('input',()=>scene?.setView(Number(cameraAngle.value)));
+        cameraAuto.addEventListener('change',()=>scene?.request());
+        import('./venue-creator-scene.js').then(({mountCourtScene})=>{
+            scene=mountCourtScene(root,config,()=>cameraAuto.checked);
+            lastGeometry=geometrySignature(config());scene?.setView(Number(cameraAngle.value));
+            if(scene)placeholder.hidden=true;
+        }).catch(()=>{root.querySelector('[data-scene-status]').textContent='3D недоступно.';});
+        return;
+    }
     const format = (label,text) => {const div=document.createElement('div');const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text||'Не указано';div.append(dt,dd);return div;};
     function review() {
         const host=form.querySelector('[data-wizard-review]'); host.replaceChildren();
@@ -436,7 +504,7 @@ function mountVenueCreator(root) {
                 const oldIndex=/^initial_courts\[(\d+)\]/.exec(name)?.[1];
                 const liveIndex=rows()[indices.indexOf(oldIndex)]?.dataset.index;
                 if(liveIndex===undefined)continue;
-                const input=get('initial_courts['+liveIndex+'][banner_image]');
+                const input=get('initial_courts['+liveIndex+']['+ (name.endsWith('[center_logo_image]')?'center_logo_image':'banner_image') +']');
                 if(input&&file instanceof File){
                     const transfer=new DataTransfer();
                     transfer.items.add(file);input.files=transfer.files;

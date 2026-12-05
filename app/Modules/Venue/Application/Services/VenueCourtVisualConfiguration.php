@@ -20,7 +20,7 @@ final class VenueCourtVisualConfiguration
 
     public static function rules(string $prefix = ''): array
     {
-        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner'];
+        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo'];
         $rules = [
             $prefix.'ceiling_height_meters' => ['nullable', 'numeric', 'between:2,30'],
             $prefix.'marking_condition' => ['nullable', Rule::enum(VenueMarkingConditionEnum::class)],
@@ -58,6 +58,16 @@ final class VenueCourtVisualConfiguration
         $rules[$banner.'.background_mode'] = ['nullable', Rule::in(['solid', 'transparent'])];
         $rules[$banner.'.background_color'] = ['nullable', 'required_if:'.$banner.'.background_mode,solid', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
         $rules[$banner.'.text_color'] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
+
+        $logo = $prefix.'visual_settings.center_logo';
+        $rules[$logo] = ['nullable', 'array:enabled,background_mode,background_color,circle_size,logo_scale,rotation_deg,allow_overflow'];
+        $rules[$logo.'.enabled'] = ['required_with:'.$logo, 'boolean'];
+        $rules[$logo.'.background_mode'] = ['required_if:'.$logo.'.enabled,1', Rule::in(['solid', 'transparent'])];
+        $rules[$logo.'.background_color'] = ['nullable', 'required_if:'.$logo.'.background_mode,solid', 'string', 'regex:/\\A#[0-9a-fA-F]{6}\\z/'];
+        $rules[$logo.'.circle_size'] = ['required_if:'.$logo.'.enabled,1', 'numeric', 'between:0.5,20'];
+        $rules[$logo.'.logo_scale'] = ['required_if:'.$logo.'.enabled,1', 'integer', 'between:25,300'];
+        $rules[$logo.'.rotation_deg'] = ['required_if:'.$logo.'.enabled,1', 'integer', 'between:-180,180'];
+        $rules[$logo.'.allow_overflow'] = ['required_if:'.$logo.'.enabled,1', 'boolean'];
 
         return $rules;
     }
@@ -149,6 +159,31 @@ final class VenueCourtVisualConfiguration
                     'text' => trim($banner['text']),
                     'text_color' => strtolower($banner['text_color']),
                 ];
+            }
+        }
+
+        $logo = $visual['center_logo'] ?? null;
+        if (! is_array($logo) || ! ($logo['enabled'] ?? false)) {
+            unset($visual['center_logo']);
+        } else {
+            // Validate against known physical dimensions. Preview-only dimensions are not persisted.
+            $diameter = (float) $logo['circle_size'];
+            $footprint = $diameter * (($logo['allow_overflow'] ?? false) ? max(1, (int) $logo['logo_scale'] / 100) : 1);
+            foreach (['length_meters', 'width_meters'] as $dimension) {
+                if (isset($row[$dimension]) && $footprint > (float) $row[$dimension]) {
+                    throw ValidationException::withMessages([$prefix.'visual_settings.center_logo.circle_size' => 'Размер логотипа превышает размеры игровой зоны.']);
+                }
+            }
+            $visual['center_logo'] = [
+                'enabled' => true,
+                'background_mode' => $logo['background_mode'],
+                'circle_size' => $diameter,
+                'logo_scale' => (int) $logo['logo_scale'],
+                'rotation_deg' => (int) $logo['rotation_deg'],
+                'allow_overflow' => (bool) $logo['allow_overflow'],
+            ];
+            if ($logo['background_mode'] === 'solid') {
+                $visual['center_logo']['background_color'] = strtolower($logo['background_color']);
             }
         }
 

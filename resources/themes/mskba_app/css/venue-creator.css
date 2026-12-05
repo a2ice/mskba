@@ -273,3 +273,22 @@
 .venue-landing .venue-r5-wall input[type=range]{width:100%;min-height:26px;padding:0;accent-color:var(--accent);border:0;background:transparent}
 .venue-r5-wall output{color:var(--accent);font-weight:650}
 .venue-r5-wall input[type=file]{width:100%;max-width:100%;min-width:0}
+
+/* Shared editor inside the account court page, not the public creation wizard. */
+.venue-landing.venue-r56-edit{padding:0;max-width:none;min-width:0;width:100%}
+.venue-r56-edit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:14px}
+.venue-r56-edit-fields{min-width:0}
+.venue-r56-edit .venue-r5-preview{position:sticky;top:calc(var(--app-sticky-offset,44px) + 12px);height:460px}
+.venue-r56-edit .venue-r5-preview-anchor{position:relative}
+.venue-landing.venue-r56-edit.is-enhanced .venue-r5-stage{position:absolute;inset:0;width:100%;height:100%;z-index:4}
+.venue-landing.venue-r56-edit .venue-r5-stage canvas{pointer-events:auto}
+.venue-r56-edit .venue-court-entry{min-width:0;border:1px solid var(--line)}
+.venue-r56-edit .venue-r5-fields input:not([type=checkbox]):not([type=radio]):not([type=color]),.venue-r56-edit .venue-r5-fields select{min-width:0;width:100%}
+.venue-r56-edit .venue-r5-preview.is-expanded{position:fixed;inset:20px;z-index:31;height:auto}
+.venue-r56-edit .venue-r5-camera{gap:8px;flex-wrap:wrap}
+@media(max-width:1199px){.venue-r56-edit-grid{grid-template-columns:1fr}.venue-r56-edit .venue-r5-preview{position:relative;top:auto;height:clamp(240px,40dvh,400px)}}
+
+.venue-r56-edit .venue-r5-grid>.venue-wizard__segments{grid-column:1/-1}
+.venue-r56-edit .venue-r5-fields label input[type=text],.venue-r56-edit .venue-r5-fields label input[type=number],.venue-r56-edit .venue-r5-fields label select{min-height:44px}
+.venue-r56-edit .venue-r5-fields .venue-r5-color input[type=color]{width:32px}
+.venue-r56-edit .venue-r5-preview.is-expanded .venue-r5-camera{flex-wrap:nowrap}

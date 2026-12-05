@@ -42,6 +42,8 @@ return [
                 'resources/views/venues/partials/initial-court-row.blade.php',
                 'resources/views/venues/partials/initial-court-visual-fields.blade.php',
                 'resources/views/venues/partials/initial-court-wall-fields.blade.php',
+                'resources/views/venues/partials/initial-court-logo-fields.blade.php',
+                'resources/views/venues/partials/court-configurator-preview.blade.php',
                 'resources/views/venues/partials/initial-court-shared-amenities.blade.php',
                 'resources/themes/mskba_app/css/venue-creator.css',
                 'resources/themes/mskba_app/js/venue-creator.js',

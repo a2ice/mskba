@@ -661,6 +661,39 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertArrayNotHasKey('banner_image', $hall->visual_settings);
     }
 
+    public function test_create_r56_center_logo_and_separate_media(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $logo = ['enabled' => 1, 'background_mode' => 'solid', 'background_color' => '#ABCDEF',
+            'circle_size' => 3.6, 'logo_scale' => 180, 'rotation_deg' => -45, 'allow_overflow' => 1];
+        $payload = [
+            'name' => 'Зал r5.6',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Корт', 'environment' => 'outdoor'],
+                ['name' => 'Зал', 'environment' => 'indoor', 'length_meters' => 28, 'width_meters' => 15,
+                    'visual_settings' => ['center_logo' => $logo]],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors(['initial_courts.1.center_logo_image']);
+        $payload['initial_courts'][1]['center_logo_image'] = \Illuminate\Http\UploadedFile::fake()->image('logo.png', 120, 60);
+        $this->actingAs($user)->post(route('venues.store'), $payload, ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('warning', null);
+        $venue = Venue::query()->where('name', 'Зал r5.6')->sole();
+        $hall = $venue->courts()->where('name', 'Зал')->sole();
+        $this->assertSame('#abcdef', $hall->visual_settings['center_logo']['background_color']);
+        $this->assertSame(180, $hall->visual_settings['center_logo']['logo_scale']);
+        $this->assertSame(-45, $hall->visual_settings['center_logo']['rotation_deg']);
+        $this->assertTrue($hall->visual_settings['center_logo']['allow_overflow']);
+        $media = $hall->media()->where('collection', 'court_center_logo')->sole();
+        $this->assertSame('image/webp', $media->mime);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($media->path);
+        $this->assertCount(0, $venue->courts()->where('name', 'Корт')->sole()->media);
+    }
+
     public function test_create_r54_transparent_text_and_image_banners(): void
     {
         \Illuminate\Support\Facades\Storage::fake('public');
