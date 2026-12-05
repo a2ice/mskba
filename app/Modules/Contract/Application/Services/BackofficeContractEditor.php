@@ -42,6 +42,107 @@ final class BackofficeContractEditor
             && $manager->allows($user, Permission::BACKOFFICE_CONTRACT_MANAGE);
     }
 
+    public function canCreate(): bool
+    {
+        $user = auth('web')->user()?->canonical();
+
+        return $this->canManage() && $user !== null && $user->isConfirmed()
+            && ! $user->isBlocked() && ! $user->trashed()
+            && $user->hasSystemRole(\App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN);
+    }
+
+    /** @return array<string, string> */
+    public function creationScopes(): array
+    {
+        $manager = app(EntityContractManager::class);
+
+        return collect(Scope::cases())->filter(fn (Scope $scope): bool =>
+            $scope->modelClass() !== null && $manager->allPermissions($scope) !== [])
+            ->mapWithKeys(fn (Scope $scope): array => [$scope->value => $scope->label()])->all();
+    }
+
+    /** @return array<string, string> */
+    public function scopePermissionOptions(?Scope $scope): array
+    {
+        if ($scope === null) return [];
+
+        return collect(app(EntityContractManager::class)->permissionCatalog($scope))
+            ->mapWithKeys(static fn (\BackedEnum $p): array => [$p->value => $p->label()])->all();
+    }
+
+    public function create(array $input): Contract
+    {
+        abort_unless($this->canCreate(), 403);
+        $data = Validator::make($input, [
+            'scope_type' => ['required', Rule::in(array_keys($this->creationScopes()))],
+            'scope_id' => ['required', 'integer', 'min:1'],
+            'user_id' => ['required', 'integer', 'min:1'],
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'expires_at' => ['nullable', 'date', 'after:now'],
+            'permissions' => ['required', 'array', 'min:1'],
+            'permissions.*' => ['required', 'string', 'distinct'],
+            'change_reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ])->validate();
+
+        return DB::transaction(function () use ($data): Contract {
+            $scope = Scope::from($data['scope_type']);
+            $model = $scope->modelClass();
+            $entity = $model::query()->whereKey($data['scope_id'])->lockForUpdate()->firstOrFail();
+            $target = User::query()->findOrFail($data['user_id'])->canonical();
+            $issuer = auth('web')->user()->canonical();
+            $participant = null;
+            if ($scope === Scope::EVENT) {
+                $participant = $entity->participants()->whereIn('user_id', $target->identityIds())
+                    ->where('status', \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED->value)
+                    ->where('confirmation_version', $entity->participation_confirmation_version)
+                    ->lockForUpdate()->first();
+                if ($participant === null
+                    || $participant->role === \App\Modules\Event\Domain\Enums\EventParticipantRoleEnum::ORGANIZER
+                    || in_array($participant->responsibility_status, [
+                        \App\Modules\Event\Domain\Enums\EventResponsibilityStatusEnum::PENDING,
+                        \App\Modules\Event\Domain\Enums\EventResponsibilityStatusEnum::ACCEPTED,
+                    ], true)) {
+                    throw ValidationException::withMessages(['user_id' => 'Выберите участника мероприятия без действующего назначения.']);
+                }
+            }
+
+            $membership = app(EntityContractManager::class)->invite(
+                $scope, (int) $entity->getKey(), $issuer, $target, $data['name'],
+                $data['permissions'], $data['expires_at'] ?? null, $data['notes'] ?? null,
+                administrative: true,
+            );
+            if ($participant !== null) {
+                $participant->update([
+                    'responsibility_requested_by_user_id' => $issuer->id,
+                    'responsibility_requested_at' => now(),
+                    'responsibility_responded_at' => null,
+                ]);
+                app(EventContractResponsibilityService::class)->linkParticipant($participant, $membership);
+            }
+            $contract = $membership->contract;
+            DB::table('contract_change_logs')->insert([
+                'contract_id' => $contract->id,
+                'changed_by_user_id' => $issuer->id,
+                'action' => 'created',
+                'reason' => trim($data['change_reason']),
+                'before' => json_encode([]),
+                'after' => json_encode([
+                    'scope_type' => $scope->value,
+                    'scope_id' => $entity->getKey(),
+                    'user_id' => $target->id,
+                    'name' => $contract->name,
+                    'permissions' => $data['permissions'],
+                    'expires_at' => $contract->expires_at?->toIso8601String(),
+                    'invitation_status' => 'pending',
+                ], JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+            ]);
+
+            return $contract;
+        });
+    }
+
     public function isOwnerContract(Contract $contract): bool
     {
         return in_array($contract->membership?->access_level, ['owner', 'primary_manager'], true);
@@ -63,9 +164,7 @@ final class BackofficeContractEditor
         $member = $contract->membership;
         if ($member === null) return [];
 
-        return collect(app(EntityContractManager::class)->permissionCatalog($member->scope_type))
-            ->mapWithKeys(static fn (\BackedEnum $p): array => [$p->value => $p->label()])
-            ->all();
+        return $this->scopePermissionOptions($member->scope_type);
     }
 
     public function update(Contract $record, array $input): Contract
