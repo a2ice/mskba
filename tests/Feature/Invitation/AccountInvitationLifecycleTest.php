@@ -6,6 +6,8 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\AccountInvitationManager;
+use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationInteractionStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -34,6 +36,51 @@ final class AccountInvitationLifecycleTest extends TestCase
         );
 
         return [$issuer, $invitation];
+    }
+
+    public function test_interaction_does_not_change_recipient_decision_or_complete_invitation(): void
+    {
+        [, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $this->assertSame(InvitationDecisionStatusEnum::PENDING, $invitation->decisionStatus());
+        $this->assertSame(InvitationInteractionStatusEnum::SENT, $invitation->interactionStatus());
+
+        $manager->seen($invitation);
+        $invitation->refresh();
+        $this->assertSame(InvitationInteractionStatusEnum::VIEWED, $invitation->interactionStatus());
+        $this->assertTrue($manager->markInterested($invitation));
+        $invitation->refresh();
+        $this->assertSame(InvitationInteractionStatusEnum::INTERESTED, $invitation->interactionStatus());
+        $this->assertSame(InvitationDecisionStatusEnum::PENDING, $invitation->decisionStatus());
+        $this->assertNull($invitation->accepted_user_id);
+        $this->assertNull($invitation->contact_verified_at);
+        $this->assertNull($invitation->completed_at);
+
+        $manager->accept($invitation, User::factory()->create());
+        $this->travel(8)->days();
+        $invitation->refresh();
+        $this->assertSame(InvitationDecisionStatusEnum::ACCEPTED, $invitation->decisionStatus());
+        $this->assertSame(InvitationInteractionStatusEnum::INTERESTED, $invitation->interactionStatus());
+        $this->assertSame('pending', $invitation->effectiveStatus());
+        $this->assertSame('awaiting_ownership', $invitation->progress);
+        $this->assertNull($invitation->completed_at);
+    }
+
+    public function test_revocation_and_expiry_are_distinct_from_interaction(): void
+    {
+        [$issuer, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $manager->seen($invitation);
+        $this->travel(8)->days();
+        $invitation->refresh();
+        $this->assertSame(InvitationDecisionStatusEnum::EXPIRED, $invitation->decisionStatus());
+        $this->assertSame(InvitationInteractionStatusEnum::VIEWED, $invitation->interactionStatus());
+
+        $manager->revoke($invitation, $issuer);
+        $invitation->refresh();
+        $this->assertSame(InvitationDecisionStatusEnum::REVOKED, $invitation->decisionStatus());
+        $this->assertSame(InvitationInteractionStatusEnum::VIEWED, $invitation->interactionStatus());
+        $this->assertNull($invitation->accepted_user_id);
     }
 
     public function test_accepted_invitation_is_not_manageable_while_ownership_is_pending(): void

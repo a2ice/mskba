@@ -4,6 +4,8 @@ namespace App\Modules\Invitation\Domain\Models;
 
 use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationInteractionStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,17 +96,39 @@ class AccountInvitation extends Model
         return $restored ? 'Восстановлено' : 'Активно';
     }
 
-    public function invitationStatusLabel(): string
+    /**
+     * Recipient response, independent of delivery and domain completion.
+     * Acceptance of a legacy invitation remains valid after link expiry.
+     */
+    public function decisionStatus(): InvitationDecisionStatusEnum
     {
         return match (true) {
-            $this->accepted_user_id !== null => 'Принято',
-            $this->status === 'revoked' => 'Аннулировано',
-            $this->isExpired() => 'Просрочено',
-            $this->interested_at !== null => 'Заинтересован',
-            $this->viewed_at !== null => 'Просмотрено',
-            $this->sent_at !== null => 'Отправлено',
-            default => 'Создано',
+            $this->accepted_user_id !== null => InvitationDecisionStatusEnum::ACCEPTED,
+            $this->status === 'revoked' => InvitationDecisionStatusEnum::REVOKED,
+            $this->status === 'declined' => InvitationDecisionStatusEnum::DECLINED,
+            $this->isExpired() => InvitationDecisionStatusEnum::EXPIRED,
+            default => InvitationDecisionStatusEnum::PENDING,
         };
+    }
+
+    /** Technical interaction is not a recipient response or proof of identity. */
+    public function interactionStatus(): InvitationInteractionStatusEnum
+    {
+        return match (true) {
+            $this->interested_at !== null => InvitationInteractionStatusEnum::INTERESTED,
+            $this->viewed_at !== null => InvitationInteractionStatusEnum::VIEWED,
+            $this->sent_at !== null => InvitationInteractionStatusEnum::SENT,
+            default => InvitationInteractionStatusEnum::CREATED,
+        };
+    }
+
+    public function invitationStatusLabel(): string
+    {
+        $decision = $this->decisionStatus();
+
+        return $decision === InvitationDecisionStatusEnum::PENDING
+            ? $this->interactionStatus()->label()
+            : $decision->label();
     }
 
     public function statusLabel(): string
