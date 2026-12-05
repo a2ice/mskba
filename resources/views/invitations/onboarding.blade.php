@@ -65,12 +65,21 @@
                     <form method="POST" action="{{ $link('account-invitations.resume') }}" @if($autoResume ?? false) data-invitation-auto-resume @endif>
                         @csrf
                         <input type="hidden" name="invitation_id" value="{{ $invitation->public_id }}">
+                        <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
                         <button class="button primary" type="submit">Продолжить</button>
                     </form>
                 @else
                     <h2>Завершите подтверждение аккаунта</h2>
-                    <p>Email уже подтверждён. После подтверждения основных данных профиля вернитесь по ссылке приглашения, чтобы завершить назначение роли.</p>
-                    <p><a class="button primary" href="{{ $link('account.confirmation') }}">Подтвердить профиль</a></p>
+                    <p>После выполнения необходимых условий аккаунта вы вернётесь к приглашению для завершения назначения роли.</p>
+                    @if($previewMode)
+                        <p><a class="button primary" href="{{ $link('account.confirmation') }}">Подтвердить профиль</a></p>
+                    @else
+                        <form method="POST" action="{{ $link('account-invitations.confirmation') }}">
+                            @csrf
+                            <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                            <button class="button primary" type="submit">Продолжить подтверждение</button>
+                        </form>
+                    @endif
                 @endif
             @elseif(!$previewMode && ($intent ?? null) === 'decline')
                 <h2>Подтвердите отказ</h2>
@@ -85,8 +94,12 @@
                     <p><a class="button primary" href="{{ $link('login', ['redirect_to' => $link('account-invitations.continue')]) }}">Войти</a></p>
                     <p><a href="{{ $link('register', ['redirect_to' => $link('account-invitations.continue')]) }}">У меня ещё нет аккаунта</a></p>
                 @else
-                    <p>Ответ пока не отправлен. Подтвердите email приглашения в своём аккаунте.</p>
-                    <p><a class="button" href="{{ $link('account.confirmation') }}">Подтвердить аккаунт</a></p>
+                    <p>Ответ пока не отправлен. Подтвердите email приглашения в своём аккаунте. Заполнять весь профиль для отказа не нужно.</p>
+                    <form method="POST" action="{{ $link('account-invitations.confirmation') }}">
+                        @csrf
+                        <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                        <button class="button" type="submit">Подтвердить email</button>
+                    </form>
                 @endif
                 <form method="POST" action="{{ $link('account-invitations.interest') }}">
                     @csrf

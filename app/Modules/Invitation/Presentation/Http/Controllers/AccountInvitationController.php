@@ -77,6 +77,30 @@ final class AccountInvitationController
         ]);
     }
 
+    public function confirmation(Request $request, AccountInvitationManager $manager): RedirectResponse
+    {
+        $invitation = $manager->findByToken((string) $request->session()->get('account_invitation_token', ''));
+        $intents = app(InvitationIntentSession::class);
+        $intents->assertForm($request, $invitation);
+        $user = $request->user()?->canonical();
+        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized(), 403);
+        abort_unless($invitation->status === 'pending', 410);
+
+        if ($invitation->accepted_user_id !== null) {
+            abort_unless($user->isSameIdentity((int) $invitation->accepted_user_id)
+                && $invitation->role !== 'owner' && $invitation->progress === 'awaiting_account', 403);
+            $intents->rememberConfirmation($request, $invitation, $user);
+
+            return redirect()->route($user->isConfirmed() ? 'account.contacts' : 'account.confirmation');
+        }
+
+        abort_unless(! $invitation->isExpired() && $intents->current($request, $invitation) === 'decline', 410);
+        $intents->rememberConfirmation($request, $invitation, $user);
+
+        // A refusal only requires verified recipient identity, not a full profile.
+        return redirect()->route('account.contacts');
+    }
+
     public function resume(Request $request, AccountInvitationManager $manager): RedirectResponse
     {
         $invitation = $manager->findByToken((string) $request->session()->get('account_invitation_token', ''));
@@ -88,6 +112,7 @@ final class AccountInvitationController
             && $invitation->accepted_user_id !== null
             && $user->isSameIdentity((int) $invitation->accepted_user_id), 403);
 
+        app(InvitationIntentSession::class)->assertForm($request, $invitation, false);
         $manager->advance($invitation, $user);
 
         return redirect()->route('account-invitations.continue')

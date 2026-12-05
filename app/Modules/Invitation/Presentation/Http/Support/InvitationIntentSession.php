@@ -2,12 +2,15 @@
 
 namespace App\Modules\Invitation\Presentation\Http\Support;
 
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Application\Services\AccountInvitationManager;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use Illuminate\Http\Request;
 
 final class InvitationIntentSession
 {
     private const KEY = 'account_invitation_intent';
+    private const CONFIRMATION = 'account_invitation_confirmation';
 
     public function current(Request $request, AccountInvitation $invitation): ?string
     {
@@ -30,7 +33,57 @@ final class InvitationIntentSession
 
     public function clear(Request $request): void
     {
-        $request->session()->forget(self::KEY);
+        $request->session()->forget([self::KEY, self::CONFIRMATION]);
+    }
+
+    /** Set only on explicit continuation to account/contact confirmation. */
+    public function rememberConfirmation(Request $request, AccountInvitation $invitation, User $user): void
+    {
+        $request->session()->put(self::CONFIRMATION, [
+            'revision' => $this->formKey($invitation),
+            'user_id' => $user->canonical()->id,
+        ]);
+    }
+
+    /**
+     * Resolve only a fixed internal destination and never advance the
+     * invitation here. An unrelated account action cannot complete it.
+     */
+    public function confirmationReturn(Request $request, User $user): ?string
+    {
+        $marker = $request->session()->get(self::CONFIRMATION);
+        if (! is_array($marker)) {
+            return null;
+        }
+        $token = $request->session()->get('account_invitation_token');
+        $user = $user->canonical();
+        $invitation = is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)
+            ? AccountInvitation::query()->where('token_hash', hash('sha256', $token))->first()
+            : null;
+
+        if ($invitation === null || ! $invitation->isVenueAdministration()
+            || ($marker['revision'] ?? null) !== $this->formKey($invitation)
+            || ($marker['user_id'] ?? null) !== $user->id
+            || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
+            || $invitation->status !== 'pending'
+            || ($invitation->accepted_user_id === null && $invitation->isExpired())) {
+            $request->session()->forget(self::CONFIRMATION);
+
+            return null;
+        }
+
+        $manager = app(AccountInvitationManager::class);
+        $ready = $invitation->accepted_user_id !== null
+            ? $user->isSameIdentity((int) $invitation->accepted_user_id) && $manager->canResume($invitation, $user)
+            : $this->current($request, $invitation) === 'decline' && $manager->canRespondDecline($invitation, $user);
+
+        if (! $ready) {
+            return null;
+        }
+
+        $request->session()->forget(self::CONFIRMATION);
+
+        return route('account-invitations.continue');
     }
 
     // A non-bearer form binding, including the link revision. A stale tab
