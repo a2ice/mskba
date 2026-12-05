@@ -9,6 +9,9 @@ use App\Modules\Invitation\Domain\Enums\InvitationCategoryEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationContextKindEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationPurposeEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationRecipientModeEnum;
+use Illuminate\Database\Eloquent\Builder;
+use InvalidArgumentException;
 use App\Modules\Invitation\Domain\ValueObjects\InvitationContext;
 use App\Modules\Invitation\Domain\ValueObjects\InvitationDescriptor;
 use App\Modules\Invitation\Domain\ValueObjects\InvitationRecipient;
@@ -22,6 +25,12 @@ class AccountInvitation extends Model
 {
     protected $guarded = ['id'];
 
+    protected $attributes = [
+        'category' => 'administrative',
+        'purpose' => 'venue_representation',
+        'recipient_mode' => 'fixed_contact',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -33,15 +42,31 @@ class AccountInvitation extends Model
             'contact_verified_at' => 'datetime',
             'completed_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'accepted_at' => 'datetime',
+            'declined_at' => 'datetime',
+            'recipient_user_id' => 'integer',
+            'declined_by_user_id' => 'integer',
             'views_count' => 'integer',
             'proposed_permissions' => 'array',
         ];
     }
 
+    public function scopeVenueAdministration(Builder $query): Builder
+    {
+        return $query->where('category', 'administrative')
+            ->where('purpose', 'venue_representation')->where('recipient_mode', 'fixed_contact')
+            ->where('scope_type', 'venue')->whereIn('role', ['owner', 'staff', 'manager', 'booking_operator'])
+            ->where('contact_type', 'email')->whereNull('recipient_user_id');
+    }
+
     /** Existing persisted administrative adapter, not an unrestricted context model. */
     public function isVenueAdministration(): bool
     {
-        return $this->scope_type === 'venue'
+        return $this->category === 'administrative'
+            && $this->purpose === 'venue_representation'
+            && $this->recipient_mode === 'fixed_contact'
+            && $this->recipient_user_id === null
+            && $this->scope_type === 'venue'
             && (int) $this->scope_id > 0
             && in_array($this->role, ['owner', 'staff', 'manager', 'booking_operator'], true)
             && $this->contact_type === ContactTypeEnum::EMAIL->value
@@ -51,18 +76,30 @@ class AccountInvitation extends Model
 
     public function descriptor(): InvitationDescriptor
     {
-        if (! $this->isVenueAdministration()) {
-            throw new \LogicException('Unsupported administrative invitation record.');
-        }
+        $mode = InvitationRecipientModeEnum::from($this->recipient_mode);
+        $recipient = match ($mode) {
+            InvitationRecipientModeEnum::CANONICAL_USER => $this->recipient_user_id !== null
+                && $this->contact_type === null && $this->contact_value === null
+                ? InvitationRecipient::user($this->recipient_user_id)
+                : throw new InvalidArgumentException('Malformed user recipient.'),
+            InvitationRecipientModeEnum::FIXED_CONTACT => $this->recipient_user_id === null
+                && is_string($this->contact_type) && is_string($this->contact_value)
+                ? InvitationRecipient::contact(ContactTypeEnum::from($this->contact_type), $this->contact_value)
+                : throw new InvalidArgumentException('Malformed contact recipient.'),
+            InvitationRecipientModeEnum::OPEN_LINK => $this->recipient_user_id === null
+                && $this->contact_type === null && $this->contact_value === null
+                ? InvitationRecipient::openLink()
+                : throw new InvalidArgumentException('Malformed open-link recipient.'),
+        };
 
         return new InvitationDescriptor(
             new InvitationContext(
-                InvitationCategoryEnum::ADMINISTRATIVE,
-                InvitationContextKindEnum::VENUE,
-                (int) $this->scope_id,
-                InvitationPurposeEnum::VENUE_REPRESENTATION,
+                InvitationCategoryEnum::from($this->category),
+                InvitationContextKindEnum::from($this->scope_type),
+                $this->scope_id === null ? null : (int) $this->scope_id,
+                InvitationPurposeEnum::from($this->purpose),
             ),
-            InvitationRecipient::contact(ContactTypeEnum::EMAIL, $this->contact_value),
+            $recipient,
         );
     }
 

@@ -65,6 +65,9 @@ final class AccountInvitationManager
             $title = trim($title) ?: $this->defaultTitle($scopeId, $role);
             $this->assertNoActiveDuplicate($email, $scopeType, $scopeId, $role);
             $record = AccountInvitation::query()->create([
+                'category' => 'administrative',
+                'purpose' => 'venue_representation',
+                'recipient_mode' => 'fixed_contact',
                 'status' => 'pending',
                 'progress' => 'created',
                 'views_count' => 0,
@@ -148,6 +151,8 @@ final class AccountInvitationManager
             $record->forceFill([
                 'status' => 'pending',
                 'revoked_at' => null,
+                'declined_at' => null,
+                'declined_by_user_id' => null,
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addDays($days),
             ])->save();
@@ -165,7 +170,7 @@ final class AccountInvitationManager
 
     private function assertNoActiveDuplicate(string $email, string $scopeType, int $scopeId, string $role, ?int $exceptId = null): void
     {
-        if (AccountInvitation::query()->where('contact_value', $email)
+        if (AccountInvitation::query()->venueAdministration()->where('contact_value', $email)
             ->where('scope_type', $scopeType)->where('scope_id', $scopeId)
             ->where('role', $role)->where('status', 'pending')
             ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
@@ -292,16 +297,24 @@ final class AccountInvitationManager
                     ->where('value', $record->contact_value)
                     ->whereNotNull('verified_at')->lockForUpdate()->first() !== null, 403);
 
+            if ($record->declined_by_user_id !== null) {
+                abort_unless($user->isSameIdentity($record->declined_by_user_id), 403);
+            }
+
             if ($undo) {
                 if ($record->status === 'pending') {
                     return $record;
                 }
                 $this->assertTarget($record->scope_type, $venue->id, $record->role);
                 $this->assertNoActiveDuplicate($record->contact_value, $record->scope_type, $record->scope_id, $record->role, $record->id);
-                $record->forceFill(['status' => 'pending'])->save();
+                $record->forceFill(['status' => 'pending', 'declined_at' => null, 'declined_by_user_id' => null])->save();
                 $this->event($record, 'decline_undone', ['user_id' => $user->id]);
             } elseif ($record->status !== 'declined') {
-                $record->forceFill(['status' => 'declined'])->save();
+                $record->forceFill([
+                    'status' => 'declined',
+                    'declined_at' => now(),
+                    'declined_by_user_id' => $user->id,
+                ])->save();
                 $this->event($record, 'declined', ['user_id' => $user->id]);
             }
 
@@ -354,6 +367,8 @@ final class AccountInvitationManager
 
             if ($record->accepted_user_id === null) {
                 $record->accepted_user_id = $user->id;
+                $record->accepted_at = now();
+                $this->event($record, 'accepted', ['user_id' => $user->id]);
                 if ($registered) {
                     $record->registered_at = now();
                     $this->event($record, 'registered', ['user_id' => $user->id]);
@@ -458,7 +473,7 @@ final class AccountInvitationManager
             abort_unless($reviewer?->system_role === UserSystemRoleEnum::SUPERADMIN
                 && $this->canAuthorizeMembership($reviewer, $venue), 403);
             abort_unless($record->status === 'pending' && $record->progress === 'awaiting_authorization'
-                && $record->scope_type === 'venue' && in_array($record->role, ['staff', 'manager', 'booking_operator'], true), 409);
+                && $record->isVenueAdministration() && in_array($record->role, ['staff', 'manager', 'booking_operator'], true), 409);
 
             $user = $this->lockCanonicalUser(User::query()->find($record->accepted_user_id));
             abort_unless($user !== null && ! $reviewer->isSameIdentity($user), 403);
