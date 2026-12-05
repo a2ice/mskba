@@ -44,6 +44,7 @@ export function mountCourtScene(root, readConfig, isPinned) {
  shadow.rotation.x=-Math.PI/2; shadow.position.y=-1.85; shadow.receiveShadow=true; scene.add(shadow);
  let model=null, walls=[], frame=0, visible=true, disposed=false, animUntil=0;
  let bufferWidth=0,bufferHeight=0,bounds=null;
+ const boundsCenter=new THREE.Vector3(),cameraCenter=new THREE.Vector3();
  const mat=(color,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
  const addBox=(g,w,h,d,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); a.position.set(x,y,z); a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
  const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
@@ -80,7 +81,10 @@ export function mountCourtScene(root, readConfig, isPinned) {
   const vertical=span*Math.sin(elevation)+bounds.y*1.15;
   const cameraHeight=Math.max(vertical*1.12/visibleHeight,span*1.08/aspect);
   camera.left=-cameraHeight*aspect/2;camera.right=cameraHeight*aspect/2;
-  camera.top=cameraHeight/2;camera.bottom=-cameraHeight/2;camera.updateProjectionMatrix();
+  // Center the projected court itself, not the low OrbitControls pivot.
+  camera.updateMatrixWorld();
+  const centerY=cameraCenter.copy(boundsCenter).applyMatrix4(camera.matrixWorldInverse).y;
+  camera.top=centerY+cameraHeight/2;camera.bottom=centerY-cameraHeight/2;camera.updateProjectionMatrix();
  };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
@@ -268,7 +272,9 @@ export function mountCourtScene(root, readConfig, isPinned) {
     }
    }
   }
-  bounds=new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  const box=new THREE.Box3().setFromObject(model);
+  bounds=box.getSize(new THREE.Vector3());
+  box.getCenter(boundsCenter);
   animUntil=performance.now()+220;request();
  }
  orbit.addEventListener('change',request);

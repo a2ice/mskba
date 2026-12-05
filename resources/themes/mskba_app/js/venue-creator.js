@@ -473,7 +473,9 @@ function mountVenueCreator(root) {
     root.classList.add('is-enhanced');
     const visibleHeader=()=>studio ? (document.querySelector('[data-studio-header]')?.offsetHeight||0) : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-sticky-offset'))||0);
     function goWizard(){
-        const top=form.getBoundingClientRect().top+scrollY-visibleHeader();
+        // At the dock the primary header has scrolled away; target the remaining context bar.
+        const dockHeader=studio?visibleHeader():(document.querySelector('[data-app-context-bar]')?.offsetHeight||0);
+        const top=form.getBoundingClientRect().top+scrollY-dockHeader;
         window.scrollTo({top:Math.max(0,top),behavior:reduced.matches?'instant':'smooth'});
     }
     root.querySelector('[data-hero-cta]').addEventListener('click',goWizard);
