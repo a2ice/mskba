@@ -394,6 +394,48 @@ final class AccountInvitationWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_account_confirmation_returns_to_accepted_invitation_without_grant_on_get(): void
+    {
+        [, $venue, $invitation, $token] = $this->invite('return@example.test', 'staff');
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($user)->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->assertSame('awaiting_account', $invitation->fresh()->progress);
+
+        $key = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($invitation);
+        $this->post(route('account-invitations.confirmation'), ['invitation_form_key' => $key])
+            ->assertRedirect(route('account.confirmation'));
+
+        $this->post(route('account.confirmation.complete'), [
+            'first_name' => 'Иван', 'last_name' => 'Сотрудник',
+            'birth_date' => '1990-01-01', 'gender' => 'male',
+        ])->assertRedirect(route('account-invitations.continue'));
+        $this->get(route('account-invitations.continue'))->assertOk();
+        $this->assertSame('pending', $invitation->fresh()->status);
+        $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $venue->id, 'user_id' => $user->id]);
+
+        $this->post(route('account-invitations.resume'), [
+            'invitation_id' => $invitation->public_id, 'invitation_form_key' => $key,
+        ])->assertRedirect(route('account-invitations.continue'));
+        $this->assertSame('completed', $invitation->fresh()->status);
+        $this->assertSame(1, $invitation->events()->where('event', 'contract_linked')->count());
+    }
+
+    public function test_confirmation_continuation_rejects_another_identity_and_stale_form(): void
+    {
+        [, , $invitation, $token] = $this->invite('confirmation-scope@example.test', 'staff');
+        $recipient = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $outsider = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($recipient)->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $key = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($invitation);
+        $this->post(route('account-invitations.confirmation'), ['invitation_form_key' => 'stale'])->assertStatus(409);
+        $this->actingAs($outsider)->post(route('account-invitations.confirmation'), [
+            'invitation_form_key' => $key,
+        ])->assertForbidden();
+        $this->assertSame('pending', $invitation->fresh()->status);
+    }
+
     public function test_resume_requires_prior_acceptance_matching_identity_and_current_invitation(): void
     {
         [, $venue, $invitation, $token] = $this->invite('resume@example.test', 'staff');
