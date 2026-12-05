@@ -952,9 +952,10 @@ dialog.app-venue-review-dialog{position:fixed;inset:0;margin:auto;transform:none
 /* r6.0 public scene fullscreen uses the native top layer (including iOS Safari). */
 .app-venue-court-scene__expand{position:absolute;top:4px;right:4px;z-index:2;display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer}
 .app-venue-court-scene__expand[hidden]{display:none}
-.app-venue-court-scene-dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--surface,#fff);color:var(--text);overflow:hidden}
+/* Fullscreen owns the viewport, unlike the centered shared dialog specimen. */
+dialog.app-venue-court-scene-dialog{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-width:0;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;transform:none;translate:none;box-shadow:none;background:var(--surface,#fff);color:var(--text);overflow:hidden}
 .app-venue-court-scene-dialog::backdrop{background:#0008}
 .app-venue-court-scene-dialog .app-venue-court-scene{margin:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.app-venue-court-scene-dialog .app-venue-court-scene__stage{width:100%;height:100%;height:100dvh}
+.app-venue-court-scene-dialog .app-venue-court-scene__stage{width:100%;height:100%}
 .app-venue-court-scene-dialog .app-venue-court-scene__expand{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;font-size:30px}
 body:has(.app-venue-court-scene-dialog[open]){overflow:hidden}
