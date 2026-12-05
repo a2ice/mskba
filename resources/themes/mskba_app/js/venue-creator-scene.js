@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { materials } from './court-materials.js';
 
 // Geometry adapted from preview/1245-venue-court-scene (7486f0bb).
-export function mountCourtScene(root, readConfig, isPinned) {
+export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) {
  const stage = root.querySelector('[data-stage]');
  const status = root.querySelector('[data-scene-status]');
  const fallback = root.querySelector('[data-fallback]');
@@ -21,7 +21,7 @@ export function mountCourtScene(root, readConfig, isPinned) {
  stage.prepend(renderer.domElement);
  const scene = new THREE.Scene();
  const camera=new THREE.OrthographicCamera(-24,24,14,-14,0.1,200);
- camera.position.set(33,25,30); camera.lookAt(0,0,0);
+ camera.position.set(...(compact?[13,9,40]:[33,25,30])); camera.lookAt(0,0,0);
  const orbit=new OrbitControls(camera,renderer.domElement);
  orbit.target.set(0,1.3,0);
  orbit.enablePan=false; orbit.enableZoom=false; orbit.enableDamping=!reduce; orbit.dampingFactor=.085;
@@ -69,8 +69,8 @@ export function mountCourtScene(root, readConfig, isPinned) {
   if(!bounds)return;
   const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
 
-  const bw=Math.max(1,Math.min(1000,Math.round(root.clientWidth*(root.clientWidth<700?1:.6))));
-  const bh=Math.max(1,Math.round(bw*.66));
+  const bw=Math.max(1,Math.min(1000,Math.round(compact?w:root.clientWidth*(root.clientWidth<700?1:.6))));
+  const bh=Math.max(1,Math.round(bw*(compact?h/w:.66)));
   if(bw!==bufferWidth||bh!==bufferHeight){
    renderer.setSize(bw,bh,false);bufferWidth=bw;bufferHeight=bh;
   }

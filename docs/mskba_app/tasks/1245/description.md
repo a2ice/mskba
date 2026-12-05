@@ -68,3 +68,7 @@ Separate alpha-aware floor decal and optional circular background, diameter in m
 
 
 Account court edit: reuse creation field partial, preview and renderer in existing authorized PUT form; retain alias, order, descriptions, booking permissions and amenities. Legacy flat clients remain supported. Explicit visual-save checkbox prevents persisting preview defaults for legacy courts unless selected or a visual option is changed. Existing media can be retained or replaced; previous media is soft-deleted on replacement. No production changes.
+
+
+## r5.7 — public read-only court scene
+Selected court only, above characteristics in About. Reuse shared Three.js renderer, fixed lowest camera angle, manual horizontal rotation, no auto rotation, lazy load near viewport, compact 125–240px height. Project stored visual configuration and court media without altering gallery, permissions or API routes. Legacy court with known type gets a labelled schematic; unknown type has no scene. No migration or production release.

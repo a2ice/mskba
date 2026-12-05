@@ -59,6 +59,48 @@ final class VenueCourtPublicContextTest extends TestCase
             ->assertSee('Школьный комплекс с несколькими игровыми зонами.');
     }
 
+    public function test_r57_public_scene_uses_only_selected_court_and_its_visual_media(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update([
+            'environment' => 'indoor', 'length_meters' => 30, 'width_meters' => 18, 'ceiling_height_meters' => 8,
+            'hoops_count' => 2, 'marking_condition' => 'good',
+            'visual_settings' => [
+                'walls' => ['long_1' => ['mode' => 'two', 'bottom_color' => '#111111', 'top_color' => '#ffffff', 'bottom_percent' => 40]],
+                'banner' => ['mode' => 'text', 'wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 1,
+                    'text' => 'Public court', 'background_mode' => 'transparent', 'text_color' => '#ffffff'],
+                'center_logo' => ['enabled' => true, 'background_mode' => 'transparent', 'circle_size' => 3.6,
+                    'logo_scale' => 150, 'rotation_deg' => 45, 'allow_overflow' => true],
+            ],
+        ]);
+        $court->media()->create(['collection' => 'court_center_logo', 'source' => 'upload', 'disk' => 'public',
+            'path' => 'court-test/selected-logo.webp', 'mime' => 'image/webp', 'sort_order' => 0]);
+        $other = VenueCourt::query()->create(['venue_id' => $venue->id, 'name' => 'Other hall', 'alias' => 'other',
+            'environment' => 'outdoor', 'hoops_count' => 1, 'sort_order' => 20, 'is_primary' => false]);
+        $other->media()->create(['collection' => 'court_center_logo', 'source' => 'upload', 'disk' => 'public',
+            'path' => 'court-test/other-logo.webp', 'mime' => 'image/webp', 'sort_order' => 0]);
+        $response = $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]))
+            ->assertOk()->assertSee('data-public-court-scene', false)->assertDontSee('other-logo.webp');
+        preg_match('~<script type="application/json" data-court-scene-config>(.*?)</script>~s', $response->getContent(), $matches);
+        $config = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(30, $config['L']);
+        $this->assertSame('good', $config['marking']);
+        $this->assertSame('#111111', $config['walls']['long_1']['bottomColor']);
+        $this->assertSame('Public court', $config['banner']['text']);
+        $this->assertSame('/storage/court-test/selected-logo.webp', $config['centerLogo']['url']);
+        $this->assertSame(45, $config['centerLogo']['rotation']);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
+            ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
+        $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $other->routeIdentifier()]))->assertOk()
+            ->assertSee('data-public-court-scene', false)->assertSee('Схематичная модель')
+            ->assertDontSee('selected-logo.webp')->assertDontSee('other-logo.webp');
+    }
+
     public function test_non_primary_court_has_compact_picker_and_own_characteristics(): void
     {
         $venue = Venue::factory()->create([
