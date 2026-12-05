@@ -64,7 +64,13 @@ final class EditVenue extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [DeleteAction::make()];
+        return [
+            \Filament\Actions\Action::make('preview')->label('Предпросмотр')
+                ->icon('heroicon-o-eye')
+                ->url(fn (): string => route('venues.show', ['alias' => $this->getRecord()->routeIdentifier(), 'backoffice_preview' => 1]))
+                ->openUrlInNewTab(),
+            DeleteAction::make(),
+        ];
     }
 
     /**

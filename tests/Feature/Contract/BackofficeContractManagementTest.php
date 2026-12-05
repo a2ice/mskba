@@ -65,6 +65,38 @@ final class BackofficeContractManagementTest extends TestCase
         $this->get(ContractResource::getUrl('index'))->assertOk();
     }
 
+    public function test_superadmin_can_create_audited_contract_without_owning_entity(): void
+    {
+        [$admin, $owner, $league] = $this->leagueFixture();
+        $recipient = $this->user();
+        $editor = app(BackofficeContractEditor::class);
+        $manager = app(EntityContractManager::class);
+        $this->office($owner);
+        $this->assertFalse(ContractResource::canCreate());
+        $this->get(ContractResource::getUrl('create'))->assertForbidden();
+        $this->office($admin);
+        $this->assertTrue(ContractResource::canCreate());
+        $this->get(ContractResource::getUrl('create'))->assertOk();
+
+        $contract = $editor->create([
+            'scope_type' => Scope::LEAGUE->value,
+            'scope_id' => $league->id,
+            'user_id' => $recipient->id,
+            'name' => 'Редактор от администрации',
+            'permissions' => [LeaguePermissionEnum::EDIT->value],
+            'change_reason' => 'Назначение по согласованию',
+        ]);
+
+        $this->assertSame('pending', $contract->membership->invitation_status->value);
+        $this->assertFalse($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
+        $this->assertDatabaseHas('contract_change_logs', [
+            'contract_id' => $contract->id, 'changed_by_user_id' => $admin->id,
+            'action' => 'created', 'reason' => 'Назначение по согласованию',
+        ]);
+        $manager->respond($contract->membership, $recipient, true);
+        $this->assertTrue($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
+    }
+
     public function test_contract_expiry_notes_and_administrative_revision_are_persisted(): void
     {
         [$admin, $owner, $league] = $this->leagueFixture();
