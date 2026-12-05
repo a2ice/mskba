@@ -76,3 +76,7 @@ Selected court only, above characteristics in About. Reuse shared Three.js rende
 
 ## r5.8 — compact public About and marking colors
 Public court summary: scene and borderless compact facts side by side when section width >=600px, stacked below. Surface first word, Колец, Доступ = paid/free, Стоимость = whole-court effective price in rubles per actual step (no fractional display); no approval or booking-access duplicate or separate base-price labels. Booking and tariff data unchanged. Shared renderer uses non-reflective unlit marking materials, preserves selected colors independent of angle, and omits the center stripe beneath a filled central circle or solid logo background. No DB changes.
+
+
+## r5.9 — public court summary refinement
+Public scene only: elevation 20° instead of 10°, larger display (54% column, max 300px tall, projected bounds fit). Center compact facts in two rows (3+3 or 4+4 where all facts available; narrow fallback). Remove price entirely from summary, keep paid/free and all actual booking policies and pricing elsewhere. Remove schematic caption per owner request; underlying schematic flag retained. No create/edit camera changes or database changes.

@@ -81,10 +81,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const span=Math.hypot(bounds.x,bounds.z);
   const elevation=Math.max(0,Math.PI/2-viewPolar);
   const vertical=span*Math.sin(elevation)+bounds.y*1.15;
-  const cameraHeight=Math.max(vertical*1.12/visibleHeight,span*1.08/aspect);
+  let cameraHeight=Math.max(vertical*1.12/visibleHeight,span*1.08/aspect);
+  camera.updateMatrixWorld();
+  if(compact){
+   // Fit the projected court envelope with safe padding throughout horizontal rotation.
+   const e=camera.matrixWorldInverse.elements;
+   const projectedWidth=Math.abs(e[0])*bounds.x+Math.abs(e[4])*bounds.y+Math.abs(e[8])*bounds.z;
+   const projectedHeight=Math.abs(e[1])*bounds.x+Math.abs(e[5])*bounds.y+Math.abs(e[9])*bounds.z;
+   cameraHeight=Math.max(projectedHeight*1.14,projectedWidth*1.10/aspect);
+  }
   camera.left=-cameraHeight*aspect/2;camera.right=cameraHeight*aspect/2;
   // Center the projected court itself, not the low OrbitControls pivot.
-  camera.updateMatrixWorld();
   const centerY=cameraCenter.copy(boundsCenter).applyMatrix4(camera.matrixWorldInverse).y;
   camera.top=centerY+cameraHeight/2;camera.bottom=centerY-cameraHeight/2;camera.updateProjectionMatrix();
  };
@@ -339,7 +346,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  rebuild();status.textContent='Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
-  viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-Math.PI/18,p);
+  viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-(compact?20:10)*Math.PI/180,p);
   request();
  };
  const setColor=(name,value)=>{

@@ -309,9 +309,6 @@
                             4 => 'Хорошее', 5 => 'Отличное', default => null,
                         };
                         $surfaceShort = preg_split('/\s+/u', trim((string) $court['surfaceLabel']), 2)[0] ?? null;
-                        $price = $policy['requires_payment'] && $policy['currency'] !== null && $policy['whole_price_per_step_minor'] !== null && $policy['time_step_minutes'] > 0
-                            ? number_format($policy['whole_price_per_step_minor'] / 100, 0, ',', ' ').' '.($policy['currency'] === 'RUB' ? 'руб.' : $policy['currency']).' / '.$policy['time_step_minutes'].' мин'
-                            : null;
                         $properties = [
                             ['sliders', 'Покрытие', $surfaceShort],
                             ['sliders', 'Состояние покрытия', $conditionLabel($court['surfaceCondition'])],
@@ -322,7 +319,6 @@
                                 ? (float) $court['lengthMeters'].' × '.(float) $court['widthMeters'].' м' : null],
                             [$policy['is_open'] ? 'check' : 'close', 'Состояние', $policy['is_open'] ? 'Работает' : 'Временно закрыт'],
                             ['calendar', 'Доступ', $policy['requires_payment'] ? 'Платно' : 'Бесплатно'],
-                            ['currency-ruble', 'Стоимость', $price],
                         ];
                     @endphp
                     <div class="app-venue-court-summary">
