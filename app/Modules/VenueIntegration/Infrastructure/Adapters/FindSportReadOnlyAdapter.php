@@ -6,6 +6,7 @@ use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum as Permissio
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\VenueIntegration\Application\Services\VenueIntegrationManager;
 use App\Modules\VenueIntegration\Application\Services\FindSportSourceIdentity;
+use App\Modules\VenueIntegration\Application\Services\FindSportGrid;
 use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -171,12 +172,20 @@ final class FindSportReadOnlyAdapter
         $start = (int) ($pg['start'] ?? -1);
         $finish = (int) ($pg['finish'] ?? -1);
         $timezone = (string) ($pg['timezone'] ?? '');
+        $minimum = (int) ($pg['minBookingInterval'] ?? 0);
         $schedules = $data['schedules'] ?? [];
-        if ($step !== 1800 || $start < 0 || $finish > 86400 || $finish <= $start
+        if ($step % 60 !== 0 || ! FindSportGrid::supportsStep(intdiv($step, 60))) {
+            throw new RuntimeException("FindSport: unsupported source step {$step} seconds.");
+        }
+        if ($minimum < 60 || $minimum > 86400 || $minimum % 60 !== 0) {
+            throw new RuntimeException("FindSport: invalid minimum rental duration {$minimum} seconds.");
+        }
+        if ($start < 0 || $finish > 86400 || $finish <= $start
+            || $start % 60 !== 0 || ($finish - $start) % $step !== 0
             || $timezone !== 'Europe/Moscow' || ! is_array($schedules)
             || count($schedules) !== 1 || ! isset($schedules[0]['id'])
             || ! is_array($data['priceManagerData']['prices'] ?? null)) {
-            throw new RuntimeException('Параметры зала отличаются от подтверждённого формата пилота.');
+            throw new RuntimeException("FindSport: incompatible source grid or tariff data (start={$start}, finish={$finish}, timezone={$timezone}, schedules=".(is_array($schedules) ? count($schedules) : 'invalid').').');
         }
 
         $sid = (string) $schedules[0]['id'];
@@ -229,7 +238,7 @@ final class FindSportReadOnlyAdapter
             'external_court_id' => $sid,
             'timezone' => $timezone,
             'step_minutes' => $step / 60,
-            'minimum_minutes' => (int) ($pg['minBookingInterval'] ?? 0) / 60,
+            'minimum_minutes' => intdiv($minimum, 60),
             'price_currency' => 'RUB',
             'days' => $days,
             'notice' => 'Свободно означает отсутствие пометки о занятости в полном ответе источника; не является подтверждением брони. Тарифы и занятость не изменяют правила MSKBA.',
@@ -261,7 +270,20 @@ final class FindSportReadOnlyAdapter
             return null;
         }
 
-        return (int) ceil((float) $matching[0]['outer'] * ($finish - $start) / 3600) * 100;
+        $hourly = (float) $matching[0]['outer'];
+        if (! is_finite($hourly) || $hourly < 0) {
+            return null;
+        }
+        // Preserve the established 30-minute pilot rounding. Finer grids
+        // allocate kopecks cumulatively, avoiding rounding each 5-minute
+        // cell up to a ruble (3500/hour must remain 875/15 minutes).
+        if ($finish - $start === 1800) {
+            return (int) ceil($hourly / 2) * 100;
+        }
+        $origin = (int) $matching[0]['start'];
+
+        return (int) round($hourly * 100 * ($finish - $origin) / 3600)
+            - (int) round($hourly * 100 * ($start - $origin) / 3600);
     }
 
     private function resolvePublicIp(string $host): string

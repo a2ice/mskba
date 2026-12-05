@@ -38,3 +38,27 @@ FindSport всегда имеет 34 слота, а импорт и автома
   цены, отображение 48 слотов и ночного диапазона.
 - Дефектная неделя (пропущенный слот) отклоняется без изменений БД.
 - Импорт не затрагивает несвязанные залы, заявки или production.
+
+
+## Variable source and native steps (2026-12-05)
+
+APIA Arena (FindSport 3435, schedule 6235) supplies 5-minute cells from
+06:00 to 24:00, with a 60-minute minimum. The source grid and the native
+rental step are independent. The supported minute steps are divisors of
+1440 from 5 through 240; the source must have complete, contiguous daily
+coverage over its reported opening interval. Seven-day snapshot metadata
+and price units store the actual source step.
+
+The native calendar uses the court's configured step or inherits the
+venue policy step (30 minutes only as the no-policy fallback). Imported
+prices are projected onto the native grid; finer source cells are summed,
+coarser cells are allocated by overlap. Unknown or incomplete coverage
+never becomes free; any occupied subinterval blocks the whole native cell.
+The configured minimum duration is not lowered, and the provider minimum
+is enforced, rounded up to a native step. Existing reservations, manual
+price overlays and the venue policy remain untouched.
+
+Regression: 5-minute source x 216 slots x 7 days; 15-minute native grid x
+72 slots x 7 days; a booked 5-minute subinterval blocks the 15-minute cell.
+3500 RUB/hour gives 875 RUB/15 minutes without cumulative ruble rounding.
+The original 30-minute rounding rule and 30/60-minute cases are retained.

@@ -153,6 +153,7 @@ final class CourtsRelationManager extends RelationManager
                                         ])
                                         ->default('inherit')
                                         ->required(),
+                                    $this->inheritedBoolean('is_published', 'Видимость на сайте', 'Показывать', 'Скрыть'),
                                     $this->inheritedBoolean('requires_payment', 'Оплата', 'Платно', 'Бесплатно'),
                                     $this->inheritedBoolean(
                                         'requires_booking', 'Предварительная запись',

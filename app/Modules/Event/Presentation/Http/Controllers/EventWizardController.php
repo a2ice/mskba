@@ -277,6 +277,7 @@ final class EventWizardController extends Controller
         $primaryCourts = $court !== null
             ? collect([$court->venue_id => $court])
             : VenueCourt::query()
+                ->published()
                 ->whereIn('venue_id', $venues->pluck('id'))
                 ->orderByDesc('is_primary')
                 ->orderBy('sort_order')
@@ -355,7 +356,7 @@ final class EventWizardController extends Controller
             return null;
         }
 
-        $court = VenueCourt::query()->find($courtId);
+        $court = VenueCourt::query()->published()->find($courtId);
         if ($venueId === null || $court === null || (int) $court->venue_id !== $venueId) {
             throw ValidationException::withMessages([
                 'venue_court_id' => 'Выбранный зал не относится к выбранной площадке.',

@@ -69,6 +69,48 @@ final class VenuePublicationControlTest extends TestCase
         $this->getJson(route('api.v1.venues.show', ['venue' => $venue->id]))->assertOk();
     }
 
+    public function test_court_publication_is_inherited_and_hidden_court_does_not_leak(): void
+    {
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED, 'is_published' => true]);
+        $primary = $venue->primaryCourt()->firstOrFail();
+        $secondary = $venue->courts()->create([
+            'name' => 'Private training court', 'alias' => 'private-training-court', 'sort_order' => 20,
+        ]);
+        $courtUrl = route('venues.courts.show', [$venue->routeIdentifier(), $secondary->routeIdentifier()]);
+        $this->assertNull($secondary->is_published);
+        $this->get($courtUrl)->assertOk();
+        $this->getJson(route('api.v1.venues.show', ['venue' => $venue->id]))
+            ->assertOk()->assertJsonPath('data.court_count', 2);
+        app(VenueSearchCache::class)->documents();
+
+        $secondary->update(['is_published' => false]);
+        $this->get($courtUrl)->assertNotFound();
+        $this->getJson(route('api.v1.venues.show', ['venue' => $venue->id]))
+            ->assertOk()->assertJsonPath('data.court_count', 1);
+        $this->assertNull(collect(app(SearchVenuesHandler::class)->handle(
+            user: null, actor: null, query: 'Private training court', confirmedOnly: true,
+        ))->firstWhere('id', $venue->id));
+        $this->assertNull($primary->fresh()->is_published);
+
+        $secondary->update(['is_published' => true]);
+        $primary->update(['is_published' => false]);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk();
+        $this->get($courtUrl)->assertOk();
+
+        $venue->update(['is_published' => false]);
+        $this->get($courtUrl)->assertNotFound();
+        $venue->update(['is_published' => true]);
+        $this->get($courtUrl)->assertOk();
+
+        $secondary->update(['is_published' => false]);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertNotFound();
+        $this->getJson(route('api.v1.venues.show', ['venue' => $venue->id]))->assertNotFound();
+        $this->get('/sitemap.xml')->assertOk()->assertDontSee($venue->routeIdentifier());
+
+        $primary->update(['is_published' => null]);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk();
+    }
+
     public function test_hidden_venue_is_private_but_accessible_to_superadmin_for_preview(): void
     {
         $venue = Venue::factory()->create([

@@ -119,7 +119,7 @@ final class ShowVenueHandler
             throw new VenueAccessDeniedException;
         }
 
-        $courts = $venue->courts->values();
+        $courts = $venue->courts->filter(fn (VenueCourt $court): bool => $court->isPublished())->values();
         $selectedCourt = $this->resolveCourt($venue, $courts, $courtIdentifier);
         $selectedCourt->loadMissing([
             'media' => fn ($query) => $query
@@ -425,6 +425,7 @@ final class ShowVenueHandler
             $court = VenueCourt::query()
                 ->where('venue_id', $venue->id)
                 ->whereRouteIdentifier($identifier)
+                ->published()
                 ->first();
 
             if ($court === null) {
