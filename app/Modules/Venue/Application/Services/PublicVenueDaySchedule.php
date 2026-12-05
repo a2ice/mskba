@@ -26,6 +26,7 @@ use Illuminate\Support\Str;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
 use App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh;
+use App\Modules\VenueIntegration\Application\Services\FindSportGrid;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -59,7 +60,7 @@ final readonly class PublicVenueDaySchedule
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), $sourceMinimum);
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
 
-        return in_array($step, [30, 60], true)
+        return FindSportGrid::supportsStep($step)
             && config('features.venue_rental.rental_flow', false)
             && $policy !== null && $policy->is_enabled
             && (bool) $effective['rental_enabled']
@@ -135,8 +136,8 @@ final readonly class PublicVenueDaySchedule
             ->where('active_marker', true)->first();
         $effective = $this->policies->resolve($venue, $court, $policy);
         $step = (int) ($effective['time_step_minutes'] ?? 30);
-        // The portal's current booking UI supports the 30/60-minute pilot.
-        $supportedStep = in_array($step, [30, 60], true);
+        // The native calendar uses the configured rental step.
+        $supportedStep = FindSportGrid::supportsStep($step);
         $step = $supportedStep ? $step : 30;
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), (int) ($snapshot?->minimum_minutes ?? 0));
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
@@ -168,9 +169,6 @@ final readonly class PublicVenueDaySchedule
 
         $sourceSlots = $snapshot === null ? collect() : $snapshot->slots()
             ->whereDate('local_date', $date)->orderBy('starts_at')->get();
-        $byStart = $sourceSlots->keyBy(fn ($slot): string =>
-            $slot->starts_at->setTimezone('Europe/Moscow')->format('H:i'),
-        );
         // Fetch the whole native day in a single pricing resolution. This
         // includes inherited weekly and calendar tariff overrides exactly as
         // the authoritative booking quote does, without N queries per slot.
@@ -228,25 +226,15 @@ final readonly class PublicVenueDaySchedule
             $priceMinor = 0;
             $status = $inHours ? 'available' : 'unavailable';
             if ($snapshot !== null) {
-                $parts = [];
-                for ($minute = 0; $minute < $step; $minute += 30) {
-                    $part = $byStart->get($start->addMinutes($minute)->format('H:i'));
-                    $parts[] = $part;
+                $projected = FindSportGrid::project($sourceSlots, $start, $end);
+                if ($projected['status'] !== 'available') {
+                    $status = $projected['status'];
                 }
-                if (in_array(null, $parts, true) || collect($parts)->contains(
-                    fn ($part): bool => $part === null || ! $part->day_complete || $part->status === 'unknown'
-                )) {
-                    $status = 'unknown';
-                } elseif (collect($parts)->contains(fn ($part): bool => $part->status === 'booked')) {
-                    $status = 'booked';
-                } elseif (collect($parts)->contains(fn ($part): bool => $part->status === 'unavailable')) {
-                    $status = 'unavailable';
-                }
-                if (collect($parts)->every(fn ($part): bool => $part !== null && $part->price_minor !== null)) {
+                if ($projected['price_minor'] !== null) {
                     // The native court calendar is authoritative after an import.
                     // It includes later manual edits and the venue minimum price,
                     // matching the booking quote instead of stale source prices.
-                    $priceMinor = $nativePrices[$index] ?? (int) collect($parts)->sum('price_minor');
+                    $priceMinor = $nativePrices[$index] ?? $projected['price_minor'];
                 } else {
                     $priceMinor = null;
                 }

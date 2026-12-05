@@ -67,7 +67,7 @@
                         <div class="rounded-md border border-gray-200 p-2 text-xs dark:border-gray-700">
                             <div class="font-medium">{{ $slot->starts_at->setTimezone($latest->timezone)->format('H:i') }}–{{ $slot->ends_at->setTimezone($latest->timezone)->format('H:i') }}</div>
                             <div>{{ $statusLabel }}</div>
-                            <div>{{ $slot->price_minor !== null ? number_format($slot->price_minor / 100, 0, ',', ' ').' ₽ / '.$slot->price_unit_minutes.' мин' : 'Цена не определена' }}</div>
+                            <div>{{ $slot->price_minor !== null ? number_format($slot->price_minor / 100, $slot->price_minor % 100 === 0 ? 0 : 2, ',', ' ').' ₽ / '.$slot->price_unit_minutes.' мин' : 'Цена не определена' }}</div>
                         </div>
                     @endforeach
                 </div>

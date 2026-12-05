@@ -18,7 +18,7 @@ final class VenueSearchCache
         $version = $this->version();
 
         return $this->repository()->remember(
-            "venue-search:index:court-features-v3:v{$version}",
+            "venue-search:index:court-features-v4:v{$version}",
             (int) config('venue_search.index_ttl_seconds', 3600),
             fn (): array => $this->buildDocuments(),
         );
@@ -31,10 +31,11 @@ final class VenueSearchCache
             'tags:id,venue_id,name,slug',
             'location.address.cityDirectory',
             'location.metroStations:id,name',
+            'courts' => fn ($query) => $query->published(),
             'courts.media',
             'courts.amenities' => fn ($query) => $query->where('is_active', true),
             'amenities' => fn ($query) => $query->where('is_active', true),
-        ])->orderBy('id')->get();
+        ])->whereHas('courts', fn ($courts) => $courts->published())->orderBy('id')->get();
 
         $policies = VenueBookingPolicy::query()
             ->whereIn('venue_id', $venues->pluck('id')->all())
@@ -114,7 +115,7 @@ final class VenueSearchCache
         $hash = sha1(json_encode($parameters, JSON_THROW_ON_ERROR));
 
         return $this->repository()->remember(
-            "venue-search:result:court-features-v3:v{$version}:{$hash}",
+            "venue-search:result:court-features-v4:v{$version}:{$hash}",
             (int) config('venue_search.result_ttl_seconds', 60),
             $resolver,
         );

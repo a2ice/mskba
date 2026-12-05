@@ -47,8 +47,8 @@ final class VenueScheduleDayController extends Controller
         ]);
 
         $court = isset($data['venue_court_id'])
-            ? VenueCourt::query()->where('venue_id', $venue->id)->findOrFail((int) $data['venue_court_id'])
-            : ($venue->primaryCourt()->first() ?? $venue->courts()->firstOrFail());
+            ? VenueCourt::query()->where('venue_id', $venue->id)->published()->findOrFail((int) $data['venue_court_id'])
+            : ($venue->primaryCourt()->published()->first() ?? $venue->courts()->published()->firstOrFail());
 
         try {
             // One bounded request per court. Return only the data needed to

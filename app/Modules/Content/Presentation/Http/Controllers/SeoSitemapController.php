@@ -59,6 +59,7 @@ final class SeoSitemapController extends Controller
             Venue::query()
                 ->where('status', VenueStatusEnum::CONFIRMED->value)
                 ->where('is_published', true)
+                ->whereHas('courts', fn ($courts) => $courts->published())
                 ->whereNull('canonical_venue_id')
                 ->select(['id', 'alias', 'updated_at'])
                 ->orderBy('id'),

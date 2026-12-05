@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'allows_whole',
     'allows_halves',
     'operational_status',
+    'is_published',
     'requires_payment',
     'requires_booking',
     'requires_booking_approval',
@@ -61,6 +62,18 @@ final class VenueCourt extends Model
         return $this->belongsToMany(Amenity::class, 'venue_court_amenities')
             ->where('amenities.scope', 'court')
             ->withTimestamps();
+    }
+
+    /** Local publication flag; parent visibility remains a separate access boundary. */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q): Builder => $q
+            ->whereNull('venue_courts.is_published')->orWhere('venue_courts.is_published', true));
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->is_published !== false;
     }
 
     public function publicName(): string
@@ -149,6 +162,7 @@ final class VenueCourt extends Model
             'allows_whole' => 'boolean',
             'allows_halves' => 'boolean',
             'operational_status' => VenueOperationalStatusEnum::class,
+            'is_published' => 'boolean',
             'requires_payment' => 'boolean',
             'requires_booking' => 'boolean',
             'requires_booking_approval' => 'boolean',
