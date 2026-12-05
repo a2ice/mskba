@@ -594,6 +594,100 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertNull($legacy->ceiling_height_meters);
     }
 
+    public function test_create_persists_r53_wall_inheritance_and_text_banner(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($user)->postJson(route('venues.store'), [
+            'name' => 'Зал r5.3 с баннером',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Зал', 'environment' => 'indoor', 'length_meters' => 28,
+                    'width_meters' => 15, 'ceiling_height_meters' => 7.5,
+                    'visual_settings' => [
+                        'windows' => true,
+                        'walls' => [
+                            'long_1' => ['mode' => 'two', 'bottom_color' => '#AABBCC', 'top_color' => '#FFFFFF', 'bottom_percent' => '35'],
+                            'long_2' => ['mode' => 'inherit'],
+                            'end_1' => ['mode' => 'single', 'bottom_color' => '#123456'],
+                        ],
+                        'banner' => ['mode' => 'text', 'wall' => 'end_2', 'width_meters' => 4, 'height_meters' => 1,
+                            'text' => 'MSKBA', 'background_color' => '#FF7700', 'text_color' => '#FFFFFF'],
+                    ]],
+                ['name' => 'Корт', 'environment' => 'outdoor',
+                    'visual_settings' => ['windows' => true, 'walls' => ['long_1' => ['mode' => 'single', 'bottom_color' => '#ABCDEF']],
+                        'banner' => ['mode' => 'none']]],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ])->assertCreated();
+        $venue = Venue::query()->where('name', 'Зал r5.3 с баннером')->sole();
+        $hall = $venue->courts()->where('name', 'Зал')->sole();
+        $this->assertSame(['mode' => 'two', 'bottom_color' => '#aabbcc', 'top_color' => '#ffffff', 'bottom_percent' => 35], $hall->visual_settings['walls']['long_1']);
+        $this->assertArrayNotHasKey('long_2', $hall->visual_settings['walls']);
+        $this->assertSame(['mode' => 'single', 'bottom_color' => '#123456'], $hall->visual_settings['walls']['end_1']);
+        $this->assertSame('MSKBA', $hall->visual_settings['banner']['text']);
+        $this->assertSame('end_2', $hall->visual_settings['banner']['wall']);
+        $this->assertSame('#ff7700', $hall->visual_settings['banner']['background_color']);
+        $this->assertNull($venue->courts()->where('name', 'Корт')->sole()->visual_settings);
+        $this->assertCount(0, $hall->media);
+    }
+
+    public function test_create_r53_banner_image_is_separate_court_media(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $file = \Illuminate\Http\UploadedFile::fake()->image('logo.png', 120, 60);
+        $response = $this->actingAs($user)->post(route('venues.store'), [
+            'name' => 'Зал r5.3 с изображением',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                0 => ['name' => 'Корт', 'environment' => 'outdoor'],
+                4 => ['name' => 'Зал', 'environment' => 'indoor', 'length_meters' => 28,
+                    'width_meters' => 15, 'ceiling_height_meters' => 7.5,
+                    'visual_settings' => ['banner' => ['mode' => 'image', 'wall' => 'long_2', 'width_meters' => 4, 'height_meters' => 2]],
+                    'banner_image' => $file],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('warning', null);
+        $venue = Venue::query()->where('name', 'Зал r5.3 с изображением')->sole();
+        $hall = $venue->courts()->where('name', 'Зал')->sole();
+        $media = $hall->media()->where('collection', 'court_banner')->sole();
+        $this->assertSame('image/webp', $media->mime);
+        $this->assertSame(120, $media->width);
+        $this->assertSame(60, $media->height);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($media->path);
+        $this->assertCount(0, $venue->courts()->where('name', 'Корт')->sole()->media);
+        $this->assertCount(0, $hall->media()->where('collection', 'gallery')->get());
+        $this->assertSame('image', $hall->visual_settings['banner']['mode']);
+        $this->assertArrayNotHasKey('banner_image', $hall->visual_settings);
+    }
+
+    public function test_create_r53_rejects_invalid_walls_banner_size_and_missing_image(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $payload = [
+            'name' => 'Некорректный зал r5.3',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [['name' => 'Зал', 'environment' => 'indoor',
+                'length_meters' => 28, 'width_meters' => 15, 'ceiling_height_meters' => 7.5,
+                'visual_settings' => ['windows' => true,
+                    'walls' => ['long_1' => ['mode' => 'two', 'bottom_color' => '#FFFFFF', 'bottom_percent' => 100]],
+                    'banner' => ['mode' => 'image', 'wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 1]]]],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors(['initial_courts.0.visual_settings.walls.long_1.top_color',
+                'initial_courts.0.visual_settings.walls.long_1.bottom_percent', 'initial_courts.0.banner_image']);
+        $payload['initial_courts'][0]['visual_settings']['walls'] = [];
+        $payload['initial_courts'][0]['visual_settings']['banner'] = [
+            'mode' => 'text', 'wall' => 'long_1', 'width_meters' => 29, 'height_meters' => 6,
+            'text' => 'MSKBA', 'background_color' => '#FFFFFF', 'text_color' => '#000000',
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors(['initial_courts.0.visual_settings.banner.width_meters',
+                'initial_courts.0.visual_settings.banner.height_meters']);
+        $this->assertDatabaseMissing('venues', ['name' => $payload['name']]);
+    }
+
     public function test_create_rejects_unknown_visual_keys_and_invalid_values(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);

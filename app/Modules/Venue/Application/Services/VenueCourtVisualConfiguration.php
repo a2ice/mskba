@@ -16,9 +16,11 @@ final class VenueCourtVisualConfiguration
 
     private const FLAGS = ['key_fill', 'center_fill', 'padding', 'windows', 'wall_pads'];
 
+    public const WALLS = ['long_1', 'long_2', 'end_1', 'end_2'];
+
     public static function rules(string $prefix = ''): array
     {
-        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board'];
+        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner'];
         $rules = [
             $prefix.'ceiling_height_meters' => ['nullable', 'numeric', 'between:2,30'],
             $prefix.'marking_condition' => ['nullable', Rule::enum(VenueMarkingConditionEnum::class)],
@@ -32,6 +34,29 @@ final class VenueCourtVisualConfiguration
         }
         foreach (self::FLAGS as $key) {
             $rules[$prefix.'visual_settings.'.$key] = ['nullable', 'boolean'];
+        }
+
+        $walls = $prefix.'visual_settings.walls';
+        $rules[$walls] = ['nullable', 'array:'.implode(',', self::WALLS)];
+        foreach (self::WALLS as $wall) {
+            $key = $walls.'.'.$wall;
+            $rules[$key] = ['nullable', 'array:mode,bottom_color,top_color,bottom_percent'];
+            $rules[$key.'.mode'] = ['required_with:'.$key, Rule::in($wall === 'long_1' ? ['single', 'two'] : ['inherit', 'single', 'two'])];
+            $rules[$key.'.bottom_color'] = ['nullable', 'required_if:'.$key.'.mode,single,two', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
+            $rules[$key.'.top_color'] = ['nullable', 'required_if:'.$key.'.mode,two', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
+            $rules[$key.'.bottom_percent'] = ['nullable', 'required_if:'.$key.'.mode,two', 'integer', 'between:1,99'];
+        }
+
+        $banner = $prefix.'visual_settings.banner';
+        $enabled = 'required_if:'.$banner.'.mode,text,image';
+        $rules[$banner] = ['nullable', 'array:mode,wall,width_meters,height_meters,text,background_color,text_color'];
+        $rules[$banner.'.mode'] = ['required_with:'.$banner, Rule::in(['none', 'text', 'image'])];
+        $rules[$banner.'.wall'] = ['nullable', $enabled, Rule::in(self::WALLS)];
+        $rules[$banner.'.width_meters'] = ['nullable', $enabled, 'numeric', 'between:0.1,200'];
+        $rules[$banner.'.height_meters'] = ['nullable', $enabled, 'numeric', 'between:0.1,30'];
+        $rules[$banner.'.text'] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'max:120'];
+        foreach (['background_color', 'text_color'] as $color) {
+            $rules[$banner.'.'.$color] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
         }
 
         return $rules;
@@ -54,7 +79,7 @@ final class VenueCourtVisualConfiguration
             }
             // Inapplicable indoor controls may remain in an old client draft.
             $ceiling = null;
-            unset($visual['wall_color'], $visual['windows'], $visual['wall_pads']);
+            unset($visual['wall_color'], $visual['windows'], $visual['wall_pads'], $visual['walls'], $visual['banner']);
         }
 
         foreach (self::COLORS as $key) {
@@ -65,6 +90,62 @@ final class VenueCourtVisualConfiguration
         foreach (self::FLAGS as $key) {
             if (array_key_exists($key, $visual)) {
                 $visual[$key] = (bool) $visual[$key];
+            }
+        }
+
+        if (isset($visual['walls'])) {
+            $walls = [];
+            foreach ($visual['walls'] as $id => $wall) {
+                if (! is_array($wall) || ! isset($wall['mode']) || $wall['mode'] === 'inherit') {
+                    continue;
+                }
+                $walls[$id] = [
+                    'mode' => $wall['mode'],
+                    'bottom_color' => strtolower($wall['bottom_color']),
+                ];
+                if ($wall['mode'] === 'two') {
+                    $walls[$id]['top_color'] = strtolower($wall['top_color']);
+                    $walls[$id]['bottom_percent'] = (int) $wall['bottom_percent'];
+                }
+            }
+            if ($walls === []) {
+                unset($visual['walls']);
+            } else {
+                $visual['walls'] = $walls;
+            }
+        }
+
+        $banner = $visual['banner'] ?? null;
+        if (! is_array($banner) || ! isset($banner['mode']) || $banner['mode'] === 'none') {
+            unset($visual['banner']);
+        } else {
+            $long = str_starts_with($banner['wall'], 'long_');
+            $wallWidth = $row[$long ? 'length_meters' : 'width_meters'] ?? null;
+            $wallHeight = $ceiling;
+            if ($long && $wallHeight !== null && ($visual['windows'] ?? false)) {
+                $wallHeight = (float) $wallHeight * .85 - min(1.5, (float) $wallHeight * .25);
+            }
+            $errors = [];
+            if (is_numeric($wallWidth) && (float) $banner['width_meters'] > (float) $wallWidth) {
+                $errors[$prefix.'visual_settings.banner.width_meters'] = 'Ширина баннера превышает длину выбранной стены.';
+            }
+            if (is_numeric($wallHeight) && (float) $banner['height_meters'] > (float) $wallHeight) {
+                $errors[$prefix.'visual_settings.banner.height_meters'] = 'Высота баннера превышает свободную высоту стены.';
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+            $visual['banner'] = [
+                'mode' => $banner['mode'], 'wall' => $banner['wall'],
+                'width_meters' => (float) $banner['width_meters'],
+                'height_meters' => (float) $banner['height_meters'],
+            ];
+            if ($banner['mode'] === 'text') {
+                $visual['banner'] += [
+                    'text' => trim($banner['text']),
+                    'background_color' => strtolower($banner['background_color']),
+                    'text_color' => strtolower($banner['text_color']),
+                ];
             }
         }
 

@@ -501,6 +501,24 @@ class VenueController extends Controller
         }
 
         $photoWarning = null;
+        $bannerWarnings = [];
+        $createdCourts = $venue->courts()->orderBy('sort_order')->get();
+        foreach (array_values($request->validated('initial_courts', [])) as $index => $row) {
+            $court = $createdCourts->get($index);
+            if ($court === null || ($court->visual_settings['banner']['mode'] ?? null) !== 'image') {
+                continue;
+            }
+            try {
+                $file = $row['banner_image'] ?? null;
+                if (! $file instanceof \Illuminate\Http\UploadedFile) {
+                    throw new \RuntimeException('Изображение баннера не получено.');
+                }
+                app(\App\Modules\Venue\Application\Services\VenueCourtBannerManager::class)->storeNew($court, $file->get());
+            } catch (\Throwable $exception) {
+                report($exception);
+                $bannerWarnings[] = 'Не удалось сохранить изображение баннера зала «'.$court->name.'».';
+            }
+        }
         if ($request->hasFile('photo')) {
             try {
                 $contents = $request->file('photo')->get();
@@ -511,6 +529,10 @@ class VenueController extends Controller
                 // invite a duplicate retry when just the optional photo failed.
                 $photoWarning = 'Площадка создана, но фото не добавлено. Загрузите его при редактировании.';
             }
+        }
+
+        if ($bannerWarnings !== []) {
+            $photoWarning = trim(($photoWarning ? $photoWarning.' ' : '').implode(' ', $bannerWarnings));
         }
 
         if ($request->expectsJson()) {
