@@ -121,6 +121,14 @@ final class ContractResource extends Resource
                                 || ! app(BackofficeContractEditor::class)->mayEditRights($record))
                             ->dehydrated(fn (?Contract $record): bool => $record !== null
                                 && app(BackofficeContractEditor::class)->mayEditRights($record)),
+                        CheckboxList::make('contextual_permissions')->label('Полный каталог контекстных прав')
+                            ->options(fn (?Contract $record): array => $record === null
+                                ? [] : app(BackofficeContractEditor::class)->contextualPermissionOptions($record))
+                            ->columns(2)->disabled()->dehydrated(false)
+                            ->visible(fn (?Contract $record): bool => $record !== null
+                                && (! app(BackofficeContractEditor::class)->mayEditRights($record)
+                                    || in_array($record->membership?->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)))
+                            ->helperText('Отмечены фактически выданные права. Специальные полномочия изменяются в профильных разделах.'),
                         Placeholder::make('rights_hint')->label('')
                             ->content(fn (?Contract $record): string =>
                                 $record !== null && app(BackofficeContractEditor::class)->mayEditRights($record)
