@@ -139,9 +139,11 @@
 .venue-r5-bonus strong{font-size:14px}
 .venue-r5-bonus small{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35}
 .venue-r5-stage{position:absolute;left:42%;top:0;width:58%;height:340px;z-index:4;display:grid;place-items:center;pointer-events:none}
-.venue-landing.is-enhanced .venue-r5-stage{position:fixed;will-change:top,left,width,height}
+.venue-landing.is-enhanced{isolation:auto}
+.venue-landing.is-enhanced .venue-r5-stage{position:fixed;will-change:top,left,width,height;z-index:25}
+.venue-landing.is-enhanced .venue-r5-stage.is-docked:not(.is-expanded){z-index:4}
 .venue-r5-stage.is-moving{z-index:25}
-.venue-r5-stage.is-expanded{z-index:32}
+.venue-landing.is-enhanced .venue-r5-stage.is-expanded{z-index:32}
 .venue-r5-stage canvas{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab;outline-offset:-3px;pointer-events:none}
 .venue-r5-stage.is-docked canvas,.venue-r5-stage.is-expanded canvas{pointer-events:auto}
 .venue-r5-stage canvas:active{cursor:grabbing}
@@ -162,13 +164,13 @@
 .venue-landing .venue-r5-preview-top .select-control>select{min-height:34px;font-size:16px}
 .venue-landing .venue-r5-fullscreen{min-height:34px;min-width:34px;font-size:23px;padding:2px 8px;line-height:1}
 .venue-r5-preview-anchor{flex:1;min-height:0;margin:38px 12px 8px;display:grid;place-items:center}
-.venue-r5-preview-anchor svg{color:var(--muted);opacity:.23;pointer-events:none}
-.venue-r5-camera{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:8px 18px 17px;min-height:64px;flex:none;font-size:12px;color:var(--muted)}
+.venue-r5-preview-anchor svg[data-court-placeholder]{width:min(246px,65%);height:auto;max-height:70%;color:var(--muted);opacity:.23;pointer-events:none}
+.venue-r5-camera{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;padding:8px 18px 17px;min-height:64px;flex:none;font-size:12px;color:var(--muted)}
 .venue-r5-camera-angle{display:grid;flex:1;min-width:0;gap:4px}
 .venue-r5-camera-angle strong{color:var(--text);font-size:12px}
 .venue-r5-camera-angle>span{display:flex;align-items:center;gap:9px;white-space:nowrap;font-size:11px}
 .venue-landing .app-venue-create .venue-r5-camera input[type=range]{width:100%;min-width:0;min-height:20px;padding:0;accent-color:var(--accent);background:transparent;border:0;cursor:pointer}
-.venue-r5-camera .switch-label{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;color:var(--text)}
+.venue-r5-camera .switch-label{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;color:var(--text);min-height:24px;margin:0 0 -2px;padding:0}
 .venue-r5-config{display:flex;flex-direction:column;min-height:0}
 .venue-landing[data-wizard-step="0"] .venue-r5-config{height:var(--r5-panel-height);overflow:hidden}
 .venue-r5-body{min-height:0;flex:1;padding:19px 19px 22px}
@@ -178,6 +180,9 @@
 .venue-landing .venue-r5-config .app-venue-create__actions{margin:0;padding:12px 17px;border-top:1px solid var(--line);background:var(--surface);min-height:72px;flex:none}
 .venue-landing .venue-r5-fields{display:grid;grid-template-columns:1fr;gap:0}
 .venue-landing .venue-r5-fields label{min-width:0;display:grid;gap:5px;font-size:13px;font-weight:550}
+.venue-landing .venue-r5-fields .venue-wizard__segments span{font-size:clamp(10px,1vw,12px);white-space:nowrap;padding:6px 3px;line-height:1.15;min-height:48px}
+.venue-landing .venue-r5-grid .venue-r5-color{height:48px}
+.venue-landing .venue-r5-fields .venue-wizard__segments>div{gap:6px}
 .venue-landing .venue-r5-name{margin:4px 0 10px}
 .venue-landing .venue-r5-name input{width:100%;padding:8px 10px}
 .venue-landing .venue-r5-settings{border-top:1px solid var(--line);padding:0 0 10px;margin-top:5px;min-width:0}
@@ -189,7 +194,7 @@
 .venue-r5-grid>.venue-r5-wide,.venue-r5-grid>.venue-wizard__dimensions{grid-column:1/-1}
 .venue-landing .venue-r5-grid .select-control{min-width:0;width:100%}
 .venue-landing .venue-r5-grid select,.venue-landing .venue-r5-grid input[type=number]{width:100%;min-width:0}
-.venue-landing .venue-r5-grid :is(.venue-r5-color,.venue-r5-check,.switch-label){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;border:1px solid var(--line);border-radius:9px;padding:8px;align-self:stretch}
+.venue-landing .venue-r5-grid :is(.venue-r5-color,.venue-r5-check,.switch-label){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;border:1px solid var(--line);border-radius:9px;padding:8px;align-self:end}
 .venue-landing .venue-r5-grid .venue-r5-check{justify-content:flex-start}
 .venue-landing .venue-r5-grid .venue-r5-color input[type=color]{width:32px;height:30px;min-height:30px;border:0;padding:0;background:none;flex:none}
 .venue-r5-grid input[type=checkbox]{accent-color:var(--accent);flex:none}
@@ -204,7 +209,9 @@
 .venue-landing:not(.is-enhanced) .venue-r5-body{padding:16px}
 .venue-landing:not(.is-enhanced) .venue-r5-config{height:auto}
 @media(min-width:1050px){
- .venue-landing.is-enhanced[data-wizard-step="0"]{padding-bottom:max(100px,calc(100dvh - var(--vc-dock-top) - var(--vc-tabs-height) - var(--r5-panel-height) + 32px))}
+ .venue-landing.is-enhanced[data-wizard-step="0"]{--r5-panel-height:max(260px,calc(100dvh - var(--vc-dock-top) - var(--vc-tabs-height) - var(--r5-gap) - 12px));padding-bottom:12px}
+ .venue-landing.is-enhanced[data-wizard-step="0"] .venue-r5-workspace{position:sticky;top:calc(var(--vc-dock-top) + var(--vc-tabs-height) + var(--r5-gap))}
+ .venue-landing.is-enhanced[data-wizard-step="0"] .venue-r5-preview-anchor{margin:38px 12px 8px}
  .venue-landing.is-enhanced .venue-r5-body :is(input,select,button){scroll-margin-top:8px;scroll-margin-bottom:8px}
 }
 @media(max-width:1049px){
@@ -243,7 +250,7 @@
  .venue-landing.is-enhanced .venue-wizard__steps{padding:4px}
  .venue-r5-preview{height:clamp(196px,28svh,260px)}
  .venue-r5-preview-anchor{margin:20px 6px 0}
- .venue-r5-preview-anchor svg{width:62px;height:41px}
+ .venue-r5-preview-anchor svg[data-court-placeholder]{width:min(186px,65%);height:auto}
  .venue-r5-camera{padding:2px 9px 8px;gap:8px;min-height:42px}
  .venue-r5-camera-angle strong,.venue-r5-camera-angle>span{font-size:10px}
  .venue-r5-camera .switch-label{font-size:11px;gap:5px}
@@ -251,7 +258,7 @@
  .venue-landing .venue-wizard__panel h2{font-size:20px}
  .venue-r5-grid{gap:8px}
  .venue-landing .venue-r5-fields .venue-r5-grid label{font-size:12px}
- .venue-landing .venue-r5-fields .venue-wizard__segments span{font-size:12px;padding:6px 3px}
+ .venue-landing .venue-r5-fields .venue-wizard__segments span{font-size:10px;padding:6px 2px}
  .venue-r5-settings>summary{font-size:15px}
  .venue-landing .venue-r5-preview.is-expanded{inset:8px 8px 76px}
  .venue-landing:not(.is-enhanced) .venue-r5-stage{top:160px;left:0;width:100%;height:200px}

@@ -54,3 +54,10 @@ Stage A only: additive migration, creation validation and persistence, regressio
 ## r5.4 — transparent banner background
 
 Both text and image banners support background_mode solid/transparent. Legacy banners without the field keep their solid background (white for legacy images). For transparent mode the color control is hidden and the stored background color omitted. The canvas and Three.js material preserve alpha; PNG/WebP uploads retain alpha through the existing WebP normalizer. JPEG or opaque images remain opaque; this is not automated background removal. No migration needed. Creation first; edit/public projection remain later stages.
+
+
+## r5.5 — dev visual acceptance corrections
+- Hero/moving scene above the page header and tabs, bonus remains above scene; docked canvas remains below tabs. Remove the local isolation stacking context only for the enhanced creator.
+- Segment captions fit one line, color controls retain the same 48px height as adjacent native inputs (not whole labeled row).
+- Placeholder three times wider on desktop and compact responsive on mobile; fade remains unchanged.
+- Desktop split view uses remaining dynamic viewport height minus visible header, tabs and spacing; camera projection centers court bounds vertically. Camera auto switch aligned with slider line. Stacked mobile layout retained. No data or production changes.
