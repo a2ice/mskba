@@ -37,7 +37,7 @@
             </table>
         </div>
 
-        <p class="text-xs text-gray-500 dark:text-gray-400">«Не занято» означает только отсутствие признака брони в ответе FindSport на момент запроса. Не является гарантией доступности. Цены приведены за 30 минут, в рублях.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">«Не занято» означает только отсутствие признака брони в ответе FindSport на момент запроса. Не является гарантией доступности. Цены приведены за {{ $report['step_minutes'] }} мин, в рублях.</p>
 
         @foreach ($report['days'] as $day)
             <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
@@ -55,7 +55,7 @@
                         <div class="rounded-md border border-gray-200 p-2 text-xs dark:border-gray-700">
                             <div class="font-medium">{{ $slot['time'] }}–{{ $slot['ends_at'] }}</div>
                             <div>{{ $statusText }}</div>
-                            <div>{{ $slot['price_minor'] !== null ? number_format($slot['price_minor'] / 100, 0, ',', ' ').' ₽' : 'Цена не определена' }}</div>
+                            <div>{{ $slot['price_minor'] !== null ? number_format($slot['price_minor'] / 100, $slot['price_minor'] % 100 === 0 ? 0 : 2, ',', ' ').' ₽' : 'Цена не определена' }}</div>
                         </div>
                     @endforeach
                 </div>

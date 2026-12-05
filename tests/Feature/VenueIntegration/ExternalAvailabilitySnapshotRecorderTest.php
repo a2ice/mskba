@@ -90,6 +90,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         string $startTime = '07:00',
         int $slotsPerDay = 34,
         string $externalCourtId = '9068',
+        int $sourceStep = 30,
     ): array
     {
         $days = [];
@@ -97,12 +98,12 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             $date = CarbonImmutable::parse('2026-11-13', 'Europe/Moscow')->addDays($day);
             $slots = [];
             for ($i = 0; $i < $slotsPerDay; $i++) {
-                $start = $date->setTimeFromTimeString($startTime)->addMinutes($i * 30);
+                $start = $date->setTimeFromTimeString($startTime)->addMinutes($i * $sourceStep);
                 $slots[] = [
                     'time' => $start->format('H:i'),
-                    'ends_at' => $start->addMinutes(30)->format('H:i'),
+                    'ends_at' => $start->addMinutes($sourceStep)->format('H:i'),
                     'status' => $day === 0 && $i === 2 ? 'booked' : 'available',
-                    'price_minor' => 162500,
+                    'price_minor' => $sourceStep === 5 ? [29167, 29166, 29167][$i % 3] : 162500,
                 ];
             }
             $days[] = [
@@ -123,7 +124,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             'external_id' => (int) $source->external_id,
             'external_court_id' => $externalCourtId,
             'timezone' => 'Europe/Moscow',
-            'step_minutes' => 30,
+            'step_minutes' => $sourceStep,
             'minimum_minutes' => 60,
             'price_currency' => 'RUB',
             'observed_at' => now()->toIso8601String(),
@@ -131,6 +132,50 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             'venue_court_id' => $source->courtMappings()->firstOrFail()->venue_court_id,
             'days' => $days,
         ];
+    }
+
+    public function test_five_minute_snapshot_uses_configured_fifteen_minute_rental_grid(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($actor, $venue, '3435');
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 15, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 87500, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $actor->id, 'published_at' => now(),
+            'active_marker' => true,
+        ]);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)
+            ->record($source, $actor, $this->report($source, '06:00', 216, '6235', 5));
+
+        $this->assertSame(5, $snapshot->step_minutes);
+        $this->assertSame(1512, $snapshot->slots()->count());
+        $this->assertSame(5, $snapshot->slots()->firstOrFail()->price_unit_minutes);
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $court = $venue->courts()->firstOrFail()->fresh();
+        $this->assertNull($court->time_step_minutes);
+        $this->assertSame(15, $venue->activeBookingPolicy()->firstOrFail()->time_step_minutes);
+        $this->assertSame(504, $court->calendarSlotPrices()->count());
+        $this->assertSame(87500, $court->calendarSlotPrices()->whereDate('date', '2026-11-13')
+            ->where('starts_at', '06:00:00')->value('whole_price_per_step_minor'));
+        $this->getJson(route('venues.schedule.day', [
+            'venue' => $venue->id, 'date' => '2026-11-13', 'venue_court_id' => $court->id,
+        ]))->assertOk()->assertJsonPath('step_minutes', 15)->assertJsonCount(72, 'slots')
+            ->assertJsonPath('slots.0.starts_at', '06:00')
+            ->assertJsonPath('slots.0.status', 'booked')
+            ->assertJsonPath('slots.1.starts_at', '06:15')
+            ->assertJsonPath('slots.1.status', 'available')
+            ->assertJsonPath('slots.1.price_minor', 87500)
+            ->assertJsonPath('slots.71.ends_at', '24:00');
+        $this->assertDatabaseCount('venue_bookings', 0);
     }
 
     public function test_manual_snapshot_is_immutable_idempotent_and_keeps_provenance(): void
