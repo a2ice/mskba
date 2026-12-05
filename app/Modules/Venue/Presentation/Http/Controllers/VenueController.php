@@ -418,7 +418,7 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
     ): JsonResponse {
         try {
-            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request), backofficePreview: $backofficePreview);
+            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request));
         } catch (\Exception $exception) {
             $status = in_array($exception->getCode(), [403, 404], true)
                 ? $exception->getCode()
@@ -581,7 +581,7 @@ class VenueController extends Controller
         }
 
         try {
-            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request));
+            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request), backofficePreview: $backofficePreview);
         } catch (\Exception $e) {
             $status = in_array((int) $e->getCode(), [403, 404], true)
                 ? (int) $e->getCode() : 404;
