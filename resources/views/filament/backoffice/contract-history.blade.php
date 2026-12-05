@@ -19,7 +19,7 @@
             @forelse($history as $entry)
                 <tr>
                     <td data-label="Дата">{{ \Carbon\Carbon::parse($entry->created_at)->format('d.m.Y H:i') }}</td>
-                    <td data-label="Действие">{{ $entry->action === 'revoked' ? 'Отозван' : 'Изменён' }}</td>
+                    <td data-label="Действие">{{ match ($entry->action) { 'created' => 'Создан', 'revoked' => 'Отозван', default => 'Изменён' } }}</td>
                     <td data-label="Кем изменено">{{ $entry->username ?? 'Система' }}</td>
                     <td data-label="Основание">{{ $entry->reason }}</td>
                 </tr>
