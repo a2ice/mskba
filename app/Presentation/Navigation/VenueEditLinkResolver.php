@@ -32,7 +32,8 @@ final readonly class VenueEditLinkResolver
             return route('account.venues.edit', $venue->routeIdentifier());
         }
 
-        if (app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)->capabilities($user, $venue)['banner']) {
+        if ($this->memberships->allows($user, $venue, VenuePermissionEnum::EDIT_BANNER)
+            && app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)->capabilities($user, $venue)['banner']) {
             return route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']);
         }
 
