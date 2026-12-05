@@ -38,6 +38,43 @@ final class AccountInvitationLifecycleTest extends TestCase
         return [$issuer, $invitation];
     }
 
+    public function test_legacy_venue_invitation_has_shared_restricted_context_without_schema_change(): void
+    {
+        [, $invitation] = $this->invitation();
+        $descriptor = $invitation->descriptor();
+
+        $this->assertSame('administrative', $descriptor->context->category->value);
+        $this->assertSame('venue', $descriptor->context->kind->value);
+        $this->assertSame((int) $invitation->scope_id, $descriptor->context->entityId);
+        $this->assertSame('venue_representation', $descriptor->context->purpose->value);
+        $this->assertSame('fixed_contact', $descriptor->recipient->mode->value);
+        $this->assertSame($invitation->contact_value, $descriptor->recipient->contactValue);
+        $this->assertNull($descriptor->recipient->userId);
+        $this->assertNull($invitation->accepted_user_id);
+        $this->assertNull($invitation->contact_verified_at);
+    }
+
+    public function test_nonvenue_record_cannot_use_legacy_administrative_token_or_acceptance(): void
+    {
+        [$issuer, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $token = basename(parse_url($manager->renew($invitation, $issuer, 7), PHP_URL_PATH));
+        $invitation->refresh()->forceFill(['scope_type' => 'event'])->save();
+
+        $this->get(route('account-invitations.show', $token))->assertNotFound();
+        $user = User::factory()->create();
+        try {
+            $manager->accept($invitation, $user);
+            $this->fail('A different context must not enter venue acceptance.');
+        } catch (HttpException $exception) {
+            $this->assertSame(410, $exception->getStatusCode());
+        }
+
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->assertNull($invitation->fresh()->contact_verified_at);
+        $this->assertDatabaseMissing('contract_memberships', ['user_id' => $user->id]);
+    }
+
     public function test_interaction_does_not_change_recipient_decision_or_complete_invitation(): void
     {
         [, $invitation] = $this->invitation();
