@@ -14,13 +14,13 @@ final class VenueCourtVisualConfiguration
         'surface_color', 'line_color', 'key_color', 'center_color', 'mount_color', 'wall_color',
     ];
 
-    private const FLAGS = ['key_fill', 'center_fill', 'padding', 'windows', 'wall_pads'];
+    private const FLAGS = ['key_fill', 'center_fill', 'padding', 'windows', 'wall_pads', 'three_point', 'key_marking'];
 
     public const WALLS = ['long_1', 'long_2', 'end_1', 'end_2'];
 
     public static function rules(string $prefix = ''): array
     {
-        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo'];
+        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo', 'center_circle', 'bench_position'];
         $rules = [
             $prefix.'ceiling_height_meters' => ['nullable', 'numeric', 'between:2,30'],
             $prefix.'marking_condition' => ['nullable', Rule::enum(VenueMarkingConditionEnum::class)],
@@ -35,6 +35,9 @@ final class VenueCourtVisualConfiguration
         foreach (self::FLAGS as $key) {
             $rules[$prefix.'visual_settings.'.$key] = ['nullable', 'boolean'];
         }
+
+        $rules[$prefix.'visual_settings.center_circle'] = ['nullable', Rule::in(['none', 'outline', 'filled'])];
+        $rules[$prefix.'visual_settings.bench_position'] = ['nullable', Rule::in(['long', 'short', 'both'])];
 
         $walls = $prefix.'visual_settings.walls';
         $rules[$walls] = ['nullable', 'array:'.implode(',', self::WALLS)];
@@ -101,6 +104,10 @@ final class VenueCourtVisualConfiguration
             if (array_key_exists($key, $visual)) {
                 $visual[$key] = (bool) $visual[$key];
             }
+        }
+
+        if (isset($visual['center_circle'])) {
+            $visual['center_fill'] = $visual['center_circle'] === 'filled';
         }
 
         if (isset($visual['walls'])) {

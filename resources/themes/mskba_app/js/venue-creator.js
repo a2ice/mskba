@@ -185,9 +185,11 @@ function mountVenueCreator(root) {
                 label.querySelector('input').disabled=!valid;
             }
         }
-        const disabled = {line_color:marking==='none',key_fill:marking==='none',
-            key_color:marking==='none'||!visualFlag('key_fill',entry),
-            center_fill:half||marking!=='good',center_color:half||marking!=='good'||!visualFlag('center_fill',entry)};
+        conditional('[data-bench-position]',amenity('benches',entry)||amenity('team-benches',entry));
+        const disabled = {line_color:marking==='none',three_point:marking==='none',key_marking:marking==='none',
+            key_fill:marking==='none'||!visualFlag('key_marking',entry),
+            key_color:marking==='none'||!visualFlag('key_marking',entry)||!visualFlag('key_fill',entry),
+            center_circle:half||marking==='none',center_color:half||marking==='none'||visualValue('center_circle',entry,'outline')!=='filled'};
         for(const [key,state] of Object.entries(disabled)){
             const field=visualField(key,entry);
             if(field)field.disabled=state;
@@ -219,8 +221,11 @@ function mountVenueCreator(root) {
             centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),
             wallColor:visualValue('wall_color',entry,'#b9c6c7'),walls:indoor?wallConfig(entry):null,banner:indoor?bannerConfig(entry,factor):null,mount:visualValue('mount',entry,'fixed'),
             board:visualValue('board',entry,'glass'),padding:visualFlag('padding',entry),
-            keyFill:marking!=='none'&&visualFlag('key_fill',entry),
-            centerFill:!half&&marking==='good'&&visualFlag('center_fill',entry),
+            keyFill:marking!=='none'&&visualFlag('key_marking',entry)&&visualFlag('key_fill',entry),
+            keyMarking:marking!=='none'&&visualFlag('key_marking',entry),
+            threePoint:marking!=='none'&&visualFlag('three_point',entry),
+            centerCircle:half||marking==='none'?'none':visualValue('center_circle',entry,'outline'),
+            benchPosition:visualValue('bench_position',entry,'long'),
             windows:indoor&&visualFlag('windows',entry),wallPads:indoor&&visualFlag('wall_pads',entry),
             net:amenity('hoop-nets',entry),fence:amenity('fence',entry),
             lights:amenity('lighting',entry),bench:amenity('benches',entry)||amenity('team-benches',entry)};
@@ -492,6 +497,18 @@ function mountVenueCreator(root) {
             }
             // Recompute conditional amenities only after all row fields are restored.
             for(const entry of rows()) {
+                const prefix='initial_courts['+entry.dataset.index+'][visual_settings]';
+                const marking=courtField('marking_condition',entry)?.value||'good';
+                if(!values.has(prefix+'[center_circle]')){
+                    const old=values.get(prefix+'[center_fill]');
+                    const field=visualField('center_circle',entry);
+                    if(field)field.value=marking==='good'?(old?.includes('1')?'filled':'outline'):'none';
+                }
+                for(const [key,enabled] of [['three_point',marking==='good'],['key_marking',marking!=='none']]){
+                    if(!values.has(prefix+'['+key+']')){
+                        const field=visualField(key,entry);if(field)field.checked=enabled;
+                    }
+                }
                 courtField('environment',entry)?.dispatchEvent(new Event('change',{bubbles:true}));
                 const picker=entry.querySelector('[data-court-dimensions]');
                 if(picker){

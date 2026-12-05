@@ -80,13 +80,26 @@
 </label><label class="venue-r5-check" >
     <input type="hidden" name="{{ $prefix }}[key_fill]" value="0">
     <input type="checkbox" name="{{ $prefix }}[key_fill]" value="1" @checked((bool) ($visual['key_fill'] ?? true))>
-    <span>Штрафные зоны</span>
+    <span>Заливка штрафных зон</span>
 </label><label class="venue-r5-color" >Цвет зон
     <input type="color" name="{{ $prefix }}[key_color]" value="{{ $visual['key_color'] ?? '#a96a42' }}">
-</label><label class="venue-r5-check" >
-    <input type="hidden" name="{{ $prefix }}[center_fill]" value="0">
-    <input type="checkbox" name="{{ $prefix }}[center_fill]" value="1" @checked((bool) ($visual['center_fill'] ?? true))>
-    <span>Центральный круг</span>
+</label>
+<label class="venue-r5-check">
+    <input type="hidden" name="{{ $prefix }}[three_point]" value="0">
+    <input type="checkbox" name="{{ $prefix }}[three_point]" value="1" @checked($visual['three_point'] ?? (($court['marking_condition'] ?? 'good') === 'good'))>
+    <span>Трёхочковая линия</span>
+</label>
+<label class="venue-r5-check">
+    <input type="hidden" name="{{ $prefix }}[key_marking]" value="0">
+    <input type="checkbox" name="{{ $prefix }}[key_marking]" value="1" @checked($visual['key_marking'] ?? (($court['marking_condition'] ?? 'good') !== 'none'))>
+    <span>Штрафные зоны</span>
+</label>
+<label>Центральный круг
+    <span class="select-control"><select name="{{ $prefix }}[center_circle]">
+        @foreach(['none' => 'Нет', 'outline' => 'Без цвета', 'filled' => 'С цветом'] as $mode => $caption)
+            <option value="{{ $mode }}" @selected(($visual['center_circle'] ?? (($court['marking_condition'] ?? 'good') === 'good' ? (($visual['center_fill'] ?? true) ? 'filled' : 'outline') : 'none')) === $mode)>{{ $caption }}</option>
+        @endforeach
+    </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span>
 </label><label class="venue-r5-color" >Цвет круга
     <input type="color" name="{{ $prefix }}[center_color]" value="{{ $visual['center_color'] ?? '#a96a42' }}">
 </label>
@@ -141,7 +154,15 @@
             <span>{{ $amenity->name }}</span>
         </label>
     @endif
-@endforeach</div>
+@endforeach
+<label class="venue-r5-wide" data-bench-position>Расположение скамеек
+    <span class="select-control"><select name="{{ $prefix }}[bench_position]">
+        @foreach(['long' => 'По длинной стороне', 'short' => 'По коротким сторонам', 'both' => 'По длинной и коротким сторонам'] as $position => $caption)
+            <option value="{{ $position }}" @selected(($visual['bench_position'] ?? 'long') === $position)>{{ $caption }}</option>
+        @endforeach
+    </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span>
+</label>
+</div>
     </details>
     <details class="venue-r5-settings venue-court-entry__equipment"><summary>05 · Дополнительное оснащение</summary>
         <div class="venue-r5-grid">@foreach($courtAmenities as $amenity)

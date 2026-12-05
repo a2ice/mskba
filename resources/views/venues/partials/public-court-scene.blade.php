@@ -1,4 +1,7 @@
 <figure class="app-venue-court-scene" data-public-court-scene>
+    <button type="button" class="app-venue-court-scene__expand" data-public-scene-expand aria-label="На весь экран" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>
+    </button>
     <div class="app-venue-court-scene__stage" data-stage>
         <span class="app-venue-court-scene__fallback" data-fallback>3D-модель зала / корта</span>
     </div>
