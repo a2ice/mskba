@@ -11,6 +11,7 @@ use App\Modules\Identity\Application\UseCases\AuthHandler;
 use App\Modules\Invitation\Presentation\Http\Requests\InvitationRegisterRequest;
 use App\Modules\Invitation\Application\Services\AccountInvitationManager;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession;
 use App\Modules\Venue\Domain\Models\Venue;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +30,7 @@ final class AccountInvitationController
         $manager->findByToken($token);
         if ($request->session()->get('account_invitation_token') !== $token) {
             $request->session()->forget('account_invitation_started');
+            app(InvitationIntentSession::class)->clear($request);
         }
         $request->session()->put('account_invitation_token', $token);
 
@@ -48,6 +50,8 @@ final class AccountInvitationController
         $current = $request->user()?->canonical();
         // GET may count technical views, but never completes a domain action.
         $canResume = $manager->canResume($invitation, $current);
+        $intents = app(InvitationIntentSession::class);
+        $intent = $intents->current($request, $invitation);
 
         $started = $request->session()->get('account_invitation_started') === $invitation->token_hash
             || $request->session()->has('errors');
@@ -58,6 +62,9 @@ final class AccountInvitationController
             'invitation' => $invitation,
             'token' => $token,
             'currentUser' => $current,
+            'intent' => $intent,
+            'formKey' => $intents->formKey($invitation),
+            'canDecline' => $manager->canRespondDecline($invitation, $current),
             'canResume' => $canResume,
             'autoResume' => $canResume && ! $request->session()->get('account_invitation_resume_attempted'),
             'started' => $started,
@@ -94,9 +101,66 @@ final class AccountInvitationController
     {
         $token = (string) $request->session()->get('account_invitation_token', '');
         $invitation = $manager->findByToken($token);
+        $intents = app(InvitationIntentSession::class);
+        $intents->assertForm($request, $invitation, false);
         if ($manager->markInterested($invitation)) {
             $request->session()->put('account_invitation_started', $invitation->token_hash);
+            $intents->remember($request, $invitation, 'accept');
+            if ($request->user() === null) {
+                $request->session()->put('url.intended', route('account-invitations.continue'));
+            }
         }
+
+        return redirect()->route('account-invitations.continue')->withHeaders([
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+        ]);
+    }
+
+    public function decline(Request $request, AccountInvitationManager $manager): RedirectResponse
+    {
+        $invitation = $manager->findByToken((string) $request->session()->get('account_invitation_token', ''));
+        $intents = app(InvitationIntentSession::class);
+        $intents->assertForm($request, $invitation);
+        abort_unless($invitation->canManageLink() && ! $invitation->isExpired()
+            || ($invitation->status === 'declined' && ! $invitation->isExpired()), 410);
+
+        $user = $request->user()?->canonical();
+        if ($manager->canRespondDecline($invitation, $user)) {
+            $manager->respondDecline($invitation, $user);
+            $intents->clear($request);
+            $request->session()->forget('account_invitation_started');
+        } else {
+            // No contact claim or recipient decision before identity proof.
+            $intents->remember($request, $invitation, 'decline');
+            if ($user === null) {
+                $request->session()->put('url.intended', route('account-invitations.continue'));
+            }
+        }
+
+        return redirect()->route('account-invitations.continue')->withHeaders([
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+        ]);
+    }
+
+    public function undoDecline(Request $request, AccountInvitationManager $manager): RedirectResponse
+    {
+        $invitation = $manager->findByToken((string) $request->session()->get('account_invitation_token', ''));
+        $intents = app(InvitationIntentSession::class);
+        $intents->assertForm($request, $invitation);
+        $user = $request->user();
+        abort_unless($user !== null, 401);
+
+        try {
+            $manager->respondDecline($invitation, $user, true);
+        } catch (ValidationException $exception) {
+            throw $exception->redirectTo(route('account-invitations.continue'));
+        }
+        $intents->clear($request);
+        $request->session()->forget('account_invitation_started');
 
         return redirect()->route('account-invitations.continue')->withHeaders([
             'Cache-Control' => 'private, no-store, max-age=0',
@@ -111,6 +175,9 @@ final class AccountInvitationController
     ): RedirectResponse {
         $token = (string) $request->session()->get('account_invitation_token', '');
         $invitation = $manager->findByToken($token);
+        $intents = app(InvitationIntentSession::class);
+        $intents->assertForm($request, $invitation, false);
+        abort_if($intents->current($request, $invitation) === 'decline', 409);
         abort_unless($invitation->status === 'pending'
             && ! $invitation->isExpired() && $invitation->accepted_user_id === null, 410);
         if ($request->user() !== null) {
@@ -174,6 +241,8 @@ final class AccountInvitationController
         $login = $authHandler->login($user->username, $password, false);
         abort_if($login->status === 'error', 401);
 
+        $intents->clear($request);
+        $request->session()->forget('url.intended');
         $sent = $manager->sendAcceptanceNotice($invitation, $user, $systemPassword ? $password : null);
         $response = redirect()->route('account-invitations.continue')
             ->with('status', 'Аккаунт создан, приглашение принято. Email подтверждён.');
@@ -201,6 +270,9 @@ final class AccountInvitationController
 
         try {
             $invitation = $manager->findByToken($token);
+            $intents = app(InvitationIntentSession::class);
+            $intents->assertForm($request, $invitation, false);
+            abort_if($intents->current($request, $invitation) === 'decline', 409);
             [$accepted, $firstAcceptance] = DB::transaction(function () use ($manager, $invitation, $user): array {
                 Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
                 $current = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
@@ -213,6 +285,7 @@ final class AccountInvitationController
                 ->redirectTo(route('account-invitations.continue'));
         }
 
+        $intents->clear($request);
         $response = redirect()->route('account-invitations.continue')
             ->with('status', 'Приглашение принято. Указанный email подтверждён.');
         if ($firstAcceptance && ! $manager->sendAcceptanceNotice($accepted, $user->canonical())) {

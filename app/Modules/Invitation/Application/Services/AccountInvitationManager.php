@@ -248,6 +248,24 @@ final class AccountInvitationManager
      * already control the invited address through the authenticated identity.
      * Guest intent can be retained in session without mutating this record.
      */
+    public function canRespondDecline(AccountInvitation $invitation, ?User $user): bool
+    {
+        if ($user === null || $invitation->scope_type !== 'venue'
+            || $invitation->contact_type !== ContactTypeEnum::EMAIL->value
+            || $invitation->accepted_user_id !== null || $invitation->isExpired()
+            || ! in_array($invitation->status, ['pending', 'declined'], true)) {
+            return false;
+        }
+
+        $user = $user->canonical();
+
+        return ! $user->trashed() && ! $user->isBlocked()
+            && $user->identityContactsQuery()
+                ->where('type', ContactTypeEnum::EMAIL->value)
+                ->where('value', $invitation->contact_value)
+                ->whereNotNull('verified_at')->exists();
+    }
+
     public function respondDecline(AccountInvitation $invitation, User $user, bool $undo = false): AccountInvitation
     {
         return DB::transaction(function () use ($invitation, $user, $undo): AccountInvitation {

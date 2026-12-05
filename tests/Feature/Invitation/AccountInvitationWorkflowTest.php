@@ -62,6 +62,52 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->assertNotSame($token, $invitation->token_hash);
     }
 
+    public function test_guest_decline_intent_does_not_mutate_record_and_can_resume_after_identity_proof(): void
+    {
+        [, , $invitation, $token] = $this->invite();
+        $intents = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class);
+        $key = $intents->formKey($invitation);
+        $this->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->post(route('account-invitations.decline'), ['invitation_form_key' => $key])
+            ->assertRedirect(route('account-invitations.continue'));
+        $this->get(route('account-invitations.continue'))->assertOk()->assertSee('Ваш выбор сохранён.');
+        $this->assertSame('pending', $invitation->fresh()->status);
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->assertDatabaseCount('contacts', 0);
+
+        $recipient = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $contact = app(\App\Modules\Contact\Application\UseCases\CreateContactForUserHandler::class)->handle(
+            $recipient, new \App\Modules\Contact\Application\DTO\CreateContactDTO(
+                ContactTypeEnum::EMAIL, $invitation->contact_value,
+            ),
+        );
+        $contact->forceFill(['verified_at' => now()])->save();
+        $this->actingAs($recipient)->get(route('account-invitations.continue'))->assertOk();
+        $this->assertSame('pending', $invitation->fresh()->status);
+        $this->post(route('account-invitations.decline'), ['invitation_form_key' => $key])->assertRedirect();
+        $this->get(route('account-invitations.continue'))->assertOk()->assertSee('Приглашение отклонено');
+        $this->assertSame('declined', $invitation->fresh()->status);
+        $this->assertNull($invitation->fresh()->contact_verified_at);
+        $this->assertNull($invitation->fresh()->granted_membership_id);
+        $this->post(route('account-invitations.undo-decline'), ['invitation_form_key' => $key])->assertRedirect();
+        $this->assertSame('pending', $invitation->fresh()->status);
+    }
+
+    public function test_switching_invitation_rejects_stale_form_and_does_not_reuse_decline_intent(): void
+    {
+        [, , $first, $firstToken] = $this->invite('first@example.test');
+        [, , $second, $secondToken] = $this->invite('second@example.test');
+        $intents = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class);
+        $key = $intents->formKey($first);
+        $this->get(route('account-invitations.show', $firstToken))->assertRedirect();
+        $this->post(route('account-invitations.decline'), ['invitation_form_key' => $key])->assertRedirect();
+        $this->get(route('account-invitations.show', $secondToken))->assertRedirect();
+        $this->post(route('account-invitations.decline'), ['invitation_form_key' => $key])->assertStatus(409);
+        $this->get(route('account-invitations.continue'))->assertOk()->assertDontSee('Ваш выбор сохранён.');
+        $this->assertSame('pending', $first->fresh()->status);
+        $this->assertSame('pending', $second->fresh()->status);
+    }
+
     public function test_interest_requires_post_and_does_not_accept_or_verify_invitation(): void
     {
         [, , $invitation, $token] = $this->invite();
