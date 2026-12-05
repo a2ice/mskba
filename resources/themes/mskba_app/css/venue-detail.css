@@ -932,7 +932,18 @@ dialog.app-venue-review-dialog{position:fixed;inset:0;margin:auto;transform:none
  .app-venue-court-summary:has(>.app-venue-court-scene:not([hidden]))>.app-venue-court-properties{grid-column:2;grid-row:1}
 }
 @supports (container-type:inline-size){
- .app-venue-court-summary{grid-template-columns:minmax(0,44fr) minmax(0,56fr)}
+ .app-venue-court-summary{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}
  .app-venue-court-summary>.app-venue-court-properties{grid-column:1/-1}
  .app-venue-court-summary>.app-venue-court-scene{grid-column:1/-1}
+}
+
+
+/* r5.9: larger public scene and centered, balanced facts. */
+.app-venue-court-summary .app-venue-court-scene__stage{height:clamp(150px,30vw,300px)}
+.app-venue-court-summary>.app-venue-court-properties{gap:16px 8px;align-items:flex-start;justify-content:center;align-content:center}
+.app-venue-court-summary>.app-venue-court-properties>div{box-sizing:border-box;flex:0 0 calc((100% - 16px)/3);min-width:0}
+.app-venue-court-summary>.app-venue-court-properties:not(:has(>div:nth-child(5)))>div{flex-basis:calc((100% - 8px)/2)}
+.app-venue-court-summary>.app-venue-court-properties:has(>div:nth-child(7))>div{flex-basis:calc((100% - 24px)/4)}
+@container (max-width:350px){
+ .app-venue-court-summary>.app-venue-court-properties:has(>div:nth-child(7))>div{flex-basis:calc((100% - 16px)/3)}
 }

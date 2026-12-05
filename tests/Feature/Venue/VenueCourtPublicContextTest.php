@@ -97,11 +97,11 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
             ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $other->routeIdentifier()]))->assertOk()
-            ->assertSee('data-public-court-scene', false)->assertSee('Схематичная модель')
+            ->assertSee('data-public-court-scene', false)->assertDontSee('Схематичная модель')
             ->assertDontSee('selected-logo.webp')->assertDontSee('other-logo.webp');
     }
 
-    public function test_r58_compact_court_summary_displays_actual_step_price_without_duplicate_labels(): void
+    public function test_r59_compact_court_summary_omits_price_and_duplicate_labels(): void
     {
         config()->set('themes.active', 'mskba_app');
         app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
@@ -128,7 +128,8 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->assertStringContainsString('<dt>Покрытие</dt><dd>Паркет</dd>', $facts);
         $this->assertStringContainsString('<dt>Колец</dt><dd>2</dd>', $facts);
         $this->assertStringContainsString('<dt>Доступ</dt><dd>Платно</dd>', $facts);
-        $this->assertStringContainsString('<dt>Стоимость</dt><dd>3 500 руб. / 30 мин</dd>', $facts);
+        $this->assertStringNotContainsString('<dt>Стоимость</dt>', $facts);
+        $this->assertStringNotContainsString('3 500 руб. / 30 мин', $facts);
         foreach (['Необходимо бронирование', 'Подтверждение', 'Базовая цена', 'RUB'] as $label) {
             $this->assertStringNotContainsString($label, $facts);
         }
