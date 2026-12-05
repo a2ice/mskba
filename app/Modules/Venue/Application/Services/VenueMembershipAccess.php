@@ -127,8 +127,7 @@ final class VenueMembershipAccess
     {
         $ids = $this->allowedUserIdsForVenue($court->venue, $permission);
         $now = now();
-        $courtIds = ContractMembership::query()
-            ->where('scope_type', ContractMembershipScopeTypeEnum::VENUE_COURT->value)
+        $courtIds = $this->consentedMemberships(ContractMembershipScopeTypeEnum::VENUE_COURT)
             ->where('scope_id', $court->id)
             ->whereHas('contract', function (Builder $query) use ($permission, $now): void {
                 $query->where('family', ContractFamilyEnum::MEMBERSHIP->value)
@@ -155,8 +154,7 @@ final class VenueMembershipAccess
     {
         $now = now();
 
-        return ContractMembership::query()
-            ->where('scope_type', ContractMembershipScopeTypeEnum::VENUE->value)
+        return $this->consentedMemberships(ContractMembershipScopeTypeEnum::VENUE)
             ->where('scope_id', $venue->id)
             ->whereHas('contract', function (Builder $query) use ($permission, $now): void {
                 $query
@@ -239,14 +237,14 @@ final class VenueMembershipAccess
             ->all();
     }
 
-    private function baseContractQuery(User $user, ContractMembershipScopeTypeEnum $scope = ContractMembershipScopeTypeEnum::VENUE): Builder
+    /**
+     * Recipient lists and direct ACL must agree: a generic contract offer
+     * is not authority, even when its contract row is already active.
+     */
+    private function consentedMemberships(ContractMembershipScopeTypeEnum $scope): Builder
     {
-        $now = now();
-        $user = $user->canonical();
-
         return ContractMembership::query()
             ->where('scope_type', $scope->value)
-            ->whereIn('user_id', $user->identityIds())
             ->where(function (Builder $memberships): void {
                 // Generic entity-management invitations do not grant access
                 // before the recipient explicitly accepts. Keep legacy rental
@@ -256,7 +254,16 @@ final class VenueMembershipAccess
                         ->where(fn (Builder $query) => $query
                             ->where('comment', '!=', EntityContractManager::COMMENT_MARKER)
                             ->orWhereNull('comment')));
-            })
+            });
+    }
+
+    private function baseContractQuery(User $user, ContractMembershipScopeTypeEnum $scope = ContractMembershipScopeTypeEnum::VENUE): Builder
+    {
+        $now = now();
+        $user = $user->canonical();
+
+        return $this->consentedMemberships($scope)
+            ->whereIn('user_id', $user->identityIds())
             ->whereHas('contract', function (Builder $query) use ($now): void {
                 $query
                     ->where('family', ContractFamilyEnum::MEMBERSHIP->value)

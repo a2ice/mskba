@@ -98,14 +98,20 @@ final readonly class NotifyVenueBookingLifecycleRecipients
     /** @return list<int> */
     private function recipientIds(VenueBooking $booking, object $event): array
     {
+        $court = $event instanceof VenueBookingRequested && $booking->venue_court_id !== null
+            ? $booking->venue->courts()->find($booking->venue_court_id) : null;
+        if ($event instanceof VenueBookingRequested && $booking->venue_court_id !== null && $court === null) {
+            return [];
+        }
+
         $ids = match ($event::class) {
-            VenueBookingRequested::class => $booking->venue_court_id === null
+            VenueBookingRequested::class => $court === null
                 ? $this->memberships->allowedUserIdsForVenue(
                     $booking->venue,
                     VenuePermissionEnum::VIEW_BOOKING_REQUESTS,
                 )
                 : $this->memberships->allowedUserIdsForCourt(
-                    $booking->venue->courts()->findOrFail($booking->venue_court_id),
+                    $court,
                     VenuePermissionEnum::VIEW_BOOKING_REQUESTS,
                 ),
             VenueBookingCancelled::class => [
@@ -121,7 +127,15 @@ final readonly class NotifyVenueBookingLifecycleRecipients
         return User::query()
             ->whereIn('id', collect($ids)->filter()->map(fn ($id) => (int) $id)->unique()->all())
             ->get()
-            ->map(fn (User $user): int => (int) $user->canonical()->id)
+            ->map(fn (User $user): User => $user->canonical())
+            ->when($event instanceof VenueBookingRequested, fn ($users) => $users->filter(
+                fn (User $user): bool => $user->isConfirmed() && ! $user->isBlocked()
+                    && ! $user->trashed() && ! $user->isAnonymized()
+                    && ($court === null
+                        ? $this->memberships->allows($user, $booking->venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS)
+                        : $this->memberships->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS)),
+            ))
+            ->map(fn (User $user): int => (int) $user->id)
             ->unique()
             ->values()
             ->all();
