@@ -19,7 +19,7 @@
     <div class="app-venues-catalog__card-body">
         <div class="venue-catalog-card-top">
             <div class="app-venues-catalog__badges"><span>{{ $court['type_label'] ?? $venue->type }}</span></div>
-            @include('venues.partials.catalog-payment-row', ['paymentStates' => $paymentStates, 'operationalStates' => $venue->cardOperationalStates($court), 'courtCount' => $courtCount, 'conditions' => $conditions, 'zoneCard' => $court !== null])
+            @include('venues.partials.catalog-payment-row', ['paymentStates' => $paymentStates, 'operationalStates' => $venue->cardOperationalStates($court), 'courtCount' => $courtCount, 'conditions' => $conditions, 'zoneCard' => $court !== null, 'hasPublicAgent' => $venue->hasPublicAgent, 'hasPublicAssignedManager' => $venue->hasPublicAssignedManager])
         </div>
         <h2><a href="{{ $url }}">{{ $venue->name }}</a></h2>
         @include('venues.partials.catalog-address', [

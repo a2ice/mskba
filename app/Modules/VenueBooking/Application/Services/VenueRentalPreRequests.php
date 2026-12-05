@@ -108,8 +108,9 @@ final readonly class VenueRentalPreRequests
                 'starts_at' => $quote->startsAt, 'ends_at' => $quote->endsAt, 'note' => $note,
                 'status' => VenueRentalPreRequestStatus::ACTIVE,
             ]);
+            app(RentalConversationChains::class)->recordInquiry($pre, $venue, $court, $user);
             $pre->conversation()->create(['public_id' => (string) Str::uuid()]);
-            $this->message($pre, $actor, 'Запрос на аренду отправлен. Время ещё не забронировано.'.($note ? "\n".$note : ''), 'system');
+            $this->message($pre, $actor, 'Уточнение аренды отправлено. Время ещё не забронировано.'.($note ? "\n".$note : ''), 'system');
             return $pre;
         });
     }
@@ -118,7 +119,7 @@ final readonly class VenueRentalPreRequests
     {
         return $this->locked($reference, function (VenueRentalPreRequest $pre) use ($actor): VenueBooking {
             $this->assertCan($actor, $pre, 'offer');
-            abort_unless($pre->status === VenueRentalPreRequestStatus::ACTIVE, 409, 'Запрос на аренду закрыт.');
+            abort_unless($pre->status === VenueRentalPreRequestStatus::ACTIVE, 409, 'Уточнение аренды закрыто.');
             $existing = $pre->bookings()->whereIn('status', [VenueBookingStatusEnum::REQUESTED->value, VenueBookingStatusEnum::HELD->value, VenueBookingStatusEnum::CONFIRMED->value])->latest('id')->first();
             if ($existing !== null) {
                 if ($existing->status !== VenueBookingStatusEnum::REQUESTED || $existing->proposal_expires_at->isFuture()) {
@@ -153,7 +154,7 @@ final readonly class VenueRentalPreRequests
             abort_unless($pre->status === VenueRentalPreRequestStatus::ACTIVE && $booking->status === VenueBookingStatusEnum::REQUESTED, 409, 'Предложение уже обработано.');
             if (! $accept) {
                 $booking = app(CancelVenueBookingHandler::class)->handle($booking->id, $actor, 'Клиент отклонил предложение.');
-                $this->message($pre, $actor, 'Предложение отклонено. Запрос на аренду остаётся активным.', 'system');
+                $this->message($pre, $actor, 'Предложение отклонено. Уточнение аренды остаётся активным.', 'system');
                 return $booking;
             }
             abort_unless($booking->proposal_expires_at->isFuture(), 409, 'Срок предложения истёк. Запроси новое предложение.');
@@ -190,10 +191,10 @@ final readonly class VenueRentalPreRequests
             if ($pre->status === VenueRentalPreRequestStatus::WITHDRAWN) { return; }
             abort_unless($pre->status === VenueRentalPreRequestStatus::ACTIVE, 409, 'Используй отмену связанной брони.');
             foreach ($pre->bookings()->where('status', VenueBookingStatusEnum::REQUESTED->value)->get() as $booking) {
-                app(CancelVenueBookingHandler::class)->handle($booking->id, $actor, 'Запрос на аренду отозван.');
+                app(CancelVenueBookingHandler::class)->handle($booking->id, $actor, 'Уточнение аренды отозвано.');
             }
             $pre->forceFill(['status' => VenueRentalPreRequestStatus::WITHDRAWN, 'withdrawn_at' => now()])->save();
-            $this->message($pre, $actor, 'Запрос на аренду отозван.', 'system');
+            $this->message($pre, $actor, 'Уточнение аренды отозвано.', 'system');
         });
     }
 
@@ -287,7 +288,7 @@ final readonly class VenueRentalPreRequests
                     if (! $inserted) { return; }
                     app(CreateUserNotificationHandler::class)->handle(new CreateUserNotificationDTO(
                         userId: $user->id, type: UserNotificationTypeEnum::MESSAGE,
-                        title: 'Запрос на аренду', body: 'Обновление переписки по площадке «'.$pre->venue->name.'».',
+                        title: 'Уточнение аренды', body: 'Обновление переписки по площадке «'.$pre->venue->name.'».',
                         actionUrl: route('account.notifications.threads.pre-request', $pre, false), actionText: 'Переписка',
                         payload: ['source' => 'venue.rental.pre-request', 'delivery_category' => 'request', 'pre_request_id' => $pre->id, 'venue_id' => $pre->venue_id],
                     ));

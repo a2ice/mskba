@@ -67,6 +67,11 @@ final class VenueRentalPreRequestTest extends TestCase
         $key = (string) Str::uuid();
         $pre = $this->pre($venue, $actor, $key);
         $this->assertSame($pre->id, $this->pre($venue, $actor, $key)->id);
+        $chain = \App\Modules\VenueBooking\Domain\Models\RentalConversationChain::query()
+            ->where('pre_request_id', $pre->id)->sole();
+        $this->assertNull($chain->venue_booking_id);
+        $this->assertSame('customer', $chain->edges->first()->from_role);
+        $this->assertDatabaseCount('rental_conversation_chains', 1);
         $this->assertDatabaseCount('events', 0);
         $this->assertDatabaseCount('venue_bookings', 0);
         $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
@@ -74,7 +79,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertTrue(app(VenueRentalPreRequests::class)->can($owner, $pre, 'offer'));
         $this->assertHttpFailure(409, fn () => app(VenueRentalPreRequests::class)->create($actor, $venue,
             $venue->primaryCourt()->firstOrFail(), $pre->starts_at, 120, VenueBookingScopeEnum::WHOLE, $key));
-        $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Запрос на аренду']);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Уточнение аренды']);
         $notificationCount = \App\Modules\Notification\Domain\Models\UserNotification::query()->count();
         app(VenueRentalPreRequests::class)->notifyMessage($pre->conversation->messages()->firstOrFail()->id);
         $this->assertSame($notificationCount, \App\Modules\Notification\Domain\Models\UserNotification::query()->count());
@@ -121,6 +126,11 @@ final class VenueRentalPreRequestTest extends TestCase
         $service = app(VenueRentalPreRequests::class);
         $booking = $service->offer($pre, $representative);
         $this->assertSame($booking->id, $service->offer($pre, $representative)->id);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        $this->assertNotNull($chain);
+        $this->assertSame($pre->id, $chain->pre_request_id);
+        $this->assertNull($chain->venue_booking_id);
+        $this->assertDatabaseCount('rental_conversation_chains', 1);
         $actions = $attention->getData($customer, []);
         $this->assertSame(1, $actions->total);
         $this->assertSame('rental_proposal', $actions->items[0]['kind']);

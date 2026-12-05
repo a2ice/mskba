@@ -44,6 +44,23 @@ final class ConversationGroupPresenter
         return collect($groups)->sortByDesc(fn (array $group) => $group['items']->first()['date'])->values()->all();
     }
 
+    /** Group only visible edges. A customer with one edge gets no nested group. */
+    public function rentalBlocks(Collection $items): Collection
+    {
+        return $items->groupBy(fn (array $item): string => isset($item['rental_group'])
+            ? 'rental-'.$item['rental_group'] : 'single-'.$item['id'])
+            ->map(function (Collection $block): array {
+                $block = $block->values();
+                return [
+                    'key' => $block->first()['rental_group'] ?? $block->first()['id'],
+                    'title' => $block->first()['rental_title'] ?? null,
+                    'items' => $block,
+                    'nested' => isset($block->first()['rental_group']) && $block->count() > 1,
+                    'unread_count' => (int) $block->sum('unread_count'),
+                ];
+            })->values();
+    }
+
     private function keyFor(array $card): string
     {
         $id = (string) $card['id'];

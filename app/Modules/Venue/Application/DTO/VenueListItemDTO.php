@@ -37,6 +37,8 @@ final readonly class VenueListItemDTO
         /** @var list<VenueMetroStationDTO> */
         public array $metroStations = [],
         public ?float $rating = null,
+        public bool $hasPublicAgent = false,
+        public bool $hasPublicAssignedManager = false,
     ) {}
 
     /**

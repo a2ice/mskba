@@ -718,6 +718,9 @@ Route::prefix('account/venue-bookings')
                 ->name('account.venue-bookings.timeline')
                 ->defaults('breadcrumb', 'История заявки');
         });
+        Route::get('/{venueBooking}/cancellation-assessment', [VenueBookingController::class, 'cancellationAssessment'])
+            ->middleware('throttle:30,1')
+            ->name('account.venue-bookings.cancellation-assessment');
         Route::get('/{venueBooking}/status', [VenueBookingController::class, 'status'])
             ->middleware('throttle:5,1')
             ->name('account.venue-bookings.status');
@@ -779,6 +782,16 @@ Route::prefix('account/venue-bookings')
             Route::post('/{venueBooking}/contributions', [BookingContributionController::class, 'store'])->name('account.venue-bookings.contributions.store');
             Route::delete('/{venueBooking}/contributions/me', [BookingContributionController::class, 'destroy'])->name('account.venue-bookings.contributions.destroy');
         });
+    });
+
+Route::prefix('account/rental-conversations')
+    ->middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
+    ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalConversationEdgeController::class)
+    ->group(function (): void {
+        Route::get('/{edge}', 'show')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.show');
+        Route::get('/{edge}/messages', 'index')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.index');
+        Route::post('/{edge}/messages', 'store')->whereUuid('edge')->middleware('throttle:20,1')->name('account.rental-conversations.store');
+        Route::post('/{edge}/read', 'read')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.read');
     });
 
 Route::prefix('account/venue-booking-attendance')
@@ -1343,6 +1356,10 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.contacts.verification.confirm');
         Route::post('/backoffice-contracts/{contract}/verification', [BackofficeContractVerificationController::class, 'review'])
             ->whereNumber('contract')->middleware('throttle:10,1')->name('backoffice.contracts.verification.review');
+        Route::post('/contracts/agent-agreements/{agreement}/accept', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'accept'])
+            ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.accept');
+        Route::post('/contracts/agent-agreements/{agreement}/decline', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'decline'])
+            ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
         Route::get('/contracts', [AccountContractsWorkspaceController::class, 'index'])
             ->name('account.contracts')->defaults('breadcrumb', 'Мои контракты');
         // Must precede /contracts/{number}; this is the canonical venue collection.

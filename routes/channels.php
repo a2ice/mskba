@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Broadcast;
 Broadcast::channel('users.{id}', UserNotificationChannel::class);
 Broadcast::channel('venue-bookings.{publicId}', VenueBookingChannel::class);
 Broadcast::channel('venue-booking-conversations.{publicId}', VenueBookingConversationChannel::class);
+Broadcast::channel('rental-conversations.{publicId}.{userId}', \App\Modules\VenueBooking\Infrastructure\Broadcasting\RentalConversationEdgeChannel::class);
 
 // Server-authorized subscriptions; events themselves never include private bodies.
 Broadcast::channel('request-threads.{id}', static fn (User $user, string $id): bool => app(ConversationChannel::class)->profile($user, $id));

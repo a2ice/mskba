@@ -1,0 +1,18 @@
+@if(session('rental_error'))
+    <p role="alert">{{ session('rental_error') }}</p>
+@endif
+@error('body')<p role="alert">{{ $message }}</p>@enderror
+@if(!request()->filled('before_id') && $card['unread_count'] > 0 && $messages->isNotEmpty())
+    <form data-rental-read-form method="POST" action="{{ route('account.rental-conversations.read', $edge) }}">
+        @csrf
+        <input type="hidden" name="message_id" value="{{ $messages->last()['message_id'] }}">
+        <button type="submit" class="{{ $buttonClass }}">Отметить прочитанным</button>
+    </form>
+@endif
+<form class="{{ $formClass }}" method="POST" action="{{ route('account.rental-conversations.store', $edge) }}">
+    @csrf
+    <input type="hidden" name="client_id" value="{{ old('client_id', (string) \Illuminate\Support\Str::uuid()) }}">
+    <label for="rental-message-body">Сообщение</label>
+    <textarea id="rental-message-body" name="body" rows="3" maxlength="4000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
+    <button class="{{ $buttonClass }}" type="submit">Отправить</button>
+</form>

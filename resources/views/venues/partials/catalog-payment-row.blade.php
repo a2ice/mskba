@@ -34,6 +34,12 @@
     if ($conditions['approval'] ?? false) {
         $groups[] = ['segments' => [['icon' => 'approval', 'label' => $zoneCard ? 'Требуется подтверждение' : 'Есть зоны, требующие подтверждения']], 'kind' => 'plain'];
     }
+    if ($hasPublicAgent ?? false) {
+        $groups[] = ['segments' => [['icon' => 'agent', 'label' => 'Агент']], 'kind' => 'plain'];
+    }
+    if ($hasPublicAssignedManager ?? false) {
+        $groups[] = ['segments' => [['icon' => 'assigned-manager', 'label' => 'Закреплённый менеджер MSKBA']], 'kind' => 'plain'];
+    }
 @endphp
 <div class="venue-catalog-card-icons">
     @foreach($groups as $group)
@@ -63,6 +69,12 @@
                                 @break
                             @case('calendar')
                                 <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-9 3v3l2 1"/>
+                                @break
+                            @case('agent')
+                                <rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18m-11 0v2h4v-2"/>
+                                @break
+                            @case('assigned-manager')
+                                <circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2M4 9a8 8 0 0 1 16 0m-16 0v3m16-3v3"/>
                                 @break
                             @default
                                 <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>

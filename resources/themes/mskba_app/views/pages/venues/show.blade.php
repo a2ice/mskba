@@ -485,7 +485,7 @@
                 @endif
             @endif
         </div>
-        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts)) data-venue-side-empty @endif>
+        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives)) data-venue-side-empty @endif>
             <aside class="app-venue-page__aside panel" aria-label="Быстрые действия">
                 <strong>Хочешь здесь играть?</strong>
                 <p>Посмотри ближайшие игры и присоединяйся к участникам или создай своё мероприятие.</p>
@@ -496,6 +496,12 @@
                 <section class="panel app-venue-block app-venue-public-contacts" aria-labelledby="venue-public-contacts-title">
                     <header class="app-venue-block__header"><h2 id="venue-public-contacts-title">Контакты площадки</h2></header>
                     @include('components.venue-public-contact-list', ['contacts' => $venue->publicContacts])
+                </section>
+            @endif
+            @if(!empty($venue->publicRepresentatives))
+                <section class="panel app-venue-block app-venue-public-contacts" aria-labelledby="venue-public-representatives-title">
+                    <header class="app-venue-block__header"><h2 id="venue-public-representatives-title">Представители площадки</h2></header>
+                    @include('components.venue-public-representatives', ['representatives' => $venue->publicRepresentatives])
                 </section>
             @endif
         </div>

@@ -370,6 +370,7 @@ final class ShowVenueHandler
             canEditSchedule: $this->access->canEditSchedule($user, $venue, $actor),
             canRemove: $this->access->canRemove($user, $venue, $actor),
             publicContacts: app(\App\Modules\Venue\Application\Services\PublicVenueContacts::class)->forVenue($venue),
+            publicRepresentatives: app(\App\Modules\Venue\Application\Services\PublicVenueRepresentatives::class)->forVenue($venue),
         );
     }
 

@@ -32,6 +32,8 @@ return [
         'external_payment' => (bool) env('FEATURE_VENUE_RENTAL_EXTERNAL_PAYMENT', false),
         'attendance_v2' => (bool) env('FEATURE_VENUE_RENTAL_ATTENDANCE_V2', false),
         'conversations' => (bool) env('FEATURE_VENUE_RENTAL_CONVERSATIONS', false),
+        // Staged edge API: enable only after legacy delivery and UI are switched safely.
+        'private_conversations' => (bool) env('FEATURE_VENUE_RENTAL_PRIVATE_CONVERSATIONS', false),
         'booking_events' => (bool) env('FEATURE_VENUE_RENTAL_BOOKING_EVENTS', false),
         'contributions' => (bool) env('FEATURE_VENUE_RENTAL_CONTRIBUTIONS', false),
         'portal' => (bool) env('FEATURE_VENUE_RENTAL_PORTAL', false),

@@ -418,7 +418,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             && selectedIndexesAreContiguous();
         const canBook = !rentalSearch?.readOnly && (priceOnly ? !!response?.price_preview_enabled : !!response?.booking_enabled) && enough;
         const requestOnly = !previewOnly && !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
-        bookingButton.textContent = priceOnly ? 'Применить цену и время' : requestOnly ? 'Отправить заявку' : defaultBookingLabel;
+        bookingButton.textContent = priceOnly ? 'Применить цену и время' : requestOnly ? 'Уточнить аренду' : defaultBookingLabel;
         if (requestOnly && response.viewer_authenticated) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
         else bookingButton.removeAttribute('formaction');
         bookingButton.disabled = !canBook || (!!response?.occupancy_requires_confirmation && !requestOnly && !priceOnly);
