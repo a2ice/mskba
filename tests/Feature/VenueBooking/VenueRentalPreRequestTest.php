@@ -86,6 +86,35 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->actingAs($customer)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
     }
 
+    public function test_hidden_court_rejects_new_public_inquiry_but_preserves_existing_request(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $key = (string) Str::uuid();
+        $existing = $this->pre($venue, $actor, $key);
+
+        $court->update(['is_published' => false]);
+        $this->assertSame($existing->id, $this->pre($venue, $actor, $key)->id);
+        $this->actingAs($customer)->get(route('account.venue-pre-requests.show', $existing))->assertOk();
+
+        // The stale object deliberately still reflects the old publication state.
+        $this->assertHttpFailure(404, fn () => app(VenueRentalPreRequests::class)->create(
+            $actor, $venue, $court->fresh()->forceFill(['is_published' => true]),
+            CarbonImmutable::parse('2026-11-18 12:00:00', 'Europe/Moscow'),
+            60, VenueBookingScopeEnum::WHOLE, (string) Str::uuid(),
+        ));
+        $this->postJson(route('venues.pre-requests.store', $venue->id), [
+            'venue_court_id' => $court->id,
+            'starts_at' => '2026-11-18 12:00:00+03:00',
+            'duration_minutes' => 60,
+            'scope' => VenueBookingScopeEnum::WHOLE->value,
+            'idempotency_key' => (string) Str::uuid(),
+        ])->assertNotFound();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     public function test_unknown_occupancy_mode_uses_non_occupying_request_and_preserves_proposal_flow(): void
     {
         [, $representative, $venue] = $this->venue();

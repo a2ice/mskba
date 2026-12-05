@@ -732,6 +732,35 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 2);
     }
 
+    public function test_hidden_court_invalidates_unused_quote_without_cancelling_existing_booking(): void
+    {
+        [$owner, , $venue] = $this->ownedVenue();
+        [$firstUser, $firstActor] = $this->userAndActor();
+        [$secondUser, $secondActor] = $this->userAndActor();
+        $firstQuote = $this->quote($venue, $owner, $firstUser, false);
+        $secondQuote = $this->quote($venue, $owner, $secondUser, false);
+        $requests = app(RequestVenueBookingHandler::class);
+        $existing = $requests->handle($firstActor, $firstQuote);
+
+        $venue->primaryCourt()->firstOrFail()->update(['is_published' => false]);
+        $this->getJson(route('venues.rental.quote.status', [
+            'venue' => $venue->id, 'quote_id' => $secondQuote,
+        ]))->assertOk()->assertJsonPath('available', false)
+            ->assertJsonPath('reason', 'unavailable');
+
+        try {
+            $requests->handle($secondActor, $secondQuote);
+            $this->fail('A hidden court must not accept a new public rental request.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('BOOKING_SCOPE_UNAVAILABLE', $exception->errorCode);
+        }
+
+        $this->assertSame($existing->id, $requests->handle($firstActor, $firstQuote)->id);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $existing->fresh()->status);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
     public function test_live_quote_status_marks_expired_without_creating_a_booking(): void
     {
         [$owner, , $venue] = $this->ownedVenue();
