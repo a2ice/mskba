@@ -664,11 +664,16 @@ class VenueController extends Controller
             $tab = (string) $request->query('tab', 'general');
             abort_unless(in_array($tab, [
                 'general', 'address', 'facilities', 'courts', 'schedule',
-                'photos', 'contracts', 'rental',
+                'photos', 'banner', 'contracts', 'rental',
             ], true), 404);
             $tabPermission = $tab === 'rental' ? ($editor['rental'] || $editor['offers'] || $editor['memberships'] || $editor['special_terms'])
                 : $editor[$tab];
             abort_unless($tabPermission, 403);
+        } elseif ($request->query('tab') === 'banner') {
+            $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
+            $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
+            abort_unless($editor['banner'], 403);
+            $tab = 'banner';
         } else {
             try {
                 $venue = $showEditableVenue->handle($alias, $request->user(), $actors->resolveForRequest($request));
@@ -695,7 +700,7 @@ class VenueController extends Controller
                 ->whereIn('applicant_user_id', $request->user()->canonical()->identityIds())
                 ->where('status', VenueOwnershipClaimStatusEnum::DRAFT)->withCount('documents')->first(),
             'venueRevision' => $venue->draftRevision,
-            'venuePhotos' => ! $isApp || $editor['photos'] ? $gallery->editableGallery($venue) : [],
+            'venuePhotos' => $tab !== 'banner' && (! $isApp || $editor['photos']) ? $gallery->editableGallery($venue) : [],
             'types' => VenueTypeEnum::cases(),
             'metros' => $listMetrostations->handle(),
         ]);
