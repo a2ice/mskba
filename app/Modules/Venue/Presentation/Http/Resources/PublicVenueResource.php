@@ -26,7 +26,8 @@ final class PublicVenueResource extends JsonResource
         $venue = $this->resource;
         $address = $venue->location?->address;
         $photo = $venue->representativePhoto();
-        $venue->loadMissing(['courts.media', 'activeBookingPolicy']);
+        $venue->loadMissing(['courts' => fn ($query) => $query->published(), 'courts.media', 'activeBookingPolicy']);
+        $venue->setRelation('courts', $venue->courts->filter(fn ($court) => $court->isPublished())->values());
         $courtAccess = app(VenueCourtDiscoveryAccess::class)->classify($venue, $venue->activeBookingPolicy, includeClosed: true);
         $free = $courtAccess['free'] !== [];
         $paid = $courtAccess['paid'] !== [];

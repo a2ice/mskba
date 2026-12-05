@@ -28,6 +28,7 @@ final class ListPublicVenuesHandler
             // Resolve inherited policies and all zone criteria before pagination.
             ->when($zoneMode, fn (Builder $q): Builder => $q
                 ->whereHas('courts', function (Builder $courts) use ($access, $environment, $status): void {
+                    $courts->published();
                     if ($environment !== null) {
                         $courts->where('environment', $environment->value);
                     }
@@ -79,8 +80,10 @@ final class ListPublicVenuesHandler
         return Venue::query()->withAvg(['reviews as published_reviews_avg_rating' => fn ($query) => $query->where('is_published', true)], 'rating')
             ->where('status', VenueStatusEnum::CONFIRMED->value)
             ->where('is_published', true)
+            ->whereHas('courts', fn ($courts) => $courts->published())
             ->with([
                 'location.address',
+                'courts' => fn ($query) => $query->published(),
                 'courts.media',
                 'activeBookingPolicy',
                 'media' => fn ($query) => $query

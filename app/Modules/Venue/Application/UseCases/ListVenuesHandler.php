@@ -51,7 +51,7 @@ final class ListVenuesHandler
             // Hidden venues are managed through Filament/account rather than
             // published in cards, map pins or search, even for their owners.
             $query->when($onlyVenueIds !== null, fn ($subset) => $subset->whereIn('id', $onlyVenueIds))
-                ->where('is_published', true)->where(function ($visible) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds): void {
+                ->where('is_published', true)->whereHas('courts', fn ($courts) => $courts->published())->where(function ($visible) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds): void {
                 $visible->where('status', VenueStatusEnum::CONFIRMED->value)
                     ->orWhereIn('id', $contractViewableVenueIds)
                     ->orWhereIn('id', $bootstrapOwnedVenueIds)
@@ -96,7 +96,7 @@ final class ListVenuesHandler
                         ->whereBetween('starts_at', [$now, $until]));
                 });
         })
-            ->with('courts.media')
+            ->with(['courts' => fn ($query) => $query->published(), 'courts.media'])
             ->when(
                 in_array($filters['sort'] ?? null, ['new', 'old'], true),
                 fn ($query) => $query->orderBy('created_at', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc')->orderBy('id', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc'),

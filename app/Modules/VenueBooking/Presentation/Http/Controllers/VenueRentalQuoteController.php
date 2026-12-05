@@ -37,7 +37,7 @@ final class VenueRentalQuoteController extends Controller
             'venue' => $venue,
             'policy' => $policy,
             'court' => $court,
-            'courts' => $venue->courts()->get(),
+            'courts' => $venue->courts()->published()->get(),
             'quote' => null,
         ]);
     }
@@ -57,8 +57,8 @@ final class VenueRentalQuoteController extends Controller
         return ThemeResolver::page('venues.rental-quote', [
             'venue' => $venue,
             'policy' => $policy,
-            'court' => $venue->courts()->findOrFail($submitted['venue_court_id']),
-            'courts' => $venue->courts()->get(),
+            'court' => $venue->courts()->published()->findOrFail($submitted['venue_court_id']),
+            'courts' => $venue->courts()->published()->get(),
             'quote' => null,
             'submitted' => $submitted,
         ])->header('Cache-Control', 'private, no-store');
@@ -85,7 +85,7 @@ final class VenueRentalQuoteController extends Controller
             'scope' => ['required', Rule::enum(VenueBookingScopeEnum::class)],
         ]);
         $court = isset($validated['venue_court_id'])
-            ? VenueCourt::query()->where('venue_id', $venue->id)->findOrFail((int) $validated['venue_court_id'])
+            ? VenueCourt::query()->where('venue_id', $venue->id)->published()->findOrFail((int) $validated['venue_court_id'])
             : $this->resolveCourt($venue, '');
 
         if ($venue->occupancy_requires_confirmation) {
@@ -126,7 +126,7 @@ final class VenueRentalQuoteController extends Controller
                 'venue' => $venue,
                 'policy' => VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first(),
                 'court' => $court,
-                'courts' => $venue->courts()->get(),
+                'courts' => $venue->courts()->published()->get(),
                 'quote' => null,
                 'submitted' => $validated,
                 'error' => ['code' => 422, 'message' => $exception->getMessage()],
@@ -162,7 +162,7 @@ final class VenueRentalQuoteController extends Controller
             'venue' => $venue,
             'policy' => VenueBookingPolicy::query()->findOrFail($quote->policyVersionId),
             'court' => $court,
-            'courts' => $venue->courts()->get(),
+            'courts' => $venue->courts()->published()->get(),
             'quote' => $quote,
         ])->header('Cache-Control', 'private, no-store');
     }
@@ -217,9 +217,10 @@ final class VenueRentalQuoteController extends Controller
             return VenueCourt::query()
                 ->where('venue_id', $venue->id)
                 ->whereRouteIdentifier($identifier)
+                ->published()
                 ->firstOrFail();
         }
 
-        return $venue->primaryCourt()->first() ?? $venue->courts()->firstOrFail();
+        return $venue->primaryCourt()->published()->first() ?? $venue->courts()->published()->firstOrFail();
     }
 }
