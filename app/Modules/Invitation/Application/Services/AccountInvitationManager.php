@@ -204,51 +204,15 @@ final class AccountInvitationManager
 
     public function seen(AccountInvitation $invitation): void
     {
-        if ($invitation->status !== 'pending' || $invitation->isExpired()) {
-            return;
-        }
-        DB::transaction(function () use ($invitation): void {
-            $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
-            if ($record->status !== 'pending' || $record->isExpired()
-                || ! hash_equals($record->token_hash, $invitation->token_hash)) {
-                return;
-            }
-            $record->increment('views_count');
-            if ($record->viewed_at === null) {
-                $fields = ['viewed_at' => now()];
-                if (in_array($record->progress, ['created', 'sent'], true)) {
-                    $fields['progress'] = 'viewed';
-                }
-                $record->forceFill($fields)->save();
-                $this->event($record, 'viewed');
-            }
-        });
+        abort_unless($invitation->isVenueAdministration(), 404);
+        app(InvitationLifecycle::class)->seen($invitation);
     }
 
-    /**
-     * Explicit interaction with a valid invitation, not identity verification
-     * or acceptance. Repeated clicks preserve the first timestamp and event.
-     */
     public function markInterested(AccountInvitation $invitation): bool
     {
-        return DB::transaction(function () use ($invitation): bool {
-            $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
-            if (! $record->canManageLink() || $record->isExpired()
-                || ! hash_equals($record->token_hash, $invitation->token_hash)) {
-                return false;
-            }
+        abort_unless($invitation->isVenueAdministration(), 404);
 
-            if ($record->interested_at === null) {
-                $fields = ['interested_at' => now()];
-                if (in_array($record->progress, ['created', 'sent', 'viewed'], true)) {
-                    $fields['progress'] = 'interested';
-                }
-                $record->forceFill($fields)->save();
-                $this->event($record, 'interested');
-            }
-
-            return true;
-        }, 3);
+        return app(InvitationLifecycle::class)->markInterested($invitation);
     }
 
     /**
@@ -266,11 +230,9 @@ final class AccountInvitationManager
 
         $user = $user->canonical();
 
-        return ! $user->trashed() && ! $user->isBlocked() && ! $user->isAnonymized()
-            && $user->identityContactsQuery()
-                ->where('type', ContactTypeEnum::EMAIL->value)
-                ->where('value', $invitation->contact_value)
-                ->whereNotNull('verified_at')->exists();
+        return ($invitation->declined_by_user_id === null
+                || $user->isSameIdentity($invitation->declined_by_user_id))
+            && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($invitation->descriptor()->recipient, $user);
     }
 
     public function respondDecline(AccountInvitation $invitation, User $user, bool $undo = false): AccountInvitation
@@ -521,10 +483,7 @@ final class AccountInvitationManager
         return $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
             && $user->missingAccountConfirmationRequirements() === []
             && $record->contact_verified_at !== null
-            && $user->identityContactsQuery()
-                ->where('type', ContactTypeEnum::EMAIL->value)
-                ->where('value', $record->contact_value)
-                ->whereNotNull('verified_at')->exists();
+            && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($record->descriptor()->recipient, $user);
     }
 
     private function canAuthorizeMembership(?User $actor, Venue $venue): bool
@@ -600,8 +559,8 @@ final class AccountInvitationManager
      */
     public function finishOwnership(int $venueId, int $ownerUserId): void
     {
-        $records = AccountInvitation::query()
-            ->where('scope_type', 'venue')->where('scope_id', $venueId)
+        $records = AccountInvitation::query()->venueAdministration()
+            ->where('scope_id', $venueId)
             ->where('role', 'owner')->where('accepted_user_id', $ownerUserId)
             ->whereNotNull('contact_verified_at')->where('status', 'pending')
             ->lockForUpdate()->get();
@@ -613,19 +572,12 @@ final class AccountInvitationManager
 
     private function complete(AccountInvitation $invitation): AccountInvitation
     {
-        if ($invitation->status !== 'completed') {
-            $invitation->forceFill(['status' => 'completed', 'progress' => 'completed', 'completed_at' => now()])->save();
-            $this->event($invitation, 'completed');
-        }
-        return $invitation->refresh();
+        return app(InvitationLifecycle::class)->complete($invitation);
     }
 
     private function progress(AccountInvitation $invitation, string $stage, array $details = []): void
     {
-        if ($invitation->progress !== $stage) {
-            $invitation->forceFill(['progress' => $stage])->save();
-            $this->event($invitation, $stage, $details);
-        }
+        app(InvitationLifecycle::class)->progress($invitation, $stage, $details);
     }
 
     private function defaultTitle(int $venueId, string $role): string
@@ -739,6 +691,6 @@ final class AccountInvitationManager
 
     private function event(AccountInvitation $invitation, string $event, array $details = []): void
     {
-        $invitation->events()->create(['event' => $event, 'details' => $details, 'created_at' => now()]);
+        app(InvitationLifecycle::class)->event($invitation, $event, $details);
     }
 }

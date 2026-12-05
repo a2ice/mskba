@@ -49,6 +49,8 @@ final class AccountInvitationController
         $invitation = $manager->findByToken($token);
         $manager->seen($invitation);
         $invitation->refresh();
+        abort_unless(hash_equals($invitation->token_hash, hash('sha256', $token))
+            && $invitation->isVenueAdministration(), 404);
 
         $current = $request->user()?->canonical();
         // GET may count technical views, but never completes a domain action.
@@ -64,6 +66,7 @@ final class AccountInvitationController
         return response()->view('invitations.show', [
             'invitation' => $invitation,
             'currentUser' => $current,
+            'outcome' => $invitation->outcome(),
             'intent' => $intent,
             'formKey' => $intents->formKey($invitation),
             'canDecline' => $manager->canRespondDecline($invitation, $current),

@@ -9,6 +9,7 @@ use App\Modules\Invitation\Domain\Enums\InvitationCategoryEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationContextKindEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationPurposeEnum;
+use App\Modules\Invitation\Domain\Enums\InvitationOutcomeEnum;
 use App\Modules\Invitation\Domain\Enums\InvitationRecipientModeEnum;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -206,6 +207,26 @@ class AccountInvitation extends Model
         return $decision === InvitationDecisionStatusEnum::PENDING
             ? $this->interactionStatus()->label()
             : $decision->label();
+    }
+
+    /** Domain outcome is independent of the delivery and recipient decision. */
+    public function outcome(): InvitationOutcomeEnum
+    {
+        return match ($this->effectiveStatus()) {
+            'completed' => InvitationOutcomeEnum::COMPLETED,
+            'declined' => InvitationOutcomeEnum::DECLINED,
+            'revoked' => InvitationOutcomeEnum::REVOKED,
+            'expired' => InvitationOutcomeEnum::EXPIRED,
+            'pending' => $this->accepted_user_id === null
+                ? InvitationOutcomeEnum::AWAITING_RESPONSE
+                : match ($this->progress) {
+                    'awaiting_account' => InvitationOutcomeEnum::AWAITING_ACCOUNT,
+                    'awaiting_ownership' => InvitationOutcomeEnum::AWAITING_OWNERSHIP,
+                    'awaiting_authorization' => InvitationOutcomeEnum::AWAITING_AUTHORIZATION,
+                    default => InvitationOutcomeEnum::PENDING,
+                },
+            default => InvitationOutcomeEnum::PENDING,
+        };
     }
 
     public function statusLabel(): string
