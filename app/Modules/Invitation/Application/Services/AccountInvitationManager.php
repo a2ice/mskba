@@ -297,6 +297,22 @@ final class AccountInvitationManager
         });
     }
 
+    /** Read-only presentation hint. The POST continuation rechecks all rules under locks. */
+    public function canResume(AccountInvitation $invitation, ?User $user): bool
+    {
+        if ($user === null || $invitation->status !== 'pending'
+            || $invitation->accepted_user_id === null
+            || $invitation->progress === 'awaiting_authorization'
+            || $invitation->role === 'owner') {
+            return false;
+        }
+
+        $user = $user->canonical();
+
+        return $user->isSameIdentity((int) $invitation->accepted_user_id)
+            && $this->recipientReady($invitation, $user);
+    }
+
     public function advance(AccountInvitation $invitation, User $user): AccountInvitation
     {
         if ($invitation->status !== 'pending' || $invitation->accepted_user_id === null) {

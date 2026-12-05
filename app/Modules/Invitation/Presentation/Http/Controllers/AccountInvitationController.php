@@ -46,10 +46,8 @@ final class AccountInvitationController
         $invitation->refresh();
 
         $current = $request->user()?->canonical();
-        if ($current !== null && $invitation->accepted_user_id !== null
-            && $current->isSameIdentity((int) $invitation->accepted_user_id)) {
-            $invitation = $manager->advance($invitation, $current);
-        }
+        // GET may count technical views, but never completes a domain action.
+        $canResume = $manager->canResume($invitation, $current);
 
         $started = $request->session()->get('account_invitation_started') === $invitation->token_hash
             || $request->session()->has('errors');
@@ -60,6 +58,8 @@ final class AccountInvitationController
             'invitation' => $invitation,
             'token' => $token,
             'currentUser' => $current,
+            'canResume' => $canResume,
+            'autoResume' => $canResume && ! $request->session()->get('account_invitation_resume_attempted'),
             'started' => $started,
             'suggestedUsername' => $suggestedUsername,
             'portalContacts' => $manager->publicPortalContacts(),
@@ -68,6 +68,26 @@ final class AccountInvitationController
             'Referrer-Policy' => 'same-origin',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
         ]);
+    }
+
+    public function resume(Request $request, AccountInvitationManager $manager): RedirectResponse
+    {
+        $invitation = $manager->findByToken((string) $request->session()->get('account_invitation_token', ''));
+        $user = $request->user()?->canonical();
+        // Bind a rendered form to its invitation, even if another tab changed the session.
+        abort_unless(is_string($request->input('invitation_id'))
+            && hash_equals((string) $invitation->public_id, $request->input('invitation_id')), 409);
+        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed()
+            && $invitation->accepted_user_id !== null
+            && $user->isSameIdentity((int) $invitation->accepted_user_id), 403);
+
+        $manager->advance($invitation, $user);
+
+        return redirect()->route('account-invitations.continue')
+            ->with('account_invitation_resume_attempted', true)
+            ->withHeaders(['Cache-Control' => 'private, no-store, max-age=0',
+                'Referrer-Policy' => 'no-referrer',
+                'X-Robots-Tag' => 'noindex, nofollow, noarchive']);
     }
 
     public function interest(Request $request, AccountInvitationManager $manager): RedirectResponse
