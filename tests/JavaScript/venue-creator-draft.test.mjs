@@ -46,3 +46,15 @@ test('r5.3 keeps banner files separate from fields and preserves sparse court id
     assert.equal(draft.fields.some(([name])=>name.endsWith('[banner_image]')),false);
     assert.throws(()=>makeVenueDraft([['initial_courts[0][banner_image]',{size:5*1024*1024+1}]],draft.path));
 });
+
+
+test('r5.6 center logo survives the existing guest draft file contract', () => {
+    const logo={size:4096,name:'logo.png'};
+    const draft=makeVenueDraft([
+        ['initial_courts[7][name]','Hall'],
+        ['initial_courts[7][visual_settings][center_logo][enabled]','1'],
+        ['initial_courts[7][center_logo_image]',logo],
+    ],'/venues/create');
+    assert.deepEqual(draft.bannerFiles,[['initial_courts[7][center_logo_image]',logo]]);
+    assert.deepEqual(draftCourtIndices(draft.fields),['7']);
+});

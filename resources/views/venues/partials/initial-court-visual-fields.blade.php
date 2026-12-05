@@ -89,7 +89,9 @@
     <span>Центральный круг</span>
 </label><label class="venue-r5-color" >Цвет круга
     <input type="color" name="{{ $prefix }}[center_color]" value="{{ $visual['center_color'] ?? '#a96a42' }}">
-</label></div>
+</label>
+    @include('venues.partials.initial-court-logo-fields')
+    </div>
     </details>
     <details class="venue-r5-settings"><summary>03 · Щиты и крепления</summary>
         <div class="venue-r5-grid"><label class="venue-r5-wide">Тип крепления щитов

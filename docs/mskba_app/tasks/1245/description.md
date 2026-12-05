@@ -61,3 +61,10 @@ Both text and image banners support background_mode solid/transparent. Legacy ba
 - Segment captions fit one line, color controls retain the same 48px height as adjacent native inputs (not whole labeled row).
 - Placeholder three times wider on desktop and compact responsive on mobile; fade remains unchanged.
 - Desktop split view uses remaining dynamic viewport height minus visible header, tabs and spacing; camera projection centers court bounds vertically. Camera auto switch aligned with slider line. Stacked mobile layout retained. No data or production changes.
+
+
+## r5.6 — center court logo
+Separate alpha-aware floor decal and optional circular background, diameter in metres, scale 25–300%, rotation ±180°, optional circle clipping. PNG/WebP/JPEG up to 5 MB normalized via existing media service into court_center_logo. SVG is not accepted until a safe rasterization pipeline exists. Existing courts remain unchanged; no migration. Create before edit.
+
+
+Account court edit: reuse creation field partial, preview and renderer in existing authorized PUT form; retain alias, order, descriptions, booking permissions and amenities. Legacy flat clients remain supported. Explicit visual-save checkbox prevents persisting preview defaults for legacy courts unless selected or a visual option is changed. Existing media can be retained or replaced; previous media is soft-deleted on replacement. No production changes.

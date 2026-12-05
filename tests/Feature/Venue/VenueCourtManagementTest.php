@@ -99,6 +99,49 @@ final class VenueCourtManagementTest extends TestCase
         $this->assertTrue($secondCourt->fresh()->is_primary);
     }
 
+    public function test_r56_owner_can_edit_shared_configuration_and_replace_logo(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $owner = User::factory()->create();
+        $venue = $this->venueFor($owner);
+        $court = $venue->courts()->firstOrFail();
+        $route = route('account.venues.courts.update', [$venue->routeIdentifier(), $court->routeIdentifier()]);
+        $index = route('account.venues.courts.index', $venue->routeIdentifier());
+        $payload = [
+            'alias' => $court->alias, 'sort_order' => $court->sort_order, 'allows_whole' => '1',
+            'save_visual_configuration' => '1',
+            'initial_courts' => [['name' => $court->name, 'environment' => 'indoor', 'hoops_count' => 2,
+                'length_meters' => 28, 'width_meters' => 15, 'ceiling_height_meters' => 7.5,
+                'marking_condition' => 'good',
+                'visual_settings' => ['center_logo' => ['enabled' => 1, 'background_mode' => 'transparent',
+                    'circle_size' => 4, 'logo_scale' => 150, 'rotation_deg' => 45, 'allow_overflow' => 1]]]],
+        ];
+        $this->actingAs($owner)->put($route, $payload)->assertSessionHasErrors('initial_courts.0.center_logo_image');
+        $payload['initial_courts'][0]['center_logo_image'] = \Illuminate\Http\UploadedFile::fake()->image('first.png', 120, 60);
+        $this->put($route, $payload)->assertRedirect($index)->assertSessionHasNoErrors();
+        $court->refresh();
+        $this->assertSame(45, $court->visual_settings['center_logo']['rotation_deg']);
+        $this->assertSame('7.50', $court->ceiling_height_meters);
+        $media = $court->media()->where('collection', 'court_center_logo')->sole();
+        $this->get($index)->assertOk()->assertSee('data-court-editor', false)->assertSee($media->publicUrl());
+        unset($payload['initial_courts'][0]['center_logo_image']);
+        $payload['initial_courts'][0]['visual_settings']['center_logo']['rotation_deg'] = -90;
+        $this->put($route, $payload)->assertSessionHasNoErrors();
+        $this->assertSame($media->id, $court->media()->where('collection', 'court_center_logo')->sole()->id);
+        $this->assertSame(-90, $court->fresh()->visual_settings['center_logo']['rotation_deg']);
+        $payload['initial_courts'][0]['center_logo_image'] = \Illuminate\Http\UploadedFile::fake()->image('second.png', 160, 80);
+        $this->put($route, $payload)->assertSessionHasNoErrors();
+        $replacement = $court->media()->where('collection', 'court_center_logo')->sole();
+        $this->assertNotSame($media->id, $replacement->id);
+        $this->assertSoftDeleted($media);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($replacement->path);
+        $this->actingAs(User::factory()->create())->put($route, $payload)->assertForbidden();
+    }
+
     public function test_new_court_inherits_parent_hoops_and_booking_permissions(): void
     {
         $owner = User::factory()->create();
