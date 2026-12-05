@@ -26,7 +26,7 @@ final readonly class AccountVenueEditorAccess
     public function capabilities(?User $user, Venue $venue): array
     {
         $empty = array_fill_keys([
-            'general', 'address', 'facilities', 'photos', 'courts',
+            'general', 'address', 'facilities', 'photos', 'banner', 'courts',
             'schedule', 'contracts', 'rental', 'offers', 'memberships', 'special_terms',
         ], false);
 
@@ -50,6 +50,8 @@ final readonly class AccountVenueEditorAccess
             'address' => $details,
             'facilities' => $details,
             'photos' => $details && ! $venue->hasPendingModerationRequest(),
+            'banner' => $venue->allowsDetailsEditing() && ! $venue->hasPendingModerationRequest()
+                && ($managed(VenuePermissionEnum::EDIT_BANNER) || $bootstrap),
             'courts' => $details,
             'schedule' => $schedule,
             'contracts' => $this->contracts->allows(
