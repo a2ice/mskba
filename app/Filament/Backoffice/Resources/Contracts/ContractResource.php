@@ -3,6 +3,7 @@
 namespace App\Filament\Backoffice\Resources\Contracts;
 
 use App\Filament\Backoffice\Resources\Contracts\Pages\EditContract;
+use App\Filament\Backoffice\Resources\Contracts\Pages\CreateContract;
 use App\Filament\Backoffice\Resources\Contracts\Pages\ListContracts;
 use App\Modules\Contract\Application\Services\BackofficeContractEditor;
 use App\Modules\Contract\Application\Services\ContractMembershipPresenter;
@@ -57,7 +58,7 @@ final class ContractResource extends Resource
         return $record instanceof Contract && app(BackofficeContractEditor::class)->canManage();
     }
 
-    public static function canCreate(): bool { return false; }
+    public static function canCreate(): bool { return app(BackofficeContractEditor::class)->canCreate(); }
     public static function canDelete(Model $record): bool { return false; }
     public static function canDeleteAny(): bool { return false; }
 
@@ -68,6 +69,10 @@ final class ContractResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
+        if ($schema->getOperation() === 'create') {
+            return self::creationForm($schema);
+        }
+
         return $schema->columns(1)->components([
             Tabs::make('Контракт')->persistTabInQueryString()->tabs([
                 Tab::make('Условия')->icon('heroicon-o-document-text')->schema([
@@ -116,6 +121,14 @@ final class ContractResource extends Resource
                                 || ! app(BackofficeContractEditor::class)->mayEditRights($record))
                             ->dehydrated(fn (?Contract $record): bool => $record !== null
                                 && app(BackofficeContractEditor::class)->mayEditRights($record)),
+                        CheckboxList::make('contextual_permissions')->label('Полный каталог контекстных прав')
+                            ->options(fn (?Contract $record): array => $record === null
+                                ? [] : app(BackofficeContractEditor::class)->contextualPermissionOptions($record))
+                            ->columns(2)->disabled()->dehydrated(false)
+                            ->visible(fn (?Contract $record): bool => $record !== null
+                                && (! app(BackofficeContractEditor::class)->mayEditRights($record)
+                                    || in_array($record->membership?->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)))
+                            ->helperText('Отмечены фактически выданные права. Специальные полномочия изменяются в профильных разделах.'),
                         Placeholder::make('rights_hint')->label('')
                             ->content(fn (?Contract $record): string =>
                                 $record !== null && app(BackofficeContractEditor::class)->mayEditRights($record)
@@ -129,6 +142,57 @@ final class ContractResource extends Resource
                 Tab::make('История изменений')->icon('heroicon-o-clock')->schema([
                     View::make('filament.backoffice.contract-history'),
                 ]),
+            ]),
+        ]);
+    }
+
+    private static function creationForm(Schema $schema): Schema
+    {
+        $editor = app(BackofficeContractEditor::class);
+
+        return $schema->columns(1)->components([
+            Section::make('Стороны')->columns(2)->schema([
+                Select::make('scope_type')->label('Тип объекта')->required()
+                    ->options($editor->creationScopes())->live()
+                    ->afterStateUpdated(function (\Filament\Schemas\Components\Utilities\Set $set): void {
+                        $set('scope_id', null);
+                        $set('permissions', []);
+                    }),
+                Select::make('scope_id')->label('Объект')->required()->searchable()
+                    ->getSearchResultsUsing(function (string $search, \Filament\Schemas\Components\Utilities\Get $get): array {
+                        $scope = Scope::tryFrom((string) $get('scope_type'));
+                        $model = $scope?->modelClass();
+                        if ($model === null || ! array_key_exists($scope->value, app(BackofficeContractEditor::class)->creationScopes())) return [];
+
+                        return $model::query()->whereLike($scope->titleAttribute(), '%'.$search.'%')
+                            ->limit(30)->pluck($scope->titleAttribute(), 'id')->all();
+                    })
+                    ->getOptionLabelUsing(function ($value, \Filament\Schemas\Components\Utilities\Get $get): ?string {
+                        $scope = Scope::tryFrom((string) $get('scope_type'));
+                        $model = $scope?->modelClass();
+                        if ($model === null) return null;
+
+                        return $model::query()->find($value)?->{$scope->titleAttribute()};
+                    }),
+                Select::make('user_id')->label('Пользователь')->required()->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array =>
+                        \App\Modules\Identity\Domain\Models\User::query()
+                            ->whereLike('username', '%'.$search.'%')->limit(30)->pluck('username', 'id')->all())
+                    ->getOptionLabelUsing(fn ($value): ?string =>
+                        \App\Modules\Identity\Domain\Models\User::query()->find($value)?->username)
+                    ->columnSpanFull(),
+            ]),
+            Section::make('Условия')->columns(2)->schema([
+                TextInput::make('name')->label('Название')->required()->minLength(2)->maxLength(150)->columnSpanFull(),
+                DateTimePicker::make('expires_at')->label('Действует до')->seconds(false)->native(false),
+                Textarea::make('notes')->label('Комментарий')->maxLength(2000)->rows(3)->columnSpanFull(),
+                Textarea::make('change_reason')->label('Основание назначения')->required()->minLength(5)->maxLength(2000)->columnSpanFull(),
+            ]),
+            Section::make('Контекстные полномочия')->schema([
+                CheckboxList::make('permissions')->label('Доступные действия')->required()->columns(2)
+                    ->options(fn (\Filament\Schemas\Components\Utilities\Get $get): array =>
+                        app(BackofficeContractEditor::class)->scopePermissionOptions(Scope::tryFrom((string) $get('scope_type'))))
+                    ->helperText('Полномочия вступят в силу после подтверждения пользователем.'),
             ]),
         ]);
     }
@@ -186,6 +250,7 @@ final class ContractResource extends Resource
     {
         return [
             'index' => ListContracts::route('/'),
+            'create' => CreateContract::route('/create'),
             'edit' => EditContract::route('/{record}/edit'),
         ];
     }

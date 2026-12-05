@@ -25,7 +25,7 @@
 ])
 
 @section('section-sidebar')
-    @if($venue !== null)
+    @if($venue !== null && ($tab ?? 'general') !== 'banner')
         @include('theme::partials.venues.internal-sidebar')
     @endif
 @endsection
@@ -49,7 +49,14 @@
         </div>
     @endif
 
-    @if($venue !== null)
+    @if($venue !== null && ($tab ?? 'general') === 'banner')
+        @include('components.entity-banner-editor', [
+            'model' => $venue,
+            'context' => 'account',
+            'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
+        ])
+        <p>Изменения баннера опубликованной площадки проходят модерацию.</p>
+    @elseif($venue !== null)
         @if($ownershipDraft ?? null)
             <section class="section-card mb-4" aria-labelledby="venue-representative-heading">
                 <h2 id="venue-representative-heading">Подтвердите управление площадкой</h2>
@@ -81,7 +88,7 @@
             'readOnly' => $hasPendingModeration,
         ])
 
-        @if(! $hasPendingModeration)
+        @if(! $hasPendingModeration && app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)->capabilities(auth()->user(), $venue)['banner'])
             <div class="mb-4">
                 @include('components.entity-banner-editor', [
                     'model' => $venue,

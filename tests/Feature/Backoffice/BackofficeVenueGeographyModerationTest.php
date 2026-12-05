@@ -153,6 +153,39 @@ final class BackofficeVenueGeographyModerationTest extends TestCase
         }
     }
 
+    public function test_admin_preview_is_private_and_available_before_and_after_submission(): void
+    {
+        $super = $this->user(Role::SUPERADMIN);
+        $owner = $this->user(Role::USER);
+        $stranger = $this->user(Role::USER);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $venue = Venue::factory()->create([
+            'name' => 'Черновик для предпросмотра',
+            'created_by_actor_id' => $actor->id,
+            'status' => VenueStatusEnum::UNCONFIRMED,
+            'is_published' => false,
+        ]);
+        $venue->primaryCourt()->firstOrFail()->update(['is_published' => false]);
+        $preview = route('venues.show', ['alias' => $venue->routeIdentifier(), 'backoffice_preview' => 1]);
+        $this->actingAs($stranger)->get($preview)->assertForbidden();
+        $this->actingAs($super)->get($preview)->assertOk()
+            ->assertSee($venue->name)->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $request = $venue->moderationRequests()->create([
+            'type' => ModerationTypeEnum::VENUE,
+            'status' => ModerationRequestStatusEnum::PENDING,
+            'submitted_by_actor_id' => $actor->id,
+            'submitted_at' => now(),
+        ]);
+        $this->get($preview)->assertOk()->assertSee($venue->name);
+        Filament::setCurrentPanel(Filament::getPanel('backoffice'));
+        $this->get(VenueModerationResource::getUrl('view', ['record' => $request]))
+            ->assertOk()->assertSee('Предпросмотр площадки');
+        $this->assertFalse($venue->fresh()->is_published);
+        $this->assertSame(VenueStatusEnum::UNCONFIRMED, $venue->fresh()->status);
+    }
+
     public function test_pending_venue_moderation_detail_displays_original_submission(): void
     {
         $super = $this->user(Role::SUPERADMIN);

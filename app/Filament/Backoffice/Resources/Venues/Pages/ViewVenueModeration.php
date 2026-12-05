@@ -11,6 +11,14 @@ final class ViewVenueModeration extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return VenueModerationResource::decisionActions();
+        return [
+            \Filament\Actions\Action::make('preview')->label('Предпросмотр площадки')
+                ->icon('heroicon-o-eye')
+                ->visible(fn (): bool => $this->getRecord()->venue !== null && $this->getRecord()->venue_revision_id === null)
+                ->url(fn (): ?string => $this->getRecord()->venue === null ? null : route('venues.show', [
+                    'alias' => $this->getRecord()->venue->routeIdentifier(), 'backoffice_preview' => 1,
+                ]))->openUrlInNewTab(),
+            ...VenueModerationResource::decisionActions(),
+        ];
     }
 }
