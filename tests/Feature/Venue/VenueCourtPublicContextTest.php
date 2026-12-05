@@ -71,6 +71,7 @@ final class VenueCourtPublicContextTest extends TestCase
             'environment' => 'indoor', 'length_meters' => 30, 'width_meters' => 18, 'ceiling_height_meters' => 8,
             'hoops_count' => 2, 'marking_condition' => 'good',
             'visual_settings' => [
+                'center_circle' => 'outline', 'three_point' => false, 'key_marking' => false, 'bench_position' => 'short',
                 'walls' => ['long_1' => ['mode' => 'two', 'bottom_color' => '#111111', 'top_color' => '#ffffff', 'bottom_percent' => 40]],
                 'banner' => ['mode' => 'text', 'wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 1,
                     'text' => 'Public court', 'background_mode' => 'transparent', 'text_color' => '#ffffff'],
@@ -94,6 +95,11 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->assertSame('Public court', $config['banner']['text']);
         $this->assertSame('/storage/court-test/selected-logo.webp', $config['centerLogo']['url']);
         $this->assertSame(45, $config['centerLogo']['rotation']);
+        $this->assertSame('outline', $config['centerCircle']);
+        $this->assertFalse($config['threePoint']);
+        $this->assertFalse($config['keyMarking']);
+        $this->assertSame('short', $config['benchPosition']);
+        $response->assertSee('data-public-scene-expand', false);
         $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
             ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $other->routeIdentifier()]))->assertOk()

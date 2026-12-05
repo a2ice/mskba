@@ -80,3 +80,10 @@ Public court summary: scene and borderless compact facts side by side when secti
 
 ## r5.9 — public court summary refinement
 Public scene only: elevation 20° instead of 10°, larger display (54% column, max 300px tall, projected bounds fit). Center compact facts in two rows (3+3 or 4+4 where all facts available; narrow fallback). Remove price entirely from summary, keep paid/free and all actual booking policies and pricing elsewhere. Remove schematic caption per owner request; underlying schematic flag retained. No create/edit camera changes or database changes.
+
+
+## r6.0 — selective markings, bench orientation and public scene
+- Bench placement long/short/both; the existing amenity controls presence. Short-end benches flank the hoop support, one pair at each end of a full court. Existing configuration without a position remains long.
+- Center circle none/outline/filled; both outline and filled interrupt the halfway stripe. No circle means no circular outline or fill. Independent three-point and key marking controls with separate key fill; no markings still overrides these controls. Legacy center_fill remains supported; no migration.
+- Shared floor texture uses a non-reflective unlit material, with modest fixed dimming when indoor lights are off, to avoid angle-dependent changes. Walls and equipment retain lighting and external shadow.
+- Public scene auto-rotates while visible; hover, manual interaction, keyboard focus and reduced-motion preference pause rotation. Touch resumes after 900ms. Scale fits the entire rotation envelope rather than changing per azimuth; no need to overlap the facts. Native fullscreen dialog with close/Escape and the same canvas. Creation/edit controls retained.

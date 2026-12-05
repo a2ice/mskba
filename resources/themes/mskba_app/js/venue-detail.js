@@ -1146,9 +1146,41 @@ document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
         observer.disconnect();
         const config=JSON.parse(root.querySelector('[data-court-scene-config]').textContent);
         import('./venue-creator-scene.js').then(({mountCourtScene})=>{
-            const scene=mountCourtScene(root,()=>config,()=>false,{compact:true});
+            const scene=mountCourtScene(root,()=>config,()=>true,{compact:true});
             if(!scene){root.hidden=true;return;}
             scene.setView(1);
+            const expand=root.querySelector('[data-public-scene-expand]');
+            if(!expand)return;
+            expand.hidden=false;
+            const dialog=document.createElement('dialog');
+            dialog.className='app-venue-court-scene-dialog';
+            dialog.setAttribute('aria-label','3D-модель игровой зоны');
+            const anchor=document.createComment('public court scene');
+            const icon=expand.innerHTML;
+            function restore(){
+                if(!anchor.parentNode)return;
+                anchor.replaceWith(root);
+                root.classList.remove('is-expanded');
+                expand.innerHTML=icon;
+                expand.setAttribute('aria-label','На весь экран');
+                expand.setAttribute('aria-expanded','false');
+                dialog.remove();
+                scene.request();
+                expand.focus({preventScroll:true});
+            }
+            dialog.addEventListener('close',restore);
+            expand.addEventListener('click',()=>{
+                if(dialog.open){dialog.close();return;}
+                root.before(anchor);
+                document.body.append(dialog);
+                dialog.append(root);
+                root.classList.add('is-expanded');
+                expand.textContent='×';
+                expand.setAttribute('aria-label','Закрыть полноэкранный просмотр');
+                expand.setAttribute('aria-expanded','true');
+                try{dialog.showModal();scene.request();}
+                catch{restore();}
+            });
         }).catch(()=>{root.hidden=true;});
     },{rootMargin:'160px'});
     observer.observe(root);

@@ -661,6 +661,33 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertArrayNotHasKey('banner_image', $hall->visual_settings);
     }
 
+    public function test_create_r60_selective_markings_and_bench_orientation(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $payload = [
+            'name' => 'Зал r6.0',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Корт', 'environment' => 'outdoor', 'marking_condition' => 'good',
+                    'visual_settings' => ['center_circle' => 'outline', 'three_point' => false, 'key_marking' => false, 'bench_position' => 'short']],
+                ['name' => 'Зал', 'environment' => 'indoor', 'visual_settings' => ['center_circle' => 'none', 'bench_position' => 'both']],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertCreated();
+        $venue = Venue::query()->where('name', 'Зал r6.0')->sole();
+        $visual = $venue->courts()->where('name', 'Корт')->sole()->visual_settings;
+        $this->assertSame('outline', $visual['center_circle']);
+        $this->assertFalse($visual['center_fill']);
+        $this->assertFalse($visual['three_point']);
+        $this->assertFalse($visual['key_marking']);
+        $this->assertSame('short', $visual['bench_position']);
+        $this->assertSame('none', $venue->courts()->where('name', 'Зал')->sole()->visual_settings['center_circle']);
+        $payload['initial_courts'][0]['visual_settings']['bench_position'] = 'invalid';
+        $this->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('initial_courts.0.visual_settings.bench_position');
+    }
+
     public function test_create_r56_center_logo_and_separate_media(): void
     {
         \Illuminate\Support\Facades\Storage::fake('public');
