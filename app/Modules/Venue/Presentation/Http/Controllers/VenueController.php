@@ -429,7 +429,7 @@ class VenueController extends Controller
 
         // The venue preview powers the same map card as the homepage.
         // Match its representative-photo fallback, surface and amenity rules.
-        $mapVenue = Venue::query()->with(['courts.media', 'media', 'amenities'])
+        $mapVenue = Venue::query()->with(['courts' => fn ($query) => $query->published(), 'courts.media', 'media', 'amenities'])
             ->findOrFail($venue->id);
         $mapPhoto = $mapVenue->representativePhoto();
         $surfaces = $mapVenue->courts

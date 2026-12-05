@@ -11,6 +11,7 @@ use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 final class VenueCourtConditionFormState
 {
     private const BOOLEAN_FIELDS = [
+        'is_published',
         'requires_payment',
         'requires_booking',
         'requires_booking_approval',
