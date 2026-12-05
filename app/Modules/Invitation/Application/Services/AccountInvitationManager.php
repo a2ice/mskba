@@ -284,9 +284,9 @@ final class AccountInvitationManager
         }, 3);
     }
 
-    public function accept(AccountInvitation $invitation, User $user, bool $registered = false): AccountInvitation
+    public function accept(AccountInvitation $invitation, User $user, bool $registered = false, bool $verifiedRecipientOnly = false): AccountInvitation
     {
-        return DB::transaction(function () use ($invitation, $user, $registered): AccountInvitation {
+        return DB::transaction(function () use ($invitation, $user, $registered, $verifiedRecipientOnly): AccountInvitation {
             // Match the venue → invitation order used by renewal and ownership review.
             Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
@@ -315,7 +315,12 @@ final class AccountInvitationManager
             $ownership->assertAvailable($recipient->contactType, $recipient->contactValue, $identityIds);
             $contact = $user->identityContactsQuery()
                 ->where('type', ContactTypeEnum::EMAIL->value)
-                ->where('value', $record->contact_value)->first();
+                ->where('value', $record->contact_value)->lockForUpdate()->first();
+            // Automatic continuation is allowed only for a contact already
+            // verified independently. It can never create or reverify one.
+            if ($verifiedRecipientOnly) {
+                abort_unless($contact?->verified_at !== null, 403);
+            }
             if ($contact === null) {
                 $contact = app(CreateContactForUserHandler::class)->handle(
                     $user, new CreateContactDTO(ContactTypeEnum::EMAIL, $record->contact_value)

@@ -349,6 +349,41 @@ final class AccountInvitationWorkflowTest extends TestCase
         $this->assertSame('completed', $invitation->fresh()->status);
     }
 
+    public function test_verified_existing_recipient_resumes_saved_acceptance_only_by_post(): void
+    {
+        [, , $invitation, $token] = $this->invite('verified-resume@example.test');
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $contact = app(\App\Modules\Contact\Application\UseCases\CreateContactForUserHandler::class)->handle(
+            $user, new \App\Modules\Contact\Application\DTO\CreateContactDTO(ContactTypeEnum::EMAIL, $invitation->contact_value),
+        );
+        $contact->forceFill(['verified_at' => now()])->save();
+        $this->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
+        $this->actingAs($user)->get(route('account-invitations.continue'))->assertOk()
+            ->assertSee('name="automatic" value="1"', false);
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->postInvitation(route('account-invitations.accept'), [
+            'accept_invitation' => '1', 'automatic' => '1',
+        ])->assertRedirect(route('account-invitations.continue'));
+        $this->assertSame($user->id, $invitation->fresh()->accepted_user_id);
+        $this->assertNotNull($invitation->fresh()->accepted_at);
+        $this->assertSame(1, $invitation->events()->where('event', 'accepted')->count());
+        $this->assertDatabaseCount('contacts', 1);
+    }
+
+    public function test_automatic_acceptance_never_claims_an_unverified_contact(): void
+    {
+        [, , $invitation, $token] = $this->invite('auto-unverified@example.test');
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($user)->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->postInvitation(route('account-invitations.interest'))->assertRedirect();
+        $this->postInvitation(route('account-invitations.accept'), [
+            'accept_invitation' => '1', 'automatic' => '1',
+        ])->assertForbidden();
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->assertFalse($user->hasVerifiedPrimaryContact());
+    }
+
     public function test_an_existing_user_must_explicitly_accept_before_email_is_verified(): void
     {
         [, , $invitation, $token] = $this->invite('existing@example.test');

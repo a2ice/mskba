@@ -10,6 +10,7 @@ use App\Modules\Identity\Application\UseCases\RegisterUserHandler;
 use App\Modules\Identity\Application\UseCases\AuthHandler;
 use App\Modules\Invitation\Presentation\Http\Requests\InvitationRegisterRequest;
 use App\Modules\Invitation\Application\Services\AccountInvitationManager;
+use App\Modules\Invitation\Application\Services\InvitationRecipientAccess;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession;
 use App\Modules\Venue\Domain\Models\Venue;
@@ -57,6 +58,9 @@ final class AccountInvitationController
         $canResume = $manager->canResume($invitation, $current);
         $intents = app(InvitationIntentSession::class);
         $intent = $intents->current($request, $invitation);
+        $autoAccept = $intent === 'accept' && $invitation->canManageLink() && ! $invitation->isExpired()
+            && ! $request->session()->has('errors')
+            && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($invitation->descriptor()->recipient, $current);
 
         $started = $request->session()->get('account_invitation_started') === $invitation->token_hash
             || $request->session()->has('errors');
@@ -71,6 +75,7 @@ final class AccountInvitationController
             'formKey' => $intents->formKey($invitation),
             'canDecline' => $manager->canRespondDecline($invitation, $current),
             'canResume' => $canResume,
+            'autoAccept' => $autoAccept,
             'autoResume' => $canResume && ! $request->session()->get('account_invitation_resume_attempted'),
             'started' => $started,
             'suggestedUsername' => $suggestedUsername,
@@ -303,12 +308,17 @@ final class AccountInvitationController
             $intents = app(InvitationIntentSession::class);
             $intents->assertForm($request, $invitation);
             abort_if($intents->current($request, $invitation) === 'decline', 409);
-            [$accepted, $firstAcceptance] = DB::transaction(function () use ($manager, $invitation, $user): array {
+            $automatic = $request->boolean('automatic');
+            if ($automatic) {
+                abort_unless($intents->current($request, $invitation) === 'accept'
+                    && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($invitation->descriptor()->recipient, $user), 403);
+            }
+            [$accepted, $firstAcceptance] = DB::transaction(function () use ($manager, $invitation, $user, $automatic): array {
                 Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
                 $current = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
                 $first = $current->accepted_user_id === null;
                 // Pass the original token revision, so rotation between reads is rejected.
-                return [$manager->accept($invitation, $user), $first];
+                return [$manager->accept($invitation, $user, verifiedRecipientOnly: $automatic), $first];
             });
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['accept_invitation' => $e->getMessage()])

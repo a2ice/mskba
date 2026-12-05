@@ -4,6 +4,7 @@
     $portalContacts = $portalContacts ?? [];
     $oldValue = $oldValue ?? fn ($key) => old($key);
     $link = $link ?? fn ($name, $parameters = []) => route($name, $parameters);
+    $result = isset($outcome) ? $outcome->value : $invitation->status;
 @endphp
 <section class="section app-invitation" aria-labelledby="invitation-heading">
     <div class="container app-invitation__container">
@@ -29,9 +30,9 @@
                 <div class="notice" role="alert">{{ $errors->first() }}</div>
             @endif
 
-            @if($invitation->status === 'revoked')
+            @if($result === 'revoked')
                 <p>Приглашение отозвано администратором. Обратитесь за новым приглашением.</p>
-            @elseif($invitation->status === 'declined')
+            @elseif($result === 'declined')
                 <h2>Приглашение отклонено</h2>
                 @if(!$previewMode && ($canDecline ?? false))
                     <form method="POST" action="{{ $link('account-invitations.undo-decline') }}">
@@ -43,10 +44,19 @@
                     <p>Чтобы изменить ответ, войдите в аккаунт с подтверждённым email приглашения.</p>
                     <p><a class="button" href="{{ $link('login', ['redirect_to' => $link('account-invitations.continue')]) }}">Войти</a></p>
                 @endif
-            @elseif($invitation->status === 'completed')
-                <p>Процедура завершена. Доступ предоставлен согласно назначенным полномочиям.</p>
-                <p><a class="button primary" href="{{ $link('account') }}">Открыть личный кабинет</a></p>
-            @elseif($invitation->isExpired() && $invitation->accepted_user_id === null)
+            @elseif($result === 'completed')
+                @if($previewMode || ($currentUser && $invitation->accepted_user_id !== null && $currentUser->isSameIdentity((int) $invitation->accepted_user_id)))
+                    <h2>Подключение завершено</h2>
+                    <p>Процедура завершена. Актуальные договоры и полномочия доступны в личном кабинете.</p>
+                    <p><a class="button primary" href="{{ $link('account.contracts') }}">Мои контракты</a></p>
+                    <h3>Первые шаги на MSKBA</h3>
+                    <p>Посмотрите свои договоры и настройте личный кабинет. Эти действия необязательны.</p>
+                    <p><a href="{{ $link('account') }}">Открыть личный кабинет</a></p>
+                @else
+                    <p>Приглашение уже обработано. Для просмотра своих полномочий войдите в аккаунт, который принял приглашение.</p>
+                    <p><a class="button primary" href="{{ $link('login', ['redirect_to' => $link('account-invitations.continue')]) }}">Войти</a></p>
+                @endif
+            @elseif($result === 'expired' || ($invitation->isExpired() && $invitation->accepted_user_id === null))
                 <p>Срок действия ссылки истёк. Попросите администратора обновить приглашение: новая ссылка заменит старую.</p>
             @elseif($invitation->accepted_user_id !== null)
                 @if(!$currentUser || !$currentUser->isSameIdentity((int) $invitation->accepted_user_id))
@@ -118,6 +128,16 @@
                     @endunless
                     <button class="button primary" type="submit">Принять приглашение</button>
                 </form>
+            @elseif(!$previewMode && ($autoAccept ?? false))
+                <h2>Продолжаем подключение</h2>
+                <p>Вы уже выбрали принятие приглашения, и нужный email подтверждён в вашем аккаунте.</p>
+                <form method="POST" action="{{ $link('account-invitations.accept') }}" data-invitation-auto-resume>
+                    @csrf
+                    <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                    <input type="hidden" name="accept_invitation" value="1">
+                    <input type="hidden" name="automatic" value="1">
+                    <button class="button primary" type="submit">Продолжить</button>
+                </form>
             @elseif($currentUser)
                 <p>Вы вошли как <strong>{{ $currentUser->username }}</strong>. При принятии адрес <strong>{{ $invitation->contact_value }}</strong>, на который было отправлено письмо, будет привязан к вашему аккаунту и подтверждён.</p>
                 <form method="POST" action="{{ $link('account-invitations.accept') }}">
@@ -129,6 +149,7 @@
                     <button class="button primary" type="submit">Принять и подтвердить email</button>
                 </form>
             @else
+                <h2>Давайте познакомимся</h2>
                 <p>Адрес электронной почты будет подтверждён после принятия приглашения.</p>
                 <p>Уже есть аккаунт MSKBA? <a href="{{ $link('login', ['redirect_to' => $link('account-invitations.continue')]) }}">Войдите</a> и продолжите подключение.</p>
                 <form method="POST" action="{{ $link('account-invitations.register') }}" class="app-invitation-form">
