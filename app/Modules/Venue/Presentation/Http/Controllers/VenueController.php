@@ -418,7 +418,7 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
     ): JsonResponse {
         try {
-            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request));
+            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request), backofficePreview: $backofficePreview);
         } catch (\Exception $exception) {
             $status = in_array($exception->getCode(), [403, 404], true)
                 ? $exception->getCode()
@@ -563,9 +563,16 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
         PageSeoResolver $pageSeo,
     ): Response|\Illuminate\Http\RedirectResponse {
+        $backofficePreview = $request->boolean('backoffice_preview');
+        if ($backofficePreview) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::authorized()
+                || app(\App\Modules\Venue\Application\UseCases\BackofficeVenueModerationHandler::class)->canReview($request->user('web')), 403);
+            abort_unless(preg_match('/^\d+-/', $alias) === 1, 404);
+            abort_if($request->boolean('event_rental_preview') || $request->boolean('schedule_refresh_fragment'), 404);
+        }
         // Preserve historic numeric venue URLs when a duplicate is linked.
         // Never redirect ambiguous slug-only routes or unpublished canonicals.
-        if (preg_match('/^(\d+)(?:-|$)/', $alias, $match) === 1) {
+        if (! $backofficePreview && preg_match('/^(\d+)(?:-|$)/', $alias, $match) === 1) {
             $old = Venue::query()->whereKey((int) $match[1])
                 ->whereNotNull('canonical_venue_id')->with('canonicalVenue')->first();
             if ($old?->canonicalVenue?->isPubliclyVisible()) {
@@ -579,10 +586,12 @@ class VenueController extends Controller
             $status = in_array((int) $e->getCode(), [403, 404], true)
                 ? (int) $e->getCode() : 404;
 
-            return ThemeResolver::page('venues.show', ['error' => [
+            $response = ThemeResolver::page('venues.show', ['error' => [
                 'message' => $e->getMessage(),
                 'code' => $status,
             ]])->setStatusCode($status);
+
+            return $backofficePreview ? $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow') : $response;
         }
 
         if ($request->boolean('event_rental_preview')) {
@@ -606,7 +615,7 @@ class VenueController extends Controller
 
         $refreshFragment = $request->boolean('schedule_refresh_fragment');
         $scheduleRefresh = app(\App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh::class)
-            ->forVenue($venue->id, enqueue: ! $refreshFragment && $request->isMethod('GET'));
+            ->forVenue($venue->id, enqueue: ! $backofficePreview && ! $refreshFragment && $request->isMethod('GET'));
         if ($refreshFragment) {
             return response()->view('theme::pages.venues.schedule-fragment', compact('venue', 'scheduleRefresh'))
                 ->header('Cache-Control', 'no-store');
@@ -632,7 +641,7 @@ class VenueController extends Controller
         }
         $seoTitle .= ' | MSKBA';
 
-        return ThemeResolver::page('venues.show', [
+        $response = ThemeResolver::page('venues.show', [
             'venue' => $venue,
             'nearbyVenues' => $nearbyVenues,
             'scheduleRefresh' => $scheduleRefresh,
@@ -644,6 +653,8 @@ class VenueController extends Controller
                 route('venues.show', $venue->id.'-'.$venue->alias),
             ),
         ]);
+
+        return $backofficePreview ? $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow') : $response;
     }
 
     public function edit(
