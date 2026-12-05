@@ -167,6 +167,27 @@ final class BackofficeContractEditor
         return $this->scopePermissionOptions($member->scope_type);
     }
 
+    /** Complete contextual catalogue for inspection, not an unrestricted grant list. */
+    public function contextualPermissionOptions(Contract $contract): array
+    {
+        $member = $contract->membership;
+        if ($member === null) return [];
+
+        $options = $this->permissionOptions($contract);
+        if (in_array($member->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)) {
+            $options = collect(\App\Modules\Venue\Domain\Enums\VenuePermissionEnum::cases())
+                ->reject(fn ($permission): bool => $member->scope_type === Scope::VENUE_COURT
+                    && $permission === \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::EDIT_BANNER)
+                ->mapWithKeys(fn ($permission): array => [$permission->value => $permission->label()])
+                ->all();
+        }
+        foreach ($contract->permissions->pluck('permission') as $permission) {
+            $options[$permission] ??= $permission;
+        }
+
+        return $options;
+    }
+
     public function update(Contract $record, array $input): Contract
     {
         abort_unless($this->canManage(), 403);
