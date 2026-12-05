@@ -46,6 +46,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  let bufferWidth=0,bufferHeight=0,bounds=null;
  const boundsCenter=new THREE.Vector3(),cameraCenter=new THREE.Vector3();
  const mat=(color,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+ // Painted markings are matte color swatches, not reflective flooring.
+ const markingMat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
  const addBox=(g,w,h,d,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); a.position.set(x,y,z); a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
  const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
  const arc=(g,x,z,r,start,end,m)=>line(g,Array.from({length:65},(_,i)=>[x+Math.cos(start+(end-start)*i/64)*r,.042,z+Math.sin(start+(end-start)*i/64)*r]),m);
@@ -115,14 +117,15 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const spec=materials[cfg.surface]||materials.other;
   const ceiling=Math.max(2,Math.min(30,cfg.ceiling||7.5));
   const marking=cfg.marking||"good";
-  const base=mat(0x697b83), rim=mat(0xb7c5c6), floor=mat(cfg.surfaceColor,spec.roughness), paint=mat(cfg.keyColor,spec.roughness), center=mat(cfg.centerColor,spec.roughness), white=mat(cfg.lineColor,.8), metal=mat(cfg.mountColor,.35,.25), orange=mat(0xe57924,.45,.2);
+  const base=mat(0x697b83), rim=mat(0xb7c5c6), floor=mat(cfg.surfaceColor,spec.roughness), paint=markingMat(cfg.keyColor), center=markingMat(cfg.centerColor), white=markingMat(cfg.lineColor), metal=mat(cfg.mountColor,.35,.25), orange=mat(0xe57924,.45,.2);
   colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal};
   floor.map=textureFor(cfg.surface,L,W);
   const glass=cfg.board==='opaque'?mat(0xf5f3ed,.6):new THREE.MeshStandardMaterial({color:0xc2dce2,transparent:true,opacity:.76,roughness:.22});
   addBox(model,L+1.6,.65,W+1.6,0,-.55,0,base);
   addBox(model,L+1.6,.13,W+1.6,0,-.16,0,rim);
   addBox(model,L+.5,.12,W+.5,0,-.06,0,floor);
-  if(!half&&marking==="good"&&cfg.centerFill)disk(model,0,0,Math.min(1.8,W*.175),center);
+  const centerRadius=Math.min(1.8,W*.175);
+  if(!half&&marking==="good"&&cfg.centerFill)disk(model,0,0,centerRadius,center);
   const logo=cfg.centerLogo;
   if(logo){
    const diameter=Math.min(Math.min(L,W),Math.max(.1,logo.diameter));
@@ -191,7 +194,16 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    if(net){const nmat=new THREE.LineBasicMaterial({color:0xf4f0e2,transparent:true,opacity:.9});const p=[];for(let i=0;i<16;i++){const a=i*Math.PI/8,b=a+Math.PI/8;for(const q of [-1,1]){p.push(hoopX+Math.cos(a)*.23,3.05,Math.sin(a)*.23,hoopX+Math.cos(a+q*Math.PI/8)*.16,2.68,Math.sin(a+q*Math.PI/8)*.16);}p.push(hoopX+Math.cos(a)*.16,2.68,Math.sin(a)*.16,hoopX+Math.cos(b)*.16,2.68,Math.sin(b)*.16);}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));model.add(new THREE.LineSegments(geo,nmat));}
   }
   if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
-  if(!half&&marking==="good"){line(model,[[0,.042,-z],[0,.042,z]],white);arc(model,0,0,Math.min(1.8,z*.35),0,Math.PI*2,white);}
+  if(!half&&marking==="good"){
+   // Omit the middle of the halfway stripe under a painted circle, keeping its outline.
+   const logoRadius=logo?.backgroundMode==='solid'?Math.min(L,W,Math.max(.1,logo.diameter))/2:0;
+   const gap=Math.min(z,Math.max(cfg.centerFill?centerRadius:0,logoRadius));
+   if(gap>0){
+    line(model,[[0,.042,-z],[0,.042,-gap]],white);
+    line(model,[[0,.042,gap],[0,.042,z]],white);
+   }else line(model,[[0,.042,-z],[0,.042,z]],white);
+   arc(model,0,0,centerRadius,0,Math.PI*2,white);
+  }
   if(indoor){
    const frameM=mat(0x647b85), pane=new THREE.MeshStandardMaterial({color:0x9ec3d0,roughness:.22,metalness:.1,transparent:true,opacity:.76,depthWrite:false});
    for(const axis of ['x','z'])for(const sign of [-1,1]){

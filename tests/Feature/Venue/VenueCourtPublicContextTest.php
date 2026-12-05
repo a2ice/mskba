@@ -101,6 +101,44 @@ final class VenueCourtPublicContextTest extends TestCase
             ->assertDontSee('selected-logo.webp')->assertDontSee('other-logo.webp');
     }
 
+    public function test_r58_compact_court_summary_displays_actual_step_price_without_duplicate_labels(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['environment' => 'indoor', 'surface_type' => VenueSurfaceTypeEnum::PARQUET,
+            'hoops_count' => 2, 'requires_payment' => true, 'requires_booking' => true,
+            'requires_booking_approval' => true, 'whole_price_per_step_minor' => 350000,
+            'time_step_minutes' => 30]);
+        \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true, 'allows_whole' => true,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 480,
+            'time_step_minutes' => 60, 'currency' => 'RUB', 'whole_price_per_step_minor' => 100000,
+            'hold_duration_minutes' => 30, 'requires_payment' => true, 'payment_window_minutes' => 30,
+            'published_by_user_id' => \App\Modules\Identity\Domain\Models\User::factory()->create()->id,
+            'published_at' => now(), 'active_marker' => true,
+        ]);
+        $url = route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]);
+        $html = $this->get($url)->assertOk()->getContent();
+        preg_match('~<dl class="app-venue-court-properties">(.*?)</dl>~s', $html, $matches);
+        $facts = $matches[1];
+        $this->assertStringContainsString('<dt>Покрытие</dt><dd>Паркет</dd>', $facts);
+        $this->assertStringContainsString('<dt>Колец</dt><dd>2</dd>', $facts);
+        $this->assertStringContainsString('<dt>Доступ</dt><dd>Платно</dd>', $facts);
+        $this->assertStringContainsString('<dt>Стоимость</dt><dd>3 500 руб. / 30 мин</dd>', $facts);
+        foreach (['Необходимо бронирование', 'Подтверждение', 'Базовая цена', 'RUB'] as $label) {
+            $this->assertStringNotContainsString($label, $facts);
+        }
+        $court->update(['requires_payment' => false]);
+        $html = $this->get($url)->assertOk()->getContent();
+        preg_match('~<dl class="app-venue-court-properties">(.*?)</dl>~s', $html, $matches);
+        $this->assertStringContainsString('<dt>Доступ</dt><dd>Бесплатно</dd>', $matches[1]);
+        $this->assertStringNotContainsString('<dt>Стоимость</dt>', $matches[1]);
+    }
+
     public function test_non_primary_court_has_compact_picker_and_own_characteristics(): void
     {
         $venue = Venue::factory()->create([

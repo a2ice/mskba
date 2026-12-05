@@ -72,3 +72,7 @@ Account court edit: reuse creation field partial, preview and renderer in existi
 
 ## r5.7 — public read-only court scene
 Selected court only, above characteristics in About. Reuse shared Three.js renderer, fixed lowest camera angle, manual horizontal rotation, no auto rotation, lazy load near viewport, compact 125–240px height. Project stored visual configuration and court media without altering gallery, permissions or API routes. Legacy court with known type gets a labelled schematic; unknown type has no scene. No migration or production release.
+
+
+## r5.8 — compact public About and marking colors
+Public court summary: scene and borderless compact facts side by side when section width >=600px, stacked below. Surface first word, Колец, Доступ = paid/free, Стоимость = whole-court effective price in rubles per actual step (no fractional display); no approval or booking-access duplicate or separate base-price labels. Booking and tariff data unchanged. Shared renderer uses non-reflective unlit marking materials, preserves selected colors independent of angle, and omits the center stripe beneath a filled central circle or solid logo background. No DB changes.
