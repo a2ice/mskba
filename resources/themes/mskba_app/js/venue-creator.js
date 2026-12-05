@@ -50,6 +50,47 @@ function mountVenueCreator(root) {
     const visualField = (field, entry = active()) => entry?.querySelector('[name$="[visual_settings]['+field+']"]:not([type=hidden])');
     const visualValue = (field, entry, fallback) => visualField(field,entry)?.value || fallback;
     const visualFlag = (field, entry) => !!visualField(field,entry)?.checked;
+    const wallIds = ['long_1','long_2','end_1','end_2'];
+    const bannerUrls = new Map();
+    const nestedValue = (entry, path, fallback='') =>
+        entry?.querySelector('[name$="[visual_settings]'+path+'"]')?.value || fallback;
+    const wallConfig = entry => Object.fromEntries(wallIds.map(id=>{
+        const prefix='[walls]['+id+']';
+        return [id,{mode:nestedValue(entry,prefix+'[mode]',id==='long_1'?'single':'inherit'),
+            bottomColor:nestedValue(entry,prefix+'[bottom_color]','#b9c6c7'),
+            topColor:nestedValue(entry,prefix+'[top_color]','#f2f2ef'),
+            bottomPercent:Number(nestedValue(entry,prefix+'[bottom_percent]',40))}];
+    }));
+    function bannerUrl(input) {
+        const file=input?.files?.[0];
+        if(!file || file.size>5*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) return '';
+        const previous=bannerUrls.get(input);
+        if(previous?.file===file)return previous.url;
+        if(previous)URL.revokeObjectURL(previous.url);
+        const url=URL.createObjectURL(file);
+        bannerUrls.set(input,{file,url});
+        return url;
+    }
+    function cleanupBannerUrls() {
+        for(const [input,item] of bannerUrls){
+            if(!form.contains(input)||input.files?.[0]!==item.file){
+                URL.revokeObjectURL(item.url);bannerUrls.delete(input);
+            }
+        }
+    }
+    window.addEventListener('pagehide',e=>{
+        if(!e.persisted){for(const item of bannerUrls.values())URL.revokeObjectURL(item.url);bannerUrls.clear();}
+    });
+    function bannerConfig(entry,factor) {
+        const read=(key,fallback)=>nestedValue(entry,'[banner]['+key+']',fallback);
+        const mode=read('mode','none');
+        if(mode==='none')return null;
+        return {mode,wall:read('wall','long_1'),width:Number(read('width_meters',4))*factor,
+            height:Number(read('height_meters',1)),text:read('text',''),
+            background:read('background_color','#ffffff'),textColor:read('text_color','#18212b'),
+            url:mode==='image'?bannerUrl(entry.querySelector('[data-banner-file]')):''};
+    }
+    if(studio) root.addEventListener('venue-creator:inspect',e=>{if(typeof e.detail==='function')e.detail(scene?.inspect());});
     const geometrySignature = cfg => JSON.stringify(Object.fromEntries(Object.entries(cfg).filter(([key])=>!colorKeys.includes(key))));
     function syncVisual(entry) {
         const indoor = courtField('environment',entry)?.value === 'indoor';
@@ -63,6 +104,51 @@ function mountVenueCreator(root) {
         for(const label of entry.querySelectorAll('[data-indoor-field]')){
             label.hidden=!indoor;
             for(const field of label.querySelectorAll('input,select'))field.disabled=!indoor;
+        }
+        const conditional=(selector,enabled)=>{
+            for(const host of entry.querySelectorAll(selector)){
+                host.hidden=!enabled;
+                for(const field of host.querySelectorAll('input,select,textarea'))field.disabled=!enabled;
+            }
+        };
+        for(const wall of entry.querySelectorAll('[data-wall-group]')){
+            const mode=wall.querySelector('[data-wall-mode]').value;
+            for(const host of wall.querySelectorAll('[data-wall-bottom],[data-wall-two]')){
+                const enabled=indoor&&mode!=='inherit'&&(!host.hasAttribute('data-wall-two')||mode==='two');
+                host.hidden=!enabled;
+                for(const field of host.querySelectorAll('input'))field.disabled=!enabled;
+            }
+            const percent=wall.querySelector('input[type=range]');
+            wall.querySelector('[data-wall-percent]').textContent=percent.value+'%';
+        }
+        const bannerMode=entry.querySelector('[data-banner-mode]')?.value||'none';
+        conditional('[data-banner-enabled]',indoor&&bannerMode!=='none');
+        conditional('[data-banner-text]',indoor&&bannerMode==='text');
+        conditional('[data-banner-image]',indoor&&bannerMode==='image');
+        const banner=entry.querySelector('[data-banner-group]');
+        const image=banner?.querySelector('[data-banner-file]');
+        const text=banner?.querySelector('input[name$="[text]"]');
+        if(image){
+            image.required=indoor&&bannerMode==='image';
+            const file=image.files?.[0];
+            image.setCustomValidity(file&&file.size>5*1024*1024?'Размер изображения не должен превышать 5 МБ.':
+                file&&!['image/jpeg','image/png','image/webp'].includes(file.type)?'Выберите JPEG, PNG или WebP.':'');
+        }
+        if(text)text.required=indoor&&bannerMode==='text';
+        const bw=banner?.querySelector('input[name$="[width_meters]"]');
+        const bh=banner?.querySelector('input[name$="[height_meters]"]');
+        const long=nestedValue(entry,'[banner][wall]','long_1').startsWith('long_');
+        const d=dimensions(entry);
+        const width=long?d.L:d.W;
+        let height=Number(courtField('ceiling_height_meters',entry)?.value)||0;
+        if(long&&height&&visualFlag('windows',entry))height=height*.85-Math.min(1.5,height*.25);
+        if(bw){
+            bw.required=indoor&&bannerMode!=='none';
+            bw.setCustomValidity(d.valid&&Number(bw.value)>width?'Ширина баннера превышает длину стены.':'');
+        }
+        if(bh){
+            bh.required=indoor&&bannerMode!=='none';
+            bh.setCustomValidity(height&&Number(bh.value)>height?'Высота баннера превышает свободную высоту стены.':'');
         }
         const disabled = {line_color:marking==='none',key_fill:marking==='none',
             key_color:marking==='none'||!visualFlag('key_fill',entry),
@@ -96,7 +182,7 @@ function mountVenueCreator(root) {
             surfaceColor:visualValue('surface_color',entry,surfaceTints[surface]||'#bdbdbd'),
             lineColor:visualValue('line_color',entry,'#ffffff'),keyColor:visualValue('key_color',entry,'#a96a42'),
             centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),
-            wallColor:visualValue('wall_color',entry,'#b9c6c7'),mount:visualValue('mount',entry,'fixed'),
+            wallColor:visualValue('wall_color',entry,'#b9c6c7'),walls:indoor?wallConfig(entry):null,banner:indoor?bannerConfig(entry,factor):null,mount:visualValue('mount',entry,'fixed'),
             board:visualValue('board',entry,'glass'),padding:visualFlag('padding',entry),
             keyFill:marking!=='none'&&visualFlag('key_fill',entry),
             centerFill:!half&&marking==='good'&&visualFlag('center_fill',entry),
@@ -123,6 +209,7 @@ function mountVenueCreator(root) {
         // Inputs remain enabled and part of the one canonical POST.
     }
     function updatePreview() {
+        cleanupBannerUrls();
         const entry=active(); if (!entry) return;
         const allRows=rows();
         allRows.forEach(e=>{
@@ -185,7 +272,7 @@ function mountVenueCreator(root) {
         card('Детали площадки',2,[['Название',value(get('name'))],['Тип',selected(get('type'))],['Условия посещения',selected(get('access_type'))],['Фото',get('photo')?.files?.[0]?.name||restoredPhoto?.name||'Не добавлено'],['Удобства',[...form.querySelectorAll('.venue-court-creator__shared input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')],['Краткое описание',value(get('short_description'))],['Подробное описание',value(get('full_description'))]]);
         rows().forEach((entry,i)=>{
             const d=dimensions(entry);
-            card(value(courtField('name',entry))||'Зал / корт '+(i+1),0,[['Тип',selected(courtField('environment',entry))],['Кольца',selected(courtField('hoops_count',entry))],['Покрытие',selected(courtField('surface_type',entry))],['Размеры',d.valid?d.L+' × '+d.W+' м':'Не указаны'],['Высота зала',courtField('environment',entry)?.value==='indoor'?value(courtField('ceiling_height_meters',entry)):'—'],['Разметка',selected(courtField('marking_condition',entry))],['Крепление',selected(visualField('mount',entry))],['Щит',selected(visualField('board',entry))],['Оснащение',[...entry.querySelectorAll('[data-amenity-alias] input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')]]);
+            card(value(courtField('name',entry))||'Зал / корт '+(i+1),0,[['Тип',selected(courtField('environment',entry))],['Кольца',selected(courtField('hoops_count',entry))],['Покрытие',selected(courtField('surface_type',entry))],['Размеры',d.valid?d.L+' × '+d.W+' м':'Не указаны'],['Высота зала',courtField('environment',entry)?.value==='indoor'?value(courtField('ceiling_height_meters',entry)):'—'],['Разметка',selected(courtField('marking_condition',entry))],['Крепление',selected(visualField('mount',entry))],['Щит',selected(visualField('board',entry))],['Баннер',selected(entry.querySelector('[data-banner-mode]'))],['Оснащение',[...entry.querySelectorAll('[data-amenity-alias] input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')]]);
         });
     }
     function show(n, move=false) {
@@ -267,7 +354,7 @@ function mountVenueCreator(root) {
             const field=[...form.elements].find(e=>e.type!=='hidden'&&e.name===key.replace(/\.([^.]*)/g,'[$1]'));
             revealField(field);
         }
-        if(n===0 && /(?:length|width)_meters$/.test(key)){
+        if(n===0 && /^initial_courts\.\d+\.(?:length|width)_meters$/.test(key)){
             const field=[...form.elements].find(e=>e.name===key.replace(/\.([^.]*)/g,'[$1]'));
             const entry=field?.closest('[data-court-entry]');
             if(entry){entry.querySelector('[data-court-dimensions]').value='custom';syncDimensions(entry);}
@@ -327,7 +414,7 @@ function mountVenueCreator(root) {
             }
             const values=remapVenueFields(draft.fields,rows().map(e=>e.dataset.index));
             for(const field of form.elements) {
-                if(!field.name||['_token','photo'].includes(field.name)) continue;
+                if(!field.name||['_token','photo'].includes(field.name)||field.type==='file') continue;
                 if(field.type==='hidden'&&field.name.includes('[visual_settings]'))continue;
                 const entries=values.get(field.name)||[];
                 if(field.type==='checkbox'||field.type==='radio') field.checked=entries.includes(field.value);
@@ -342,6 +429,16 @@ function mountVenueCreator(root) {
                     const d=dimensions(entry);
                     const preset=d.valid?d.L+'x'+d.W:'';
                     picker.value=d.known?([...picker.options].some(o=>o.value===preset)?preset:'custom'):'';
+                }
+            }
+            for(const [name,file] of draft.bannerFiles||[]){
+                const oldIndex=/^initial_courts\[(\d+)\]/.exec(name)?.[1];
+                const liveIndex=rows()[indices.indexOf(oldIndex)]?.dataset.index;
+                if(liveIndex===undefined)continue;
+                const input=get('initial_courts['+liveIndex+'][banner_image]');
+                if(input&&file instanceof File){
+                    const transfer=new DataTransfer();
+                    transfer.items.add(file);input.files=transfer.files;
                 }
             }
             restoredPhoto=draft.photo||null;

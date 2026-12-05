@@ -256,3 +256,13 @@
  .venue-landing .venue-r5-preview.is-expanded{inset:8px 8px 76px}
  .venue-landing:not(.is-enhanced) .venue-r5-stage{top:160px;left:0;width:100%;height:200px}
 }
+
+/* Court r5.3: nested wall and banner settings, scoped to the existing creator. */
+.venue-r5-wall-editor{min-width:0;display:grid;gap:8px}
+.venue-r5-wall-editor p,.venue-r5-wall p{font-size:12px;color:var(--muted);margin:0}
+.venue-r5-wall{border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.venue-r5-wall>summary{cursor:pointer;font-size:13px;font-weight:650}
+.venue-r5-wall>.venue-r5-grid{margin-top:10px}
+.venue-landing .venue-r5-wall input[type=range]{width:100%;min-height:26px;padding:0;accent-color:var(--accent);border:0;background:transparent}
+.venue-r5-wall output{color:var(--accent);font-weight:650}
+.venue-r5-wall input[type=file]{width:100%;max-width:100%;min-width:0}

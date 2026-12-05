@@ -41,3 +41,11 @@ Stage A only: additive migration, creation validation and persistence, regressio
 - UI Studio venue-creator revision 3 with source fingerprint; local preset themes, not a live Filament snapshot.
 - Local PHP regression: 3 tests, 49 assertions. JS regression: 7 existing and 2 new scroll tests. Vite production build successful after final source changes. Integrated browser and actual mobile Safari acceptance remain separate gates. Do not merge the UI candidate into dev before visual verification.
 - No production release, no public API or editing implementation in this stage. Generated build files remain outside this source commit.
+
+## 2026-12-05 — r5.3: wall finishes and court banner
+
+- Extend the existing per-court JSON allowlist; no second migration/backfill. Canonical wall IDs: long_1 (base), long_2, end_1, end_2. Each wall may use a single color or two colors separated by a height percentage (bottom share 1–99). Other walls inherit the first unless explicitly overridden; inherited walls are not persisted as duplicated values. Legacy wall_color remains readable as the base fallback.
+- Windows are real openings only on the two longitudinal walls. Their top remains 15% below the ceiling, with the original translucent panes. The wall split is applied to geometry around the openings, not across the panes.
+- One optional banner per indoor court: text (up to 120 characters, background/text color) or image, wall choice and dimensions in metres. Default placement is horizontally centered in the available wall area below windows. Validate against known wall dimensions; unknown physical dimensions retain the existing preview convention. Images are JPEG/PNG/WebP ≤5 MB, normalized to WebP ≤1024 px and stored separately as court_banner media (not gallery or inline JSON). Retain images in the existing browser-local auth draft. The create response reports optional upload failures without inviting duplicate venue creation.
+- New wall/banner controls are unavailable outdoors; no new public projection or edit/replacement/deletion flow in this creation increment. Editing and management authorization remain the next stage.
+- UI Studio revision 4 is a candidate, not an accepted production revision. Existing venue creation workflow and release gates remain in force.

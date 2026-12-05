@@ -121,12 +121,12 @@
 </label></div>
     </details>
     <details class="venue-r5-settings"><summary>04 · Окружение</summary>
-        <div class="venue-r5-grid"><label class="venue-r5-color" data-indoor-field>Цвет стен
-    <input type="color" name="{{ $prefix }}[wall_color]" value="{{ $visual['wall_color'] ?? '#b9c6c7' }}">
-</label><label class="venue-r5-check" data-indoor-field>
+        <div class="venue-r5-grid">
+    @include('venues.partials.initial-court-wall-fields')
+    <label class="venue-r5-check" data-indoor-field>
     <input type="hidden" name="{{ $prefix }}[windows]" value="0">
     <input type="checkbox" name="{{ $prefix }}[windows]" value="1" @checked((bool) ($visual['windows'] ?? true))>
-    <span>Окна</span>
+    <span>Окна вдоль длинных стен</span>
 </label><label class="venue-r5-check" data-indoor-field>
     <input type="hidden" name="{{ $prefix }}[wall_pads]" value="0">
     <input type="checkbox" name="{{ $prefix }}[wall_pads]" value="1" @checked((bool) ($visual['wall_pads'] ?? false))>

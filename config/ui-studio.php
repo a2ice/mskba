@@ -33,7 +33,7 @@ return [
         'venue-creator' => [
             'title' => 'Площадки — добавление площадки',
             'issue' => 1245,
-            'revision' => 3,
+            'revision' => 4,
             'sources' => [
                 'resources/views/ui-studio/cases/venue-creator.blade.php',
                 'resources/themes/mskba_app/views/pages/venues/partials/creator-landing.blade.php',
@@ -41,10 +41,12 @@ return [
                 'resources/views/venues/partials/initial-courts.blade.php',
                 'resources/views/venues/partials/initial-court-row.blade.php',
                 'resources/views/venues/partials/initial-court-visual-fields.blade.php',
+                'resources/views/venues/partials/initial-court-wall-fields.blade.php',
                 'resources/views/venues/partials/initial-court-shared-amenities.blade.php',
                 'resources/themes/mskba_app/css/venue-creator.css',
                 'resources/themes/mskba_app/js/venue-creator.js',
                 'resources/themes/mskba_app/js/venue-creator-scroll.js',
+                'resources/themes/mskba_app/js/venue-creator-draft.js',
                 'resources/themes/mskba_app/js/venue-creator-scene.js',
                 'resources/themes/mskba_app/js/court-materials.js',
                 'resources/themes/mskba_app/js/court-materials/parquet.webp',

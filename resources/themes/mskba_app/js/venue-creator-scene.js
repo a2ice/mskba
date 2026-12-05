@@ -49,7 +49,8 @@ export function mountCourtScene(root, readConfig, isPinned) {
  const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
  const arc=(g,x,z,r,start,end,m)=>line(g,Array.from({length:65},(_,i)=>[x+Math.cos(start+(end-start)*i/64)*r,.042,z+Math.sin(start+(end-start)*i/64)*r]),m);
  let colorMaterials={};
- const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set(Object.values(colorMaterials));colorMaterials={};model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());walls=[];};
+ const bannerTextures=new Set();
+ const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set(Object.values(colorMaterials));colorMaterials={};model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());bannerTextures.forEach(t=>t.dispose());bannerTextures.clear();walls=[];};
  const textures=new Map();
  const textureFor=(id,L,W)=>{
   const spec=materials[id]||materials.other;
@@ -160,25 +161,39 @@ export function mountCourtScene(root, readConfig, isPinned) {
   if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
   if(!half&&marking==="good"){line(model,[[0,.042,-z],[0,.042,z]],white);arc(model,0,0,Math.min(1.8,z*.35),0,Math.PI*2,white);}
   if(indoor){
-   const wm=mat(cfg.wallColor), frameM=mat(0x647b85), pane=new THREE.MeshStandardMaterial({color:0x9ec3d0,roughness:.22,metalness:.1,transparent:true,opacity:.76,depthWrite:false});
-   colorMaterials.wallColor=wm;
+   const frameM=mat(0x647b85), pane=new THREE.MeshStandardMaterial({color:0x9ec3d0,roughness:.22,metalness:.1,transparent:true,opacity:.76,depthWrite:false});
    for(const axis of ['x','z'])for(const sign of [-1,1]){
     const group=new THREE.Group();model.add(group);const len=axis==='x'?W+1:L+1;const pos=(axis==='x'?x:z)+.65;
     if(axis==='x'){group.position.x=sign*pos;group.rotation.y=Math.PI/2;}else group.position.z=sign*pos;
-    if(!cfg.windows){
-     addBox(group,len,ceiling,.18,0,ceiling/2,0,wm);
+    const wallId=(axis==='z'?'long_':'end_')+(sign===1?'1':'2');
+    group.name=wallId;
+    const base=cfg.walls?.long_1||{mode:'single',bottomColor:cfg.wallColor};
+    const own=cfg.walls?.[wallId];
+    const spec=own&&own.mode!=='inherit'?own:base;
+    const bottomMat=mat(spec.bottomColor||cfg.wallColor);
+    const topMat=spec.mode==='two'?mat(spec.topColor||cfg.wallColor):bottomMat;
+    const split=spec.mode==='two'?ceiling*Math.max(.01,Math.min(.99,Number(spec.bottomPercent)/100||.4)):ceiling;
+    const wallBox=(width,height,cx,cy)=>{
+     const bottom=cy-height/2,top=cy+height/2;
+     const part=(lo,hi,material)=>{if(hi-lo>1e-5){const box=addBox(group,width,hi-lo,.18,cx,(lo+hi)/2,0,material);box.name='wall-panel';}};
+     part(bottom,Math.min(top,split),bottomMat);
+     part(Math.max(bottom,split),top,topMat);
+    };
+    const hasWindows=axis==='z'&&cfg.windows;
+    if(!hasWindows){
+     wallBox(len,ceiling,0,ceiling/2);
     }else{
      // Window top edges sit 15% of hall height below the ceiling.
      // Build actual openings so the translucent panes have no opaque backing.
      const count=Math.max(1,Math.floor(len/4));
      const spacing=len/(count+1), width=Math.min(2.15,spacing*.7);
      const top=ceiling*.85, height=Math.min(1.5,ceiling*.25), bottom=top-height;
-     addBox(group,len,bottom,.18,0,bottom/2,0,wm);
-     addBox(group,len,ceiling-top,.18,0,(ceiling+top)/2,0,wm);
+     wallBox(len,bottom,0,bottom/2);
+     wallBox(len,ceiling-top,0,(ceiling+top)/2);
      let cursor=-len/2;
      for(let i=1;i<=count;i++){
       const a=-len/2+spacing*i, left=a-width/2, right=a+width/2;
-      if(left>cursor)addBox(group,left-cursor,height,.18,(left+cursor)/2,(top+bottom)/2,0,wm);
+      if(left>cursor)wallBox(left-cursor,height,(left+cursor)/2,(top+bottom)/2);
       const f=.07, cy=(top+bottom)/2;
       for(const sign of [-1,1]){
        addBox(group,f,height,.24,a+sign*(width-f)/2,cy,0,frameM);
@@ -188,7 +203,42 @@ export function mountCourtScene(root, readConfig, isPinned) {
       glassPane.name='window-pane';glassPane.castShadow=false;glassPane.receiveShadow=false;
       cursor=right;
      }
-     if(cursor<len/2)addBox(group,len/2-cursor,height,.18,(len/2+cursor)/2,(top+bottom)/2,0,wm);
+     if(cursor<len/2)wallBox(len/2-cursor,height,(len/2+cursor)/2,(top+bottom)/2);
+    }
+    const banner=cfg.banner;
+    if(banner?.wall===wallId){
+     const available=hasWindows?ceiling*.85-Math.min(1.5,ceiling*.25):ceiling;
+     const bw=Math.min(len-.1,Math.max(.1,banner.width||.1)),bh=Math.min(available,Math.max(.1,banner.height||.1));
+     if(bw>0&&bh>0){
+      const canvas=document.createElement('canvas'),ratio=bw/bh;
+      canvas.width=Math.max(16,Math.round(1024*Math.min(1,ratio)));
+      canvas.height=Math.max(16,Math.round(1024*Math.min(1,1/ratio)));
+      const ctx=canvas.getContext('2d');
+      if(ctx){
+       const cw=canvas.width,ch=canvas.height;
+       ctx.fillStyle=banner.mode==='text'?banner.background:'#ffffff';ctx.fillRect(0,0,cw,ch);
+       const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+       bannerTextures.add(texture);
+       if(banner.mode==='text'){
+        ctx.fillStyle=banner.textColor;ctx.textAlign='center';ctx.textBaseline='middle';
+        let size=Math.max(8,Math.floor(ch*.65));ctx.font='bold '+size+'px system-ui, sans-serif';
+        while(size>8&&ctx.measureText(banner.text).width>cw*.9){size--;ctx.font='bold '+size+'px system-ui, sans-serif';}
+        ctx.fillText(banner.text,cw/2,ch/2,cw*.9);
+       }else if(banner.url){
+        const img=new Image();
+        img.onload=()=>{
+         if(!bannerTextures.has(texture))return;
+         const scale=Math.min(cw/img.naturalWidth,ch/img.naturalHeight);
+         const w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+         ctx.drawImage(img,(cw-w)/2,(ch-h)/2,w,h);texture.needsUpdate=true;request();
+        };
+        img.src=banner.url;
+       }
+       const mesh=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),new THREE.MeshBasicMaterial({map:texture}));
+       mesh.position.set(0,available/2,-sign*.23);mesh.rotation.y=sign===1?Math.PI:0;
+       mesh.name='court-banner';group.add(mesh);
+      }
+     }
     }
     if(cfg.wallPads)for(let a=-len/2+.6;a<len/2-.3;a+=1.2)addBox(group,1.15,1.65,.24,a,.9,-sign*.10,mat(0x426b91));
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
@@ -250,14 +300,16 @@ export function mountCourtScene(root, readConfig, isPinned) {
   if(material && /^#[0-9a-f]{6}$/i.test(value)){material.color.set(value);request();}
  };
  const inspect=()=>{
-  const benches=[],windows=[];let outdoorLights=0,boards=0;
+  const benches=[],windows=[],wallPanels=[],banners=[];let outdoorLights=0,boards=0;
   model?.traverse(o=>{
    if(o.name==='bench-seat')benches.push({length:o.geometry.parameters.width,x:o.position.x,z:o.position.z});
-   if(o.name==='window-pane')windows.push({top:o.position.y+o.geometry.parameters.height/2,opacity:o.material.opacity,transparent:o.material.transparent});
+   if(o.name==='window-pane')windows.push({wall:o.parent.name,top:o.position.y+o.geometry.parameters.height/2,opacity:o.material.opacity,transparent:o.material.transparent});
+   if(o.name==='wall-panel')wallPanels.push({wall:o.parent.name,bottom:o.position.y-o.geometry.parameters.height/2,top:o.position.y+o.geometry.parameters.height/2,color:'#'+o.material.color.getHexString()});
+   if(o.name==='court-banner')banners.push({wall:o.parent.name,width:o.geometry.parameters.width,height:o.geometry.parameters.height,textureVersion:o.material.map.version});
    if(o.name==='outdoor-light')outdoorLights++;
    if(o.name==='backboard')boards++;
   });
-  return {markingSegments:model?.children.filter(o=>o.material===colorMaterials.lineColor).length||0,benches,windows,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
+  return {markingSegments:model?.children.filter(o=>o.material===colorMaterials.lineColor).length||0,benches,windows,wallPanels,banners,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
  return {rebuild, request, dispose, setView, setColor, inspect, getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }
