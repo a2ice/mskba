@@ -13,7 +13,7 @@
 @endphp
 <section class="venue-court-creator" data-venue-court-creator>
     @unless($useWizard ?? false)<h3>Залы и корты *</h3>@endunless
-    <p>Нужно добавить хотя бы одну игровую зону. У одной площадки могут быть крытые залы и уличные корты.</p>
+    @unless($useWizard ?? false)<p>Нужно добавить хотя бы одну игровую зону. У одной площадки могут быть крытые залы и уличные корты.</p>@endunless
     <div data-court-list class="venue-court-creator__list">
         @foreach($initialCourts as $index => $court)
             @include('venues.partials.initial-court-row', ['index' => $index, 'court' => $court, 'courtAmenities' => $courtAmenities])
@@ -56,7 +56,7 @@
         function refresh() {
             const rows = [...list.querySelectorAll('[data-court-entry]')];
             rows.forEach((row, i) => {
-                row.querySelector('[data-court-caption]').textContent = 'Зал / корт ' + (i + 1);
+                row.querySelector('[data-court-caption]').textContent = row.querySelector('input[name$="[name]"]')?.value.trim() || 'Зал / корт ' + (i + 1);
                 row.querySelector('[data-court-remove]').hidden = rows.length < 2;
                 const env = row.querySelector('[data-court-environment]:checked, select[data-court-environment]')?.value || '';
                 row.querySelectorAll('[data-applicability]').forEach(label => {
@@ -67,6 +67,12 @@
             });
             add.disabled = rows.length >= 10;
         }
+        root.addEventListener('input', e => {
+            if(e.target.matches('input[name$="[name]"]')) {
+                const row = e.target.closest('[data-court-entry]');
+                row.querySelector('[data-court-caption]').textContent = e.target.value.trim() || 'Зал / корт';
+            }
+        });
         root.addEventListener('change', e => {
             if(e.target.matches('[data-court-environment]')) refresh();
         });
