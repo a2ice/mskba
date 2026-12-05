@@ -48,7 +48,7 @@
                 @if($previewMode || ($currentUser && $invitation->accepted_user_id !== null && $currentUser->isSameIdentity((int) $invitation->accepted_user_id)))
                     <h2>Подключение завершено</h2>
                     <p>Процедура завершена. Актуальные договоры и полномочия доступны в личном кабинете.</p>
-                    <p><a class="button primary" href="{{ $link('account.contracts') }}">Мои контракты</a></p>
+                    <p><a class="button primary" href="{{ ($previewMode ? $link('account') : $link('account.contracts')) }}">Мои контракты</a></p>
                     <h3>Первые шаги на MSKBA</h3>
                     <p>Посмотрите свои договоры и настройте личный кабинет. Эти действия необязательны.</p>
                     <p><a href="{{ $link('account') }}">Открыть личный кабинет</a></p>

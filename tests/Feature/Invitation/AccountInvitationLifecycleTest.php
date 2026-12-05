@@ -38,7 +38,7 @@ final class AccountInvitationLifecycleTest extends TestCase
         return [$issuer, $invitation];
     }
 
-    public function test_legacy_venue_invitation_has_shared_restricted_context_without_schema_change(): void
+    public function test_legacy_venue_invitation_has_shared_restricted_context_and_preserves_fields(): void
     {
         [, $invitation] = $this->invitation();
         $descriptor = $invitation->descriptor();
@@ -52,6 +52,41 @@ final class AccountInvitationLifecycleTest extends TestCase
         $this->assertNull($descriptor->recipient->userId);
         $this->assertNull($invitation->accepted_user_id);
         $this->assertNull($invitation->contact_verified_at);
+    }
+
+    public function test_persisted_user_recipient_is_not_an_administrative_grant(): void
+    {
+        [$issuer] = $this->invitation();
+        $recipient = User::factory()->create();
+        $other = User::factory()->create();
+        $token = bin2hex(random_bytes(32));
+        $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->create([
+            'public_id' => (string) \Illuminate\Support\Str::uuid(),
+            'token_hash' => hash('sha256', $token),
+            'created_by_user_id' => $issuer->id,
+            'category' => 'user',
+            'purpose' => 'event_participation',
+            'scope_type' => 'event',
+            'scope_id' => 42,
+            'recipient_mode' => 'canonical_user',
+            'recipient_user_id' => $recipient->id,
+            'contact_type' => null,
+            'contact_value' => null,
+            'role' => null,
+            'title' => 'Event invitation',
+            'status' => 'pending',
+            'progress' => 'created',
+            'expires_at' => now()->addDays(7),
+        ]);
+        $descriptor = $record->fresh()->descriptor();
+        $access = app(\App\Modules\Invitation\Application\Services\InvitationRecipientAccess::class);
+        $this->assertSame('canonical_user', $descriptor->recipient->mode->value);
+        $this->assertTrue($access->matchesVerifiedIdentity($descriptor->recipient, $recipient));
+        $this->assertFalse($access->matchesVerifiedIdentity($descriptor->recipient, $other));
+        $this->assertFalse($record->isVenueAdministration());
+        $this->get(route('account-invitations.show', $token))->assertNotFound();
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseMissing('contract_memberships', ['user_id' => $recipient->id]);
     }
 
     public function test_nonvenue_record_cannot_use_legacy_administrative_token_or_acceptance(): void
@@ -100,6 +135,7 @@ final class AccountInvitationLifecycleTest extends TestCase
         $this->assertSame(InvitationInteractionStatusEnum::INTERESTED, $invitation->interactionStatus());
         $this->assertSame('pending', $invitation->effectiveStatus());
         $this->assertSame('awaiting_ownership', $invitation->progress);
+        $this->assertSame('awaiting_ownership', $invitation->outcome()->value);
         $this->assertNull($invitation->completed_at);
     }
 
