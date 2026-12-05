@@ -308,30 +308,27 @@
                             1 => 'Очень плохое', 2 => 'Плохое', 3 => 'Удовлетворительное',
                             4 => 'Хорошее', 5 => 'Отличное', default => null,
                         };
+                        $surfaceShort = preg_split('/\s+/u', trim((string) $court['surfaceLabel']), 2)[0] ?? null;
+                        $price = $policy['requires_payment'] && $policy['currency'] !== null && $policy['whole_price_per_step_minor'] !== null && $policy['time_step_minutes'] > 0
+                            ? number_format($policy['whole_price_per_step_minor'] / 100, 0, ',', ' ').' '.($policy['currency'] === 'RUB' ? 'руб.' : $policy['currency']).' / '.$policy['time_step_minutes'].' мин'
+                            : null;
                         $properties = [
-                            ['sliders', 'Покрытие', $court['surfaceLabel']],
+                            ['sliders', 'Покрытие', $surfaceShort],
                             ['sliders', 'Состояние покрытия', $conditionLabel($court['surfaceCondition'])],
                             ['file-description', 'Разметка', $court['markingLabel']],
-                            ['ball', 'Количество колец', $court['hoopsCount']],
+                            ['ball', 'Колец', $court['hoopsCount']],
                             ['ball', 'Состояние колец', $conditionLabel($court['hoopsCondition'])],
                             ['arrow', 'Размеры', $court['lengthMeters'] > 0 && $court['widthMeters'] > 0
                                 ? (float) $court['lengthMeters'].' × '.(float) $court['widthMeters'].' м' : null],
                             [$policy['is_open'] ? 'check' : 'close', 'Состояние', $policy['is_open'] ? 'Работает' : 'Временно закрыт'],
-                            ['currency-ruble', 'Стоимость', $policy['requires_payment'] ? 'Платно' : 'Бесплатно'],
-                            ['calendar', 'Доступ', $policy['requires_booking'] ? 'Необходимо бронирование' : 'Свободный доступ'],
+                            ['calendar', 'Доступ', $policy['requires_payment'] ? 'Платно' : 'Бесплатно'],
+                            ['currency-ruble', 'Стоимость', $price],
                         ];
-                        if ($policy['requires_booking']) {
-                            $properties[] = ['check', 'Подтверждение', $policy['requires_booking_approval'] ? 'Администратором' : 'Автоматическое'];
-                        }
-                        if ($policy['currency'] !== null && $policy['whole_price_per_step_minor'] !== null) {
-                            $properties[] = ['currency-ruble', 'Базовая цена всего '.$unitNoun.'а за '.$policy['time_step_minutes'].' мин.',
-                                number_format($policy['whole_price_per_step_minor'] / 100, 2, ',', ' ').' '.$policy['currency']];
-                        }
-                        if ($policy['currency'] !== null && $policy['half_price_per_step_minor'] !== null) {
-                            $properties[] = ['currency-ruble', 'Базовая цена половины за '.$policy['time_step_minutes'].' мин.',
-                                number_format($policy['half_price_per_step_minor'] / 100, 2, ',', ' ').' '.$policy['currency']];
-                        }
                     @endphp
+                    <div class="app-venue-court-summary">
+                    @if($court['scenePreview'] ?? null)
+                        @include('venues.partials.public-court-scene', ['preview' => $court['scenePreview']])
+                    @endif
                     <dl class="app-venue-court-properties">
                         @foreach($properties as [$icon, $label, $value])
                             @if($value !== null && $value !== '')
@@ -339,6 +336,7 @@
                             @endif
                         @endforeach
                     </dl>
+                    </div>
                 @else
                     @if(count($venue->courts))
                         <ul class="app-venue-court-overview">

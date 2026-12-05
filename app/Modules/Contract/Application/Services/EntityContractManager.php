@@ -58,6 +58,7 @@ final class EntityContractManager
             Scope::VENUE => [
                 VenuePermissionEnum::VIEW,
                 VenuePermissionEnum::EDIT,
+                VenuePermissionEnum::EDIT_BANNER,
                 VenuePermissionEnum::EDIT_SCHEDULE,
                 VenuePermissionEnum::REMOVE,
                 VenuePermissionEnum::MANAGE_CONTRACTS,
@@ -252,9 +253,9 @@ final class EntityContractManager
     }
 
     /** @param list<string> $permissions */
-    public function invite(Scope $scope, int $scopeId, User $issuer, User $target, string $name, array $permissions, ?string $expiresAt = null, ?string $notes = null, string $legalNature = 'technical'): ContractMembership
+    public function invite(Scope $scope, int $scopeId, User $issuer, User $target, string $name, array $permissions, ?string $expiresAt = null, ?string $notes = null, string $legalNature = 'technical', bool $administrative = false): ContractMembership
     {
-        return DB::transaction(function () use ($scope, $scopeId, $issuer, $target, $name, $permissions, $expiresAt, $notes, $legalNature): ContractMembership {
+        return DB::transaction(function () use ($scope, $scopeId, $issuer, $target, $name, $permissions, $expiresAt, $notes, $legalNature, $administrative): ContractMembership {
             $issuer = $issuer->canonical();
             $target = $target->canonical();
             if (($scope !== Scope::EVENT && ! $target->isConfirmed()) || $target->isBlocked() || $target->trashed()
@@ -262,9 +263,19 @@ final class EntityContractManager
                 || ! app(UserPrivacyAccessService::class)->allows($target, $issuer, UserPrivacySettingTypeEnum::GROUP_INVITATIONS)) {
                 throw ValidationException::withMessages(['user_id' => 'Выберите другого подтверждённого пользователя.']);
             }
-            $available = $this->effectivePermissions($issuer, $scope, $scopeId);
-            $this->assertDelegation($scope, $available, $permissions);
-            $upperBound = $this->delegationDeadline($issuer, $scope, $scopeId, $permissions);
+            if ($administrative) {
+                abort_unless(app(BackofficeContractEditor::class)->canCreate()
+                    && (int) auth('web')->user()->canonical()->id === (int) $issuer->id, 403);
+                $available = $this->allPermissions($scope);
+                $model = $scope->modelClass();
+                abort_unless($model !== null && $model::query()->whereKey($scopeId)->exists(), 404);
+                $this->assertDelegation($scope, $available, $permissions);
+                $upperBound = null;
+            } else {
+                $available = $this->effectivePermissions($issuer, $scope, $scopeId);
+                $this->assertDelegation($scope, $available, $permissions);
+                $upperBound = $this->delegationDeadline($issuer, $scope, $scopeId, $permissions);
+            }
             $deadline = $expiresAt === null || $expiresAt === ''
                 ? $upperBound : CarbonImmutable::parse($expiresAt);
             if (($deadline !== null && $deadline->lessThanOrEqualTo(now()))

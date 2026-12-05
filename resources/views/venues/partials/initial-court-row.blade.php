@@ -4,7 +4,10 @@
     $appThemeSelects = (bool) ($useAppSelects ?? false);
 @endphp
 <fieldset class="venue-court-entry" data-court-entry data-index="{{ $index }}">
-    <legend data-court-caption>Зал / корт</legend>
+    <legend data-court-caption>{{ $court['name'] ?? 'Зал / корт' }}</legend>
+    @if($useWizard ?? false)
+        @include('venues.partials.initial-court-visual-fields')
+    @else
     @if($useWizard ?? false)<div class="venue-wizard__court-layout">@endif
     <div class="venue-court-entry__grid">
         <label>Название *
@@ -103,5 +106,6 @@
         </div>
     </fieldset>
     @if($useWizard ?? false)</div>@endif
+    @endif
     <button type="button" class="venue-court-entry__remove" data-court-remove>Удалить</button>
 </fieldset>

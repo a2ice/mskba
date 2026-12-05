@@ -155,10 +155,34 @@ final class VenueCourtController extends Controller
             ->whereRouteIdentifier($venue)->firstOrFail();
         $courtModel = $this->courtForVenue($venueModel, $court);
         abort_unless($access->canManageCourt($request->user(), $courtModel, $actors->resolveForRequest($request)), 403);
+        // The shared configurator posts one nested row; older clients keep their flat contract.
+        $visualRow = $request->input('initial_courts.0');
+        $visualAttributes = [];
+        $uploads = [];
+        if (is_array($visualRow)) {
+            $request->merge(array_intersect_key($visualRow, array_flip(['name', 'environment', 'hoops_count', 'surface_type', 'length_meters', 'width_meters', 'amenity_ids'])));
+            $request->merge(['amenity_ids' => $visualRow['amenity_ids'] ?? []]);
+            if ($request->boolean('save_visual_configuration')) {
+                $visualAttributes = \App\Modules\Venue\Application\Services\VenueCourtVisualConfiguration::attributes($visualRow, 0);
+                foreach ([
+                    'banner_image' => ['court_banner', ($visualAttributes['visual_settings']['banner']['mode'] ?? null) === 'image'],
+                    'center_logo_image' => ['court_center_logo', (bool) ($visualAttributes['visual_settings']['center_logo']['enabled'] ?? false)],
+                ] as $field => [$collection, $enabled]) {
+                    $key = 'initial_courts.0.'.$field;
+                    $request->validate([$key => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000']]);
+                    if (! $enabled) continue;
+                    if ($request->hasFile($key)) {
+                        $uploads[$collection] = $request->file($key)->get();
+                    } elseif (! $courtModel->media()->where('collection', $collection)->exists()) {
+                        throw ValidationException::withMessages([$key => 'Загрузите изображение.']);
+                    }
+                }
+            }
+        }
         $rules = $this->courtRules($venueModel, $courtModel);
         $rules['sort_order'] = ['required', 'integer', 'min:0', 'max:65535'];
         $validated = $request->validate($rules);
-        DB::transaction(function () use ($venueModel, $courtModel, $validated, $request): void {
+        DB::transaction(function () use ($venueModel, $courtModel, $validated, $request, $visualAttributes): void {
             Venue::query()->whereKey($venueModel->id)->lockForUpdate()->firstOrFail();
             $lockedCourt = VenueCourt::query()
                 ->where('venue_id', $venueModel->id)
@@ -173,6 +197,7 @@ final class VenueCourtController extends Controller
             }
 
             $lockedCourt->update([
+                ...$visualAttributes,
                 'name' => trim($validated['name']),
                 'alias' => $this->uniqueAlias(
                     $venueModel,
@@ -196,9 +221,20 @@ final class VenueCourtController extends Controller
             );
         });
 
+        $warnings = [];
+        foreach ($uploads as $collection => $contents) {
+            try {
+                app(\App\Modules\Venue\Application\Services\VenueCourtBannerManager::class)
+                    ->storeNew($courtModel->fresh(), $contents, $collection, true);
+            } catch (\Throwable $exception) {
+                report($exception);
+                $warnings[] = 'Не удалось сохранить изображение: '.$collection.'. Повторите загрузку.';
+            }
+        }
         return redirect()
             ->route('account.venues.courts.index', $venueModel->routeIdentifier())
-            ->with('status', 'Зал / корт обновлён.');
+            ->with('status', 'Зал / корт обновлён.')
+            ->with('error', $warnings === [] ? null : implode(' ', $warnings));
     }
 
     public function makePrimary(

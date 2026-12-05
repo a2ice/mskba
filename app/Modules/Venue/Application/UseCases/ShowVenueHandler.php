@@ -54,6 +54,7 @@ final class ShowVenueHandler
         ?User $user,
         ?Actor $actor = null,
         ?string $courtIdentifier = null,
+        bool $backofficePreview = false,
     ): VenueDetailsDTO {
         $venues = Venue::query()
             ->with([
@@ -99,8 +100,10 @@ final class ShowVenueHandler
             ->orderBy('id')
             ->get();
 
-        $venues = $venues->reject(fn (Venue $venue): bool => ! $venue->is_published
-            && ! $this->access->canManage($user, $venue, $actor));
+        if (! $backofficePreview) {
+            $venues = $venues->reject(fn (Venue $venue): bool => ! $venue->is_published
+                && ! $this->access->canManage($user, $venue, $actor));
+        }
 
         if ($venues->isEmpty()) {
             // Do not disclose the existence of unpublished locations to the
@@ -110,16 +113,17 @@ final class ShowVenueHandler
 
         $venue = $venues
             ->sortByDesc(fn (Venue $venue): int => $this->ownershipPriority($venue, $user, $actor))
-            ->first(fn (Venue $venue): bool => $this->access->canView($user, $venue, $actor));
+            ->first(fn (Venue $venue): bool => $backofficePreview || $this->access->canView($user, $venue, $actor));
 
         if ($venue === null) {
             throw new VenueAccessDeniedException;
         }
-        if (! $this->access->canView($user, $venue, $actor)) {
+        if (! $backofficePreview && ! $this->access->canView($user, $venue, $actor)) {
             throw new VenueAccessDeniedException;
         }
 
-        $courts = $venue->courts->filter(fn (VenueCourt $court): bool => $court->isPublished())->values();
+        $courts = $venue->courts->filter(fn (VenueCourt $court): bool =>
+            ! $court->trashed() && ($backofficePreview || $court->isPublished()))->values();
         $selectedCourt = $this->resolveCourt($venue, $courts, $courtIdentifier);
         $selectedCourt->loadMissing([
             'media' => fn ($query) => $query
@@ -323,13 +327,18 @@ final class ShowVenueHandler
             courtSchedules: $courtSchedules,
             isCourtPage: $courtIdentifier !== null,
             selectedCourt: $this->courtPayload($selectedCourt, $parentHoops) + [
+                'scenePreview' => $courtIdentifier === null ? null : \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
+                    $selectedCourt,
+                    $this->courtPayload($selectedCourt, $parentHoops)['hoopsCount'],
+                    $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
+                ),
                 // Legacy conditions belong to the venue, not to individual courts.
                 // They are unambiguous only for a venue with one court.
                 'hoopsCondition' => $courts->count() <= 1 ? $venue->characteristics?->hoops_condition : null,
                 'surfaceCondition' => $courts->count() <= 1 ? $venue->characteristics?->surface_condition : null,
-                'markingLabel' => $courts->count() <= 1
+                'markingLabel' => $selectedCourt->marking_condition?->label() ?? ($courts->count() <= 1
                     ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->label()
-                    : null,
+                    : null),
             ],
             effectiveCourtPolicy: $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy),
             amenities: $amenities,

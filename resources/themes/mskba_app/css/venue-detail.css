@@ -905,3 +905,34 @@ dialog.app-venue-review-dialog{position:fixed;inset:0;margin:auto;transform:none
 .app-venue-public-contacts .venue-public-representatives__avatar{width:44px;height:44px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:var(--surface-raised)}
 .app-venue-public-contacts .venue-public-representatives__identity{min-width:0;overflow-wrap:anywhere}
 .app-venue-public-contacts .venue-public-representatives__role{font-size:14px;line-height:20px;color:var(--muted)}
+
+
+/* Read-only low-angle court model in the About section; no wizard chrome. */
+.app-venue-court-scene{position:relative;margin:0 0 14px;min-width:0}
+.app-venue-court-scene[hidden]{display:none}
+.app-venue-court-scene__stage{position:relative;width:100%;height:clamp(125px,25vw,240px);overflow:hidden;display:grid;place-items:center}
+.app-venue-court-scene__stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;outline-offset:-3px}
+.app-venue-court-scene__stage canvas:active{cursor:grabbing}
+.app-venue-court-scene__fallback,.app-venue-court-scene__note{font-size:12px;color:var(--muted);text-align:center}
+.app-venue-court-scene__note{margin-top:0}
+.app-venue-court-scene__status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+
+/* #1245 r5.8: compact court summary, responsive to the actual section width. */
+.app-venue-court-summary{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:12px;container-type:inline-size}
+.app-venue-court-summary>.app-venue-court-scene{margin:0;width:100%}
+.app-venue-court-summary>.app-venue-court-properties{gap:9px 12px;align-items:flex-start;justify-content:center}
+.app-venue-court-summary>.app-venue-court-properties>div{border:0;border-radius:0;background:transparent;padding:4px 2px;gap:3px;flex:0 1 auto;min-width:64px}
+.app-venue-court-summary>.app-venue-court-properties>div>svg{width:16px;height:16px}
+.app-venue-court-summary>.app-venue-court-properties dt{font-size:10px;line-height:1.3}
+.app-venue-court-summary>.app-venue-court-properties dd{font-size:11px;line-height:1.3}
+.app-venue-court-summary .app-venue-court-scene__note{font-size:10px;line-height:1.3}
+@container (min-width:600px){
+ .app-venue-court-summary>.app-venue-court-scene:not([hidden]){grid-column:1;grid-row:1;width:100%}
+ .app-venue-court-summary:has(>.app-venue-court-scene:not([hidden]))>.app-venue-court-properties{grid-column:2;grid-row:1}
+}
+@supports (container-type:inline-size){
+ .app-venue-court-summary{grid-template-columns:minmax(0,44fr) minmax(0,56fr)}
+ .app-venue-court-summary>.app-venue-court-properties{grid-column:1/-1}
+ .app-venue-court-summary>.app-venue-court-scene{grid-column:1/-1}
+}

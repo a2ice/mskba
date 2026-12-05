@@ -6,16 +6,20 @@ const TTL = 30 * 60 * 1000;
 export function makeVenueDraft(formData, path, now = Date.now()) {
     const fields = [];
     let photo = null;
+    const bannerFiles = [];
     for (const [name, value] of formData) {
         if (name === '_token') continue;
         if (name === 'photo' && typeof value !== 'string') {
             if (value.size > 10 * 1024 * 1024) throw new Error('Фото должно быть не больше 10 МБ.');
             if (value.size > 0) photo = value;
+        } else if (/^initial_courts\[\d+\]\[(?:banner_image|center_logo_image)\]$/.test(name) && typeof value !== 'string') {
+            if(value.size>5*1024*1024)throw new Error('Изображение баннера должно быть не больше 5 МБ.');
+            if(value.size>0)bannerFiles.push([name,value]);
         } else if (typeof value === 'string') {
             fields.push([name, value]);
         }
     }
-    return {path, fields, photo, createdAt: now};
+    return {path, fields, photo, createdAt: now, ...(bannerFiles.length?{bannerFiles}:{})};
 }
 
 export function validVenueDraft(draft, path, now = Date.now()) {
