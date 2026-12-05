@@ -71,9 +71,27 @@ final class AccountVenueEditorTest extends TestCase
             ->assertSee('location[latitude]', false)
             ->assertSee('location[metro_station_ids][]', false);
         $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'photos']))
-            ->assertOk()->assertSee('data-entity-banner-editor', false);
+            ->assertOk()->assertDontSee('data-entity-banner-editor', false);
+        $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']))->assertForbidden();
         $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'facilities']))
             ->assertOk()->assertSee('facilities_present', false);
+    }
+
+    public function test_banner_only_contract_can_edit_banner_but_not_venue_details(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $this->contract($user, $venue, VenuePermissionEnum::EDIT_BANNER);
+
+        $this->actingAs($user)
+            ->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']))
+            ->assertOk()->assertSee('data-entity-banner-editor', false);
+        foreach (['general', 'address', 'photos', 'facilities', 'courts', 'schedule'] as $tab) {
+            $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => $tab]))->assertForbidden();
+        }
+        $this->put(route('account.venues.update', $venue->routeIdentifier()), [
+            'name' => 'Недопустимое изменение', 'type' => $venue->type->value,
+        ])->assertForbidden();
     }
 
     public function test_schedule_only_contract_can_access_schedule_but_not_details(): void
