@@ -87,7 +87,7 @@ function mountVenueCreator(root) {
         if(mode==='none')return null;
         return {mode,wall:read('wall','long_1'),width:Number(read('width_meters',4))*factor,
             height:Number(read('height_meters',1)),text:read('text',''),
-            background:read('background_color','#ffffff'),textColor:read('text_color','#18212b'),
+            backgroundMode:read('background_mode','solid'),background:read('background_color','#ffffff'),textColor:read('text_color','#18212b'),
             url:mode==='image'?bannerUrl(entry.querySelector('[data-banner-file]')):''};
     }
     if(studio) root.addEventListener('venue-creator:inspect',e=>{if(typeof e.detail==='function')e.detail(scene?.inspect());});
@@ -125,6 +125,7 @@ function mountVenueCreator(root) {
         conditional('[data-banner-enabled]',indoor&&bannerMode!=='none');
         conditional('[data-banner-text]',indoor&&bannerMode==='text');
         conditional('[data-banner-image]',indoor&&bannerMode==='image');
+        conditional('[data-banner-solid]',indoor&&bannerMode!=='none'&&nestedValue(entry,'[banner][background_mode]','solid')==='solid');
         const banner=entry.querySelector('[data-banner-group]');
         const image=banner?.querySelector('[data-banner-file]');
         const text=banner?.querySelector('input[name$="[text]"]');

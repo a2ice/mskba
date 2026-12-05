@@ -216,7 +216,8 @@ export function mountCourtScene(root, readConfig, isPinned) {
       const ctx=canvas.getContext('2d');
       if(ctx){
        const cw=canvas.width,ch=canvas.height;
-       ctx.fillStyle=banner.mode==='text'?banner.background:'#ffffff';ctx.fillRect(0,0,cw,ch);
+       const transparent=banner.backgroundMode==='transparent';
+       if(!transparent){ctx.fillStyle=banner.background||'#ffffff';ctx.fillRect(0,0,cw,ch);}
        const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
        bannerTextures.add(texture);
        if(banner.mode==='text'){
@@ -234,7 +235,7 @@ export function mountCourtScene(root, readConfig, isPinned) {
         };
         img.src=banner.url;
        }
-       const mesh=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),new THREE.MeshBasicMaterial({map:texture}));
+       const mesh=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),new THREE.MeshBasicMaterial({map:texture,transparent,depthWrite:!transparent,alphaTest:transparent?0.005:0}));
        mesh.position.set(0,available/2,-sign*.23);mesh.rotation.y=sign===1?Math.PI:0;
        mesh.name='court-banner';group.add(mesh);
       }
@@ -305,7 +306,7 @@ export function mountCourtScene(root, readConfig, isPinned) {
    if(o.name==='bench-seat')benches.push({length:o.geometry.parameters.width,x:o.position.x,z:o.position.z});
    if(o.name==='window-pane')windows.push({wall:o.parent.name,top:o.position.y+o.geometry.parameters.height/2,opacity:o.material.opacity,transparent:o.material.transparent});
    if(o.name==='wall-panel')wallPanels.push({wall:o.parent.name,bottom:o.position.y-o.geometry.parameters.height/2,top:o.position.y+o.geometry.parameters.height/2,color:'#'+o.material.color.getHexString()});
-   if(o.name==='court-banner')banners.push({wall:o.parent.name,width:o.geometry.parameters.width,height:o.geometry.parameters.height,textureVersion:o.material.map.version});
+   if(o.name==='court-banner')banners.push({wall:o.parent.name,width:o.geometry.parameters.width,height:o.geometry.parameters.height,textureVersion:o.material.map.version,transparent:o.material.transparent,depthWrite:o.material.depthWrite});
    if(o.name==='outdoor-light')outdoorLights++;
    if(o.name==='backboard')boards++;
   });

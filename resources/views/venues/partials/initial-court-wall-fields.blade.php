@@ -53,11 +53,17 @@
         <label data-banner-enabled>Ширина, м<input type="number" step=".1" min=".1" max="200" name="{{ $prefix }}[banner][width_meters]" value="{{ $banner['width_meters'] ?? 4 }}"></label>
         <label data-banner-enabled>Высота, м<input type="number" step=".1" min=".1" max="30" name="{{ $prefix }}[banner][height_meters]" value="{{ $banner['height_meters'] ?? 1 }}"></label>
         <label class="venue-r5-wide" data-banner-text>Текст<input type="text" maxlength="120" name="{{ $prefix }}[banner][text]" value="{{ $banner['text'] ?? '' }}"></label>
-        <label class="venue-r5-color" data-banner-text>Фон<input type="color" name="{{ $prefix }}[banner][background_color]" value="{{ $banner['background_color'] ?? '#ffffff' }}"></label>
+        <label data-banner-enabled>Фон
+            <span class="select-control"><select data-banner-background name="{{ $prefix }}[banner][background_mode]">
+                <option value="solid" @selected(($banner['background_mode'] ?? 'solid') === 'solid')>Цветной фон</option>
+                <option value="transparent" @selected(($banner['background_mode'] ?? '') === 'transparent')>Без фона</option>
+            </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+        </label>
+        <label class="venue-r5-color" data-banner-solid>Цвет фона<input type="color" name="{{ $prefix }}[banner][background_color]" value="{{ $banner['background_color'] ?? '#ffffff' }}"></label>
         <label class="venue-r5-color" data-banner-text>Текст<input type="color" name="{{ $prefix }}[banner][text_color]" value="{{ $banner['text_color'] ?? '#18212b' }}"></label>
         <label class="venue-r5-wide" data-banner-image>Изображение
             <input type="file" data-banner-file name="initial_courts[{{ $index }}][banner_image]" accept="image/jpeg,image/png,image/webp">
-            <small>JPEG, PNG или WebP, до 5 МБ.</small>
+            <small>JPEG, PNG или WebP, до 5 МБ. Для надписи или граффити без фона используйте PNG/WebP с прозрачностью.</small>
         </label>
         <p class="venue-r5-wide" data-banner-enabled>Баннер расположен по центру свободной части выбранной стены, ниже окон.</p>
     </div>

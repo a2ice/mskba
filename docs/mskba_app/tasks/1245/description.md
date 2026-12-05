@@ -49,3 +49,8 @@ Stage A only: additive migration, creation validation and persistence, regressio
 - One optional banner per indoor court: text (up to 120 characters, background/text color) or image, wall choice and dimensions in metres. Default placement is horizontally centered in the available wall area below windows. Validate against known wall dimensions; unknown physical dimensions retain the existing preview convention. Images are JPEG/PNG/WebP ≤5 MB, normalized to WebP ≤1024 px and stored separately as court_banner media (not gallery or inline JSON). Retain images in the existing browser-local auth draft. The create response reports optional upload failures without inviting duplicate venue creation.
 - New wall/banner controls are unavailable outdoors; no new public projection or edit/replacement/deletion flow in this creation increment. Editing and management authorization remain the next stage.
 - UI Studio revision 4 is a candidate, not an accepted production revision. Existing venue creation workflow and release gates remain in force.
+
+
+## r5.4 — transparent banner background
+
+Both text and image banners support background_mode solid/transparent. Legacy banners without the field keep their solid background (white for legacy images). For transparent mode the color control is hidden and the stored background color omitted. The canvas and Three.js material preserve alpha; PNG/WebP uploads retain alpha through the existing WebP normalizer. JPEG or opaque images remain opaque; this is not automated background removal. No migration needed. Creation first; edit/public projection remain later stages.

@@ -49,15 +49,15 @@ final class VenueCourtVisualConfiguration
 
         $banner = $prefix.'visual_settings.banner';
         $enabled = 'required_if:'.$banner.'.mode,text,image';
-        $rules[$banner] = ['nullable', 'array:mode,wall,width_meters,height_meters,text,background_color,text_color'];
+        $rules[$banner] = ['nullable', 'array:mode,wall,width_meters,height_meters,text,background_mode,background_color,text_color'];
         $rules[$banner.'.mode'] = ['required_with:'.$banner, Rule::in(['none', 'text', 'image'])];
         $rules[$banner.'.wall'] = ['nullable', $enabled, Rule::in(self::WALLS)];
         $rules[$banner.'.width_meters'] = ['nullable', $enabled, 'numeric', 'between:0.1,200'];
         $rules[$banner.'.height_meters'] = ['nullable', $enabled, 'numeric', 'between:0.1,30'];
         $rules[$banner.'.text'] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'max:120'];
-        foreach (['background_color', 'text_color'] as $color) {
-            $rules[$banner.'.'.$color] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
-        }
+        $rules[$banner.'.background_mode'] = ['nullable', Rule::in(['solid', 'transparent'])];
+        $rules[$banner.'.background_color'] = ['nullable', 'required_if:'.$banner.'.background_mode,solid', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
+        $rules[$banner.'.text_color'] = ['nullable', 'required_if:'.$banner.'.mode,text', 'string', 'regex:/\A#[0-9a-fA-F]{6}\z/'];
 
         return $rules;
     }
@@ -139,11 +139,14 @@ final class VenueCourtVisualConfiguration
                 'mode' => $banner['mode'], 'wall' => $banner['wall'],
                 'width_meters' => (float) $banner['width_meters'],
                 'height_meters' => (float) $banner['height_meters'],
+                'background_mode' => $banner['background_mode'] ?? 'solid',
             ];
+            if ($visual['banner']['background_mode'] === 'solid') {
+                $visual['banner']['background_color'] = strtolower($banner['background_color'] ?? '#ffffff');
+            }
             if ($banner['mode'] === 'text') {
                 $visual['banner'] += [
                     'text' => trim($banner['text']),
-                    'background_color' => strtolower($banner['background_color']),
                     'text_color' => strtolower($banner['text_color']),
                 ];
             }

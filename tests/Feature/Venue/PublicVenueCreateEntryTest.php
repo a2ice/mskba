@@ -661,6 +661,42 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertArrayNotHasKey('banner_image', $hall->visual_settings);
     }
 
+    public function test_create_r54_transparent_text_and_image_banners(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $png = imagecreatetruecolor(120, 60);
+        imagealphablending($png, false);
+        imagesavealpha($png, true);
+        imagefill($png, 0, 0, imagecolorallocatealpha($png, 0, 0, 0, 127));
+        imagefilledrectangle($png, 40, 20, 80, 40, imagecolorallocate($png, 255, 0, 0));
+        ob_start();
+        imagepng($png);
+        $contents = ob_get_clean();
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('graffiti.png', $contents);
+        $base = ['wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 2, 'background_mode' => 'transparent'];
+        $this->actingAs($user)->post(route('venues.store'), [
+            'name' => 'Прозрачные баннеры r5.4',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Текст', 'environment' => 'indoor', 'visual_settings' => ['banner' => $base + ['mode' => 'text', 'text' => 'MSKBA', 'text_color' => '#FFFFFF']]],
+                ['name' => 'Граффити', 'environment' => 'indoor', 'visual_settings' => ['banner' => $base + ['mode' => 'image']], 'banner_image' => $file],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('warning', null);
+        $venue = Venue::query()->where('name', 'Прозрачные баннеры r5.4')->sole();
+        foreach ($venue->courts as $court) {
+            $this->assertSame('transparent', $court->visual_settings['banner']['background_mode']);
+            $this->assertArrayNotHasKey('background_color', $court->visual_settings['banner']);
+        }
+        $media = $venue->courts()->where('name', 'Граффити')->sole()->media()->where('collection', 'court_banner')->sole();
+        $this->assertSame('image/webp', $media->mime);
+        $webp = imagecreatefromstring(\Illuminate\Support\Facades\Storage::disk('public')->get($media->path));
+        $this->assertNotFalse($webp);
+        $this->assertSame(127, (imagecolorat($webp, 0, 0) >> 24) & 127);
+        $this->assertSame(0, (imagecolorat($webp, 60, 30) >> 24) & 127);
+    }
+
     public function test_create_r53_rejects_invalid_walls_banner_size_and_missing_image(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
