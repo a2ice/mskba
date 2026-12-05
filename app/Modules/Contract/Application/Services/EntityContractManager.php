@@ -58,6 +58,7 @@ final class EntityContractManager
             Scope::VENUE => [
                 VenuePermissionEnum::VIEW,
                 VenuePermissionEnum::EDIT,
+                VenuePermissionEnum::EDIT_BANNER,
                 VenuePermissionEnum::EDIT_SCHEDULE,
                 VenuePermissionEnum::REMOVE,
                 VenuePermissionEnum::MANAGE_CONTRACTS,
