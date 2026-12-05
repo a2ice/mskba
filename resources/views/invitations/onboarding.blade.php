@@ -48,6 +48,13 @@
                     <h2>Ожидается согласование полномочий</h2>
                     <p>Приглашение принято. Для назначения роли требуется дополнительная проверка со стороны портала. Повторно принимать приглашение не нужно.</p>
                     <p><a class="button primary" href="{{ $link('account') }}">Открыть личный кабинет</a></p>
+                @elseif(!$previewMode && ($canResume ?? false))
+                    <h2>Завершаем подключение к площадке</h2>
+                    <form method="POST" action="{{ $link('account-invitations.resume') }}" @if($autoResume ?? false) data-invitation-auto-resume @endif>
+                        @csrf
+                        <input type="hidden" name="invitation_id" value="{{ $invitation->public_id }}">
+                        <button class="button primary" type="submit">Продолжить</button>
+                    </form>
                 @else
                     <h2>Завершите подтверждение аккаунта</h2>
                     <p>Email уже подтверждён. После подтверждения основных данных профиля вернитесь по ссылке приглашения, чтобы завершить назначение роли.</p>
@@ -162,6 +169,8 @@
     (() => {
         const panel = document.querySelector('.app-invitation');
         if (!panel) return;
+        const resume = panel.querySelector('form[data-invitation-auto-resume]');
+        if (resume) resume.requestSubmit();
         const bind = (id, selector) => {
             const toggle = panel.querySelector(id);
             const fields = panel.querySelector(selector);

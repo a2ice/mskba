@@ -332,12 +332,38 @@ final class AccountInvitationWorkflowTest extends TestCase
             'birth_date' => '1990-01-01', 'gender' => 'male',
         ]);
         $user->confirmAccount();
-        $this->followingRedirects()->get(route('account-invitations.show', $token))->assertOk();
+        $this->followingRedirects()->get(route('account-invitations.show', $token))->assertOk()
+            ->assertSee('data-invitation-auto-resume', false);
+        $this->assertSame('pending', $invitation->fresh()->status);
+        $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $venue->id, 'user_id' => $user->id]);
+        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])
+            ->assertRedirect(route('account-invitations.continue'));
+        $this->get(route('account-invitations.continue'))->assertOk();
         $this->assertSame('completed', $invitation->fresh()->status);
+        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
+        $this->assertSame(1, $invitation->events()->where('event', 'contract_linked')->count());
         $this->assertDatabaseHas('contract_memberships', [
             'scope_type' => 'venue', 'scope_id' => $venue->id,
             'user_id' => $user->id, 'access_level' => 'staff',
         ]);
+    }
+
+    public function test_resume_requires_prior_acceptance_matching_identity_and_current_invitation(): void
+    {
+        [, $venue, $invitation, $token] = $this->invite('resume@example.test', 'staff');
+        $recipient = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $outsider = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($recipient)->get(route('account-invitations.show', $token))->assertRedirect();
+        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertForbidden();
+        $this->assertNull($invitation->fresh()->accepted_user_id);
+        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->post(route('account-invitations.resume'), ['invitation_id' => 'stale-form'])->assertStatus(409);
+        $this->actingAs($outsider)->post(route('account-invitations.resume'), [
+            'invitation_id' => $invitation->public_id,
+        ])->assertForbidden();
+        $this->assertSame($recipient->id, $invitation->fresh()->accepted_user_id);
+        $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $venue->id, 'user_id' => $recipient->id]);
+        $this->assertFalse($outsider->hasVerifiedPrimaryContact());
     }
 
     public function test_revoked_issuer_authority_requires_explicit_review_and_preserves_acceptance(): void
@@ -353,9 +379,10 @@ final class AccountInvitationWorkflowTest extends TestCase
         $user->confirmAccount();
         $issuer->forceFill(['system_role' => UserSystemRoleEnum::USER])->save();
 
-        $this->actingAs($user)->followingRedirects()->get(route('account-invitations.show', $token))
-            ->assertOk()->assertSee('Ожидается согласование полномочий');
-        $this->get(route('account-invitations.continue'))->assertOk();
+        $this->actingAs($user)->followingRedirects()->get(route('account-invitations.show', $token))->assertOk();
+        $this->assertSame('awaiting_account', $invitation->fresh()->progress);
+        $this->post(route('account-invitations.resume'), ['invitation_id' => $invitation->public_id])->assertRedirect();
+        $this->get(route('account-invitations.continue'))->assertOk()->assertSee('Ожидается согласование полномочий');
         $this->assertSame('awaiting_authorization', $invitation->fresh()->progress);
         $this->assertSame($user->id, $invitation->fresh()->accepted_user_id);
         $this->assertTrue($user->fresh()->hasVerifiedPrimaryContact());

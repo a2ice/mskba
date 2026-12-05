@@ -1659,6 +1659,8 @@ Route::post('/invites/continue/register', [\App\Modules\Invitation\Presentation\
     ->middleware('throttle:5,1')->name('account-invitations.register');
 Route::post('/invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'accept'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.accept');
+Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'resume'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.resume');
 
 
 Route::post('/backoffice/portal-contacts/save', \App\Http\Controllers\Backoffice\PortalContactSettingsController::class)
