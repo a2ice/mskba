@@ -4,6 +4,7 @@ namespace App\Modules\Venue\Domain\Models;
 
 use App\Modules\Media\Domain\Models\Media;
 use App\Modules\Venue\Domain\Enums\VenueSurfaceTypeEnum;
+use App\Modules\Venue\Domain\Enums\VenueMarkingConditionEnum;
 use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'surface_type',
     'length_meters',
     'width_meters',
+    'ceiling_height_meters',
+    'marking_condition',
+    'visual_settings',
     'environment',
     'short_description',
     'full_description',
@@ -158,6 +162,9 @@ final class VenueCourt extends Model
             'surface_type' => VenueSurfaceTypeEnum::class,
             'length_meters' => 'decimal:2',
             'width_meters' => 'decimal:2',
+            'ceiling_height_meters' => 'decimal:2',
+            'marking_condition' => VenueMarkingConditionEnum::class,
+            'visual_settings' => 'array',
             'environment' => \App\Modules\Venue\Domain\Enums\VenueCourtEnvironmentEnum::class,
             'allows_whole' => 'boolean',
             'allows_halves' => 'boolean',
