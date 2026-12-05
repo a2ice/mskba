@@ -75,6 +75,11 @@ class AccountInvitation extends Model
         return $this->status === 'pending' && $this->accepted_user_id === null;
     }
 
+    public function canRevokeLink(): bool
+    {
+        return $this->accepted_user_id === null && in_array($this->status, ['pending', 'declined'], true);
+    }
+
     public function canRestoreLink(): bool
     {
         return $this->status === 'revoked' && $this->accepted_user_id === null;
@@ -138,6 +143,7 @@ class AccountInvitation extends Model
             'expired' => 'Срок истёк',
             'completed' => 'Завершено',
             'revoked' => 'Отозвано',
+            'declined' => 'Отклонено',
             default => 'Неизвестно',
         };
     }

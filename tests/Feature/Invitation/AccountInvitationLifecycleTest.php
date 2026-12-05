@@ -83,6 +83,100 @@ final class AccountInvitationLifecycleTest extends TestCase
         $this->assertNull($invitation->accepted_user_id);
     }
 
+    private function verifiedRecipient(string $email): User
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $contact = app(\App\Modules\Contact\Application\UseCases\CreateContactForUserHandler::class)->handle(
+            $user, new \App\Modules\Contact\Application\DTO\CreateContactDTO(
+                \App\Modules\Contact\Domain\Enums\ContactTypeEnum::EMAIL, $email,
+            ),
+        );
+        $contact->forceFill(['verified_at' => now()])->save();
+
+        return $user;
+    }
+
+    public function test_verified_recipient_can_decline_and_undo_without_grant_or_contact_claim(): void
+    {
+        [$issuer, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $user = $this->verifiedRecipient($invitation->contact_value);
+        $record = $manager->respondDecline($invitation, $user);
+        $this->assertSame(InvitationDecisionStatusEnum::DECLINED, $record->decisionStatus());
+        $this->assertSame('declined', $record->effectiveStatus());
+        $this->assertFalse($record->canManageLink());
+        $this->assertTrue($record->canRevokeLink());
+        $manager->respondDecline($record, $user);
+        $this->assertSame(1, $record->events()->where('event', 'declined')->count());
+        $this->assertNull($record->accepted_user_id);
+        $this->assertNull($record->contact_verified_at);
+        $this->assertNull($record->granted_membership_id);
+
+        $record = $manager->respondDecline($record, $user, true);
+        $this->assertSame(InvitationDecisionStatusEnum::PENDING, $record->decisionStatus());
+        $manager->respondDecline($record, $user, true);
+        $this->assertSame(1, $record->events()->where('event', 'decline_undone')->count());
+        $this->assertDatabaseCount('contacts', 1);
+        $this->assertDatabaseMissing('contract_memberships', ['scope_id' => $record->scope_id, 'user_id' => $user->id]);
+
+        $record = $manager->respondDecline($record, $user);
+        $manager->revoke($record, $issuer);
+        try {
+            $manager->respondDecline($record, $user, true);
+            $this->fail('A revoked decline cannot be undone.');
+        } catch (HttpException $exception) {
+            $this->assertSame(410, $exception->getStatusCode());
+        }
+    }
+
+    public function test_decline_rejects_unverified_wrong_identity_and_stale_revision(): void
+    {
+        [$issuer, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $wrong = User::factory()->create();
+        try {
+            $manager->respondDecline($invitation, $wrong);
+            $this->fail('Possession of the link alone is not identity proof for decline.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+        $this->assertSame(InvitationDecisionStatusEnum::PENDING, $invitation->fresh()->decisionStatus());
+        $recipient = $this->verifiedRecipient($invitation->contact_value);
+        $stale = clone $invitation;
+        $manager->renew($invitation, $issuer, 14);
+        try {
+            $manager->respondDecline($stale, $recipient);
+            $this->fail('Stale token revision must not mutate the current invitation.');
+        } catch (HttpException $exception) {
+            $this->assertSame(410, $exception->getStatusCode());
+        }
+        $this->assertSame(0, $invitation->events()->where('event', 'declined')->count());
+    }
+
+    public function test_decline_undo_rejects_expiry_and_duplicate_replacement(): void
+    {
+        [$issuer, $invitation] = $this->invitation();
+        $manager = app(AccountInvitationManager::class);
+        $user = $this->verifiedRecipient($invitation->contact_value);
+        $record = $manager->respondDecline($invitation, $user);
+        $manager->create($issuer, $record->contact_value, 'venue', $record->scope_id,
+            'owner', 'Replacement', null, 7);
+        try {
+            $manager->respondDecline($record, $user, true);
+            $this->fail('Undo must not create a duplicate pending invitation.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('email', $exception->errors());
+        }
+        $this->travel(8)->days();
+        try {
+            $manager->respondDecline($record, $user, true);
+            $this->fail('Expired refusal cannot be undone.');
+        } catch (HttpException $exception) {
+            $this->assertSame(410, $exception->getStatusCode());
+        }
+        $this->assertSame(InvitationDecisionStatusEnum::DECLINED, $record->fresh()->decisionStatus());
+    }
+
     public function test_accepted_invitation_is_not_manageable_while_ownership_is_pending(): void
     {
         [$issuer, $invitation] = $this->invitation();

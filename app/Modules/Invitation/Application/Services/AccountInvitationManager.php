@@ -182,7 +182,7 @@ final class AccountInvitationManager
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
             $issuer = $this->authorizeActor($issuer);
             abort_unless(app(AccountInvitationAccess::class)->canManage($issuer, $record), 403);
-            abort_unless($record->canManageLink(), 409);
+            abort_unless($record->canRevokeLink(), 409);
             $record->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
             $this->event($record, 'revoked', ['issuer_id' => $issuer->id]);
         });
@@ -240,6 +240,53 @@ final class AccountInvitationManager
             }
 
             return true;
+        }, 3);
+    }
+
+    /**
+     * A decline is a recipient decision, not a contact claim. The caller must
+     * already control the invited address through the authenticated identity.
+     * Guest intent can be retained in session without mutating this record.
+     */
+    public function respondDecline(AccountInvitation $invitation, User $user, bool $undo = false): AccountInvitation
+    {
+        return DB::transaction(function () use ($invitation, $user, $undo): AccountInvitation {
+            $venue = Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
+            $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
+            abort_unless($record->scope_type === 'venue'
+                && $record->contact_type === ContactTypeEnum::EMAIL->value
+                && hash_equals($record->token_hash, $invitation->token_hash)
+                && ! $record->isExpired()
+                && $record->accepted_user_id === null
+                && in_array($record->status, ['pending', 'declined'], true), 410);
+
+            app(ContactOwnership::class)->lock(ContactTypeEnum::EMAIL, $record->contact_value);
+            $user = $user->canonical();
+            $identityIds = $user->identityIds();
+            User::query()->whereKey($identityIds)->orderBy('id')->lockForUpdate()->get();
+            $user = User::query()->find($user->id);
+            abort_unless($user !== null && $user->canonical_user_id === null
+                && ! $user->isBlocked() && ! $user->trashed()
+                && $user->identityIds() === $identityIds
+                && $user->identityContactsQuery()
+                    ->where('type', ContactTypeEnum::EMAIL->value)
+                    ->where('value', $record->contact_value)
+                    ->whereNotNull('verified_at')->lockForUpdate()->first() !== null, 403);
+
+            if ($undo) {
+                if ($record->status === 'pending') {
+                    return $record;
+                }
+                $this->assertTarget($record->scope_type, $venue->id, $record->role);
+                $this->assertNoActiveDuplicate($record->contact_value, $record->scope_type, $record->scope_id, $record->role, $record->id);
+                $record->forceFill(['status' => 'pending'])->save();
+                $this->event($record, 'decline_undone', ['user_id' => $user->id]);
+            } elseif ($record->status !== 'declined') {
+                $record->forceFill(['status' => 'declined'])->save();
+                $this->event($record, 'declined', ['user_id' => $user->id]);
+            }
+
+            return $record->refresh();
         }, 3);
     }
 
