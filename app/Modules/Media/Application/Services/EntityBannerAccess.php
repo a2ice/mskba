@@ -71,7 +71,7 @@ final class EntityBannerAccess
             $entity instanceof Tournament => $actor !== null
                 && app(TournamentAccess::class)->allows($entity, $actor, TournamentPermissionEnum::MANAGE_DESCRIPTION),
             $entity instanceof Venue => app(AccountVenueEditorAccess::class)
-                ->capabilities($user, $entity)['photos'],
+                ->capabilities($user, $entity)['banner'],
             default => false,
         };
     }

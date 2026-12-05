@@ -222,14 +222,16 @@
                 </div>
             </fieldset>
         </form>
-    @elseif($tab === 'photos')
-        @if(! $pending)
+    @elseif($tab === 'banner')
+        @if(! $pending && ($editor['banner'] ?? false))
             @include('components.entity-banner-editor', [
                 'model' => $venue,
                 'context' => 'account',
                 'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
             ])
         @endif
+        <p>Изменения баннера опубликованной площадки проходят модерацию. Отправка общей редакции доступна ответственному за площадку.</p>
+    @elseif($tab === 'photos')
         <section class="panel app-venue-editor__panel">
             <h2>Фотографии площадки</h2>
             <div class="app-venue-editor__gallery">
