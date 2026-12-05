@@ -559,6 +559,56 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertDatabaseHas('venue_courts', ['venue_id' => $venue->id, 'name' => 'Неизвестные размеры', 'length_meters' => null, 'width_meters' => null]);
     }
 
+    public function test_create_persists_independent_court_visual_configuration_and_legacy_nulls(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($user)->postJson(route('venues.store'), [
+            'name' => 'Площадка с визуальными настройками',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [
+                ['name' => 'Зал', 'environment' => 'indoor', 'ceiling_height_meters' => 7.5,
+                    'marking_condition' => 'good',
+                    'visual_settings' => ['mount' => 'ceiling', 'board' => 'glass', 'surface_color' => '#AABBCC', 'key_fill' => '0', 'windows' => true]],
+                ['name' => 'Корт', 'environment' => 'outdoor', 'marking_condition' => 'none',
+                    'visual_settings' => ['mount' => 'mobile', 'board' => 'opaque', 'padding' => false]],
+                ['name' => 'Старый формат', 'environment' => 'indoor'],
+            ],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ])->assertCreated();
+
+        $venue = Venue::query()->where('name', 'Площадка с визуальными настройками')->sole();
+        $hall = $venue->courts()->where('name', 'Зал')->sole();
+        $court = $venue->courts()->where('name', 'Корт')->sole();
+        $legacy = $venue->courts()->where('name', 'Старый формат')->sole();
+        $this->assertSame('7.50', $hall->ceiling_height_meters);
+        $this->assertSame('good', $hall->marking_condition->value);
+        $this->assertSame('#aabbcc', $hall->visual_settings['surface_color']);
+        $this->assertFalse($hall->visual_settings['key_fill']);
+        $this->assertTrue($hall->visual_settings['windows']);
+        $this->assertSame('mobile', $court->visual_settings['mount']);
+        $this->assertFalse($court->visual_settings['padding']);
+        $this->assertSame('none', $court->marking_condition->value);
+        $this->assertNull($court->ceiling_height_meters);
+        $this->assertNull($legacy->visual_settings);
+        $this->assertNull($legacy->marking_condition);
+        $this->assertNull($legacy->ceiling_height_meters);
+    }
+
+    public function test_create_rejects_unknown_visual_keys_and_invalid_values(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $payload = [
+            'name' => 'Неверная визуальная конфигурация',
+            'type' => VenueTypeEnum::STREET_COURT->value,
+            'initial_courts' => [['name' => 'Корт', 'environment' => 'outdoor',
+                'visual_settings' => ['camera' => 1, 'surface_color' => 'red', 'mount' => 'invalid']]],
+            'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
+        ];
+        $this->actingAs($user)->postJson(route('venues.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors(['initial_courts.0.visual_settings', 'initial_courts.0.visual_settings.surface_color', 'initial_courts.0.visual_settings.mount']);
+        $this->assertDatabaseMissing('venues', ['name' => $payload['name']]);
+    }
+
     public function test_create_rejects_incomplete_or_out_of_range_dimension_pair(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
