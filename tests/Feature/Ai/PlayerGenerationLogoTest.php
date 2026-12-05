@@ -57,4 +57,39 @@ final class PlayerGenerationLogoTest extends TestCase
         Storage::disk('local')->assertMissing($media->path);
         $this->actingAs($owner)->getJson($index)->assertJsonCount(2, 'logos');
     }
+
+    public function test_stale_logo_removal_cannot_recreate_private_audit_after_anonymization(): void
+    {
+        config(['audit.enabled' => true, 'audit.ignore_console' => false]);
+        $owner = User::factory()->create(['username' => 'stale_logo_owner']);
+        $admin = User::factory()->create([
+            'system_role' => 'superadmin', 'status' => 'confirmed', 'password' => 'password',
+        ]);
+        $path = 'player-generation-logos/'.$owner->id.'/'.\Illuminate\Support\Str::uuid().'.webp';
+        Storage::disk('local')->put($path, 'synthetic image');
+        $media = Media::query()->create([
+            'mediable_type' => User::class, 'mediable_id' => $owner->id,
+            'collection' => 'player_generation_logos', 'disk' => 'local', 'path' => $path,
+            'title' => 'private historical filename',
+        ]);
+        $request = \Illuminate\Http\Request::create('/fixture', 'DELETE');
+        $request->setUserResolver(fn () => $owner);
+        $owner->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $admin, $owner->id, $owner->username, 'password', 'Synthetic fixture anonymization.',
+        );
+        try {
+            app(\App\Modules\Identity\Presentation\Http\Controllers\PlayerGenerationLogoController::class)->destroy($request, $media);
+            $this->fail('Stale removal accepted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+        Storage::disk('local')->assertExists($path);
+        $this->assertDatabaseHas('media', ['id' => $media->id, 'path' => 'deleted/media/'.$media->id, 'title' => null]);
+        foreach (\Illuminate\Support\Facades\DB::table('audit_logs')->where('auditable_type', Media::class)->where('auditable_id', $media->id)->get() as $audit) {
+            $this->assertSame([], json_decode($audit->old_values, true));
+            $this->assertSame([], json_decode($audit->new_values, true));
+        }
+    }
+
 }

@@ -8,6 +8,8 @@ use App\Modules\Ai\Application\Services\PlayerCharacterGenerationBilling;
 use App\Modules\Ai\Domain\Enums\PlayerCharacterGenerationStatusEnum;
 use App\Modules\Ai\Domain\Exceptions\AiServiceException;
 use App\Modules\Ai\Domain\Models\PlayerCharacterGeneration;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final readonly class BillableGitHubOpenAiPlayerCharacterAiGateway implements AsynchronousPlayerCharacterAiGateway
@@ -48,12 +50,13 @@ final readonly class BillableGitHubOpenAiPlayerCharacterAiGateway implements Asy
             ->exists();
 
         if ($olderActiveGenerationExists) {
-            $generation->forceFill([
-                'status' => PlayerCharacterGenerationStatusEnum::FAILED,
+            PlayerCharacterGeneration::query()->whereKey($generation->id)
+                ->whereIn('status', ['pending', 'processing'])->update([
+                'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
                 'error_code' => 'generation_in_progress',
                 'error_message' => 'Другая генерация модели уже выполняется.',
                 'failed_at' => now(),
-            ])->save();
+            ]);
 
             throw new AiServiceException(
                 'generation_in_progress',
@@ -63,7 +66,14 @@ final readonly class BillableGitHubOpenAiPlayerCharacterAiGateway implements Asy
         }
 
         try {
-            $this->billing->charge($generation, $canonicalOwnerId);
+            DB::transaction(function () use ($generation, $canonicalOwnerId): void {
+                User::query()->whereKey($generation->user_id)->lockForUpdate()->firstOrFail();
+                $current = PlayerCharacterGeneration::query()->whereKey($generation->id)->lockForUpdate()->firstOrFail();
+                if ($current->status->isTerminal()) {
+                    throw AiServiceException::generationFailed();
+                }
+                $this->billing->charge($current, $canonicalOwnerId);
+            });
 
             return $this->gateway->generatePlayerCharacter($payload);
         } catch (Throwable $exception) {

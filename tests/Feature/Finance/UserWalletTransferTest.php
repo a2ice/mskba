@@ -63,6 +63,47 @@ final class UserWalletTransferTest extends TestCase
         $this->assertSame('user', $notification->payload['transfer_origin']);
     }
 
+    public function test_stale_confirmed_recipient_cannot_receive_money_after_anonymization(): void
+    {
+        $sender = $this->confirmedUser('stale_sender');
+        $recipient = $this->confirmedUser('stale_recipient');
+        $admin = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => UserStatusEnum::CONFIRMED, 'password' => 'password',
+        ]);
+        $wallets = app(EnsureWalletHandler::class);
+        $source = $wallets->handle(WalletOwnerTypeEnum::USER, $sender->id);
+        $destination = $wallets->handle(WalletOwnerTypeEnum::USER, $recipient->id);
+        app(CreditWalletHandler::class)->handle(
+            $source, WalletBalanceTypeEnum::BONUS, 100,
+            WalletOperationTypeEnum::BONUS_GRANT, 'stale-source-credit',
+        );
+        $stale = $recipient->fresh();
+        $recipient->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $admin, $recipient->id, $recipient->username, 'password', 'Synthetic fixture anonymization.',
+        );
+
+        foreach ([
+            fn () => app(TransferUserWalletBalanceHandler::class)->handle(
+                $sender, $stale, 10, WalletBalanceTypeEnum::BONUS, 'stale-transfer',
+            ),
+            fn () => app(CreditWalletHandler::class)->handle(
+                $destination, WalletBalanceTypeEnum::BONUS, 10,
+                WalletOperationTypeEnum::BONUS_GRANT, 'stale-destination-credit',
+            ),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Anonymized recipient received funds.');
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException|WalletException) {
+                $this->assertSame(0, $destination->fresh()->bonus_balance_minor);
+                $this->assertSame(100, $source->fresh()->bonus_balance_minor);
+            }
+        }
+        $this->assertDatabaseCount('wallet_operations', 1);
+    }
+
     public function test_bonus_transfer_is_idempotent(): void
     {
         $sender = $this->confirmedUser('sender');
@@ -97,6 +138,49 @@ final class UserWalletTransferTest extends TestCase
         $this->assertSame(40_000, $source->refresh()->bonus_balance_minor);
         $this->assertDatabaseCount('wallet_ledger_entries', 3);
         $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
+    }
+
+    public function test_notification_repair_locks_recipient_before_operation_and_is_idempotent(): void
+    {
+        $sender = $this->confirmedUser('sender');
+        $recipient = $this->confirmedUser('recipient');
+        $source = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $sender->id);
+        app(CreditWalletHandler::class)->handle(
+            $source, WalletBalanceTypeEnum::BONUS, 100,
+            WalletOperationTypeEnum::BONUS_GRANT, 'notification-order-credit',
+        );
+        $result = app(TransferUserWalletBalanceHandler::class)->handle(
+            $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS, 'notification-order-transfer',
+        );
+        UserNotification::query()->where('user_id', $recipient->id)->delete();
+        $repair = app(\App\Modules\Finance\Application\Services\NotifyWalletTransferRecipient::class);
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $repair->handle($result->operation, $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS);
+            $queries = array_column($db->getQueryLog(), 'query');
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        // The lock grammar is a no-op on SQLite, but the query order must
+        // match PostgreSQL: owner row, operation row, notification.
+        $ownerQuery = $operationQuery = null;
+        foreach ($queries as $index => $sql) {
+            if ($ownerQuery === null && str_contains($sql, 'from "users"')) {
+                $ownerQuery = $index;
+            }
+            if ($operationQuery === null && str_contains($sql, 'from "wallet_operations"')) {
+                $operationQuery = $index;
+            }
+        }
+        $this->assertNotNull($ownerQuery);
+        $this->assertNotNull($operationQuery);
+        $this->assertLessThan($operationQuery, $ownerQuery);
+        $repair->handle($result->operation, $sender, $recipient, 10, WalletBalanceTypeEnum::BONUS);
+        $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
+        $this->assertDatabaseCount('wallet_ledger_entries', 3);
     }
 
     public function test_insufficient_bonus_rolls_back_transfer(): void

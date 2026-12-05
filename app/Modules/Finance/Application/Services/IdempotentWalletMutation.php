@@ -4,6 +4,8 @@ namespace App\Modules\Finance\Application\Services;
 
 use App\Modules\Finance\Domain\Enums\WalletOperationStatusEnum;
 use App\Modules\Finance\Domain\Enums\WalletOperationTypeEnum;
+use App\Modules\Finance\Domain\Enums\WalletOwnerTypeEnum;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Finance\Domain\Exceptions\WalletException;
 use App\Modules\Finance\Domain\Exceptions\WalletIdempotencyException;
 use App\Modules\Finance\Domain\Models\Wallet;
@@ -66,7 +68,21 @@ final class IdempotentWalletMutation
             $referenceKey,
             $metadata,
         ): WalletOperation {
+            // Account anonymization and every ordinary ledger mutation share
+            // the owner lock, taken before the wallet. Soft deletion alone
+            // still permits settlement of outstanding financial obligations.
+            $owner = $wallet->owner_type === WalletOwnerTypeEnum::USER
+                ? User::withTrashed()->whereKey($wallet->owner_id)->lockForUpdate()->first()
+                : null;
+            if ($wallet->owner_type === WalletOwnerTypeEnum::USER && $owner === null) {
+                throw new WalletException('Владелец кошелька недоступен.');
+            }
             $lockedWallet = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+            if ($lockedWallet->owner_type !== $wallet->owner_type
+                || (int) $lockedWallet->owner_id !== (int) $wallet->owner_id) {
+                throw new WalletException('Владелец кошелька изменился.');
+            }
+
             $now = now();
 
             WalletOperation::query()->insertOrIgnore([
@@ -97,6 +113,10 @@ final class IdempotentWalletMutation
 
             if ($operation->status !== WalletOperationStatusEnum::PROCESSING) {
                 throw new WalletException('Финансовая операция временно недоступна.');
+            }
+
+            if ($owner?->isAnonymized()) {
+                throw new WalletException('Финансовая операция для обезличенного аккаунта недоступна.');
             }
 
             $callback($lockedWallet, $operation);

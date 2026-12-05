@@ -67,6 +67,7 @@ class User extends Authenticatable implements FilamentUser, HasName
             'personal_data_distribution_required_at' => 'immutable_datetime',
             'personal_data_distribution_setup_completed_at' => 'immutable_datetime',
             'self_deleted_at' => 'immutable_datetime',
+            'anonymized_at' => 'immutable_datetime',
             'registration_channel' => UserRegistrationChannelEnum::class,
             'system_role' => UserSystemRoleEnum::class,
             'status' => UserStatusEnum::class,
@@ -326,6 +327,10 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     public function getFilamentName(): string
     {
+        if ($this->isAnonymized()) {
+            return 'Удалённый пользователь';
+        }
+
         return trim(implode(' ', array_filter([
             $this->profile?->first_name,
             $this->profile?->last_name,
@@ -360,6 +365,23 @@ class User extends Authenticatable implements FilamentUser, HasName
     public function hasActiveRole(string $role): bool
     {
         return $this->participationRoles()->where('role', $role)->where('status', UserParticipationRoleStatusEnum::ACTIVE)->exists();
+    }
+
+    /** User-facing deletion never physically destroys a business identity. */
+    public function forceDelete()
+    {
+        throw new UserCannotBeChangedException('Физическое удаление пользователя недоступно.');
+    }
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymized_at !== null;
+    }
+
+    public function anonymizationFilesPending(): bool
+    {
+        return $this->isAnonymized()
+            && \Illuminate\Support\Facades\DB::table('user_anonymization_file_cleanup')->where('user_id', $this->id)->exists();
     }
 
     public function isConfirmed(): bool

@@ -26,7 +26,7 @@ final class NicknameSuggestionService
     public function isAvailableFor(User $user, string $candidate): bool
     {
         $candidate = strtolower(trim($candidate));
-        if (! preg_match('/^[a-z][a-z0-9_]{2,29}$/', $candidate)) {
+        if (str_starts_with($candidate, 'deleted_') || ! preg_match('/^[a-z][a-z0-9_]{2,29}$/', $candidate)) {
             return false;
         }
 

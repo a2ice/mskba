@@ -99,7 +99,7 @@ final class UserTrustConnectionStorageTest extends TestCase
         $this->assertDatabaseMissing('user_trust_connection_events', ['connection_id' => $connection->id]);
     }
 
-    public function test_real_force_deletion_removes_only_target_edges_and_anonymizes_unrelated_actor(): void
+    public function test_account_anonymization_preserves_trust_history_without_access(): void
     {
         $admin = User::factory()->create([
             'username' => 'trust_admin',
@@ -122,13 +122,15 @@ final class UserTrustConnectionStorageTest extends TestCase
             $admin, $target->id, $target->username, 'Secret#pass123', 'Проверка удаления доверенных связей.',
         );
 
-        $this->assertNull(User::withTrashed()->find($target->id));
-        $this->assertDatabaseMissing('user_trust_connections', ['id' => $outgoing->id]);
-        $this->assertDatabaseMissing('user_trust_connections', ['id' => $incoming->id]);
-        $this->assertDatabaseMissing('user_trust_connection_events', ['connection_id' => $outgoing->id]);
+        $deleted = User::withTrashed()->findOrFail($target->id);
+        $this->assertTrue($deleted->isAnonymized());
+        $this->assertDatabaseHas('user_trust_connections', ['id' => $outgoing->id]);
+        $this->assertDatabaseHas('user_trust_connections', ['id' => $incoming->id]);
+        $this->assertDatabaseHas('user_trust_connection_events', ['connection_id' => $outgoing->id]);
+        $this->assertFalse(app(UserConnectionAccessService::class)->allows($deleted, $other));
         $this->assertDatabaseHas('user_trust_connections', ['id' => $unrelated->id]);
         $this->assertDatabaseHas('user_trust_connection_events', [
-            'connection_id' => $unrelated->id, 'actor_user_id' => null,
+            'connection_id' => $unrelated->id, 'actor_user_id' => $target->id,
         ]);
     }
 

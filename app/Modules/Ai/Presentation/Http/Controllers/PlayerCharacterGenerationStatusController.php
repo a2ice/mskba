@@ -8,6 +8,8 @@ use App\Modules\Ai\Domain\Enums\PlayerCharacterGenerationStatusEnum;
 use App\Modules\Ai\Domain\Models\PlayerCharacterGeneration;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Modules\Identity\Domain\Models\User;
+use Illuminate\Support\Facades\DB;
 
 final class PlayerCharacterGenerationStatusController extends Controller
 {
@@ -49,25 +51,29 @@ final class PlayerCharacterGenerationStatusController extends Controller
         }
 
         if (! $generation->status->isTerminal() && $generation->expires_at?->isPast()) {
-            $updated = PlayerCharacterGeneration::query()
-                ->whereKey($generation->id)
-                ->whereIn('status', [
-                    PlayerCharacterGenerationStatusEnum::PENDING->value,
-                    PlayerCharacterGenerationStatusEnum::PROCESSING->value,
-                ])
-                ->update([
-                    'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
-                    'error_code' => 'generation_timeout',
-                    'error_message' => 'Генерация не завершилась в отведённое время.',
-                    'failed_at' => now(),
-                    'updated_at' => now(),
-                ]);
+            DB::transaction(function () use ($generation): void {
+                $owner = User::withTrashed()->whereKey($generation->user_id)->lockForUpdate()->first();
+                abort_if($owner === null || $owner->isAnonymized(), 410);
+                $updated = PlayerCharacterGeneration::query()
+                    ->whereKey($generation->id)
+                    ->whereIn('status', [
+                        PlayerCharacterGenerationStatusEnum::PENDING->value,
+                        PlayerCharacterGenerationStatusEnum::PROCESSING->value,
+                    ])
+                    ->update([
+                        'status' => PlayerCharacterGenerationStatusEnum::FAILED->value,
+                        'error_code' => 'generation_timeout',
+                        'error_message' => 'Генерация не завершилась в отведённое время.',
+                        'failed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
 
-            $generation->refresh();
+                $generation->refresh();
 
-            if ($updated > 0) {
-                $this->billing->refund($generation);
-            }
+                if ($updated > 0) {
+                    $this->billing->refund($generation);
+                }
+            });
         }
 
         $payload = [

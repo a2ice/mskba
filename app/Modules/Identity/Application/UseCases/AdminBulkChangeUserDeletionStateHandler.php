@@ -81,7 +81,7 @@ final class AdminBulkChangeUserDeletionStateHandler
             }
 
             foreach ($users as $user) {
-                if ((int) $actor->id === (int) $user->id
+                if ($user->isAnonymized() || (int) $actor->id === (int) $user->id
                     || in_array($user->system_role, [UserSystemRoleEnum::SUPERADMIN, UserSystemRoleEnum::SYSTEM], true)
                     || $user->canonical_user_id !== null || $user->aliases()->withTrashed()->exists()) {
                     throw new UserCannotBeChangedException('Восстановление этого аккаунта недоступно.');

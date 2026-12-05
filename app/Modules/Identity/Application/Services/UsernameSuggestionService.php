@@ -30,7 +30,7 @@ final class UsernameSuggestionService
         $base = trim($base, '._-');
         $base = rtrim(substr($base, 0, UsernameVO::MAX_LENGTH), '._-');
 
-        if (strlen($base) < UsernameVO::MIN_LENGTH) {
+        if (strlen($base) < UsernameVO::MIN_LENGTH || str_starts_with($base, 'deleted_')) {
             $base = 'user';
         } elseif ($this->isAvailable($base)) {
             return $base;
@@ -65,7 +65,7 @@ final class UsernameSuggestionService
             return false;
         }
 
-        return ! isset($this->occupied([$username])[$username]);
+        return ! str_starts_with($username, 'deleted_') && ! isset($this->occupied([$username])[$username]);
     }
 
     /** @param list<string> $candidates

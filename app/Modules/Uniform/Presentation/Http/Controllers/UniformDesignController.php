@@ -69,18 +69,22 @@ final class UniformDesignController extends Controller
         $data = $this->validateDesign($request);
         $user = $request->user()->canonical();
         $this->validateLogo($request, $data, $user);
-        $design = UniformDesign::query()->create([
-            'user_id' => $user->id,
-            ...$this->attributes($data),
-        ]);
-        try {
-            if (($data['logo_source'] ?? 'none') === 'custom' && $request->hasFile('logo')) {
-                $logos->upload($design, $request->file('logo'));
+        $design = DB::transaction(function () use ($user, $data, $request, $logos): UniformDesign {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $design = UniformDesign::query()->create([
+                'user_id' => $user->id,
+                ...$this->attributes($data),
+            ]);
+            try {
+                if (($data['logo_source'] ?? 'none') === 'custom' && $request->hasFile('logo')) {
+                    $logos->upload($design, $request->file('logo'));
+                }
+            } catch (\Throwable $e) {
+                $design->forceDelete();
+                throw $e;
             }
-        } catch (\Throwable $e) {
-            $design->forceDelete();
-            throw $e;
-        }
+            return $design;
+        });
         return $this->json(['design' => $this->present($design->load(['customLogo', 'logoTeam.logo']))], 201);
     }
 
@@ -89,12 +93,17 @@ final class UniformDesignController extends Controller
         $this->authorizeOwner($request, $design);
         $data = $this->validateDesign($request);
         $this->validateLogo($request, $data, $request->user()->canonical(), $design);
-        if (($data['logo_source'] ?? 'none') === 'custom' && $request->hasFile('logo')) {
-            $logos->upload($design, $request->file('logo'));
-        } elseif (($data['logo_source'] ?? 'none') !== 'custom') {
-            $logos->remove($design);
-        }
-        $design->update($this->attributes($data, $design));
+        DB::transaction(function () use ($request, $design, $logos, $data): void {
+            User::query()->whereKey($request->user()->canonical()->id)->lockForUpdate()->firstOrFail();
+            $locked = UniformDesign::query()->whereKey($design->id)->whereNull('team_id')->lockForUpdate()->firstOrFail();
+            $this->authorizeOwner($request, $locked);
+            if (($data['logo_source'] ?? 'none') === 'custom' && $request->hasFile('logo')) {
+                $logos->upload($locked, $request->file('logo'));
+            } elseif (($data['logo_source'] ?? 'none') !== 'custom') {
+                $logos->remove($locked);
+            }
+            $locked->update($this->attributes($data, $locked));
+        });
 
         return $this->json(['design' => $this->present($design->fresh()->load(['customLogo', 'logoTeam.logo']))]);
     }
@@ -102,8 +111,13 @@ final class UniformDesignController extends Controller
     public function destroy(Request $request, UniformDesign $design, UniformLogoService $logos): JsonResponse
     {
         $this->authorizeOwner($request, $design);
-        $logos->remove($design);
-        $design->delete();
+        DB::transaction(function () use ($request, $design, $logos): void {
+            User::query()->whereKey($request->user()->canonical()->id)->lockForUpdate()->firstOrFail();
+            $locked = UniformDesign::query()->whereKey($design->id)->whereNull('team_id')->lockForUpdate()->firstOrFail();
+            $this->authorizeOwner($request, $locked);
+            $logos->remove($locked);
+            $locked->delete();
+        });
 
         return $this->json(['message' => 'Форма удалена.']);
     }

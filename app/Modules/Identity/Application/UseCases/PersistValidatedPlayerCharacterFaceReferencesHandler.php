@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Domain\Models\Profile;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Support\PlayerCharacterFaceReferenceOptions;
 use App\Modules\Media\Domain\Models\Media;
 use Illuminate\Support\Collection;
@@ -69,7 +70,10 @@ final class PersistValidatedPlayerCharacterFaceReferencesHandler
 
         try {
             $created = DB::transaction(function () use ($profile, $prepared, &$obsolete): array {
-                $lockedProfile = Profile::query()->whereKey($profile->id)->lockForUpdate()->firstOrFail();
+                // Lock the live owner before the profile, matching account deletion.
+                User::query()->whereKey($profile->user_id)->lockForUpdate()->firstOrFail();
+                $lockedProfile = Profile::query()->whereKey($profile->id)
+                    ->where('user_id', $profile->user_id)->lockForUpdate()->firstOrFail();
                 $created = [];
 
                 foreach ($prepared as $slot => $image) {
