@@ -332,6 +332,9 @@
                                 number_format($policy['half_price_per_step_minor'] / 100, 2, ',', ' ').' '.$policy['currency']];
                         }
                     @endphp
+                    @if($court['scenePreview'] ?? null)
+                        @include('venues.partials.public-court-scene', ['preview' => $court['scenePreview']])
+                    @endif
                     <dl class="app-venue-court-properties">
                         @foreach($properties as [$icon, $label, $value])
                             @if($value !== null && $value !== '')

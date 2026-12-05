@@ -323,13 +323,18 @@ final class ShowVenueHandler
             courtSchedules: $courtSchedules,
             isCourtPage: $courtIdentifier !== null,
             selectedCourt: $this->courtPayload($selectedCourt, $parentHoops) + [
+                'scenePreview' => $courtIdentifier === null ? null : \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
+                    $selectedCourt,
+                    $this->courtPayload($selectedCourt, $parentHoops)['hoopsCount'],
+                    $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
+                ),
                 // Legacy conditions belong to the venue, not to individual courts.
                 // They are unambiguous only for a venue with one court.
                 'hoopsCondition' => $courts->count() <= 1 ? $venue->characteristics?->hoops_condition : null,
                 'surfaceCondition' => $courts->count() <= 1 ? $venue->characteristics?->surface_condition : null,
-                'markingLabel' => $courts->count() <= 1
+                'markingLabel' => $selectedCourt->marking_condition?->label() ?? ($courts->count() <= 1
                     ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->label()
-                    : null,
+                    : null),
             ],
             effectiveCourtPolicy: $this->courtPolicies->resolve($venue, $selectedCourt, $rentalPolicy),
             amenities: $amenities,

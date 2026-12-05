@@ -1137,3 +1137,19 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             : (dateValues.includes(activeDate) ? activeDate : dateValues[0]));
     });
 }
+
+
+// Public read-only court model: load Three.js only near the visible about section.
+document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
+    const observer=new IntersectionObserver(entries=>{
+        if(!entries.some(entry=>entry.isIntersecting))return;
+        observer.disconnect();
+        const config=JSON.parse(root.querySelector('[data-court-scene-config]').textContent);
+        import('./venue-creator-scene.js').then(({mountCourtScene})=>{
+            const scene=mountCourtScene(root,()=>config,()=>false,{compact:true});
+            if(!scene){root.hidden=true;return;}
+            scene.setView(1);
+        }).catch(()=>{root.hidden=true;});
+    },{rootMargin:'160px'});
+    observer.observe(root);
+});
