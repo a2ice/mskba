@@ -26,6 +26,8 @@ return [
         'connections_workspace' => (bool) env('FEATURE_CONNECTIONS_WORKSPACE', false),
         'directed_trust_privacy' => (bool) env('FEATURE_DIRECTED_TRUST_PRIVACY', false),
         'context_dialogs' => (bool) env('FEATURE_INVITATION_CONTEXT_DIALOGS', false),
+        'mobile_api' => (bool) env('FEATURE_INVITATION_MOBILE_API', false),
+        'mini_app' => (bool) env('FEATURE_INVITATION_MINI_APP', false),
         // Staged storage writer. Do not enable until block/unblock and privacy gates pass.
         'event_trust_recording' => (bool) env('FEATURE_EVENT_INVITATION_TRUST_RECORDING', false),
         'historical_game_corrections' => (bool) env('FEATURE_HISTORICAL_GAME_CORRECTIONS', false),

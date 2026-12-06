@@ -21,6 +21,13 @@ final readonly class TelegramMiniAppStartDestinationResolver
             return null;
         }
 
+        if (preg_match('/\Ainvitation_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\z/D', $startParam, $matches) === 1) {
+            $user = $userId === null ? null : User::query()->find($userId);
+
+            return $user === null ? null : app(\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class)
+                ->miniAppDestination($user, $matches[1]);
+        }
+
         if (preg_match('/\Aevent_(\d+)\z/D', $startParam, $matches) === 1) {
             $event = Event::query()->find((int) $matches[1]);
 

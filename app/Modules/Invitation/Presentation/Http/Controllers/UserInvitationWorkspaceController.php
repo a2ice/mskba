@@ -36,6 +36,81 @@ final class UserInvitationWorkspaceController
         private readonly \App\Modules\Invitation\Application\Services\SectionTraineeInvitationService $sectionTrainees,
     ) {}
 
+    /** REST projection: no raw tokens, contacts or inferred profile data. */
+    public function apiIndex(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $this->assertApi();
+        $user = $this->user($request);
+        $filters = $request->validate([
+            'direction' => ['nullable', Rule::in(['incoming', 'outgoing'])],
+            'type' => ['nullable', Rule::in(array_keys($this->types()))],
+            'status' => ['nullable', Rule::in(array_column(InvitationDecisionStatusEnum::cases(), 'value'))],
+            'limit' => ['nullable', 'integer', 'between:1,50'],
+        ]);
+        $query = $this->supported();
+        if (($filters['direction'] ?? 'incoming') === 'outgoing') {
+            $query->whereIn('created_by_user_id', $user->identityIds());
+        } else {
+            $this->incoming($query, $user);
+        }
+        if (! empty($filters['type'])) {
+            $query->where('purpose', $filters['type']);
+        }
+        $this->filterStatus($query, $filters['status'] ?? null);
+        $page = $query->latest('id')->cursorPaginate($filters['limit'] ?? 20)->withQueryString();
+
+        return response()->json([
+            'data' => $page->getCollection()->map(fn (AccountInvitation $record) => $this->apiData($record, $user))->values(),
+            'meta' => ['has_more' => $page->hasMorePages(), 'next_cursor' => $page->nextCursor()?->encode()],
+            'links' => ['next' => $page->nextPageUrl()],
+        ])->withHeaders(self::HEADERS);
+    }
+
+    public function apiShow(Request $request, string $invitation): \Illuminate\Http\JsonResponse
+    {
+        $this->assertApi();
+        $user = $this->user($request);
+        $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
+
+        return response()->json(['data' => $this->apiData($record, $user)])->withHeaders(self::HEADERS);
+    }
+
+    private function assertApi(): void
+    {
+        abort_unless(config('features.invitations.mobile_api'), 404);
+    }
+
+    private function apiData(AccountInvitation $record, User $user): array
+    {
+        $incoming = $this->isIncoming($record, $user);
+        return [
+            'id' => $record->public_id,
+            'purpose' => $record->purpose,
+            'direction' => $incoming ? 'incoming' : 'outgoing',
+            'decision_status' => $record->decisionStatus()->value,
+            'interaction_status' => $record->interactionStatus()->value,
+            'status_label' => $record->invitationStatusLabel(),
+            'created_at' => $record->created_at?->toIso8601String(),
+            'expires_at' => $record->expires_at?->toIso8601String(),
+            'requires_friend_acknowledgement' => $record->isPersonalFriend(),
+            'requires_trust_acknowledgement' => ($record->isEventAttendance() || $record->isEventParticipation())
+                && (bool) config('features.invitations.event_trust_recording'),
+            'web_url' => route('account.invitations.show', $record->public_id),
+        ];
+    }
+
+    /** Called only with the identity already authenticated by Telegram initData. */
+    public function miniAppDestination(User $user, string $invitation): ?string
+    {
+        if (! config('features.invitations.mini_app') || $user->isBlocked()
+            || $user->trashed() || $user->isAnonymized()) {
+            return null;
+        }
+        $record = $this->visible($user->canonical())->where('public_id', $invitation)->first();
+
+        return $record === null ? null : route('account.invitations.show', $record->public_id, false);
+    }
+
     public function index(Request $request): Response
     {
         $user = $this->user($request);
@@ -138,8 +213,11 @@ final class UserInvitationWorkspaceController
             ->with('status', 'Приглашение в друзья отправлено.')->withHeaders(self::HEADERS);
     }
 
-    public function respond(Request $request, string $invitation): RedirectResponse
+    public function respond(Request $request, string $invitation): RedirectResponse|\Illuminate\Http\JsonResponse
     {
+        if ($request->routeIs('api.v1.me.invitations.respond')) {
+            $this->assertApi();
+        }
         $user = $this->user($request);
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'decline', 'interested', 'revoke'])]]);
@@ -181,6 +259,10 @@ final class UserInvitationWorkspaceController
                 abort_unless($decision === 'accept' && $record->recipient_user_id !== null, 409);
                 $this->attendance->accept($record, $user, $request->boolean('trust_acknowledged'));
             }
+        }
+
+        if ($request->routeIs('api.v1.me.invitations.respond')) {
+            return response()->json(['data' => $this->apiData($record->refresh(), $user)])->withHeaders(self::HEADERS);
         }
 
         return redirect()->route('account.invitations.show', $record->public_id)
