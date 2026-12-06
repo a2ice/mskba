@@ -160,7 +160,7 @@ final class BackofficeContractEditor
     public function mayEditRights(Contract $contract): bool
     {
         if ($this->venueRole($contract) !== null) {
-            return true;
+            return auth('web')->user()?->canonical()->hasSystemRole(\App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN) ?? false;
         }
         $member = $contract->membership;
         return $member !== null
@@ -220,6 +220,7 @@ final class BackofficeContractEditor
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['required', 'string', 'distinct'],
             'change_reason' => ['required', 'string', 'min:5', 'max:2000'],
+            'cancel_pending_revision' => ['sometimes', 'boolean'],
         ])->validate();
 
         return DB::transaction(function () use ($record, $data): Contract {
@@ -292,6 +293,10 @@ final class BackofficeContractEditor
             if ($this->mayEditRights($contract) && array_key_exists('permissions', $data)
                 && $data['status'] === ContractStatusEnum::ACTIVE->value) {
                 $requested = array_values(array_unique($data['permissions']));
+            }
+
+            if ($data['cancel_pending_revision'] ?? false) {
+                $revisions->cancelPending($contract);
             }
 
             $revisions->change($contract, [

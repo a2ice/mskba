@@ -175,12 +175,15 @@ final class ContractRevisionService
         return DB::transaction(function () use ($contractId, $revisionId, $actor, $accept): ContractRevision {
             $contract = $this->lockContract($contractId);
             $member = $contract->membership;
-            $actor = User::query()->findOrFail($actor->canonical()->id);
+            $revision = $contract->revisions()->whereKey($revisionId)->lockForUpdate()->firstOrFail();
+            $actorId = $actor->canonical()->id;
+            $proposerId = User::query()->find($revision->proposed_by_user_id)?->canonical()->id;
+            User::query()->whereIn('id', array_filter([$actorId, $proposerId]))->orderBy('id')->lockForUpdate()->get();
+            $actor = User::query()->findOrFail($actorId);
             abort_unless($member !== null && $actor->canonical_user_id === null
                 && ! $actor->trashed() && ! $actor->isBlocked() && ! $actor->isAnonymized()
                 && ($member->scope_type === Scope::EVENT || $actor->isConfirmed())
                 && $actor->isSameIdentity((int) $member->user_id), 403);
-            $revision = $contract->revisions()->whereKey($revisionId)->lockForUpdate()->firstOrFail();
 
             if (in_array($revision->state, ['accepted', 'declined'], true)) {
                 abort_unless($revision->state === ($accept ? 'accepted' : 'declined')
@@ -228,6 +231,10 @@ final class ContractRevisionService
             $access = app(BackofficePermissionManager::class);
             abort_unless($access->allows($proposer, Permission::BACKOFFICE_ACCESS)
                 && $access->allows($proposer, Permission::BACKOFFICE_CONTRACT_MANAGE), 403);
+            if (in_array($contract->membership->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)
+                && \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::tryFrom($contract->membership->access_level) !== null) {
+                abort_unless($proposer->hasSystemRole(\App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN), 403);
+            }
 
             return;
         }
@@ -240,6 +247,12 @@ final class ContractRevisionService
             default => false,
         };
         abort_unless($allowed, 403);
+        foreach ([VenuePermissionEnum::EDIT, VenuePermissionEnum::EDIT_BANNER] as $permission) {
+            if (! in_array($permission->value, array_diff($revision->snapshot['permissions'], $revision->base_snapshot['permissions']), true)) continue;
+            abort_unless($member->scope_type === Scope::VENUE
+                ? $access->allows($proposer, Venue::query()->findOrFail($member->scope_id), $permission)
+                : $access->allowsForCourt($proposer, VenueCourt::query()->findOrFail($member->scope_id), $permission), 403);
+        }
     }
 
     private function assertValidProposedRole(Contract $contract, array $desired): void

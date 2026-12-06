@@ -56,6 +56,7 @@ final readonly class ManageVenueMembershipHandler
             $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
             $this->assertCourtBelongsToVenue($court, $venue);
             $this->authorize($issuer, $venue, $court);
+            $this->assertEditorialDelegation($issuer, $venue, $court, $this->permissionValues($role, $permissions));
 
             if ($this->activeMemberships($venue, $court)
                 ->whereIn('user_id', $target->identityIds())
@@ -135,9 +136,8 @@ final readonly class ManageVenueMembershipHandler
                 throw new VenueMembershipException('Договор больше не действует.');
             }
             $values = $this->permissionValues($role, $permissions);
-            if ($court !== null && in_array(VenuePermissionEnum::EDIT_BANNER->value, $values, true)) {
-                throw new VenueMembershipException('Баннер принадлежит площадке, а не залу.');
-            }
+            $this->assertEditorialDelegation($issuer, $venue, $court,
+                array_diff($values, $contract->permissions->pluck('permission')->all()));
             $revisions->change($contract, [
                 'role' => $role->value,
                 'permissions' => $values,
@@ -180,6 +180,22 @@ final readonly class ManageVenueMembershipHandler
 
             return $membership->refresh()->load('contract.permissions');
         });
+    }
+
+    private function assertEditorialDelegation(User $issuer, Venue $venue, ?VenueCourt $court, array $values): void
+    {
+        foreach ([VenuePermissionEnum::EDIT, VenuePermissionEnum::EDIT_BANNER] as $permission) {
+            if (! in_array($permission->value, $values, true)) continue;
+            if ($court !== null && $permission === VenuePermissionEnum::EDIT_BANNER) {
+                throw new VenueMembershipException('Баннер принадлежит площадке, а не залу.');
+            }
+            $allowed = $court === null
+                ? $this->access->allows($issuer, $venue, $permission)
+                : $this->access->allowsForCourt($issuer, $court, $permission);
+            if (! $allowed) {
+                throw new VenueMembershipException('Нельзя делегировать отсутствующее у вас право редактирования.');
+            }
+        }
     }
 
     private function authorize(User $issuer, Venue $venue, ?VenueCourt $court = null): void
