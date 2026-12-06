@@ -142,6 +142,21 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertNull($record->fresh()->accepted_user_id);
     }
 
+    public function test_recipient_can_decline_when_original_organizer_is_blocked(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $owner->forceFill(['status' => UserStatusEnum::BLOCKED])->save();
+
+        $this->assertHttp(403, fn () => $service->accept($record, $recipient));
+        $this->assertSame('declined', $service->decline($record, $recipient)->status);
+        $this->assertSame('declined', $service->decline($record, $recipient)->status);
+        $this->assertSame(1, $record->events()->where('event', 'declined')->count());
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+    }
+
     private function assertHttp(int $status, callable $operation): void
     {
         try {

@@ -160,13 +160,19 @@ final class EventParticipationInvitationService
         return DB::transaction(function () use ($invitation, $recipient, $action, $trustAcknowledged): AccountInvitation {
             // Terminal receipts do not require a still-active organizer and
             // never repeat the RSVP/trust mutation.
-            if (in_array($invitation->status, ['completed', 'declined'], true)) {
+            if ($action === 'decline' || in_array($invitation->status, ['completed', 'declined'], true)) {
                 [$recipient] = $this->lockUsers($recipient);
                 $event = Event::query()->lockForUpdate()->findOrFail($invitation->scope_id);
                 $record = $this->lockInvitation($invitation, $event);
                 $this->assertRecipient($record, $recipient);
-                abort_unless(($action === 'accept' && $record->status === 'completed')
-                    || ($action === 'decline' && $record->status === 'declined'), 409);
+                if (($action === 'accept' && $record->status === 'completed')
+                    || ($action === 'decline' && $record->status === 'declined')) {
+                    return $record;
+                }
+                abort_unless($action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
+                $record->forceFill(['status' => 'declined', 'declined_at' => now(),
+                    'declined_by_user_id' => $recipient->id])->save();
+                $this->lifecycle->event($record, 'declined', ['recipient_user_id' => $recipient->id]);
 
                 return $record;
             }
@@ -179,19 +185,11 @@ final class EventParticipationInvitationService
             $record = $this->lockInvitation($invitation, $event);
             $this->assertRecipient($record, $recipient);
 
-            if ($action === 'accept' && $record->status === 'completed'
-                || $action === 'decline' && $record->status === 'declined') {
+            if ($action === 'accept' && $record->status === 'completed') {
                 return $record;
             }
             abort_unless($record->canManageLink() && ! $record->isExpired(), 410);
 
-            if ($action === 'decline') {
-                $record->forceFill(['status' => 'declined', 'declined_at' => now(),
-                    'declined_by_user_id' => $recipient->id])->save();
-                $this->lifecycle->event($record, 'declined', ['recipient_user_id' => $recipient->id]);
-
-                return $record;
-            }
             $this->assertContext($event);
             $this->assertIssuer($event, $issuer, $owner);
             $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;

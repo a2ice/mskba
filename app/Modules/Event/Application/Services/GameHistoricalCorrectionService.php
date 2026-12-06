@@ -141,13 +141,13 @@ final class GameHistoricalCorrectionService
     private function eligible(Event $event, Game $game, \Illuminate\Support\Collection $sides): bool
     {
         if ((int) $game->event_id !== (int) $event->id
-            || $event->status === EventStatusEnum::CANCELLED
+            || ! in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true)
             || $game->status !== GameStatusEnum::COMPLETED
             || $game->statistics_status !== GameStatisticsStatusEnum::CONFIRMED
             || $game->actual_ended_at === null
             || $game->league_id !== null || $game->league_season_id !== null
             || $game->planned_team_a_id !== null || $game->planned_team_b_id !== null
-            || $game->tournamentMatch()->exists()
+            || $game->tournamentMatch()->withTrashed()->exists()
             || $sides->count() !== 2 || $sides->pluck('slot')->sort()->values()->all() !== ['A', 'B']
             || $sides->contains(fn (GameSide $side) => $side->score === null)) {
             return false;
@@ -203,9 +203,14 @@ final class GameHistoricalCorrectionService
         abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked()
             && ! $user->trashed() && ! $user->isAnonymized(), 409);
         $ids = $user->identityIds();
-        User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        $historicalIds = static fn (User $root): array => User::withTrashed()
+            ->where(fn ($query) => $query->whereKey($root->id)->orWhere('canonical_user_id', $root->id))
+            ->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $history = $historicalIds($user);
+        User::withTrashed()->whereIn('id', $history)->orderBy('id')->lockForUpdate()->get();
         $user->refresh();
-        abort_unless($user->canonical_user_id === null && $user->identityIds() === $ids
+        abort_unless(! $user->trashed() && $user->canonical_user_id === null && $user->identityIds() === $ids
+            && $historicalIds($user) === $history
             && $user->isConfirmed() && ! $user->isBlocked() && ! $user->isAnonymized(), 409);
 
         $recorded = $source->events()->where('event', 'attendance_recorded')->sole()->details;
@@ -214,8 +219,8 @@ final class GameHistoricalCorrectionService
         abort_unless($participant->status === EventParticipantStatusEnum::CONFIRMED
             && $participant->confirmation_version === $event->participation_confirmation_version
             && $participant->hasPlayerRole(), 409);
-        abort_if($game->rosterEntries()->whereIn('user_id', $ids)->exists()
-            || $game->playerStatistics()->whereIn('user_id', $ids)->exists(), 409);
+        abort_if($game->rosterEntries()->whereIn('user_id', $history)->exists()
+            || $game->playerStatistics()->whereIn('user_id', $history)->exists(), 409);
         $side = $game->sides()->where('slot', $slot)->firstOrFail();
         if ($statistics !== null) {
             abort_unless($game->statistics_mode === GameStatisticsModeEnum::FULL && $game->scoring_type !== null, 409);

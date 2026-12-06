@@ -278,8 +278,14 @@ final class EventAttendanceInvitationService
         }
 
         // Official match amendments require their own sport authority and workflow.
-        return $event->primary_game_id === null || ! TournamentMatch::query()
-            ->where('game_id', $event->primary_game_id)->exists();
+        // A tournament match may be any internal game, not only the primary.
+        // Historical soft-deleted match provenance is also authoritative.
+        return ! TournamentMatch::withTrashed()->where(function ($query) use ($event): void {
+            $query->whereIn('game_id', $event->games()->select('games.id'));
+            if ($event->primary_game_id !== null) {
+                $query->orWhere('game_id', $event->primary_game_id);
+            }
+        })->exists();
     }
 
     private function assertIssuer(Event $event, User $issuer): \App\Modules\Identity\Domain\Models\Actor

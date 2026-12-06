@@ -94,6 +94,32 @@ final class EventAttendanceInvitationServiceTest extends TestCase
         $this->assertHttp(409, fn () => $service->issue($event, $owner));
     }
 
+    public function test_non_primary_tournament_game_excludes_event_from_historical_attendance(): void
+    {
+        [$owner, $event, $service] = $this->fixture();
+        $recipient = $this->user();
+        [$offer] = $service->issue($event, $owner);
+        $game = \App\Modules\Event\Domain\Models\Game::query()->create([
+            'event_id' => $event->id, 'created_by_actor_id' => $event->organizer_actor_id,
+            'status' => \App\Modules\Event\Domain\Enums\GameStatusEnum::COMPLETED,
+        ]);
+        $tournament = \App\Modules\Tournament\Domain\Models\Tournament::factory()->create();
+        $entries = collect(['A', 'B'])->map(fn ($name) => $tournament->entries()->create([
+            'name' => $name, 'source' => \App\Modules\Tournament\Domain\Enums\TournamentEntrySourceEnum::ASSEMBLED,
+            'status' => \App\Modules\Tournament\Domain\Enums\TournamentEntryStatusEnum::ACTIVE,
+        ]));
+        $match = \App\Modules\Tournament\Domain\Models\TournamentMatch::query()->create([
+            'tournament_id' => $tournament->id, 'entry_a_id' => $entries[0]->id,
+            'entry_b_id' => $entries[1]->id, 'game_id' => $game->id, 'round' => 1, 'sequence' => 1,
+        ]);
+        $this->assertNull($event->fresh()->primary_game_id);
+        $this->assertHttp(409, fn () => $service->issue($event->fresh(), $owner));
+        $this->assertHttp(409, fn () => $service->accept($offer, $recipient));
+        $match->delete();
+        $this->assertHttp(409, fn () => $service->issue($event->fresh(), $owner));
+        $this->assertNull($offer->fresh()->accepted_user_id);
+    }
+
     private function assertHttp(int $status, callable $operation): void
     {
         try {
