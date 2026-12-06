@@ -19,6 +19,7 @@ return [
     // Enable only after the combined invitations/security/financial regression gate.
     'invitations' => [
         'event_attendance' => (bool) env('FEATURE_EVENT_ATTENDANCE_INVITATIONS', false),
+        'event_participation' => (bool) env('FEATURE_EVENT_PARTICIPATION_INVITATIONS', false),
         // Staged storage writer. Do not enable until block/unblock and privacy gates pass.
         'event_trust_recording' => (bool) env('FEATURE_EVENT_INVITATION_TRUST_RECORDING', false),
         'historical_game_corrections' => (bool) env('FEATURE_HISTORICAL_GAME_CORRECTIONS', false),
