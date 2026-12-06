@@ -1203,7 +1203,7 @@ final class VenueBookingLifecycleTest extends TestCase
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
         [$applicant, $applicantActor] = $this->userAndActor();
         $booking = $this->request($venue, $owner, $applicant, $applicantActor, false, '2026-08-26 12:00:00', VenueBookingScopeEnum::HALF_A);
-        $venue->primaryCourt()->firstOrFail()->update(['supports_halves' => false]);
+        $venue->primaryCourt()->firstOrFail()->update(['supports_halves' => false, 'allows_halves' => false]);
 
         try {
             app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);

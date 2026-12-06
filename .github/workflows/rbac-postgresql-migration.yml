@@ -103,7 +103,10 @@ jobs:
         run: php artisan test --filter=UserAnonymizationFilesTest
 
       - name: Verify individual invitation concurrency on PostgreSQL
-        run: php tests/Integration/InvitationAttendancePostgres.php
+        run: |
+          set -euo pipefail
+          php tests/Integration/InvitationAttendancePostgres.php | tee /tmp/invitation-attendance-pg.log
+          grep -Fxq 'PostgreSQL attendance concurrency: one claimant, one receipt, no duplicate participation.' /tmp/invitation-attendance-pg.log
       - name: Verify invitation and rental boundaries on PostgreSQL
         run: >-
           php vendor/bin/phpunit tests/Unit/Invitation tests/Feature/Invitation

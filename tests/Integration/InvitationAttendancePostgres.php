@@ -79,6 +79,7 @@ try {
         $worker = new Process([PHP_BINARY, __FILE__, 'accept', (string) $offer->id, (string) $recipient->id]);
         $worker->setTimeout(30);
         $workers[] = $worker;
+        $worker->start();
         $output = '';
         $ready = $worker->waitUntil(static function (string $type, string $chunk) use (&$output): bool {
             if ($type === Process::OUT) {
