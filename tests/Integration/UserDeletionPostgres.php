@@ -193,7 +193,8 @@ $assert(DB::transaction(fn () => $lifecycle->recordValidatedEventAcceptance($tar
 $assert(DB::transaction(fn () => $lifecycle->recordValidatedEventAcceptance($other, $deleted, 98705)) === UserTrustGrantResult::Unavailable, 'anonymized recipient recorded new trust');
 $assert(! DB::table('user_trust_connection_events')->where('source_type', 'event_invitation')->whereIn('source_id', [98704, 98705])->exists(), 'anonymized pair created new provenance');
 $assert(DB::table('user_trust_connections')->whereIn('id', [$outgoing, $incoming])->count() === 2, 'target trust directions were removed');
-$assert(DB::table('user_trust_connection_events')->whereIn('connection_id', [$outgoing, $incoming])->count() === 3, 'target trust history was removed');
+$assert(DB::table('user_trust_connections')->whereIn('id', [$outgoing, $incoming])->whereNull('removed_at')->count() === 0, 'target trust direction was not suppressed');
+$assert(DB::table('user_trust_connection_events')->whereIn('connection_id', [$outgoing, $incoming])->count() === 4, 'target trust history or suppression was lost');
 $assert(DB::table('user_trust_connections')->where('id', $unrelated)->exists(), 'unrelated trust was deleted');
 $assert(DB::table('user_trust_connection_events')->where('id', $unrelatedEvent)->where('actor_user_id', $target->id)->exists(), 'unrelated trust provenance was changed');
 foreach ([
