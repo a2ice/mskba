@@ -31,6 +31,7 @@ final class UserInvitationWorkspaceController
         private readonly EventAttendanceInvitationService $attendance,
         private readonly InvitationLifecycle $lifecycle,
         private readonly GroupInvitationWorkspace $groups,
+        private readonly \App\Modules\Invitation\Application\Services\UserInvitationConversation $conversation,
         private readonly \App\Modules\Invitation\Application\Services\PersonalFriendInvitationService $friends,
         private readonly \App\Modules\Invitation\Application\Services\SectionTraineeInvitationService $sectionTrainees,
     ) {}
@@ -105,7 +106,21 @@ final class UserInvitationWorkspaceController
             'types' => $this->types(),
             'trustRecording' => ! $record->isSectionTrainee() && ! $record->isPersonalFriend() && (bool) config('features.invitations.event_trust_recording'),
             'ready' => $user->isConfirmed(),
+            'dialogVisible' => $this->conversation->canRead($record, $user),
+            'dialogWritable' => $this->conversation->canSend($record, $user),
+            'dialogMessages' => $this->conversation->messages($record, $user),
+            'dialogViewerIds' => $user->identityIds(),
         ])->withHeaders(self::HEADERS);
+    }
+
+    public function sendMessage(Request $request, string $invitation): RedirectResponse
+    {
+        $user = $this->user($request);
+        $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
+        $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
+        $this->conversation->send($record, $user, $data['body']);
+
+        return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
     }
 
     public function issueFriend(Request $request, \App\Modules\Identity\Application\Services\SearchDiscoverableUsers $search): RedirectResponse

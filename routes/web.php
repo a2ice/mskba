@@ -1388,6 +1388,8 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->middleware('throttle:10,1')->name('account.invitations.friends.store');
         Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
             ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show');
+        Route::post('/invitations/{invitation}/messages', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'sendMessage'])
+            ->whereUuid('invitation')->middleware('throttle:15,1')->name('account.invitations.messages.store');
         Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
             ->whereUuid('invitation')->middleware('throttle:10,1')->name('account.invitations.respond');
         Route::get('/contracts', [AccountContractsWorkspaceController::class, 'index'])

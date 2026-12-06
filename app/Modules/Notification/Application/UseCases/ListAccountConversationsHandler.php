@@ -235,6 +235,7 @@ final class ListAccountConversationsHandler
             ->concat($directConversations)
             ->concat($operatorCards)->concat($profileConversations)->concat($supportConversations)
             ->concat(app(\App\Modules\Event\Application\Services\GameInvitationConversation::class)->cards($user))
+            ->concat(app(\App\Modules\Invitation\Application\Services\UserInvitationConversation::class)->cards($user))
             ->sortByDesc('date')->values();
     }
 }
