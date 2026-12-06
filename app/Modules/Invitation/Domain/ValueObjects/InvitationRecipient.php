@@ -36,6 +36,12 @@ final readonly class InvitationRecipient
         );
     }
 
+    /** Unassigned individual invitation; still not proof of contact or identity. */
+    public static function singleUseLink(): self
+    {
+        return new self(InvitationRecipientModeEnum::SINGLE_USE_LINK);
+    }
+
     public static function openLink(): self
     {
         return new self(InvitationRecipientModeEnum::OPEN_LINK);

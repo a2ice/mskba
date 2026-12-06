@@ -20,14 +20,14 @@ final readonly class InvitationContext
             throw new InvalidArgumentException('Invalid invitation context entity.');
         }
 
-        [$expectedCategory, $expectedPurpose] = match ($kind) {
-            Kind::VENUE => [Category::ADMINISTRATIVE, Purpose::VENUE_REPRESENTATION],
-            Kind::VENUE_BOOKING => [Category::ADMINISTRATIVE, Purpose::RENTAL_REQUEST],
-            Kind::EVENT => [Category::USER, Purpose::EVENT_PARTICIPATION],
-            Kind::TEAM, Kind::SECTION => [Category::USER, Purpose::GROUP_MEMBERSHIP],
-            Kind::PERSONAL => [Category::USER, Purpose::PERSONAL_CONNECTION],
+        [$expectedCategory, $expectedPurposes] = match ($kind) {
+            Kind::VENUE => [Category::ADMINISTRATIVE, [Purpose::VENUE_REPRESENTATION]],
+            Kind::VENUE_BOOKING => [Category::ADMINISTRATIVE, [Purpose::RENTAL_REQUEST]],
+            Kind::EVENT => [Category::USER, [Purpose::EVENT_PARTICIPATION, Purpose::EVENT_ATTENDANCE]],
+            Kind::TEAM, Kind::SECTION => [Category::USER, [Purpose::GROUP_MEMBERSHIP]],
+            Kind::PERSONAL => [Category::USER, [Purpose::PERSONAL_CONNECTION]],
         };
-        if ($category !== $expectedCategory || $purpose !== $expectedPurpose) {
+        if ($category !== $expectedCategory || ! in_array($purpose, $expectedPurposes, true)) {
             throw new InvalidArgumentException('Invalid invitation category/context/purpose combination.');
         }
     }

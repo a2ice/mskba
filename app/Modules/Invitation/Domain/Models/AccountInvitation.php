@@ -91,6 +91,10 @@ class AccountInvitation extends Model
                 && $this->contact_type === null && $this->contact_value === null
                 ? InvitationRecipient::openLink()
                 : throw new InvalidArgumentException('Malformed open-link recipient.'),
+            InvitationRecipientModeEnum::SINGLE_USE_LINK => $this->recipient_user_id === null
+                && $this->contact_type === null && $this->contact_value === null
+                ? InvitationRecipient::singleUseLink()
+                : throw new InvalidArgumentException('Malformed single-use link recipient.'),
         };
 
         return new InvitationDescriptor(
@@ -102,6 +106,19 @@ class AccountInvitation extends Model
             ),
             $recipient,
         );
+    }
+
+    public function isEventAttendance(): bool
+    {
+        return $this->category === InvitationCategoryEnum::USER->value
+            && $this->scope_type === InvitationContextKindEnum::EVENT->value
+            && $this->purpose === InvitationPurposeEnum::EVENT_ATTENDANCE->value
+            && (int) $this->scope_id > 0
+            && $this->role === null
+            && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null
+            && (($this->recipient_mode === InvitationRecipientModeEnum::CANONICAL_USER->value && $this->recipient_user_id !== null)
+                || ($this->recipient_mode === InvitationRecipientModeEnum::SINGLE_USE_LINK->value && $this->recipient_user_id === null));
     }
 
     public function grantedMembership(): BelongsTo

@@ -54,6 +54,25 @@ final class InvitationDescriptorTest extends TestCase
         new InvitationContext(Category::USER, Kind::VENUE, 7, Purpose::VENUE_REPRESENTATION);
     }
 
+    public function test_individual_attendance_descriptor_is_distinct_from_future_participation(): void
+    {
+        $context = new InvitationContext(Category::USER, Kind::EVENT, 7, Purpose::EVENT_ATTENDANCE);
+        $descriptor = new InvitationDescriptor($context, InvitationRecipient::singleUseLink());
+        $this->assertSame(Mode::SINGLE_USE_LINK, $descriptor->recipient->mode);
+        $this->assertNull($descriptor->recipient->userId);
+        $this->assertNull($descriptor->recipient->contactValue);
+        $this->assertSame(Mode::CANONICAL_USER, (new InvitationDescriptor($context, InvitationRecipient::user(5)))->recipient->mode);
+        $this->expectException(InvalidArgumentException::class);
+        new InvitationDescriptor($context, InvitationRecipient::openLink());
+    }
+
+    public function test_single_use_attendance_link_cannot_enter_ordinary_participation(): void
+    {
+        $context = new InvitationContext(Category::USER, Kind::EVENT, 7, Purpose::EVENT_PARTICIPATION);
+        $this->expectException(InvalidArgumentException::class);
+        new InvitationDescriptor($context, InvitationRecipient::singleUseLink());
+    }
+
     public function test_admin_open_link_is_rejected(): void
     {
         $context = new InvitationContext(Category::ADMINISTRATIVE, Kind::VENUE_BOOKING, 7, Purpose::RENTAL_REQUEST);
