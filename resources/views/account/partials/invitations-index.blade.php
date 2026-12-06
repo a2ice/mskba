@@ -61,7 +61,7 @@
             <button type="submit" class="account-contracts-workspace__primary">Найти</button>
             <a class="account-contracts-workspace__reset" href="{{ route('account.invitations', ['direction' => $direction]) }}">Сбросить</a>
         </form>
-        <p class="account-contracts-workspace__count" role="status">Найдено приглашений: {{ $records->total() }}</p>
+        <p class="account-contracts-workspace__count" role="status">Найдено приглашений: {{ $records->total() + $groupRecords->total() }}</p>
         <div class="account-contracts-workspace__cards">
             @forelse($records as $record)
                 <article class="account-contracts-workspace__card">
@@ -76,9 +76,33 @@
                     <a class="account-contracts-workspace__text-link" href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
                 </article>
             @empty
-                <p>Приглашений пока нет.</p>
+                @if($groupRecords->total() === 0)<p>Приглашений пока нет.</p>@endif
             @endforelse
         </div>
         {{ $records->links() }}
+        @if($groupRecords->total() > 0)
+            <h2>Приглашения в команды и секции</h2>
+            <div class="account-contracts-workspace__cards">
+                @foreach($groupRecords as $membership)
+                    @php($expired = $membership->contract->expires_at?->isPast() ?? false)
+                    <article class="account-contracts-workspace__card">
+                        <div class="account-contracts-workspace__card-head">
+                            <div>
+                                <p class="account-contracts-workspace__eyebrow">{{ $membership->scope_type->label() }}</p>
+                                <h2>{{ $membership->contract->name }}</h2>
+                            </div>
+                            <span class="account-contracts-workspace__status">{{ $expired ? 'Просрочено' : 'Ожидает подтверждения' }}</span>
+                        </div>
+                        @if($membership->contract->expires_at)<p>Срок: {{ $membership->contract->expires_at->format('d.m.Y H:i') }}</p>@endif
+                        @if($direction === 'incoming')
+                            <a class="account-contracts-workspace__text-link" href="{{ route('account.contracts.show', $membership->contract_id) }}">Рассмотреть условия контракта</a>
+                        @else
+                            <a class="account-contracts-workspace__text-link" href="{{ route('account.contracts.manage', $membership->id) }}">Управление контрактом</a>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+            {{ $groupRecords->links() }}
+        @endif
     @endif
 </div>

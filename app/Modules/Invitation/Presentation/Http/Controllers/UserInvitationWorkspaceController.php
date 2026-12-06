@@ -8,6 +8,7 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventAttendanceInvitationService;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
 use App\Modules\Invitation\Application\Services\InvitationLifecycle;
+use App\Modules\Invitation\Application\Services\GroupInvitationWorkspace;
 use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Presentation\Theming\ThemeResolver;
@@ -29,12 +30,13 @@ final class UserInvitationWorkspaceController
         private readonly EventParticipationInvitationService $participation,
         private readonly EventAttendanceInvitationService $attendance,
         private readonly InvitationLifecycle $lifecycle,
+        private readonly GroupInvitationWorkspace $groups,
     ) {}
 
     public function index(Request $request): Response
     {
         $user = $this->user($request);
-        $types = $this->types();
+        $types = $this->types() + $this->groups->types();
         $filters = $request->validate([
             'direction' => ['nullable', Rule::in(['incoming', 'outgoing'])],
             'type' => ['nullable', Rule::in(array_keys($types))],
@@ -50,16 +52,17 @@ final class UserInvitationWorkspaceController
         // Available context choices reflect both directions, not just the
         // currently selected tab or status filter.
         $visibleTypes = $this->visible($user)->distinct()->pluck('purpose')->all();
-        $types = array_intersect_key($types, array_flip($visibleTypes));
+        $types = array_intersect_key($types, array_flip($visibleTypes)) + $this->groups->visibleTypes($user);
         if (! empty($filters['type'])) {
             $query->where('purpose', $filters['type']);
         }
         $this->filterStatus($query, $filters['status'] ?? null);
         $records = $query->latest('id')->paginate(20)->withQueryString();
         $events = $this->publicEvents($records->getCollection()->pluck('scope_id')->all());
+        $groupRecords = $this->groups->page($user, $direction, $filters['type'] ?? null, $filters['status'] ?? null);
 
         return ThemeResolver::page('account.invitations', [
-            'records' => $records, 'types' => $types, 'events' => $events,
+            'records' => $records, 'groupRecords' => $groupRecords, 'types' => $types, 'events' => $events,
             'direction' => $direction, 'filters' => $filters, 'selected' => null,
             'statuses' => InvitationDecisionStatusEnum::cases(),
         ])->withHeaders(self::HEADERS);
@@ -137,7 +140,7 @@ final class UserInvitationWorkspaceController
 
     private function user(Request $request): User
     {
-        abort_unless($this->types() !== [], 404);
+        abort_unless($this->types() !== [] || $this->groups->types() !== [], 404);
         $user = $request->user()?->canonical();
         abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized(), 403);
 
