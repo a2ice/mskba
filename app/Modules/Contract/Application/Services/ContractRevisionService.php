@@ -123,7 +123,9 @@ final class ContractRevisionService
             || $desired['role'] !== $before['role'];
         $materialVerifiedChange = $contract->verification_requirement === 'required'
             && ($desired['name'] !== $before['name'] || $desired['notes'] !== $before['notes']);
-        $needsConsent = $isActive && $hasExistingGrant && ($expansion || $materialVerifiedChange);
+        $needsConsent = $isActive && $hasExistingGrant
+            && ! in_array($member->access_level, ['owner', 'primary_manager', 'owner_candidate'], true)
+            && ($expansion || $materialVerifiedChange);
 
         if ($needsConsent) {
             // Restriction wins even in a mixed edit; do not allow declining a
@@ -196,6 +198,7 @@ final class ContractRevisionService
                     && CarbonImmutable::parse($desired['expires_at'])->lessThanOrEqualTo(now()), 410);
                 // No specialized owner/agent transfer through this endpoint.
                 abort_if(in_array($member->access_level, ['owner', 'primary_manager', 'owner_candidate'], true), 403);
+                $this->assertValidProposedRole($contract, $desired);
                 $this->apply($contract, $desired);
                 if ($contract->verification_requirement === 'required') {
                     // Previous approval is not evidence for the amended terms.
@@ -237,6 +240,36 @@ final class ContractRevisionService
             default => false,
         };
         abort_unless($allowed, 403);
+    }
+
+    private function assertValidProposedRole(Contract $contract, array $desired): void
+    {
+        $member = $contract->membership;
+        if (! in_array($member->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)) {
+            return;
+        }
+        $role = \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::tryFrom($desired['role']);
+        if ($role === null) {
+            // Generic delegated responsible contracts use their own catalogue.
+            abort_unless($desired['role'] === $member->access_level
+                && array_diff($desired['permissions'], app(EntityContractManager::class)->allPermissions($member->scope_type)) === [], 409);
+
+            return;
+        }
+        $allowed = collect($role->allowedPermissions())
+            ->reject(fn ($permission) => $member->scope_type === Scope::VENUE_COURT && $permission === VenuePermissionEnum::EDIT_BANNER)
+            ->map(fn ($permission) => $permission->value)->all();
+        abort_unless($role !== \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER
+            && array_diff($desired['permissions'], $allowed) === [], 409);
+        if ($desired['role'] !== $member->access_level) {
+            abort_if(ContractMembership::query()->where('scope_type', $member->scope_type->value)
+                ->where('scope_id', $member->scope_id)->where('id', '!=', $member->id)
+                ->where('access_level', $desired['role'])
+                ->whereIn('user_id', User::query()->findOrFail($member->user_id)->canonical()->identityIds())
+                ->whereHas('contract', fn ($query) => $query->where('status', 'active')
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now())))
+                ->exists(), 409);
+        }
     }
 
     private function ensureBaseline(Contract $contract, array $before): void

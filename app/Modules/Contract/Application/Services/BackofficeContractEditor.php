@@ -10,10 +10,6 @@ use App\Modules\SportsSection\Domain\Models\SportsSection;
 use App\Modules\Identity\Application\Services\BackofficePermissionManager;
 use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum as Permission;
 use App\Modules\Identity\Domain\Models\User;
-use App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum;
-use App\Modules\Notification\Application\DTO\CreateUserNotificationDTO;
-use App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler;
-use App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -148,8 +144,24 @@ final class BackofficeContractEditor
         return in_array($contract->membership?->access_level, ['owner', 'primary_manager'], true);
     }
 
+    private function venueRole(Contract $contract): ?\App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum
+    {
+        $member = $contract->membership;
+        if ($member === null || ! in_array($member->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)
+            || $contract->comment === \App\Modules\Venue\Domain\Models\VenueAgentAgreement::CONTRACT_MARKER) {
+            return null;
+        }
+        $role = \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::tryFrom($member->access_level);
+
+        return $role !== null && $role !== \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER
+            ? $role : null;
+    }
+
     public function mayEditRights(Contract $contract): bool
     {
+        if ($this->venueRole($contract) !== null) {
+            return true;
+        }
         $member = $contract->membership;
         return $member !== null
             && ($member->access_level === 'responsible'
@@ -163,6 +175,15 @@ final class BackofficeContractEditor
     {
         $member = $contract->membership;
         if ($member === null) return [];
+
+        $role = $this->venueRole($contract);
+        if ($role !== null) {
+            return collect($role->allowedPermissions())
+                ->reject(fn ($permission) => $member->scope_type === Scope::VENUE_COURT
+                    && $permission === \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::EDIT_BANNER)
+                ->mapWithKeys(fn ($permission): array => [$permission->value => $permission->label()])
+                ->all();
+        }
 
         return $this->scopePermissionOptions($member->scope_type);
     }
@@ -202,8 +223,8 @@ final class BackofficeContractEditor
         ])->validate();
 
         return DB::transaction(function () use ($record, $data): Contract {
-            $contract = Contract::query()->with(['membership', 'permissions'])
-                ->whereKey($record->id)->lockForUpdate()->firstOrFail();
+            $revisions = app(ContractRevisionService::class);
+            $contract = $revisions->lockContract((int) $record->id);
             if ($contract->comment === \App\Modules\Venue\Domain\Models\VenueAgentAgreement::CONTRACT_MARKER) {
                 throw ValidationException::withMessages(['status' => 'Агентский договор изменяется в профильном разделе площадки.']);
             }
@@ -243,8 +264,8 @@ final class BackofficeContractEditor
 
             if ($this->mayEditRights($contract) && array_key_exists('permissions', $data)) {
                 $allowed = array_keys($this->permissionOptions($contract));
-                if ($data['permissions'] === [] || array_diff($data['permissions'], $allowed) !== []
-                    || count($data['permissions']) === count($allowed)) {
+                if (array_diff($data['permissions'], $allowed) !== []
+                    || ($this->venueRole($contract) === null && count($data['permissions']) === count($allowed))) {
                     throw ValidationException::withMessages(['permissions' => 'Укажите допустимый набор полномочий ниже уровня владельца.']);
                 }
             }
@@ -267,76 +288,19 @@ final class BackofficeContractEditor
                 throw ValidationException::withMessages(['expires_at' => 'Окончание должно быть позже начала контракта.']);
             }
 
-            $isPublicDelegation = $contract->comment === EntityContractManager::COMMENT_MARKER
-                && $contract->membership !== null && ! $this->isOwnerContract($contract);
-            $oldExpiry = $contract->expires_at;
-            $newExpiry = $expiresAt === null ? null : \Carbon\CarbonImmutable::parse($expiresAt);
-            $renewal = $isPublicDelegation && $oldExpiry !== null
-                && ($newExpiry === null || $newExpiry->greaterThan($oldExpiry));
-
-            $contract->update([
-                'name' => trim($data['name']),
-                'notes' => ($data['notes'] ?? '') === '' ? null : trim($data['notes']),
-                'status' => $data['status'],
-                'expires_at' => $expiresAt,
-            ]);
-
-            $newRights = [];
+            $requested = $before['permissions'];
             if ($this->mayEditRights($contract) && array_key_exists('permissions', $data)
                 && $data['status'] === ContractStatusEnum::ACTIVE->value) {
                 $requested = array_values(array_unique($data['permissions']));
-                $newRights = array_diff($requested, $before['permissions']);
-                $contract->permissions()->delete();
-                $contract->permissions()->createMany(array_map(
-                    static fn (string $p): array => ['permission' => $p], $requested,
-                ));
             }
 
-            if ($data['status'] === ContractStatusEnum::ACTIVE->value
-                && ($newRights !== [] || $renewal)
-                && $contract->membership?->invitation_status === TeamInvitationStatusEnum::ACCEPTED) {
-                // An extended term or widened rights must be accepted again.
-                $contract->membership->update(['invitation_status' => TeamInvitationStatusEnum::PENDING]);
-                $recipientId = (int) $contract->membership->user_id;
-                DB::afterCommit(static function () use ($recipientId): void {
-                    app(CreateUserNotificationHandler::class)->handle(new CreateUserNotificationDTO(
-                        userId: $recipientId,
-                        type: UserNotificationTypeEnum::REMINDER,
-                        title: 'Изменены условия контракта',
-                        body: 'Для новых условий требуется ваше подтверждение.',
-                        actionUrl: route('account.contracts'),
-                        actionText: 'Рассмотреть',
-                    ));
-                });
-            }
-
-            if ($data['status'] === ContractStatusEnum::INACTIVE->value && $contract->membership !== null
-                && $contract->membership->invitation_status !== TeamInvitationStatusEnum::REVOKED) {
-                $contract->membership->update(['invitation_status' => TeamInvitationStatusEnum::REVOKED]);
-            }
-
-            if ($contract->membership?->scope_type === Scope::EVENT) {
-                app(EventContractResponsibilityService::class)->syncParticipant($contract->membership->refresh());
-            }
-
-            $after = [
-                'name' => $contract->name,
-                'notes' => $contract->notes,
-                'status' => $contract->status->value,
-                'expires_at' => $contract->expires_at?->toIso8601String(),
-                'permissions' => $contract->permissions()->pluck('permission')->sort()->values()->all(),
-            ];
-
-            DB::table('contract_change_logs')->insert([
-                'contract_id' => $contract->id,
-                'changed_by_user_id' => auth('web')->user()?->canonical()->id,
-                'action' => $data['status'] === ContractStatusEnum::INACTIVE->value
-                    && $before['status'] === ContractStatusEnum::ACTIVE->value ? 'revoked' : 'updated',
-                'reason' => trim($data['change_reason']),
-                'before' => json_encode($before, JSON_UNESCAPED_UNICODE),
-                'after' => json_encode($after, JSON_UNESCAPED_UNICODE),
-                'created_at' => now(),
-            ]);
+            $revisions->change($contract, [
+                'name' => trim($data['name']),
+                'notes' => ($data['notes'] ?? '') === '' ? null : trim($data['notes']),
+                'status' => $data['status'],
+                'expires_at' => $expiresAt === null ? null : \Carbon\CarbonImmutable::parse($expiresAt)->toIso8601String(),
+                'permissions' => $requested,
+            ], auth('web')->user()->canonical(), trim($data['change_reason']));
 
             return $contract->refresh();
         });
