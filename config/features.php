@@ -16,6 +16,10 @@ return [
             ['localhost', '127.0.0.1', 'dev.mskba.ru'], true,
         )),
     ],
+    // Enable only after the combined invitations/security/financial regression gate.
+    'invitations' => [
+        'event_attendance' => (bool) env('FEATURE_EVENT_ATTENDANCE_INVITATIONS', false),
+    ],
     'sports_sections' => [
         'enabled' => (bool) env('FEATURE_SPORTS_SECTIONS', true),
     ],

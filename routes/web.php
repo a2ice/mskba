@@ -1671,6 +1671,18 @@ Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentat
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
 
+// Individual attendance links use the same token-free session/intent boundary.
+Route::get('/attendance-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'show'])
+    ->middleware('throttle:60,1')->name('attendance-invitations.continue');
+Route::get('/attendance-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'entry'])
+    ->middleware('throttle:60,1')->where('token', '[a-f0-9]{64}')->name('attendance-invitations.show');
+Route::post('/attendance-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'begin'])
+    ->middleware('throttle:10,1')->name('attendance-invitations.begin');
+Route::post('/attendance-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'confirmation'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.confirmation');
+Route::post('/attendance-invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'accept'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.accept');
+
 Route::post('/backoffice/portal-contacts/save', \App\Http\Controllers\Backoffice\PortalContactSettingsController::class)
     ->middleware(['auth:web', 'throttle:10,1'])->name('backoffice.portal-contacts.save');
 

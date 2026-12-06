@@ -61,7 +61,7 @@ final class InvitationIntentSession
             ? AccountInvitation::query()->where('token_hash', hash('sha256', $token))->first()
             : null;
 
-        if ($invitation === null || ! $invitation->isVenueAdministration()
+        if ($invitation === null || (! $invitation->isVenueAdministration() && ! $invitation->isEventAttendance())
             || ($marker['revision'] ?? null) !== $this->formKey($invitation)
             || ($marker['user_id'] ?? null) !== $user->id
             || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
@@ -70,6 +70,20 @@ final class InvitationIntentSession
             $request->session()->forget(self::CONFIRMATION);
 
             return null;
+        }
+
+        if ($invitation->isEventAttendance()) {
+            $ready = config('features.invitations.event_attendance')
+                && $invitation->canManageLink() && $user->isConfirmed()
+                && $this->current($request, $invitation) === 'accept'
+                && ($invitation->recipient_user_id === null
+                    || $user->isSameIdentity((int) $invitation->recipient_user_id));
+            if (! $ready) {
+                return null;
+            }
+            $request->session()->forget(self::CONFIRMATION);
+
+            return route('attendance-invitations.continue');
         }
 
         $manager = app(AccountInvitationManager::class);
