@@ -1170,13 +1170,15 @@ final class VenueBookingLifecycleTest extends TestCase
 
         [$thirdApplicant, $thirdActor] = $this->userAndActor();
         $rental = $this->request($venue, $owner, $thirdApplicant, $thirdActor, false, '2026-08-26 18:00:00');
+        // Mirror the legacy event writer: normalize venue-local instants before SQL binding.
+        $databaseTimezone = \Illuminate\Support\Facades\DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
         $event = Event::factory()->create([
             'venue_id' => $venue->id,
             'organizer_actor_id' => $ownerActor->id,
-            'starts_at' => CarbonImmutable::parse('2026-08-26 18:00:00', 'Europe/Moscow'),
-            'ends_at' => CarbonImmutable::parse('2026-08-26 19:00:00', 'Europe/Moscow'),
+            'starts_at' => CarbonImmutable::parse('2026-08-26 18:00:00', 'Europe/Moscow')->setTimezone($databaseTimezone),
+            'ends_at' => CarbonImmutable::parse('2026-08-26 19:00:00', 'Europe/Moscow')->setTimezone($databaseTimezone),
         ]);
-        LegacyVenueBooking::query()->create([
+        $legacy = LegacyVenueBooking::query()->create([
             'venue_id' => $venue->id,
             'event_id' => $event->id,
             'created_by_actor_id' => $ownerActor->id,
@@ -1186,7 +1188,14 @@ final class VenueBookingLifecycleTest extends TestCase
             'ends_at' => $event->ends_at,
         ]);
 
+        $legacy->refresh();
+        $rental->refresh();
+        $this->assertTrue($rental->starts_at->equalTo($legacy->starts_at));
+        $this->assertTrue($rental->ends_at->equalTo($legacy->ends_at));
+        $this->assertSame($rental->venue_court_id, $legacy->venue_court_id);
         $this->expectConflict(fn () => app(AcceptVenueBookingHandler::class)->handle($rental->id, $ownerActor));
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $rental->fresh()->status);
+        $this->assertSame(VenueBookingStatusEnum::PENDING, $legacy->fresh()->status);
     }
 
     public function test_half_is_revalidated_when_hold_is_acquired(): void

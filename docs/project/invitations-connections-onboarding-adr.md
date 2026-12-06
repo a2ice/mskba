@@ -232,3 +232,7 @@ Compared final branch d184b1d with DEV: 33 commits ahead, 0 behind, 86 changed f
 ### Windows isolated regression checkpoint
 
 RDC Dmitanium restored; isolated shallow clone e5afbc3, no production/dev env or database. PHP 8.4.1, Composer lock platform OK, 164 packages installed, PHP lint 70/70. PHPUnit 12.5.27 with SQLite :memory: tests/Unit/Invitation and tests/Feature/Invitation passed 97 tests / 882 assertions, exit 0. Expanded cross-domain run stopped at test 17 with fixture TypeError: nullable username supplied as anonymization confirmation; handler explicitly supports ID fallback. Fixed test only, no weakening of handler. Expanded run must be repeated. PostgreSQL/full CI not yet verified.
+
+### Regression checkpoint — legacy pending occupancy fixture
+
+Expanded SQLite run on 52f3788: 92/93 passed, 802 assertions, sole failing existing test test_same_half_and_legacy_pending_block_hold (same original test on DEV). Isolated reproduction established actual persisted rental instant 2026-08-26T15:00:00+00:00 vs legacy fixture 2026-08-26T18:00:00+00:00, i.e. no overlap. Native CreateEventHandler normalizes local instants to database timezone before writing; direct Event factory did not. Corrected fixture to match native writer and assert persisted interval equality, same court, conflict, and unchanged REQUESTED/PENDING states. Isolated corrected test GREEN 1 test / 7 assertions. No conflict service or production data change. Repeat combined 190-test target and PostgreSQL/concurrency before final PR.
