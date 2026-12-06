@@ -110,18 +110,45 @@ final class AccountVenueEditorTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_superadmin_without_contract_does_not_gain_account_editor_rights(): void
+    public function test_superadmin_can_use_global_editor_but_has_no_contextual_contract(): void
     {
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $superadmin = User::factory()->create([
             'status' => UserStatusEnum::CONFIRMED,
             'system_role' => UserSystemRoleEnum::SUPERADMIN,
         ]);
-        $this->actingAs($superadmin)->get(route('account.venues.edit', $venue->routeIdentifier()))
-            ->assertForbidden();
-        $this->put(route('account.venues.update', $venue->routeIdentifier()), [
-            'name' => 'Запрещено', 'type' => $venue->type->value,
-        ])->assertForbidden();
+        $this->actingAs($superadmin)->get(route('account.venues.edit', $venue->routeIdentifier()))->assertOk();
+        $this->assertFalse(app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)
+            ->allows($superadmin, $venue, VenuePermissionEnum::EDIT));
+    }
+
+    public function test_independent_global_editor_permissions_do_not_grant_contextual_access(): void
+    {
+        $super = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN]);
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER]);
+        $venues = Venue::factory()->count(2)->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $manager = app(\App\Modules\Identity\Application\Services\GlobalOperationalPermissionManager::class);
+        $manager->sync($super, $user, [], ['venue.edit.banner'], true);
+        $this->actingAs($user);
+        foreach ($venues as $venue) {
+            $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']))->assertOk();
+            $this->get(route('account.venues.edit', $venue->routeIdentifier()))->assertForbidden();
+            $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'schedule']))->assertForbidden();
+            $this->assertFalse(app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)
+                ->allows($user, $venue, VenuePermissionEnum::EDIT_BANNER));
+        }
+        $manager->sync($super, $user, [], ['venue.edit'], true);
+        foreach ($venues as $venue) {
+            $this->get(route('account.venues.edit', $venue->routeIdentifier()))->assertOk();
+            $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']))->assertForbidden();
+            $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'schedule']))->assertForbidden();
+            $this->put(route('account.venues.update', $venue->routeIdentifier()), [
+                'editor_tab' => 'general', 'name' => 'Обновление редактора', 'type' => $venue->type->value,
+            ])->assertRedirect();
+            $this->assertSame('Обновление редактора', $venue->fresh()->draftRevision?->payload['details']['name']);
+        }
+        $manager->sync($super, $user, [], [], true);
+        $this->get(route('account.venues.edit', $venues->first()->routeIdentifier()))->assertForbidden();
     }
 
     public function test_inactive_or_view_only_contract_does_not_enable_editor(): void

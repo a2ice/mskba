@@ -156,6 +156,7 @@ final class BackofficeContractManagementTest extends TestCase
         $manager->respond($membership, $recipient, true);
         $this->assertTrue($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
 
+        $oldExpiry = $membership->contract->expires_at->timestamp;
         $this->office($admin);
         app(BackofficeContractEditor::class)->update($membership->contract, [
             'name' => 'Временный редактор',
@@ -165,10 +166,73 @@ final class BackofficeContractManagementTest extends TestCase
             'change_reason' => 'Продление периода сотрудничества',
         ]);
 
-        $this->assertSame('pending', $membership->fresh()->invitation_status->value);
-        $this->assertFalse($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
-        $manager->respond($membership->fresh(), $recipient, true);
+        $contract = $membership->contract->fresh();
+        $this->assertSame('accepted', $membership->fresh()->invitation_status->value);
+        $this->assertSame($oldExpiry, $contract->expires_at->timestamp);
         $this->assertTrue($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
+        $proposal = $contract->pendingRevision;
+        $this->assertNotNull($proposal);
+        app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)
+            ->respond($contract->id, $proposal->id, $recipient, true);
+        $this->assertSame('accepted', $proposal->fresh()->state);
+        $this->assertGreaterThan($oldExpiry, $contract->fresh()->expires_at->timestamp);
+        $this->assertTrue($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
+    }
+
+    public function test_venue_banner_expansion_preserves_grant_and_requires_exact_revision(): void
+    {
+        $admin = $this->user(UserSystemRoleEnum::SUPERADMIN);
+        $recipient = $this->user();
+        $outsider = $this->user();
+        $venue = \App\Modules\Venue\Domain\Models\Venue::factory()->create();
+        $this->office($admin);
+        $editor = app(BackofficeContractEditor::class);
+        $contract = $editor->create([
+            'scope_type' => Scope::VENUE->value, 'scope_id' => $venue->id,
+            'user_id' => $recipient->id, 'name' => 'Редактор площадки',
+            'permissions' => ['edit'], 'change_reason' => 'Первичное назначение редактора',
+        ]);
+        app(EntityContractManager::class)->respond($contract->membership, $recipient, true);
+        $access = app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class);
+        $details = \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::EDIT;
+        $banner = \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::EDIT_BANNER;
+        $input = ['name' => $contract->name, 'status' => 'active', 'permissions' => [$details->value, $banner->value],
+            'change_reason' => 'Дополнительная работа с баннером'];
+        $editor->update($contract, $input);
+        $proposal = $contract->fresh()->pendingRevision;
+        $this->assertSame(2, $proposal->version);
+        $this->assertTrue($access->allows($recipient, $venue, $details));
+        $this->assertFalse($access->allows($recipient, $venue, $banner));
+        $url = route('account.contracts.revisions.respond', ['contract' => $contract->id, 'revision' => $proposal->id]);
+        $this->actingAs($outsider)->post($url, ['decision' => 'accept'])->assertForbidden();
+        $this->actingAs($recipient)->post($url, ['decision' => 'decline'])->assertRedirect();
+        $this->assertSame('declined', $proposal->fresh()->state);
+        $this->assertTrue($access->allows($recipient, $venue, $details));
+        $this->assertFalse($access->allows($recipient, $venue, $banner));
+
+        $this->office($admin);
+        $editor->update($contract, $input);
+        $second = $contract->fresh()->pendingRevision;
+        $this->assertGreaterThan($proposal->version, $second->version);
+        $this->actingAs($recipient)->post(route('account.contracts.revisions.respond', [
+            'contract' => $contract->id, 'revision' => $second->id,
+        ]), ['decision' => 'accept'])->assertRedirect();
+        $this->assertTrue($access->allows($recipient, $venue, $details));
+        $this->assertTrue($access->allows($recipient, $venue, $banner));
+
+        $this->office($admin);
+        $editor->update($contract, array_replace($input, ['permissions' => [$details->value]]));
+        $this->assertFalse($access->allows($recipient, $venue, $banner));
+        $this->assertTrue($access->allows($recipient, $venue, $details));
+        $editor->update($contract, $input);
+        $third = $contract->fresh()->pendingRevision;
+        $editor->update($contract, array_replace($input, ['permissions' => []]));
+        $this->assertSame('superseded', $third->fresh()->state);
+        $this->actingAs($recipient)->post(route('account.contracts.revisions.respond', [
+            'contract' => $contract->id, 'revision' => $third->id,
+        ]), ['decision' => 'accept'])->assertStatus(409);
+        $this->assertFalse($access->allows($recipient, $venue, $details));
+        $this->assertFalse($access->allows($recipient, $venue, $banner));
     }
 
     public function test_delegation_cannot_outlive_the_permissions_of_the_issuer(): void
