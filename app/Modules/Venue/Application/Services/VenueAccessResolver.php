@@ -21,9 +21,13 @@ final class VenueAccessResolver
         if (! $venue->is_published) {
             // A hidden venue can still be previewed by an administrator or
             // authorized manager, never by an ordinary public viewer.
-            return $this->canManage($user, $venue, $actor);
+            return $this->canManage($user, $venue, $actor)
+                || app(VenueGlobalEditorialAccess::class)->details($user, $venue)
+                || app(VenueGlobalEditorialAccess::class)->banner($user, $venue);
         }
-        if ($venue->status->isPubliclyVisible() || $this->isSuperadmin($user)) {
+        if ($venue->status->isPubliclyVisible() || $this->isSuperadmin($user)
+            || app(VenueGlobalEditorialAccess::class)->details($user, $venue)
+            || app(VenueGlobalEditorialAccess::class)->banner($user, $venue)) {
             return true;
         }
 
@@ -41,7 +45,14 @@ final class VenueAccessResolver
             return false;
         }
 
-        return $this->canManage($user, $venue, $actor);
+        return $this->canManage($user, $venue, $actor)
+            || app(VenueGlobalEditorialAccess::class)->details($user, $venue);
+    }
+
+    // Global editorial rights must not expand the old commercial conditions path.
+    public function canEditConditions(?User $user, Venue $venue, ?Actor $actor = null): bool
+    {
+        return $venue->allowsDetailsEditing() && $this->canManage($user, $venue, $actor);
     }
 
     public function canManage(?User $user, Venue $venue, ?Actor $actor = null): bool

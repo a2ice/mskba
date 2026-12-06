@@ -56,6 +56,16 @@ class Contract extends Model
         return $this->hasMany(ContractPermission::class);
     }
 
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(ContractRevision::class);
+    }
+
+    public function pendingRevision(): HasOne
+    {
+        return $this->hasOne(ContractRevision::class)->where('state', 'pending')->latestOfMany('version');
+    }
+
     public function assignedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_by');

@@ -77,6 +77,7 @@
             </li>
         </ul>
 
+        @include('account.partials.contract-revision')
         <div class="d-flex gap-2">
             <a href="{{ route('account.contracts') }}" class="btn btn-outline-secondary">К списку</a>
         </div>

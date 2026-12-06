@@ -83,6 +83,8 @@ final class VenueBannerDraftManager
 
     private function draft(Venue $venue, Request $request): VenueRevision
     {
+        abort_unless(app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)
+            ->capabilities($request->user(), $venue)['banner'], 403);
         $actor = $this->actors->resolveForRequest($request);
         $revision = $this->revisions->getOrCreateDraft($venue, $actor);
         $this->revisions->assertCurrent($revision);

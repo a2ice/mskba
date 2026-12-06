@@ -37,7 +37,10 @@ final class SubmitModerationRequestHandler
                 throw new VenueNotFoundException;
             }
 
-            $venue = $venues->first(fn (Venue $venue): bool => $this->access->canEdit($user, $venue, $actor));
+            $venue = $venues->first(fn (Venue $venue): bool => $this->access->canEdit($user, $venue, $actor)
+                || ($venue->status === VenueStatusEnum::CONFIRMED
+                    && app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)->capabilities($user, $venue)['banner']
+                    && $this->revisions->isBannerOnlyDraft($venue)));
 
             if ($venue === null) {
                 throw new VenueAccessDeniedException;

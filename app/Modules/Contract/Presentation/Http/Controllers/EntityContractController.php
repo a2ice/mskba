@@ -4,6 +4,8 @@ namespace App\Modules\Contract\Presentation\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Contract\Application\Services\EntityContractManager;
+use App\Modules\Contract\Application\Services\ContractRevisionService;
+use App\Modules\Contract\Domain\Models\Contract;
 use App\Modules\Contract\Application\Services\ContractTemplateService;
 use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum as Scope;
 use App\Modules\Event\Application\Services\EventContractResponsibilityService;
@@ -126,6 +128,16 @@ final class EntityContractController extends Controller
         $contracts->respond($membership, $request->user(), $data['decision'] === 'accept');
         return redirect()->route('account.contracts')->with('status', $data['decision'] === 'accept'
             ? 'Контракт принят.' : 'Приглашение отклонено.');
+    }
+
+    public function respondRevision(Request $request, Contract $contract, int $revision, ContractRevisionService $revisions): RedirectResponse
+    {
+        $data = $request->validate(['decision' => ['required', 'in:accept,decline']]);
+        $accept = $data['decision'] === 'accept';
+        $revisions->respond((int) $contract->id, $revision, $request->user(), $accept);
+
+        return redirect()->route('account.contracts.show', $contract->id)->with('status', $accept
+            ? 'Новая редакция принята.' : 'Новая редакция отклонена. Действующие условия сохранены.');
     }
 
     public function revoke(

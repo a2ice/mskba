@@ -102,7 +102,7 @@ final class ShowVenueHandler
 
         if (! $backofficePreview) {
             $venues = $venues->reject(fn (Venue $venue): bool => ! $venue->is_published
-                && ! $this->access->canManage($user, $venue, $actor));
+                && ! $this->access->canView($user, $venue, $actor));
         }
 
         if ($venues->isEmpty()) {

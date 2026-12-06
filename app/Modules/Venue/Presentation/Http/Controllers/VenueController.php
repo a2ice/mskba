@@ -689,19 +689,20 @@ class VenueController extends Controller
         if ($isApp) {
             $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
             $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
-            abort_unless(in_array(true, $editor, true), 403);
             $tab = (string) $request->query('tab', 'general');
+            $pendingBanner = $tab === 'banner' && app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue);
+            abort_unless(in_array(true, $editor, true) || $pendingBanner, 403);
             abort_unless(in_array($tab, [
                 'general', 'address', 'facilities', 'courts', 'schedule',
                 'photos', 'banner', 'contracts', 'rental',
             ], true), 404);
             $tabPermission = $tab === 'rental' ? ($editor['rental'] || $editor['offers'] || $editor['memberships'] || $editor['special_terms'])
                 : $editor[$tab];
-            abort_unless($tabPermission, 403);
+            abort_unless($tabPermission || $pendingBanner, 403);
         } elseif ($request->query('tab') === 'banner') {
             $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
             $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
-            abort_unless($editor['banner'], 403);
+            abort_unless($editor['banner'] || app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue), 403);
             $tab = 'banner';
         } else {
             try {
@@ -867,13 +868,17 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
     ): RedirectResponse|JsonResponse {
         $isAccountEditor = app(ThemeResolver::class)->active() === 'mskba_app';
-        if ($isAccountEditor) {
+        $bannerTab = $request->input('editor_tab') === 'banner';
+        if ($isAccountEditor || $bannerTab) {
             $record = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
-            abort_unless(app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record)['general'], 403);
+            $capabilities = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record);
+            abort_unless($capabilities['general'] || ($bannerTab && $capabilities['banner']
+                && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($record)), 403);
         }
+        $isAccountEditor = $isAccountEditor || $bannerTab;
 
-        // The photos tab is inaccessible during pending moderation.
-        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities'], true)
+        // Photos become inaccessible during pending moderation; the banner tab remains read-only.
+        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities', 'banner'], true)
             ? (string) $request->input('editor_tab') : 'general';
         $returnRoute = $isAccountEditor
             ? ['alias' => $alias, 'tab' => $returnTab]

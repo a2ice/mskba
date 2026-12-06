@@ -79,6 +79,8 @@ enum VenueMembershipAccessLevelEnum: string
             self::OWNER => VenuePermissionEnum::cases(),
             self::MANAGER => [
                 ...$this->defaultPermissions(),
+                VenuePermissionEnum::EDIT,
+                VenuePermissionEnum::EDIT_BANNER,
                 VenuePermissionEnum::MANAGE_SPECIAL_TERMS,
                 VenuePermissionEnum::MANAGE_MEMBERSHIPS,
                 VenuePermissionEnum::MANAGE_GROUP_OFFERS,
@@ -91,9 +93,10 @@ enum VenueMembershipAccessLevelEnum: string
                 ...$this->defaultPermissions(),
                 VenuePermissionEnum::CONFIRM_PAYMENTS,
             ],
-            self::ADMIN => [...$this->defaultPermissions(), VenuePermissionEnum::MANAGE_SPECIAL_TERMS],
+            self::ADMIN => [...$this->defaultPermissions(), VenuePermissionEnum::EDIT_BANNER, VenuePermissionEnum::MANAGE_SPECIAL_TERMS],
             self::STAFF, self::AGENT => array_values(array_unique([
                 ...$this->defaultPermissions(),
+                ...($this === self::STAFF ? [VenuePermissionEnum::EDIT, VenuePermissionEnum::EDIT_BANNER] : []),
                 VenuePermissionEnum::MANAGE_SPECIAL_TERMS,
                 VenuePermissionEnum::VIEW_EVENT_INTERESTS,
                 VenuePermissionEnum::PROPOSE_EVENT_BOOKING,

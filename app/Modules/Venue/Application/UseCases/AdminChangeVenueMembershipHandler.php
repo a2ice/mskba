@@ -62,9 +62,11 @@ final class AdminChangeVenueMembershipHandler
             }
             $membership->load('contract.permissions');
             $before = $this->snapshot($membership);
-            app(ManageVenueMembershipHandler::class)->change($venue, $membership, $role, $actor, $permissions);
+            $previous = $membership->contract->pendingRevision?->id;
+            $changed = app(ManageVenueMembershipHandler::class)->change($venue, $membership, $role, $actor, $permissions, $reason);
+            $proposal = $changed->contract->pendingRevision;
             $after = $this->snapshot($membership->fresh()->load('contract.permissions'));
-            if ($before === $after) {
+            if ($before === $after && ($proposal === null || $proposal->id === $previous)) {
                 throw ValidationException::withMessages(['membership_id' => 'Роль и права остались без изменений.']);
             }
 
@@ -81,6 +83,7 @@ final class AdminChangeVenueMembershipHandler
                     'contract_id' => $membership->contract_id,
                     'venue_id' => $venue->id,
                     'court_id' => $court?->id,
+                    'proposed_revision_id' => $proposal?->id,
                 ],
             ]);
         });

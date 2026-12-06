@@ -44,7 +44,7 @@ final readonly class AccountContractsWorkspace
         $contracts = Contract::query()
             ->where('family', ContractFamilyEnum::MEMBERSHIP->value)
             ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $ids))
-            ->with(['membership', 'verification'])
+            ->with(['membership', 'verification', 'pendingRevision'])
             ->get();
         $claims = VenueOwnershipClaim::query()
             ->whereIn('applicant_user_id', $ids)
@@ -128,6 +128,7 @@ final readonly class AccountContractsWorkspace
                 'starts' => $contract?->starts_at?->format('d.m.Y'),
                 'expires' => $contract?->expires_at?->format('d.m.Y'),
                 'is_contract' => $contract !== null,
+                'pending_revision' => $contract?->pendingRevision?->version,
                 'comment' => $contract && $contract->comment !== EntityContractManager::COMMENT_MARKER
                     ? $contract->comment : $claim?->decision_reason,
                 'details_url' => $contract ? route('account.contracts.show', $contract->id)
@@ -175,7 +176,7 @@ final readonly class AccountContractsWorkspace
                     $query->where('scope_type', $filters['type']);
                 }
             })
-            ->with(['membership', 'permissions', 'assignedByUser', 'verification', 'evidenceDocuments'])
+            ->with(['membership', 'permissions', 'assignedByUser', 'verification', 'evidenceDocuments', 'pendingRevision'])
             ->orderByDesc('id');
 
         if (! empty($filters['status'])) {

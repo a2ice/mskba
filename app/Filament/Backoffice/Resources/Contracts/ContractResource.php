@@ -12,6 +12,7 @@ use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum as Scope;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
 use App\Modules\Contract\Domain\Models\Contract;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Placeholder;
@@ -129,10 +130,18 @@ final class ContractResource extends Resource
                                 && (! app(BackofficeContractEditor::class)->mayEditRights($record)
                                     || in_array($record->membership?->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)))
                             ->helperText('Отмечены фактически выданные права. Специальные полномочия изменяются в профильных разделах.'),
+                        Placeholder::make('pending_revision_hint')->label('Новая редакция')
+                            ->content(fn (?Contract $record): string => $record?->pendingRevision === null
+                                ? 'Нет ожидающих редакций'
+                                : 'Версия '.$record->pendingRevision->version.' ожидает принятия; действующие полномочия сохранены.')
+                            ->visible(fn (?Contract $record): bool => $record?->pendingRevision !== null),
+                        Checkbox::make('cancel_pending_revision')->label('Отменить ожидающую редакцию')
+                            ->default(false)
+                            ->visible(fn (?Contract $record): bool => $record?->pendingRevision !== null),
                         Placeholder::make('rights_hint')->label('')
                             ->content(fn (?Contract $record): string =>
                                 $record !== null && app(BackofficeContractEditor::class)->mayEditRights($record)
-                                ? 'Расширение полномочий требует повторного подтверждения получателем.'
+                                ? 'Расширение прав создаёт новую редакцию. До принятия сохраняются ранее согласованные полномочия; отзыв прав действует сразу.'
                                 : 'Права владельца и специальные договоры изменяются в профильном порядке.'),
                     ]),
                 ]),

@@ -12,6 +12,11 @@ final class UserOperationalPermissionChecker
     {
         $user = $user->canonical();
 
+        if (in_array($permission, [UserOperationalPermissionEnum::EDIT_VENUES, UserOperationalPermissionEnum::EDIT_VENUE_BANNERS], true)
+            && (! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized())) {
+            return false;
+        }
+
         $profiles = app(StaffPermissionProfiles::class);
         if ($user->system_role === UserSystemRoleEnum::SYSTEM) {
             if ($user->isBlocked() || $user->trashed()) {

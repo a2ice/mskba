@@ -419,10 +419,15 @@ final class VenueRentalPreRequestTest extends TestCase
             'permissions' => [VenuePermissionEnum::EDIT_BANNER->value, VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value],
             'change_reason' => 'Дополнительные полномочия требуют согласия',
         ]);
-        $this->assertSame('pending', $contract->membership->invitation_status->value);
+        $this->assertSame('accepted', $contract->membership->fresh()->invitation_status->value);
+        $this->assertSame(ContractStatusEnum::ACTIVE, $contract->fresh()->status);
+        $proposal = $contract->fresh()->pendingRevision;
+        $this->assertNotNull($proposal);
         $this->assertFalse($rentals->can($recipient, $pre));
-        $this->assertFalse($venueEditor->capabilities($recipient, $venue)['banner']);
-        $contracts->respond($contract->membership, $recipient, true);
+        $this->assertTrue($venueEditor->capabilities($recipient, $venue)['banner']);
+        app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)
+            ->respond($contract->id, $proposal->id, $recipient, true);
+        $this->assertSame('accepted', $proposal->fresh()->state);
 
         $this->actingAs($recipient)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
         $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();

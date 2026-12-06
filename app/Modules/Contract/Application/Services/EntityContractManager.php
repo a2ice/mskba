@@ -412,6 +412,7 @@ final class EntityContractManager
                 ! $this->isOwner($issuer, $membership->scope_type, (int) $membership->scope_id));
             $membership->update(['invitation_status' => TeamInvitationStatusEnum::REVOKED]);
             $membership->contract->update(['status' => ContractStatusEnum::INACTIVE, 'expires_at' => now()]);
+            app(ContractRevisionService::class)->cancelPending($membership->contract);
             if ($membership->scope_type === Scope::EVENT) {
                 app(EventContractResponsibilityService::class)->syncParticipant($membership->refresh());
             }

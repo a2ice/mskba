@@ -82,6 +82,11 @@ final class VenueCommercialMembershipTest extends TestCase
         $this->assertTrue(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_PAYMENTS));
 
         $membership = $handler->change($venue, $membership, VenueMembershipAccessLevelEnum::BOOKING_OPERATOR, $owner);
+        $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS));
+        $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::VIEW_PAYMENTS));
+        $proposal = $membership->contract->pendingRevision;
+        app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)
+            ->respond($membership->contract_id, $proposal->id, $target, true);
         $this->assertTrue(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS));
         $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::VIEW_PAYMENTS));
 

@@ -56,6 +56,18 @@ final class AdminRevertVenueMembershipHandler
             $before = (array) $revision->old_values;
             $after = (array) $revision->new_values;
             $current = $editor->snapshot($membership->load('contract.permissions'));
+            $proposal = isset($revision->metadata['proposed_revision_id'])
+                ? $membership->contract->revisions()->whereKey($revision->metadata['proposed_revision_id'])->first()
+                : null;
+            if ($proposal !== null) {
+                if (! in_array($proposal->state, ['pending', 'accepted'], true)
+                    || $membership->contract->revisions()->where('version', '>', $proposal->version)->exists()) {
+                    throw ValidationException::withMessages(['revision' => 'Предложение уже изменилось или было отклонено.']);
+                }
+                if ($proposal->state === 'accepted') {
+                    $after = ['role' => $proposal->snapshot['role'], 'permissions' => $proposal->snapshot['permissions']];
+                }
+            }
             if ($current !== $after) {
                 throw ValidationException::withMessages(['revision' => 'Роль или разрешения уже изменились после этой ревизии.']);
             }
@@ -73,7 +85,13 @@ final class AdminRevertVenueMembershipHandler
                 $permissions[] = $permission;
             }
 
-            app(ManageVenueMembershipHandler::class)->change($venue, $membership, $role, $actor, $permissions);
+            if ($proposal?->state === 'pending') {
+                $revisions = app(\App\Modules\Contract\Application\Services\ContractRevisionService::class);
+                $revisions->cancelPending($revisions->lockContract((int) $membership->contract_id));
+            }
+            $changed = app(ManageVenueMembershipHandler::class)->change($venue, $membership, $role, $actor, $permissions, $reason);
+            $effective = $editor->snapshot($changed);
+            $newProposal = $changed->contract->pendingRevision;
 
             return AuditLog::query()->create([
                 'actor_id' => app(CurrentActorResolver::class)->resolveForRequest(request())?->id,
@@ -81,7 +99,7 @@ final class AdminRevertVenueMembershipHandler
                 'auditable_id' => $target->id,
                 'event' => 'admin_venue_membership_reverted',
                 'old_values' => $after,
-                'new_values' => $before,
+                'new_values' => $effective,
                 'metadata' => [
                     'reason' => $reason,
                     'reverted_revision_id' => $revision->id,
@@ -89,6 +107,7 @@ final class AdminRevertVenueMembershipHandler
                     'contract_id' => $membership->contract_id,
                     'venue_id' => $venue->id,
                     'court_id' => $court?->id,
+                    'proposed_revision_id' => $newProposal?->id,
                 ],
             ]);
         });

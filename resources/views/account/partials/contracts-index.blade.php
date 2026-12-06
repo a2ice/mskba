@@ -48,6 +48,9 @@
                 </div>
                 <p>Контракт: <strong>{{ $contract->name }}</strong></p>
                 <p>Роль: <strong>{{ $record['access_label'] ?? '—' }}</strong></p>
+                @if($contract->pendingRevision)
+                    <p><a href="{{ route('account.contracts.show', $contract->id) }}">Редакция {{ $contract->pendingRevision->version }} ожидает вашего ответа</a></p>
+                @endif
                 @if(($record['can_respond'] ?? false) && $contract->membership?->invitation_status === \App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum::PENDING)
                     <p class="mb-3">Ожидает вашего ответа</p>
                     <div class="account-contracts-workspace__actions mb-3">

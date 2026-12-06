@@ -8,6 +8,15 @@
         ->limit(30)->get();
 @endphp
 <x-filament::section heading="История изменений">
+    @foreach($contract->revisions()->orderByDesc('version')->limit(30)->get() as $revision)
+        <div class="py-2">
+            <strong>Редакция {{ $revision->version }}</strong> —
+            {{ match($revision->state) { 'pending' => 'Ожидает принятия', 'accepted' => 'Принята', 'declined' => 'Отклонена', 'superseded' => 'Заменена или отменена', default => 'Применена' } }}
+            <div>{{ $revision->snapshot['name'] ?? '' }}</div>
+            <div>{{ $revision->reason }}</div>
+            <div>{{ implode(', ', $revision->snapshot['permissions'] ?? []) }}</div>
+        </div>
+    @endforeach
     <div class="mskba-contract-history">
         <div class="mskba-contract-table-wrap">
         <table class="mskba-contract-table">
@@ -19,7 +28,7 @@
             @forelse($history as $entry)
                 <tr>
                     <td data-label="Дата">{{ \Carbon\Carbon::parse($entry->created_at)->format('d.m.Y H:i') }}</td>
-                    <td data-label="Действие">{{ match ($entry->action) { 'created' => 'Создан', 'revoked' => 'Отозван', default => 'Изменён' } }}</td>
+                    <td data-label="Действие">{{ match ($entry->action) { 'created' => 'Создан', 'revoked' => 'Отозван', 'revision_proposed' => 'Предложена редакция', 'revision_accepted' => 'Редакция принята', 'revision_declined' => 'Редакция отклонена', 'revision_applied' => 'Редакция применена', default => 'Изменён' } }}</td>
                     <td data-label="Кем изменено">{{ $entry->username ?? 'Система' }}</td>
                     <td data-label="Основание">{{ $entry->reason }}</td>
                 </tr>
