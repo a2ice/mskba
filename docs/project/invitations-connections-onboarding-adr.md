@@ -222,3 +222,5 @@ Re-read actual #1061/#1062 and #1062 owner comment dated 28.11.2026: the legacy 
 ### Checkpoint — REST invitation subset and authenticated TMA destination
 
 Added default-off mobile_api/mini_app flags, bearer-only scoped invitations:read/write, cursor list/detail and response through same workspace authorization and native handlers; old tokens require login. TMA signed start destination uses existing authorization and canonical card, no bearer token in start param, no implicit acceptance. API deliberately minimal; issuance, QR onboarding, group contract projection, contextual dialogue API, connections and rental API remain unimplemented here. Controller reuse is transitional, extract application projection as follow-up. Tests and live Mini App verification pending. No deploy.
+
+REST/TMA regression authored: real Bearer tokens, independent abilities, outsider/issuer denial, explicit consent, minimal projection, feature-off, signed destination resolver scope/no GET acceptance. Updated existing exact mobile token ability assertions where present. Not run; full Mini App signed-initData flow still requires verification.
