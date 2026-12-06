@@ -2,6 +2,7 @@
 
 namespace App\Modules\Venue\Application\UseCases;
 
+use App\Modules\Contract\Application\Services\ContractRevisionService;
 use App\Modules\Contract\Domain\Enums\ContractFamilyEnum;
 use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
@@ -97,6 +98,7 @@ final readonly class ManageVenueMembershipHandler
         VenueMembershipAccessLevelEnum $role,
         User $issuer,
         ?array $permissions = null,
+        string $reason = 'Изменение коммерческой роли и полномочий площадки',
     ): ContractMembership {
         $this->features->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
         $issuer = $issuer->canonical();
@@ -105,7 +107,7 @@ final readonly class ManageVenueMembershipHandler
             throw new VenueMembershipException('Роль владельца изменяется только через отдельный процесс передачи владения.');
         }
 
-        return DB::transaction(function () use ($venue, $membership, $role, $issuer, $permissions): ContractMembership {
+        return DB::transaction(function () use ($venue, $membership, $role, $issuer, $permissions, $reason): ContractMembership {
             $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
             $membership = ContractMembership::query()->with('contract')->lockForUpdate()->findOrFail($membership->id);
             $court = $this->courtFromMembership($membership, $venue);
@@ -126,10 +128,22 @@ final readonly class ManageVenueMembershipHandler
                 throw new VenueMembershipException('У пользователя уже есть эта активная роль на площадке.');
             }
 
-            $membership->forceFill(['access_level' => $role->value])->save();
-            $this->replacePermissions($membership->contract, $role, $permissions);
+            $revisions = app(ContractRevisionService::class);
+            $contract = $revisions->lockContract((int) $membership->contract_id);
+            if ($contract->status !== ContractStatusEnum::ACTIVE
+                || ($contract->expires_at !== null && $contract->expires_at->lessThanOrEqualTo(now()))) {
+                throw new VenueMembershipException('Договор больше не действует.');
+            }
+            $values = $this->permissionValues($role, $permissions);
+            if ($court !== null && in_array(VenuePermissionEnum::EDIT_BANNER->value, $values, true)) {
+                throw new VenueMembershipException('Баннер принадлежит площадке, а не залу.');
+            }
+            $revisions->change($contract, [
+                'role' => $role->value,
+                'permissions' => $values,
+            ], $issuer, $reason, 'venue');
 
-            return $membership->refresh()->load('contract.permissions');
+            return $membership->refresh()->load('contract.permissions', 'contract.pendingRevision');
         });
     }
 
@@ -151,7 +165,9 @@ final readonly class ManageVenueMembershipHandler
                 throw new VenueMembershipException('Нельзя отозвать владельца или основного управляющего без передачи полномочий.');
             }
 
-            $membership->contract->forceFill([
+            $contract = app(ContractRevisionService::class)->lockContract((int) $membership->contract_id);
+            app(ContractRevisionService::class)->cancelPending($contract);
+            $contract->forceFill([
                 'status' => ContractStatusEnum::INACTIVE,
                 'expires_at' => now(),
                 'comment' => trim(implode(' ', array_filter([
@@ -197,6 +213,17 @@ final readonly class ManageVenueMembershipHandler
         VenueMembershipAccessLevelEnum $role,
         ?array $permissions,
     ): void {
+        $values = $this->permissionValues($role, $permissions);
+        $contract->permissions()->delete();
+        $contract->permissions()->createMany(array_map(
+            static fn (string $permission): array => ['permission' => $permission],
+            $values,
+        ));
+    }
+
+    /** @param array<VenuePermissionEnum>|null $permissions */
+    private function permissionValues(VenueMembershipAccessLevelEnum $role, ?array $permissions): array
+    {
         $permissions ??= $role->defaultPermissions();
         $allowed = array_map(static fn (VenuePermissionEnum $permission): string => $permission->value, $role->allowedPermissions());
         $values = array_values(array_unique(array_map(
@@ -208,11 +235,7 @@ final readonly class ManageVenueMembershipHandler
             throw new VenueMembershipException('Выбранные права не соответствуют коммерческой роли.');
         }
 
-        $contract->permissions()->delete();
-        $contract->permissions()->createMany(array_map(
-            static fn (string $permission): array => ['permission' => $permission],
-            $values,
-        ));
+        return $values;
     }
 
     private function assertCourtBelongsToVenue(?VenueCourt $court, Venue $venue): void

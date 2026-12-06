@@ -101,7 +101,7 @@ final class VenueCommercialMembershipController extends Controller
         $validated = $this->validateMembership($request, false, $venue);
 
         try {
-            $memberships->change(
+            $changed = $memberships->change(
                 $venue,
                 $membership,
                 VenueMembershipAccessLevelEnum::from($validated['role']),
@@ -112,7 +112,9 @@ final class VenueCommercialMembershipController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('status', 'Роль и права обновлены.');
+        return back()->with('status', $changed->contract->pendingRevision !== null
+            ? 'Новая редакция ожидает принятия. Ранее согласованные права действуют, кроме отозванных.'
+            : 'Роль и права обновлены.');
     }
 
     public function destroy(
