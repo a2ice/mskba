@@ -949,6 +949,12 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::patch('/{event}/games/{game}/cancel', [NestedGameController::class, 'cancel'])->whereNumber('game')->name('events.games.cancel');
         Route::patch('/{event}/games/{game}/roster', [NestedGameController::class, 'roster'])->whereNumber('game')->name('events.games.roster');
         Route::patch('/{event}/games/{game}/score', [NestedGameController::class, 'score'])->whereNumber('game')->name('events.games.score');
+        Route::get('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'index'])
+            ->whereNumber('game')->middleware('throttle:60,1')->name('events.games.historical-corrections.index');
+        Route::post('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'store'])
+            ->whereNumber('game')->middleware('throttle:20,1')->name('events.games.historical-corrections.store');
+        Route::post('/{event}/games/{game}/historical-corrections/{correction}/decision', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'decide'])
+            ->whereNumber('game')->whereNumber('correction')->middleware('throttle:20,1')->name('events.games.historical-corrections.decide');
         Route::patch('/{event}/games/{game}/statistics', [NestedGameController::class, 'statistics'])->whereNumber('game')->name('events.games.statistics');
         Route::patch('/{event}/games/{game}/statistics/complete', [NestedGameController::class, 'completeStatistics'])->whereNumber('game')->name('events.games.statistics.complete');
         Route::post('/{event}/games/{game}/statistics/confirm', [NestedGameController::class, 'confirmStatistics'])->whereNumber('game')->name('events.games.statistics.confirm');

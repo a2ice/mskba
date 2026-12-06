@@ -45,6 +45,14 @@
                     @endforelse
                 @endif
             @endif
+            <p>Для добавления фактического участника создавать игры не нужно.</p>
+            @if($correctionGames->isNotEmpty())
+                <h2>Дополнительно: состав и статистика игр</h2>
+                <p>Если участник действительно играл в конкретной завершённой игре, оформите отдельную корректировку.</p>
+                @foreach($correctionGames as $game)
+                    <p><a class="button secondary" href="{{ route('events.games.historical-corrections.index', [$event->routeIdentifier(), $game->id]) }}">{{ $game->title ?: 'Игра №'.$game->id }} — корректировка</a></p>
+                @endforeach
+            @endif
             <h2>Выданные приглашения</h2>
             @forelse($invitations as $invitation)
                 <div class="panel">

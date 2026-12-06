@@ -130,43 +130,68 @@ final class GameHistoricalCorrectionService
         }, 3);
     }
 
+    /** Read-only preview; mutation paths recheck after locking. */
+    public function canPropose(Event $event, Game $game, Actor $actor, bool $confirm = false): bool
+    {
+        return config('features.invitations.historical_game_corrections')
+            && $this->eligible($event, $game, $game->sides()->orderBy('id')->get())
+            && $this->hasAuthority($event, $actor, $confirm);
+    }
+
+    private function eligible(Event $event, Game $game, \Illuminate\Support\Collection $sides): bool
+    {
+        if ((int) $game->event_id !== (int) $event->id
+            || $event->status === EventStatusEnum::CANCELLED
+            || $game->status !== GameStatusEnum::COMPLETED
+            || $game->statistics_status !== GameStatisticsStatusEnum::CONFIRMED
+            || $game->actual_ended_at === null
+            || $game->league_id !== null || $game->league_season_id !== null
+            || $game->planned_team_a_id !== null || $game->planned_team_b_id !== null
+            || $game->tournamentMatch()->exists()
+            || $sides->count() !== 2 || $sides->pluck('slot')->sort()->values()->all() !== ['A', 'B']
+            || $sides->contains(fn (GameSide $side) => $side->score === null)) {
+            return false;
+        }
+        foreach ($sides as $side) {
+            if ($side->team_id !== null && ! Team::withTrashed()->whereKey($side->team_id)
+                ->where('temporary_for_event_id', $event->id)->exists()) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private function lockGame(Game $game): array
     {
         abort_unless(config('features.invitations.historical_game_corrections'), 404);
         $event = Event::query()->lockForUpdate()->findOrFail($game->event_id);
         $game = Game::query()->where('event_id', $event->id)->lockForUpdate()->findOrFail($game->id);
-        abort_unless($event->status !== EventStatusEnum::CANCELLED
-            && $game->status === GameStatusEnum::COMPLETED
-            && $game->statistics_status === GameStatisticsStatusEnum::CONFIRMED
-            && $game->actual_ended_at !== null, 409);
-        // Official/team membership/competition rules are not relaxed.
-        abort_if($game->league_id !== null || $game->league_season_id !== null
-            || $game->tournamentMatch()->exists()
-            || $game->planned_team_a_id !== null || $game->planned_team_b_id !== null, 409);
         $sides = $game->sides()->orderBy('id')->lockForUpdate()->get();
-        abort_unless($sides->count() === 2 && $sides->pluck('slot')->sort()->values()->all() === ['A', 'B']
-            && ! $sides->contains(fn (GameSide $side) => $side->score === null), 409);
-        foreach ($sides as $side) {
-            if ($side->team_id !== null) {
-                abort_unless(Team::withTrashed()->whereKey($side->team_id)
-                    ->where('temporary_for_event_id', $event->id)->exists(), 409);
-            }
-        }
+        abort_unless($this->eligible($event, $game, $sides), 409);
 
         return [$event, $game];
     }
 
     private function authorize(Event $event, Actor $actor, bool $confirm): void
     {
+        abort_unless($this->hasAuthority($event, $actor, $confirm), 403);
+    }
+
+    private function hasAuthority(Event $event, Actor $actor, bool $confirm): bool
+    {
         $user = $actor->user?->canonical();
-        abort_unless($user !== null && $user->isConfirmed() && ! $user->trashed()
-            && ! $user->isBlocked() && ! $user->isAnonymized(), 403);
+        if ($user === null || ! $user->isConfirmed() || $user->trashed()
+            || $user->isBlocked() || $user->isAnonymized()) {
+            return false;
+        }
         foreach ([Permission::MANAGE_MINI_GAME_ROSTER, Permission::MANAGE_MINI_GAME_STATISTICS] as $permission) {
-            abort_unless($this->access->allows($event, $actor, $permission), 403);
+            if (! $this->access->allows($event, $actor, $permission)) {
+                return false;
+            }
         }
-        if ($confirm) {
-            abort_unless($this->access->allows($event, $actor, Permission::COMPLETE_MINI_GAME), 403);
-        }
+
+        return ! $confirm || $this->access->allows($event, $actor, Permission::COMPLETE_MINI_GAME);
     }
 
     private function validateAddition(Event $event, Game $game, int $invitationId, string $slot, ?array $statistics): array

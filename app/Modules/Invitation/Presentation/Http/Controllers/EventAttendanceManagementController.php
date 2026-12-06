@@ -54,11 +54,22 @@ final class EventAttendanceManagementController
             }
         }
 
+        $correctionGames = collect();
+        if (config('features.invitations.historical_game_corrections')) {
+            $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($issuer, null);
+            if ($actor !== null) {
+                $service = app(\App\Modules\Event\Application\Services\GameHistoricalCorrectionService::class);
+                $correctionGames = $record->games()->where('status', 'completed')->orderBy('id')->get()
+                    ->filter(fn ($game) => $service->canPropose($record, $game, $actor));
+            }
+        }
+
         return response()->view('invitations.attendance-management', [
             'event' => $record, 'issuer' => $issuer, 'canIssue' => $canIssue,
             'invitations' => $invitations, 'query' => $query, 'candidates' => $candidates,
             'link' => $link, 'qr' => $qr,
             'confirmedCount' => $participants->confirmedIdentityCount($record),
+            'correctionGames' => $correctionGames,
         ])->withHeaders(self::HEADERS);
     }
 
