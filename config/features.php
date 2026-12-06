@@ -23,6 +23,7 @@ return [
         'group_membership_workspace' => (bool) env('FEATURE_GROUP_INVITATION_WORKSPACE', false),
         'section_trainee' => (bool) env('FEATURE_SECTION_TRAINEE_INVITATIONS', false),
         'personal_friends' => (bool) env('FEATURE_PERSONAL_FRIEND_INVITATIONS', false),
+        'connections_workspace' => (bool) env('FEATURE_CONNECTIONS_WORKSPACE', false),
         // Staged storage writer. Do not enable until block/unblock and privacy gates pass.
         'event_trust_recording' => (bool) env('FEATURE_EVENT_INVITATION_TRUST_RECORDING', false),
         'historical_game_corrections' => (bool) env('FEATURE_HISTORICAL_GAME_CORRECTIONS', false),

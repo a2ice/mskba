@@ -1378,6 +1378,10 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.accept');
         Route::post('/contracts/agent-agreements/{agreement}/decline', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'decline'])
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
+        Route::get('/connections', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.connections')->defaults('breadcrumb', 'Мои связи');
+        Route::delete('/connections/{peer}', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'remove'])
+            ->whereNumber('peer')->middleware('throttle:10,1')->name('account.connections.remove');
         Route::get('/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'index'])
             ->middleware('throttle:60,1')->name('account.invitations')->defaults('breadcrumb', 'Мои приглашения');
         Route::post('/invitations/friends', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'issueFriend'])

@@ -26,6 +26,7 @@ final class AccountMenu implements MenuHandler
         'play-intents.mine' => 'bell',
         'favorites.mine' => 'heart',
         'account.invitations' => 'contact-mail',
+        'account.connections' => 'people',
         'account.my-trainings' => 'clock',
         'account.sports-sections.index' => 'people',
         'account.venues' => 'pin',
@@ -94,6 +95,12 @@ final class AccountMenu implements MenuHandler
             $items[] = [
                 ...$this->link('Мои приглашения', 'account.invitations'),
                 'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
+            ];
+        }
+        if (config('features.invitations.connections_workspace')) {
+            $items[] = [
+                ...$this->link('Мои связи', 'account.connections'),
+                'active' => $this->isActiveRoute('account.connections, account.connections.*'),
             ];
         }
         $items[] = $this->link('Уведомления', 'account.notifications', $newNotificationsCount);
@@ -231,6 +238,12 @@ final class AccountMenu implements MenuHandler
             $items[] = [
                 ...$this->link('Мои приглашения', 'account.invitations'),
                 'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
+            ];
+        }
+        if (config('features.invitations.connections_workspace')) {
+            $items[] = [
+                ...$this->link('Мои связи', 'account.connections'),
+                'active' => $this->isActiveRoute('account.connections, account.connections.*'),
             ];
         }
 
