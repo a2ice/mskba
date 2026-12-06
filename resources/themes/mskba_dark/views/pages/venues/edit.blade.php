@@ -56,6 +56,13 @@
             'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
         ])
         <p>Изменения баннера опубликованной площадки проходят модерацию.</p>
+        @if(!$hasPendingModeration && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($venue))
+            <form method="POST" action="{{ route('account.venues.moderation.submit', $venue->routeIdentifier()) }}">
+                @csrf
+                <input type="hidden" name="editor_tab" value="banner">
+                <button type="submit" class="btn btn--primary btn--sm">Отправить баннер на модерацию</button>
+            </form>
+        @endif
     @elseif($venue !== null)
         @if($ownershipDraft ?? null)
             <section class="section-card mb-4" aria-labelledby="venue-representative-heading">

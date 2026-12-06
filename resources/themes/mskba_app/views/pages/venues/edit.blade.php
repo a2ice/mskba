@@ -36,6 +36,9 @@
         && ($venue->status === \App\Modules\Venue\Domain\Enums\VenueStatusEnum::UNCONFIRMED
             || ($venue->status === \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED
                 && $venueRevision !== null && $venueRevision->applied_at === null));
+    $canSubmitModeration = $canSubmitModeration || ($tab === 'banner' && ! $pending
+        && ($editor['banner'] ?? false)
+        && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($venue));
     $contractManager = null;
     if ($editor['contracts'] ?? false) {
         $contractManager = $venue->memberships()

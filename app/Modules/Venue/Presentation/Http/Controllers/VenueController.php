@@ -867,13 +867,17 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
     ): RedirectResponse|JsonResponse {
         $isAccountEditor = app(ThemeResolver::class)->active() === 'mskba_app';
-        if ($isAccountEditor) {
+        $bannerTab = $request->input('editor_tab') === 'banner';
+        if ($isAccountEditor || $bannerTab) {
             $record = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
-            abort_unless(app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record)['general'], 403);
+            $capabilities = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record);
+            abort_unless($capabilities['general'] || ($bannerTab && $capabilities['banner']
+                && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($record)), 403);
         }
+        $isAccountEditor = $isAccountEditor || $bannerTab;
 
         // The photos tab is inaccessible during pending moderation.
-        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities'], true)
+        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities', 'banner'], true)
             ? (string) $request->input('editor_tab') : 'general';
         $returnRoute = $isAccountEditor
             ? ['alias' => $alias, 'tab' => $returnTab]

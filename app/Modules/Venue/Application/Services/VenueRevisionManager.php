@@ -177,6 +177,20 @@ final class VenueRevisionManager
         return $venue->refresh();
     }
 
+    /** A banner editor may not submit unrelated draft changes. */
+    public function isBannerOnlyDraft(Venue $venue): bool
+    {
+        $revision = $this->draftFor($venue);
+        if ($revision === null || ! array_key_exists('banner', $revision->payload)) {
+            return false;
+        }
+        $venue->loadMissing('location.address', 'location.metroStations', 'tags', 'media', 'amenities');
+        $payload = $revision->payload;
+        unset($payload['banner']);
+
+        return $payload == $this->snapshot($venue);
+    }
+
     public function assertCurrent(VenueRevision $revision): void
     {
         $revision->loadMissing('venue');
