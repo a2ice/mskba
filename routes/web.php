@@ -1686,6 +1686,8 @@ Route::get('/attendance-invites/{token}', [\App\Modules\Invitation\Presentation\
     ->middleware('throttle:60,1')->where('token', '[a-f0-9]{64}')->name('attendance-invitations.show');
 Route::post('/attendance-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'begin'])
     ->middleware('throttle:10,1')->name('attendance-invitations.begin');
+Route::post('/attendance-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'register'])
+    ->middleware('throttle:5,1')->name('attendance-invitations.register');
 Route::post('/attendance-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.confirmation');
 Route::post('/attendance-invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'accept'])

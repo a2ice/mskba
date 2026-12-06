@@ -11,6 +11,7 @@ final class InvitationIntentSession
 {
     private const KEY = 'account_invitation_intent';
     private const CONFIRMATION = 'account_invitation_confirmation';
+    private const ATTENDANCE_REGISTRATION = 'attendance_invitation_registration';
 
     public function current(Request $request, AccountInvitation $invitation): ?string
     {
@@ -33,7 +34,32 @@ final class InvitationIntentSession
 
     public function clear(Request $request): void
     {
-        $request->session()->forget([self::KEY, self::CONFIRMATION]);
+        $request->session()->forget([self::KEY, self::CONFIRMATION, self::ATTENDANCE_REGISTRATION]);
+    }
+
+    /** Explicit registration consent; not a claim on an unassigned link. */
+    public function rememberAttendanceRegistration(Request $request, AccountInvitation $record, User $user, bool $trust): void
+    {
+        $request->session()->put(self::ATTENDANCE_REGISTRATION, [
+            'revision' => $this->formKey($record),
+            'user_id' => (int) $user->canonical()->id,
+            'trust_policy' => $trust,
+        ]);
+    }
+
+    public function canResumeAttendanceRegistration(Request $request, AccountInvitation $record, User $user): bool
+    {
+        $marker = $request->session()->get(self::ATTENDANCE_REGISTRATION);
+
+        return is_array($marker) && ($marker['revision'] ?? null) === $this->formKey($record)
+            && ($marker['user_id'] ?? null) === (int) $user->canonical()->id
+            && ($marker['trust_policy'] ?? null) === (bool) config('features.invitations.event_trust_recording')
+            && $this->current($request, $record) === 'accept';
+    }
+
+    public function forgetAttendanceRegistration(Request $request): void
+    {
+        $request->session()->forget(self::ATTENDANCE_REGISTRATION);
     }
 
     /** Set only on explicit continuation to account/contact confirmation. */

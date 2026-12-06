@@ -5,6 +5,17 @@ namespace App\Modules\Invitation\Presentation\Http\Controllers;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService;
+use App\Modules\Identity\Application\Services\UsernameSuggestionService;
+use App\Modules\Identity\Application\DTO\PrivacyConsentDTO;
+use App\Modules\Identity\Application\DTO\ProfileDTO;
+use App\Modules\Identity\Application\UseCases\RegisterUserHandler;
+use App\Modules\Identity\Application\UseCases\AuthHandler;
+use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
+use App\Modules\Invitation\Presentation\Http\Requests\AttendanceRegisterRequest;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventAttendanceInvitationService;
 use App\Modules\Invitation\Application\Services\InvitationLifecycle;
@@ -69,6 +80,11 @@ final class EventAttendanceInvitationController
             $this->lifecycle->seen($record);
         }
 
+        $ready = $user !== null && $this->availableAccount($user)
+            && $user->isConfirmed() && ! $this->consents->requiresSetup($user);
+        $autoResume = $pending && $addressed && $ready && ! $request->session()->has('errors')
+            && $this->intents->canResumeAttendanceRegistration($request, $record, $user);
+
         return response()->view('invitations.attendance', [
             'invitation' => $record,
             'eventTitle' => $eventTitle,
@@ -79,8 +95,11 @@ final class EventAttendanceInvitationController
             'intent' => $this->intents->current($request, $record),
             'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
             'formKey' => $this->intents->formKey($record),
-            'ready' => $user !== null && $this->availableAccount($user)
-                && $user->isConfirmed() && ! $this->consents->requiresSetup($user),
+            'ready' => $ready,
+            'autoResume' => $autoResume,
+            'suggestedUsername' => $pending && $user === null && $record->recipient_user_id === null
+                && $this->intents->current($request, $record) === 'accept'
+                ? app(UsernameSuggestionService::class)->suggest('player') : null,
         ])->withHeaders(self::HEADERS);
     }
 
@@ -101,6 +120,56 @@ final class EventAttendanceInvitationController
         return $this->continuation();
     }
 
+    public function register(AttendanceRegisterRequest $request, RegisterUserHandler $register, AuthHandler $auth): RedirectResponse
+    {
+        $record = $this->record($request);
+        $data = $request->validated();
+        $trust = (bool) config('features.invitations.event_trust_recording');
+        // Validate the same invitation revision again under the event/source
+        // locks before creating an account; no recipient is reserved yet.
+        try {
+            $user = DB::transaction(function () use ($record, $request, $register, $data): User {
+                $event = Event::query()->lockForUpdate()->findOrFail($record->scope_id);
+                $fresh = AccountInvitation::query()->lockForUpdate()->findOrFail($record->id);
+                abort_unless($fresh->isEventAttendance() && $fresh->canManageLink()
+                    && ! $fresh->isExpired() && $fresh->recipient_user_id === null
+                    && (int) $fresh->scope_id === (int) $event->id
+                    && hash_equals($fresh->token_hash, $record->token_hash), 410);
+                $issuer = User::query()->find($fresh->created_by_user_id);
+                abort_unless($issuer !== null && $this->attendance->canIssue($event, $issuer), 403);
+
+                return $register->handle(
+                    username: $data['username'],
+                    password: $data['password'],
+                    participantRole: UserParticipationRoleEnum::PLAYER,
+                    profile: new ProfileDTO(firstName: trim($data['first_name'])),
+                    privacyConsent: new PrivacyConsentDTO(
+                        documentVersion: (string) config('legal.personal_data_consent_version'),
+                        acceptedAt: CarbonImmutable::now(),
+                        source: 'event_attendance_invitation',
+                        ipAddress: $request->ip(),
+                        userAgent: $request->userAgent(),
+                    ),
+                );
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (app(UsernameSuggestionService::class)->isAvailable($data['username'])) {
+                throw $exception;
+            }
+            throw ValidationException::withMessages(['username' => 'Логин уже занят. Выберите другой.'])
+                ->redirectTo(route('attendance-invitations.continue'));
+        }
+        $result = $auth->login($user->username, $data['password'], false);
+        abort_if($result->status === 'error', 401);
+        $signedIn = $request->user()?->canonical();
+        abort_unless($signedIn !== null && $signedIn->isSameIdentity($user), 403);
+        $this->intents->rememberAttendanceRegistration($request, $record, $signedIn, $trust);
+        $request->session()->forget('url.intended');
+
+        // Ordinary privacy/confirmation steps, with a fixed token-free return.
+        return $this->continueAccountSetup($request, $record, $signedIn);
+    }
+
     public function confirmation(Request $request): RedirectResponse
     {
         $record = $this->record($request);
@@ -110,6 +179,11 @@ final class EventAttendanceInvitationController
         $user = $request->user()?->canonical();
         abort_unless($user !== null && $this->availableAccount($user)
             && $this->matchesAddress($record, $user), 403);
+        return $this->continueAccountSetup($request, $record, $user);
+    }
+
+    private function continueAccountSetup(Request $request, AccountInvitation $record, User $user): RedirectResponse
+    {
         if ($this->consents->requiresSetup($user)) {
             $request->session()->put('privacy.distribution.return_to', route('attendance-invitations.continue'));
             return redirect()->route(app(ThemeResolver::class)->active() === 'mskba_app'
@@ -133,6 +207,11 @@ final class EventAttendanceInvitationController
             && $this->matchesAddress($record, $user), 403);
         if ($record->status !== 'completed') {
             abort_unless($this->intents->current($request, $record) === 'accept', 409);
+        }
+        if ($request->boolean('automatic') && $record->status !== 'completed') {
+            abort_unless($this->intents->canResumeAttendanceRegistration($request, $record, $user), 403);
+            // One automatic attempt; a failed domain action must not loop on GET.
+            $this->intents->forgetAttendanceRegistration($request);
         }
         if ($record->status !== 'completed' && config('features.invitations.event_trust_recording')) {
             $request->validate(['trust_acknowledged' => ['accepted']]);
