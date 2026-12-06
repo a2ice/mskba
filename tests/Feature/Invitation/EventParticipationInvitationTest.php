@@ -111,6 +111,37 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
     }
 
+    public function test_organizer_send_creates_one_internal_notification_without_reserving_seat(): void
+    {
+        [$event, $owner] = $this->fixture();
+        $recipient = $this->user();
+        $recipient->update(['username' => 'invite_search_player']);
+        $params = [$event->routeIdentifier()];
+        $index = route('events.participation-invitations.index', $params);
+        $store = route('events.participation-invitations.store', $params);
+        $this->actingAs($recipient)->get($index)->assertForbidden();
+        $this->post($store, ['user_id' => $owner->id, 'days' => 7])->assertForbidden();
+
+        $this->actingAs($owner)->get($index.'?query=invite_search_player')
+            ->assertOk()->assertSee('invite_search_player');
+        $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertRedirect();
+        $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()->sole();
+        $notification = \App\Modules\Notification\Domain\Models\UserNotification::query()
+            ->where('user_id', $recipient->id)->where('title', 'Приглашение на мероприятие')->sole();
+        $this->assertSame(route('account.invitations.show', $record->public_id, absolute: false), $notification->action_url);
+        $this->assertSame(['in_app'], $notification->payload['delivery_channels']);
+        $this->assertNotNull($record->sent_at);
+        $this->assertSame('sent', $record->progress);
+        $this->assertNull($record->accepted_user_id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertStatus(409);
+        $this->assertSame(1, \App\Modules\Notification\Domain\Models\UserNotification::query()
+            ->where('user_id', $recipient->id)->where('title', 'Приглашение на мероприятие')->count());
+        $this->assertSame(1, $record->events()->where('event', 'sent')->count());
+        $this->actingAs($recipient)->get($notification->action_url)->assertOk();
+        $this->assertNull($record->fresh()->accepted_user_id);
+    }
+
     private function assertHttp(int $status, callable $operation): void
     {
         try {
