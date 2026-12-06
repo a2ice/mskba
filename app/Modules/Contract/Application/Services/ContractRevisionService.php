@@ -231,7 +231,13 @@ final class ContractRevisionService
             $access = app(BackofficePermissionManager::class);
             abort_unless($access->allows($proposer, Permission::BACKOFFICE_ACCESS)
                 && $access->allows($proposer, Permission::BACKOFFICE_CONTRACT_MANAGE), 403);
-            if (in_array($contract->membership->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)
+            // The backoffice editor allows a contract manager to amend terms
+            // (including expiry), but reserves commercial role/grant expansion
+            // for superadmins. Recheck that same boundary, not the scope alone.
+            $changesCommercialGrants = $revision->snapshot['role'] !== $revision->base_snapshot['role']
+                || array_diff($revision->snapshot['permissions'], $revision->base_snapshot['permissions']) !== [];
+            if ($changesCommercialGrants
+                && in_array($contract->membership->scope_type, [Scope::VENUE, Scope::VENUE_COURT], true)
                 && \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::tryFrom($contract->membership->access_level) !== null) {
                 abort_unless($proposer->hasSystemRole(\App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN), 403);
             }

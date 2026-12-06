@@ -179,6 +179,55 @@ final class BackofficeContractManagementTest extends TestCase
         $this->assertTrue($manager->allows($recipient, Scope::LEAGUE, $league->id, LeaguePermissionEnum::EDIT->value));
     }
 
+    public function test_commercial_contract_manager_can_propose_expiry_extension_but_not_expand_grants(): void
+    {
+        config()->set('features.venue_rental.rental_flow', true);
+        $super = $this->user(UserSystemRoleEnum::SUPERADMIN);
+        $staff = $this->user(UserSystemRoleEnum::ADMIN);
+        $recipient = $this->user();
+        $venue = \App\Modules\Venue\Domain\Models\Venue::factory()->create();
+        $rights = app(\App\Modules\Identity\Application\Services\BackofficePermissionManager::class);
+        $rights->sync($super, $staff, ['backoffice.access', 'backoffice.contract.view', 'backoffice.contract.manage'], true);
+        $this->office($super);
+        $membership = app(\App\Modules\Venue\Application\UseCases\ManageVenueMembershipHandler::class)->grant(
+            $venue, $recipient, \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::BOOKING_OPERATOR, $super,
+            [\App\Modules\Venue\Domain\Enums\VenuePermissionEnum::VIEW],
+        );
+        $contract = $membership->contract;
+        $oldExpiry = now()->addDays(3)->startOfMinute();
+        $contract->update(['expires_at' => $oldExpiry]);
+        $editor = app(BackofficeContractEditor::class);
+        $this->office($staff);
+        $this->assertTrue($editor->canManage());
+        $this->assertFalse($editor->mayEditRights($contract));
+        $input = ['name' => $contract->name, 'status' => 'active', 'permissions' => ['view'],
+            'expires_at' => now()->addDays(7)->startOfMinute()->toDateTimeString(),
+            'change_reason' => 'Продление коммерческого контракта'];
+        try {
+            $editor->update($contract, array_replace($input, ['permissions' => ['view', 'view_booking_requests']]));
+            $this->fail('A contract manager must not expand commercial grants.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('permissions', $exception->errors());
+        }
+        $this->assertNull($contract->fresh()->pendingRevision);
+        $editor->update($contract, $input);
+        $proposal = $contract->fresh()->pendingRevision;
+        $this->assertNotNull($proposal);
+        $this->assertSame($oldExpiry->timestamp, $contract->fresh()->expires_at->timestamp);
+        $url = route('account.contracts.revisions.respond', ['contract' => $contract->id, 'revision' => $proposal->id]);
+
+        // Revoking the proposer's authority before acceptance invalidates the proposal.
+        $rights->sync($super, $staff, [], true);
+        $this->actingAs($recipient)->post($url, ['decision' => 'accept'])->assertForbidden();
+        $this->assertSame('pending', $proposal->fresh()->state);
+        $this->assertSame($oldExpiry->timestamp, $contract->fresh()->expires_at->timestamp);
+        $rights->sync($super, $staff, ['backoffice.access', 'backoffice.contract.view', 'backoffice.contract.manage'], true);
+        $this->actingAs($recipient)->post($url, ['decision' => 'accept'])->assertRedirect();
+        $this->assertSame('accepted', $proposal->fresh()->state);
+        $this->assertGreaterThan($oldExpiry->timestamp, $contract->fresh()->expires_at->timestamp);
+        $this->assertSame(['view'], $contract->permissions()->pluck('permission')->all());
+    }
+
     public function test_venue_banner_expansion_preserves_grant_and_requires_exact_revision(): void
     {
         $admin = $this->user(UserSystemRoleEnum::SUPERADMIN);
