@@ -204,7 +204,7 @@ final class BackofficeContractManagementTest extends TestCase
             'expires_at' => now()->addDays(7)->startOfMinute()->toDateTimeString(),
             'change_reason' => 'Продление коммерческого контракта'];
         try {
-            $editor->update($contract, array_replace($input, ['permissions' => ['view', 'view_booking_requests']]));
+            $editor->update($contract, array_replace($input, ['permissions' => ['view', \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value]]));
             $this->fail('A contract manager must not expand commercial grants.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('permissions', $exception->errors());
