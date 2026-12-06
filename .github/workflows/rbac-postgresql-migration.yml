@@ -13,6 +13,10 @@ on:
       - 'app/Modules/Identity/Infrastructure/**'
       - 'tests/Integration/StaffRbacPostgresUpgrade.php'
       - 'tests/Integration/UserDeletionPostgres.php'
+      - 'tests/Integration/InvitationAttendancePostgres.php'
+      - 'app/Modules/Invitation/**'
+      - 'tests/Feature/Invitation/**'
+      - 'app/Modules/Event/Application/Services/GameHistoricalCorrectionService.php'
       - 'tests/Feature/Identity/IdentityReferenceIntegrityTest.php'
       - 'composer.json'
       - 'composer.lock'
@@ -97,3 +101,18 @@ jobs:
         run: php artisan test --filter=IdentityReferenceIntegrityTest
       - name: Verify irreversible personal data and file cleanup on PostgreSQL
         run: php artisan test --filter=UserAnonymizationFilesTest
+
+      - name: Verify individual invitation concurrency on PostgreSQL
+        run: php tests/Integration/InvitationAttendancePostgres.php
+      - name: Verify invitation and rental boundaries on PostgreSQL
+        run: >-
+          php vendor/bin/phpunit tests/Unit/Invitation tests/Feature/Invitation
+          tests/Feature/Event/GameHistoricalCorrectionTest.php
+          tests/Feature/Identity/AccountConnectionsWorkspaceTest.php
+          tests/Feature/Identity/MyConnectionsPrivacyTest.php
+          tests/Feature/Identity/UserSocialDeletionTest.php
+          tests/Feature/Identity/MobileAuthApiTest.php
+          tests/Feature/Identity/MobileRegistrationApiTest.php
+          tests/Feature/SportsSection/SportsSectionDomainTest.php
+          tests/Feature/Team/TeamPendingInvitationsTest.php
+          tests/Feature/VenueBooking/VenueBookingLifecycleTest.php
