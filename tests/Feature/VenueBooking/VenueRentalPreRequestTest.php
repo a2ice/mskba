@@ -327,7 +327,10 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->get(route('account-invitations.continue'))->assertOk();
         $this->assertNull($invitation->fresh()->accepted_user_id);
         $this->assertFalse($rentals->can($operator, $pre, 'offer'));
-        $this->post(route('account-invitations.accept'), ['accept_invitation' => '1'])->assertRedirect();
+        $this->post(route('account-invitations.accept'), [
+            'accept_invitation' => '1',
+            'invitation_form_key' => app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($invitation),
+        ])->assertRedirect();
         $this->assertSame('awaiting_account', $invitation->fresh()->progress);
         $this->assertNull($invitation->fresh()->granted_membership_id);
         $this->assertFalse($rentals->can($operator->fresh(), $pre, 'offer'));

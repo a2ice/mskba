@@ -37,7 +37,10 @@ final class DashboardOperationalDataObserver
     private function schedule(Model $model, bool $includePrevious): void
     {
         $fields = match (true) {
-            $model instanceof AccountInvitation => ['scope_type', 'scope_id'],
+            $model instanceof AccountInvitation => [
+                'scope_type', 'scope_id', 'category', 'purpose', 'recipient_mode',
+                'recipient_user_id', 'role', 'contact_type', 'contact_value',
+            ],
             $model instanceof VenueBooking => ['flow', 'venue_id', 'venue_court_id', 'requester_user_id', 'pre_request_id'],
             $model instanceof VenueRentalPreRequest => ['venue_id', 'venue_court_id', 'requester_user_id'],
             default => [],
@@ -71,7 +74,7 @@ final class DashboardOperationalDataObserver
     private static function recipients(Model $record): array
     {
         $invitation = $record instanceof AccountInvitation;
-        if (($invitation && $record->scope_type !== 'venue') || ($record instanceof VenueBooking && $record->flow !== 'rental')) {
+        if (($invitation && ! $record->isVenueAdministration()) || ($record instanceof VenueBooking && $record->flow !== 'rental')) {
             return [];
         }
         $venueId = (int) ($invitation ? $record->scope_id : $record->venue_id);

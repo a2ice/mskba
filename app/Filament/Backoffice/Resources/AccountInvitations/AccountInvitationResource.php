@@ -122,7 +122,7 @@ final class AccountInvitationResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('status')->label('Статус')
-                    ->options(['pending' => 'В процессе', 'completed' => 'Завершено', 'revoked' => 'Отозвано']),
+                    ->options(['pending' => 'В процессе', 'completed' => 'Завершено', 'revoked' => 'Отозвано', 'declined' => 'Отклонено']),
                 SelectFilter::make('role')->label('Цель')
                     ->options(['owner' => 'Владелец', 'staff' => 'Сотрудник',
                         'manager' => 'Менеджер', 'booking_operator' => 'Оператор бронирований']),
@@ -236,7 +236,7 @@ final class AccountInvitationResource extends Resource
     private static function revokeAction(string $name = 'revoke'): Action
     {
         return Action::make($name)->label('Аннулировать')->color('danger')
-            ->visible(fn (AccountInvitation $record): bool => app(AccountInvitationAccess::class)->canManage(auth('web')->user(), $record) && $record->canManageLink())
+            ->visible(fn (AccountInvitation $record): bool => app(AccountInvitationAccess::class)->canManage(auth('web')->user(), $record) && $record->canRevokeLink())
             ->requiresConfirmation()
             ->action(function (AccountInvitation $record): void {
                 abort_unless(app(AccountInvitationAccess::class)->canManage(auth('web')->user(), $record), 403);

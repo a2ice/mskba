@@ -228,7 +228,14 @@ if (root) {
         autoSubmit.markAttempt(verificationContactId);
         setBusy(true);setError('');
         try {
-            await post(verificationUrl()+'/confirm',{code});
+            const result = await post(verificationUrl()+'/confirm',{code});
+            if (result.redirect_url) {
+                const target = new URL(result.redirect_url, window.location.origin);
+                if (target.origin === window.location.origin && target.pathname === '/invites/continue') {
+                    window.location.assign(target.href);
+                    return;
+                }
+            }
             let updated=true;
             try { await refreshList(); } catch { updated=false; }
             completeContact('Email подтверждён и готов к уведомлениям.'

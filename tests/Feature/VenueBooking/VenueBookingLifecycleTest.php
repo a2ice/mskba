@@ -475,6 +475,73 @@ final class VenueBookingLifecycleTest extends TestCase
         ]);
     }
 
+    public function test_real_booking_notifies_only_accepted_representatives_not_venue_directory_contact(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        [$owner, , $venue] = $this->ownedVenue();
+        [$delegate] = $this->userAndActor();
+        [$customer, $actor] = $this->userAndActor();
+
+        // A venue contact is a directory address, not a recipient identity.
+        $directory = $venue->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'venue-directory@example.test',
+            'is_primary' => true,
+        ]);
+        $directory->forceFill(['verified_at' => now(), 'is_rental_contact' => true])->save();
+
+        $contract = Contract::query()->create([
+            'family' => ContractFamilyEnum::MEMBERSHIP,
+            'status' => ContractStatusEnum::ACTIVE,
+            'starts_at' => now()->subMinute(),
+            'assigned_by' => $owner->id,
+            'assigner' => UserParticipationRoleAssignerEnum::USER,
+            'comment' => EntityContractManager::COMMENT_MARKER,
+        ]);
+        $membership = $contract->membership()->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id,
+            'user_id' => $delegate->id,
+            'access_level' => 'responsible',
+            'invitation_status' => \App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum::PENDING,
+        ]);
+        $contract->permissions()->create(['permission' => VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value]);
+
+        $access = app(VenueMembershipAccess::class);
+        $this->assertNotContains($delegate->id, $access->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $this->assertNotContains($delegate->id, $access->allowedUserIdsForCourt($venue->primaryCourt()->firstOrFail(), VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+
+        $first = $this->request($venue, $owner, $customer, $actor, false);
+        $message = VenueBookingOutboxMessage::query()->where('venue_booking_id', $first->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($message->id));
+        $this->assertDatabaseMissing('user_notifications', [
+            'user_id' => $delegate->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $ownerNotification = UserNotification::query()->where('user_id', $owner->id)
+            ->where('payload->source', UserNotificationSourceEnum::VENUE_BOOKING_REQUESTED->value)->sole();
+        (new SendUserNotificationEmailJob($ownerNotification->id))->handle();
+        Mail::assertNotSent(UserNotificationMail::class,
+            fn (UserNotificationMail $mail): bool => $mail->hasTo('venue-directory@example.test'));
+        $this->assertDatabaseCount('account_invitations', 0);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $first->fresh()->status);
+
+        // Only a real accepted contract can enter the recipient list.
+        app(EntityContractManager::class)->respond($membership, $delegate, true);
+        $this->assertContains($delegate->id, $access->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $second = $this->request($venue, $owner, $customer, $actor, false, '2026-08-26 14:00:00');
+        $message = VenueBookingOutboxMessage::query()->where('venue_booking_id', $second->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($message->id));
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $delegate->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $second->fresh()->status);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('account_invitations', 0);
+    }
+
     public function test_primary_manager_contract_receives_requests_and_unrelated_superadmin_does_not(): void
     {
         Queue::fake();

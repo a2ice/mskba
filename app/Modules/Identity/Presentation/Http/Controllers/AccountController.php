@@ -42,6 +42,7 @@ use App\Modules\Identity\Domain\Models\Participation\PlayerObjectiveAssessment;
 use App\Modules\Identity\Domain\Models\Participation\PlayerSelfAssessment;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Presentation\Http\Requests\CompleteAccountConfirmationWizardRequest;
+use App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession;
 use App\Modules\Notification\Application\Services\AccountConversationRail;
 use App\Modules\Notification\Application\Services\SystemNotificationTimeline;
 use App\Modules\Notification\Application\UseCases\CountNewUserNotificationsHandler;
@@ -157,8 +158,10 @@ class AccountController extends Controller
             $request->gender(),
         );
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $updatedUser);
+
         return redirect()
-            ->route($updatedUser->status === UserStatusEnum::CONFIRMED ? 'account' : 'account.confirmation')
+            ->to($returnTo ?? route($updatedUser->status === UserStatusEnum::CONFIRMED ? 'account' : 'account.confirmation'))
             ->with('status', 'Аккаунт подтвержден.');
     }
 
@@ -277,9 +280,11 @@ class AccountController extends Controller
                 : redirect()->route('account.confirmation')->withInput()->with('error', $e->getMessage());
         }
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user) ?? route('account.confirmation');
+
         return $request->expectsJson()
-            ? response()->json(['message' => 'Контакт подтверждён.', 'redirect_url' => route('account.confirmation')])
-            : redirect()->route('account.confirmation')->with('status', 'Контакт подтвержден.');
+            ? response()->json(['message' => 'Контакт подтверждён.', 'redirect_url' => $returnTo])
+            : redirect()->to($returnTo)->with('status', 'Контакт подтвержден.');
     }
 
     public function settings(PersonalDataDistributionConsentService $distributionConsents): Response
@@ -678,12 +683,14 @@ class AccountController extends Controller
                 ->with('contactVerificationFeedbackContactId', $contact->id);
         }
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user);
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Контакт подтверждён.',
-                'contact_id' => $contact->id, 'verified' => $contact->refresh()->hasBeenVerified()]);
+                'contact_id' => $contact->id, 'verified' => $contact->refresh()->hasBeenVerified(),
+                ...($returnTo === null ? [] : ['redirect_url' => $returnTo])]);
         }
 
-        return redirect()->route('account.contacts')->with('status', 'Контакт подтвержден.');
+        return redirect()->to($returnTo ?? route('account.contacts'))->with('status', 'Контакт подтвержден.');
     }
 
     public function destroyContact(Contact $contact, DeleteContactHandler $deleteContact): RedirectResponse

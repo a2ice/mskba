@@ -65,6 +65,9 @@ final class AccountInvitationManager
             $title = trim($title) ?: $this->defaultTitle($scopeId, $role);
             $this->assertNoActiveDuplicate($email, $scopeType, $scopeId, $role);
             $record = AccountInvitation::query()->create([
+                'category' => 'administrative',
+                'purpose' => 'venue_representation',
+                'recipient_mode' => 'fixed_contact',
                 'status' => 'pending',
                 'progress' => 'created',
                 'views_count' => 0,
@@ -148,6 +151,8 @@ final class AccountInvitationManager
             $record->forceFill([
                 'status' => 'pending',
                 'revoked_at' => null,
+                'declined_at' => null,
+                'declined_by_user_id' => null,
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addDays($days),
             ])->save();
@@ -165,7 +170,7 @@ final class AccountInvitationManager
 
     private function assertNoActiveDuplicate(string $email, string $scopeType, int $scopeId, string $role, ?int $exceptId = null): void
     {
-        if (AccountInvitation::query()->where('contact_value', $email)
+        if (AccountInvitation::query()->venueAdministration()->where('contact_value', $email)
             ->where('scope_type', $scopeType)->where('scope_id', $scopeId)
             ->where('role', $role)->where('status', 'pending')
             ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
@@ -182,7 +187,7 @@ final class AccountInvitationManager
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
             $issuer = $this->authorizeActor($issuer);
             abort_unless(app(AccountInvitationAccess::class)->canManage($issuer, $record), 403);
-            abort_unless($record->canManageLink(), 409);
+            abort_unless($record->canRevokeLink(), 409);
             $record->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
             $this->event($record, 'revoked', ['issuer_id' => $issuer->id]);
         });
@@ -191,69 +196,105 @@ final class AccountInvitationManager
     public function findByToken(string $token): AccountInvitation
     {
         abort_unless((bool) preg_match('/^[a-f0-9]{64}$/', $token), 404);
-        return AccountInvitation::query()->where('token_hash', hash('sha256', $token))->firstOrFail();
+        $record = AccountInvitation::query()->where('token_hash', hash('sha256', $token))->firstOrFail();
+        abort_unless($record->isVenueAdministration(), 404);
+
+        return $record;
     }
 
     public function seen(AccountInvitation $invitation): void
     {
-        if ($invitation->status !== 'pending' || $invitation->isExpired()) {
-            return;
-        }
-        DB::transaction(function () use ($invitation): void {
-            $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
-            if ($record->status !== 'pending' || $record->isExpired()
-                || ! hash_equals($record->token_hash, $invitation->token_hash)) {
-                return;
-            }
-            $record->increment('views_count');
-            if ($record->viewed_at === null) {
-                $fields = ['viewed_at' => now()];
-                if (in_array($record->progress, ['created', 'sent'], true)) {
-                    $fields['progress'] = 'viewed';
-                }
-                $record->forceFill($fields)->save();
-                $this->event($record, 'viewed');
-            }
-        });
+        abort_unless($invitation->isVenueAdministration(), 404);
+        app(InvitationLifecycle::class)->seen($invitation);
+    }
+
+    public function markInterested(AccountInvitation $invitation): bool
+    {
+        abort_unless($invitation->isVenueAdministration(), 404);
+
+        return app(InvitationLifecycle::class)->markInterested($invitation);
     }
 
     /**
-     * Explicit interaction with a valid invitation, not identity verification
-     * or acceptance. Repeated clicks preserve the first timestamp and event.
+     * A decline is a recipient decision, not a contact claim. The caller must
+     * already control the invited address through the authenticated identity.
+     * Guest intent can be retained in session without mutating this record.
      */
-    public function markInterested(AccountInvitation $invitation): bool
+    public function canRespondDecline(AccountInvitation $invitation, ?User $user): bool
     {
-        return DB::transaction(function () use ($invitation): bool {
+        if ($user === null || ! $invitation->isVenueAdministration()
+            || $invitation->accepted_user_id !== null || $invitation->isExpired()
+            || ! in_array($invitation->status, ['pending', 'declined'], true)) {
+            return false;
+        }
+
+        $user = $user->canonical();
+
+        return ($invitation->declined_by_user_id === null
+                || $user->isSameIdentity($invitation->declined_by_user_id))
+            && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($invitation->descriptor()->recipient, $user);
+    }
+
+    public function respondDecline(AccountInvitation $invitation, User $user, bool $undo = false): AccountInvitation
+    {
+        return DB::transaction(function () use ($invitation, $user, $undo): AccountInvitation {
+            $venue = Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
-            if (! $record->canManageLink() || $record->isExpired()
-                || ! hash_equals($record->token_hash, $invitation->token_hash)) {
-                return false;
+            abort_unless($record->isVenueAdministration()
+                && hash_equals($record->token_hash, $invitation->token_hash)
+                && ! $record->isExpired()
+                && $record->accepted_user_id === null
+                && in_array($record->status, ['pending', 'declined'], true), 410);
+
+            app(ContactOwnership::class)->lock(ContactTypeEnum::EMAIL, $record->contact_value);
+            $user = $user->canonical();
+            $identityIds = $user->identityIds();
+            User::query()->whereKey($identityIds)->orderBy('id')->lockForUpdate()->get();
+            $user = User::query()->find($user->id);
+            abort_unless($user !== null && $user->canonical_user_id === null
+                && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
+                && $user->identityIds() === $identityIds
+                && $user->identityContactsQuery()
+                    ->where('type', ContactTypeEnum::EMAIL->value)
+                    ->where('value', $record->contact_value)
+                    ->whereNotNull('verified_at')->lockForUpdate()->first() !== null, 403);
+
+            if ($record->declined_by_user_id !== null) {
+                abort_unless($user->isSameIdentity($record->declined_by_user_id), 403);
             }
 
-            if ($record->interested_at === null) {
-                $fields = ['interested_at' => now()];
-                if (in_array($record->progress, ['created', 'sent', 'viewed'], true)) {
-                    $fields['progress'] = 'interested';
+            if ($undo) {
+                if ($record->status === 'pending') {
+                    return $record;
                 }
-                $record->forceFill($fields)->save();
-                $this->event($record, 'interested');
+                $this->assertTarget($record->scope_type, $venue->id, $record->role);
+                $this->assertNoActiveDuplicate($record->contact_value, $record->scope_type, $record->scope_id, $record->role, $record->id);
+                $record->forceFill(['status' => 'pending', 'declined_at' => null, 'declined_by_user_id' => null])->save();
+                $this->event($record, 'decline_undone', ['user_id' => $user->id]);
+            } elseif ($record->status !== 'declined') {
+                $record->forceFill([
+                    'status' => 'declined',
+                    'declined_at' => now(),
+                    'declined_by_user_id' => $user->id,
+                ])->save();
+                $this->event($record, 'declined', ['user_id' => $user->id]);
             }
 
-            return true;
+            return $record->refresh();
         }, 3);
     }
 
-    public function accept(AccountInvitation $invitation, User $user, bool $registered = false): AccountInvitation
+    public function accept(AccountInvitation $invitation, User $user, bool $registered = false, bool $verifiedRecipientOnly = false): AccountInvitation
     {
-        return DB::transaction(function () use ($invitation, $user, $registered): AccountInvitation {
+        return DB::transaction(function () use ($invitation, $user, $registered, $verifiedRecipientOnly): AccountInvitation {
             // Match the venue → invitation order used by renewal and ownership review.
             Venue::query()->whereKey($invitation->scope_id)->lockForUpdate()->firstOrFail();
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
-            abort_unless($record->status === 'pending'
+            abort_unless($record->isVenueAdministration() && $record->status === 'pending'
                 && hash_equals($record->token_hash, $invitation->token_hash)
                 && (! $record->isExpired() || $record->accepted_user_id !== null), 410);
             $user = $user->canonical();
-            abort_if($user->isBlocked() || $user->trashed(), 403);
+            abort_if($user->isBlocked() || $user->trashed() || $user->isAnonymized(), 403);
             if ($record->accepted_user_id !== null) {
                 abort_unless($user->isSameIdentity((int) $record->accepted_user_id), 403);
 
@@ -262,13 +303,24 @@ final class AccountInvitationManager
                 return $this->advance($record, $user);
             }
 
+            $recipient = $record->descriptor()->recipient;
             $ownership = app(ContactOwnership::class);
-            $ownership->lock(ContactTypeEnum::EMAIL, $record->contact_value);
-            $ownership->assertAvailable(ContactTypeEnum::EMAIL, $record->contact_value, $user->identityIds());
-            User::query()->whereKey($user->identityIds())->orderBy('id')->lockForUpdate()->get();
+            $ownership->lock($recipient->contactType, $recipient->contactValue);
+            $identityIds = $user->identityIds();
+            User::query()->whereKey($identityIds)->orderBy('id')->lockForUpdate()->get();
+            $user = User::query()->find($user->id);
+            abort_unless($user !== null && $user->canonical_user_id === null
+                && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
+                && $user->identityIds() === $identityIds, 403);
+            $ownership->assertAvailable($recipient->contactType, $recipient->contactValue, $identityIds);
             $contact = $user->identityContactsQuery()
                 ->where('type', ContactTypeEnum::EMAIL->value)
-                ->where('value', $record->contact_value)->first();
+                ->where('value', $record->contact_value)->lockForUpdate()->first();
+            // Automatic continuation is allowed only for a contact already
+            // verified independently. It can never create or reverify one.
+            if ($verifiedRecipientOnly) {
+                abort_unless($contact?->verified_at !== null, 403);
+            }
             if ($contact === null) {
                 $contact = app(CreateContactForUserHandler::class)->handle(
                     $user, new CreateContactDTO(ContactTypeEnum::EMAIL, $record->contact_value)
@@ -282,6 +334,8 @@ final class AccountInvitationManager
 
             if ($record->accepted_user_id === null) {
                 $record->accepted_user_id = $user->id;
+                $record->accepted_at = now();
+                $this->event($record, 'accepted', ['user_id' => $user->id]);
                 if ($registered) {
                     $record->registered_at = now();
                     $this->event($record, 'registered', ['user_id' => $user->id]);
@@ -300,7 +354,7 @@ final class AccountInvitationManager
     /** Read-only presentation hint. The POST continuation rechecks all rules under locks. */
     public function canResume(AccountInvitation $invitation, ?User $user): bool
     {
-        if ($user === null || $invitation->status !== 'pending'
+        if ($user === null || ! $invitation->isVenueAdministration() || $invitation->status !== 'pending'
             || $invitation->accepted_user_id === null
             || $invitation->progress === 'awaiting_authorization'
             || $invitation->role === 'owner') {
@@ -324,8 +378,8 @@ final class AccountInvitationManager
             $record = AccountInvitation::query()->lockForUpdate()->findOrFail($invitation->id);
             $user = $this->lockCanonicalUser($user);
 
-            if ($user === null || $user->trashed() || $user->isBlocked()
-                || $record->status !== 'pending' || $record->accepted_user_id === null
+            if ($user === null || $user->trashed() || $user->isBlocked() || $user->isAnonymized()
+                || ! $record->isVenueAdministration() || $record->status !== 'pending' || $record->accepted_user_id === null
                 || ! $user->isSameIdentity((int) $record->accepted_user_id)) {
                 return $record;
             }
@@ -386,7 +440,7 @@ final class AccountInvitationManager
             abort_unless($reviewer?->system_role === UserSystemRoleEnum::SUPERADMIN
                 && $this->canAuthorizeMembership($reviewer, $venue), 403);
             abort_unless($record->status === 'pending' && $record->progress === 'awaiting_authorization'
-                && $record->scope_type === 'venue' && in_array($record->role, ['staff', 'manager', 'booking_operator'], true), 409);
+                && $record->isVenueAdministration() && in_array($record->role, ['staff', 'manager', 'booking_operator'], true), 409);
 
             $user = $this->lockCanonicalUser(User::query()->find($record->accepted_user_id));
             abort_unless($user !== null && ! $reviewer->isSameIdentity($user), 403);
@@ -426,18 +480,15 @@ final class AccountInvitationManager
 
         $canonical = User::query()->whereKey($user->canonical()->id)->lockForUpdate()->first();
 
-        return $canonical !== null && $canonical->canonical_user_id === null ? $canonical : null;
+        return $canonical !== null && $canonical->canonical_user_id === null && ! $canonical->isAnonymized() ? $canonical : null;
     }
 
     private function recipientReady(AccountInvitation $record, User $user): bool
     {
-        return $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed()
+        return $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
             && $user->missingAccountConfirmationRequirements() === []
             && $record->contact_verified_at !== null
-            && $user->identityContactsQuery()
-                ->where('type', ContactTypeEnum::EMAIL->value)
-                ->where('value', $record->contact_value)
-                ->whereNotNull('verified_at')->exists();
+            && app(InvitationRecipientAccess::class)->matchesVerifiedIdentity($record->descriptor()->recipient, $user);
     }
 
     private function canAuthorizeMembership(?User $actor, Venue $venue): bool
@@ -513,8 +564,8 @@ final class AccountInvitationManager
      */
     public function finishOwnership(int $venueId, int $ownerUserId): void
     {
-        $records = AccountInvitation::query()
-            ->where('scope_type', 'venue')->where('scope_id', $venueId)
+        $records = AccountInvitation::query()->venueAdministration()
+            ->where('scope_id', $venueId)
             ->where('role', 'owner')->where('accepted_user_id', $ownerUserId)
             ->whereNotNull('contact_verified_at')->where('status', 'pending')
             ->lockForUpdate()->get();
@@ -526,19 +577,12 @@ final class AccountInvitationManager
 
     private function complete(AccountInvitation $invitation): AccountInvitation
     {
-        if ($invitation->status !== 'completed') {
-            $invitation->forceFill(['status' => 'completed', 'progress' => 'completed', 'completed_at' => now()])->save();
-            $this->event($invitation, 'completed');
-        }
-        return $invitation->refresh();
+        return app(InvitationLifecycle::class)->complete($invitation);
     }
 
     private function progress(AccountInvitation $invitation, string $stage, array $details = []): void
     {
-        if ($invitation->progress !== $stage) {
-            $invitation->forceFill(['progress' => $stage])->save();
-            $this->event($invitation, $stage, $details);
-        }
+        app(InvitationLifecycle::class)->progress($invitation, $stage, $details);
     }
 
     private function defaultTitle(int $venueId, string $role): string
@@ -652,6 +696,6 @@ final class AccountInvitationManager
 
     private function event(AccountInvitation $invitation, string $event, array $details = []): void
     {
-        $invitation->events()->create(['event' => $event, 'details' => $details, 'created_at' => now()]);
+        app(InvitationLifecycle::class)->event($invitation, $event, $details);
     }
 }

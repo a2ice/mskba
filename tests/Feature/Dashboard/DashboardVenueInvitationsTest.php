@@ -71,6 +71,19 @@ final class DashboardVenueInvitationsTest extends TestCase
             Event::assertNotDispatched(DashboardWidgetsInvalidatedBroadcast::class);
         });
         Event::assertDispatchedTimes(DashboardWidgetsInvalidatedBroadcast::class, 1);
+        // A non-administrative context sharing the same numeric scope cannot
+        // invalidate the administrative widget or appear in its read model.
+        $otherContext = $own->replicate();
+        $otherContext->forceFill([
+            'public_id' => (string) \Illuminate\Support\Str::uuid(),
+            'token_hash' => hash('sha256', random_bytes(32)),
+            'category' => 'user',
+        ]);
+        DB::transaction(function () use ($otherContext): void {
+            $otherContext->save();
+        });
+        Event::assertDispatchedTimes(DashboardWidgetsInvalidatedBroadcast::class, 1);
+        $this->assertSame(2, $provider->getData($staff, [])->total);
         Event::assertDispatched(DashboardWidgetsInvalidatedBroadcast::class, fn ($event) =>
             $event->broadcastOn()->name === 'private-users.'.$staff->id
             && $event->broadcastWith() === ['sources' => ['venue_invitations'], 'catalog_changed' => false]);

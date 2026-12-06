@@ -1655,12 +1655,18 @@ Route::get('/invites/{token}', [\App\Modules\Invitation\Presentation\Http\Contro
     ->name('account-invitations.show');
 Route::post('/invites/continue/interest', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'interest'])
     ->middleware('throttle:10,1')->name('account-invitations.interest');
+Route::post('/invites/continue/decline', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'decline'])
+    ->middleware('throttle:10,1')->name('account-invitations.decline');
+Route::post('/invites/continue/undo-decline', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'undoDecline'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.undo-decline');
 Route::post('/invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'register'])
     ->middleware('throttle:5,1')->name('account-invitations.register');
 Route::post('/invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'accept'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.accept');
 Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'resume'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.resume');
+Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
 
 Route::post('/backoffice/portal-contacts/save', \App\Http\Controllers\Backoffice\PortalContactSettingsController::class)

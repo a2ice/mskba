@@ -36,6 +36,7 @@ final class AccountInvitationAccess
         }
 
         $actor = $actor->canonical();
+        $query->venueAdministration();
         if ($actor->system_role === Role::SUPERADMIN) {
             return $query;
         }
@@ -95,7 +96,7 @@ final class AccountInvitationAccess
 
     public function canManage(?User $actor, AccountInvitation $record): bool
     {
-        if (! $this->canViewAny($actor) || $record->scope_type !== 'venue'
+        if (! $this->canViewAny($actor) || ! $record->isVenueAdministration()
             || ! app(UserOperationalPermissionChecker::class)->allows($actor, Permission::BACKOFFICE_INVITATION_MANAGE)) {
             return false;
         }
