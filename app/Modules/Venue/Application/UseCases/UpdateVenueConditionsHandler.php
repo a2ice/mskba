@@ -28,7 +28,7 @@ final class UpdateVenueConditionsHandler
             if ($venues->isEmpty()) {
                 throw new VenueNotFoundException;
             }
-            $venue = $venues->first(fn (Venue $venue): bool => $this->access->canEdit($user, $venue, $actor));
+            $venue = $venues->first(fn (Venue $venue): bool => $this->access->canEditConditions($user, $venue, $actor));
             if ($venue === null) {
                 throw new VenueAccessDeniedException;
             }
