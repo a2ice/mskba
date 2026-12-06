@@ -212,6 +212,102 @@ final class MyConnectionsPrivacyTest extends TestCase
         $this->assertFalse($access->allows($coach, $otherPlayer, UserPrivacySettingTypeEnum::GROUP_INVITATIONS));
     }
 
+    public function test_directed_trust_privacy_matches_inverse_candidate_search_and_native_message_access(): void
+    {
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'username' => 'trust_owner_fixture']);
+        $peer = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'username' => 'trust_peer_fixture']);
+        $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        foreach ([$owner, $peer] as $user) {
+            foreach ([UserPrivacySettingTypeEnum::MESSAGES, UserPrivacySettingTypeEnum::GROUP_INVITATIONS] as $type) {
+                $user->privacySettings()->updateOrCreate(['type' => $type->value], [
+                    'visibility' => UserPrivacyVisibilityEnum::MY_CONNECTIONS->value,
+                ]);
+            }
+        }
+        \App\Modules\Identity\Domain\Models\UserTrustConnection::query()->create([
+            'owner_user_id' => $owner->id, 'trusted_user_id' => $peer->id,
+        ]);
+        $access = app(UserPrivacyAccessService::class);
+        $connections = app(\App\Modules\Identity\Application\Services\UserConnectionAccessService::class);
+        $search = app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class);
+        $messages = UserPrivacySettingTypeEnum::MESSAGES;
+        $groups = UserPrivacySettingTypeEnum::GROUP_INVITATIONS;
+
+        $this->assertFalse($access->allows($owner, $peer, $messages));
+        $this->assertSame([], $connections->connectedCanonicalIds($peer));
+        config()->set('features.invitations.directed_trust_privacy', true);
+        $this->assertTrue($access->allows($owner, $peer, $messages));
+        $this->assertTrue($access->allows($owner, $peer, $groups));
+        $this->assertFalse($access->allows($peer, $owner, $messages));
+        $this->assertFalse($access->allows($owner, $outsider, $groups));
+        $this->assertSame([$owner->id], $connections->connectedCanonicalIds($peer));
+        $this->assertSame([], $connections->connectedCanonicalIds($owner));
+        $this->assertSame([$owner->id], $search->handle($peer, 'trust_owner_fixture',
+            requiredAccess: $groups)->pluck('id')->all());
+        $this->assertNotNull($search->findVisibleById($peer, $owner->id, $groups));
+        $this->assertNull($search->findVisibleById($owner, $peer->id, $groups));
+        $this->actingAs($peer)->getJson(route('account.notifications.direct.access', $owner))
+            ->assertOk()->assertJsonPath('can_message', true);
+        $this->actingAs($owner)->getJson(route('account.notifications.direct.access', $peer))
+            ->assertOk()->assertJsonPath('can_message', false);
+
+        // A directed edge does not override private profile/contact settings.
+        $owner->privacySettings()->updateOrCreate(['type' => UserPrivacySettingTypeEnum::CONTACTS->value], [
+            'visibility' => UserPrivacyVisibilityEnum::NOBODY->value,
+        ]);
+        $this->assertFalse($access->allows($owner, $peer, UserPrivacySettingTypeEnum::CONTACTS));
+
+        app(\App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle::class)->remove($owner, $peer);
+        $this->assertFalse($access->allows($owner, $peer, $messages));
+        $this->assertSame([], $connections->connectedCanonicalIds($peer));
+        $this->assertNull($search->findVisibleById($peer, $owner->id, $groups));
+        $this->actingAs($peer)->getJson(route('account.notifications.direct.access', $owner))
+            ->assertOk()->assertJsonPath('can_message', false);
+    }
+
+    public function test_shared_group_stays_independent_but_personal_block_overrides_all_interaction_modes(): void
+    {
+        config()->set('features.invitations.directed_trust_privacy', true);
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'username' => 'group_trust_owner']);
+        $peer = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $team = $this->createTeam($owner, 'Группа для проверки связей');
+        $this->membership($peer, 'team', $team->id, 'accepted');
+        $groups = UserPrivacySettingTypeEnum::GROUP_INVITATIONS;
+        $messages = UserPrivacySettingTypeEnum::MESSAGES;
+        $owner->privacySettings()->updateOrCreate(['type' => $groups->value], [
+            'visibility' => UserPrivacyVisibilityEnum::MY_CONNECTIONS->value,
+        ]);
+        $owner->privacySettings()->updateOrCreate(['type' => $messages->value], [
+            'visibility' => UserPrivacyVisibilityEnum::EVERYONE->value,
+        ]);
+        $edge = \App\Modules\Identity\Domain\Models\UserTrustConnection::query()->create([
+            'owner_user_id' => $owner->id, 'trusted_user_id' => $peer->id,
+            'removed_at' => now(),
+        ]);
+        $access = app(UserPrivacyAccessService::class);
+        $connections = app(\App\Modules\Identity\Application\Services\UserConnectionAccessService::class);
+        $search = app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class);
+        $blocks = app(\App\Modules\Notification\Application\Services\DirectMessageBlockService::class);
+
+        $this->assertTrue($access->allows($owner, $peer, $groups));
+        $this->assertContains($owner->id, $connections->connectedCanonicalIds($peer));
+        $this->assertNotNull($search->findVisibleById($peer, $owner->id, $groups));
+        $blocks->update($peer, $owner, true);
+        $this->assertFalse($access->allows($owner, $peer, $groups));
+        $this->assertFalse($access->allows($owner, $peer, $messages));
+        $this->assertNotContains($owner->id, $connections->connectedCanonicalIds($peer));
+        $this->assertNull($search->findVisibleById($peer, $owner->id, $groups));
+        $this->assertNull($search->findVisibleById($peer, $owner->id, $messages));
+        $this->assertTrue($search->handle($peer, 'group_trust_owner',
+            requiredAccess: $groups, alternateRequiredAccess: fn ($query) => $query->whereRaw('1 = 1'))->isEmpty());
+        $blocks->update($peer, $owner, false);
+        $this->assertNotNull($edge->fresh()->removed_at);
+        $this->assertTrue($access->allows($owner, $peer, $groups));
+        $team->update(['status' => 'archived']);
+        $this->assertFalse($access->allows($owner, $peer, $groups));
+        $this->assertNull($search->findVisibleById($peer, $owner->id, $groups));
+    }
+
     private function createTeam(User $owner, string $name): Team
     {
         $this->actingAs($owner)->post(route('teams.store'), [
