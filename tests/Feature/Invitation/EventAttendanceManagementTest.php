@@ -59,6 +59,26 @@ final class EventAttendanceManagementTest extends TestCase
         $this->assertSame(0, $event->participants()->count());
     }
 
+    public function test_attendance_without_any_games_does_not_require_game_creation(): void
+    {
+        [$owner, $event] = $this->fixture();
+        config()->set('features.invitations.historical_game_corrections', true);
+        $id = $event->routeIdentifier();
+        $this->actingAs($owner)->get(route('events.attendance-invitations.index', $id))
+            ->assertOk()->assertSee('Для добавления фактического участника создавать игры не нужно.')
+            ->assertDontSee('Дополнительно: состав и статистика игр');
+        $this->post(route('events.attendance-invitations.store', $id), ['days' => 7])
+            ->assertRedirect(route('events.attendance-invitations.index', $id));
+        $record = AccountInvitation::query()->where('purpose', 'event_attendance')->sole();
+        $player = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)
+            ->accept($record, $player);
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $player->id, 'status' => 'confirmed']);
+        $this->assertSame(0, $event->games()->count());
+        $this->assertSame(EventStatusEnum::COMPLETED, $event->fresh()->status);
+    }
+
     public function test_outsider_cannot_list_or_create_and_cross_event_id_is_rejected(): void
     {
         [$owner, $event] = $this->fixture();

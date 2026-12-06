@@ -136,6 +136,38 @@ final class GameHistoricalCorrectionTest extends TestCase
         $this->assertSame(2, $game->playerStatistics()->count());
     }
 
+    public function test_management_page_proposes_and_confirms_only_within_own_event(): void
+    {
+        [$game, $actor, $source, $player] = $this->fixture();
+        config()->set('features.invitations.event_attendance', true);
+        $event = $game->event;
+        $params = [$event->routeIdentifier(), $game->id];
+        $url = route('events.games.historical-corrections.index', $params);
+        $owner = $actor->user;
+        $this->actingAs($owner)->get(route('events.attendance-invitations.index', $event->routeIdentifier()))
+            ->assertOk()->assertSee($url);
+        $this->get($url)->assertOk()->assertSee('История корректировок');
+        $this->post(route('events.games.historical-corrections.store', $params), [
+            'invitation_id' => $source->id, 'slot' => 'A', 'reason' => 'Фактическая замена',
+            'statistics_mode' => 'unknown',
+        ])->assertRedirect($url);
+        $correction = \App\Modules\Event\Domain\Models\GameHistoricalCorrection::query()->sole();
+        $this->assertSame('pending', $correction->status);
+        $this->assertSame(2, $game->rosterEntries()->count());
+        $this->get($url)->assertOk()->assertSee('Фактическая замена')->assertSee('Ожидает подтверждения');
+        $decisionUrl = route('events.games.historical-corrections.decide', [...$params, $correction->id]);
+        $this->actingAs($player)->get($url)->assertForbidden();
+        $this->post($decisionUrl, ['decision' => 'approve'])->assertForbidden();
+        $other = Event::factory()->create(['organizer_actor_id' => $actor->id]);
+        $this->actingAs($owner)->get(route('events.games.historical-corrections.index', [
+            $other->routeIdentifier(), $game->id,
+        ]))->assertNotFound();
+        $this->post($decisionUrl, ['decision' => 'approve'])->assertRedirect($url);
+        $this->assertSame('applied', $correction->fresh()->status);
+        $this->assertSame(3, $game->rosterEntries()->count());
+        $this->assertSame(2, $game->playerStatistics()->count());
+    }
+
     public function test_outsider_cannot_propose_and_feature_gate_is_closed(): void
     {
         [$game, $actor, $source, $player, $service] = $this->fixture();
