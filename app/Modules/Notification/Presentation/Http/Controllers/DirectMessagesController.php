@@ -117,8 +117,11 @@ final class DirectMessagesController extends Controller
         sort($ids);
 
         [$conversation, $message] = DB::transaction(function () use ($ids, $viewer, $recipient, $data, $recipientAccess, $blocks): array {
-            // Same user-row lock order as block/unblock: no send-after-block race.
-            User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+            // Same canonical/alias row lock order as block/unblock and trust.
+            $pair = app(\App\Modules\Identity\Application\Services\UserIdentityPairLock::class)->lock($viewer, $recipient);
+            abort_unless($pair !== null && $pair[0]->id === $viewer->id && $pair[1]->id === $recipient->id
+                && ! $pair[0]->isBlocked() && ! $pair[1]->isBlocked(), 403);
+            [$viewer, $recipient] = $pair;
             abort_unless(! $blocks->blockedBetween($viewer, $recipient)
                 && $recipientAccess->allows($recipient, $viewer), 403);
             DB::table('direct_conversations')->insertOrIgnore([

@@ -84,6 +84,16 @@ final class UserTrustEventAcceptanceStorageTest extends TestCase
         $this->assertDatabaseCount('user_trust_connection_events',2);
     }
 
+    public function test_anonymized_identity_never_authorizes_recording_or_snapshot(): void
+    {
+        [$a, $b] = User::factory()->count(2)->create()->all();
+        $b->forceFill(['anonymized_at' => now()])->save();
+        $this->assertSame(UserTrustGrantResult::Unavailable, $this->record($a, $b, 101));
+        $this->assertNull(app(UserTrustConnectionLifecycle::class)->inspect($a, $b));
+        $this->assertTrue(app(\App\Modules\Notification\Application\Services\DirectMessageBlockService::class)->blockedBetween($a, $b));
+        $this->assertDatabaseCount('user_trust_connections', 0);
+    }
+
     public function test_partial_source_is_not_silently_repaired(): void
     {
         [$a,$b]=User::factory()->count(2)->create()->all();

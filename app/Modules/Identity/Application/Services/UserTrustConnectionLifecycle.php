@@ -22,7 +22,7 @@ final class UserTrustConnectionLifecycle
     public function inspect(User $owner, User $trusted): ?UserTrustPairSnapshot
     {
         return DB::transaction(function () use ($owner, $trusted): ?UserTrustPairSnapshot {
-            $pair = $this->lockPair($owner, $trusted);
+            $pair = app(UserIdentityPairLock::class)->lock($owner, $trusted);
             if ($pair === null) {
                 return null;
             }
@@ -50,7 +50,7 @@ final class UserTrustConnectionLifecycle
     public function remove(User $owner, User $trusted): bool
     {
         return DB::transaction(function () use ($owner, $trusted): bool {
-            $pair = $this->lockPair($owner, $trusted);
+            $pair = app(UserIdentityPairLock::class)->lock($owner, $trusted);
             if ($pair === null || $pair[0]->isBlocked()) {
                 throw new InvalidArgumentException('Доверенная связь недоступна для изменения.');
             }
@@ -99,7 +99,7 @@ final class UserTrustConnectionLifecycle
         }
 
         return DB::transaction(function () use ($organizer, $acceptingUser, $invitationId): UserTrustGrantResult {
-            $pair = $this->lockPair($organizer, $acceptingUser);
+            $pair = app(UserIdentityPairLock::class)->lock($organizer, $acceptingUser);
             if ($pair === null) {
                 return UserTrustGrantResult::Unavailable;
             }
@@ -177,7 +177,7 @@ final class UserTrustConnectionLifecycle
         }
 
         return DB::transaction(function () use ($blocker, $blocked): int {
-            $pair = $this->lockPair($blocker, $blocked);
+            $pair = app(UserIdentityPairLock::class)->lock($blocker, $blocked);
             if ($pair === null || $pair[0]->isBlocked()) {
                 throw new InvalidArgumentException('Доверенная связь недоступна для изменения.');
             }
@@ -238,66 +238,5 @@ final class UserTrustConnectionLifecycle
     {
         return UserTrustConnection::query()
             ->whereIn('owner_user_id', $ownerIds)->whereIn('trusted_user_id', $trustedIds);
-    }
-
-    /**
-     * Re-resolve fresh identities, lock all known physical rows in the same
-     * order as canonical merge, then check the snapshot again. Historical
-     * (including soft-deleted) aliases can carry blocks/removal evidence.
-     * Never treat an unresolved/cyclic/deleted identity as a new root.
-     *
-     * @return array{User, User, list<int>, list<int>}|null
-     */
-    private function lockPair(User $owner, User $trusted): ?array
-    {
-        $first = $this->liveRoot((int) $owner->id);
-        $second = $this->liveRoot((int) $trusted->id);
-        if ($first === null || $second === null || $first->id === $second->id) {
-            return null;
-        }
-
-        $rootIds = [(int) $first->id, (int) $second->id];
-        $rows = User::withTrashed()
-            ->where(fn (Builder $q) => $q->whereIn('id', $rootIds)->orWhereIn('canonical_user_id', $rootIds))
-            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        $ownerRoot = $rows->get($rootIds[0]);
-        $trustedRoot = $rows->get($rootIds[1]);
-        if ($ownerRoot === null || $trustedRoot === null
-            || $ownerRoot->trashed() || $trustedRoot->trashed()
-            || $ownerRoot->canonical_user_id !== null || $trustedRoot->canonical_user_id !== null) {
-            return null;
-        }
-
-        $ownerIds = $rows->filter(fn (User $u): bool => $u->id === $ownerRoot->id
-            || $u->canonical_user_id === $ownerRoot->id)->keys()->map(fn ($id): int => (int) $id)->values()->all();
-        $trustedIds = $rows->filter(fn (User $u): bool => $u->id === $trustedRoot->id
-            || $u->canonical_user_id === $trustedRoot->id)->keys()->map(fn ($id): int => (int) $id)->values()->all();
-        $ownerInput = $rows->get($owner->id);
-        $trustedInput = $rows->get($trusted->id);
-        if ($ownerInput === null || $trustedInput === null
-            || $ownerInput->trashed() || $trustedInput->trashed()
-            || ! in_array((int) $owner->id, $ownerIds, true)
-            || ! in_array((int) $trusted->id, $trustedIds, true)) {
-            return null;
-        }
-
-        // If a concurrent merge changed the membership of the locked roots,
-        // refuse this snapshot; do not silently acquire a new set of locks.
-        $currentIds = User::withTrashed()
-            ->where(fn (Builder $q) => $q->whereIn('id', $rootIds)->orWhereIn('canonical_user_id', $rootIds))
-            ->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
-        if ($currentIds !== $rows->keys()->map(fn ($id): int => (int) $id)->all()) {
-            return null;
-        }
-
-        return [$ownerRoot, $trustedRoot, $ownerIds, $trustedIds];
-    }
-
-    private function liveRoot(int $id): ?User
-    {
-        $user = User::query()->find($id);
-        $root = $user?->canonical();
-
-        return $root !== null && $root->canonical_user_id === null && ! $root->trashed() ? $root : null;
     }
 }

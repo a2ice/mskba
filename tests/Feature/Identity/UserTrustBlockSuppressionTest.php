@@ -37,13 +37,10 @@ final class UserTrustBlockSuppressionTest extends TestCase
         $blocks = app(DirectMessageBlockService::class);
         $this->assertSame(UserTrustGrantResult::Recorded, $this->record($a, $b, 101));
         $this->assertSame(UserTrustGrantResult::Recorded, $this->record($a, $c, 102));
-        // Sequential integration fixture only: production block service is
-        // unchanged; shared lock ordering must be integrated before activation.
-        DB::transaction(function () use ($a, $b, $blocks): void {
-            $this->assertTrue($blocks->update($a, $b, true));
-            $this->assertSame(2, $this->suppress($a, $b));
-            $this->assertSame(0, $this->suppress($a, $b));
-        });
+        // The real block service now tombstones both directions atomically.
+        $this->assertTrue($blocks->update($a, $b, true));
+        $this->assertFalse($blocks->update($a, $b, true));
+        $this->assertSame(0, $this->suppress($a, $b));
         $this->assertTrue($blocks->update($a, $b, false));
         $this->assertFalse($lifecycle->inspect($a, $b)->hasBlock);
         foreach ([[$a, $b], [$b, $a]] as [$owner, $trusted]) {
@@ -81,6 +78,30 @@ final class UserTrustBlockSuppressionTest extends TestCase
         $this->assertTrue($lifecycle->inspect($b,$a)->hasRemoval);
     }
 
+    public function test_real_unblock_of_historical_alias_cannot_restore_trust(): void
+    {
+        [$a, $alias, $b] = User::factory()->count(3)->create()->all();
+        $this->assertSame(UserTrustGrantResult::Recorded, $this->record($a, $b, 101));
+        $alias->forceFill(['canonical_user_id' => $a->id])->save();
+        DB::table('direct_message_blocks')->insert([
+            'blocker_user_id' => $alias->id, 'blocked_user_id' => $b->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $alias->delete();
+
+        $blocks = app(DirectMessageBlockService::class);
+        $this->assertTrue($blocks->blockedBy($a, $b));
+        $this->assertTrue($blocks->blockedBetween($b, $a));
+        $this->assertFalse($blocks->blockedBy($b, $a));
+        $this->assertTrue($blocks->update($a, $b, false));
+        $this->assertFalse($blocks->blockedBetween($a, $b));
+        $this->assertFalse($blocks->update($a, $b, false));
+        $this->assertDatabaseCount('direct_message_blocks', 0);
+        $this->assertDatabaseCount('direct_conversations', 0);
+        $this->assertSame(0, UserTrustConnection::query()->whereNull('removed_at')->count());
+        $this->assertSame(UserTrustGrantResult::Suppressed, $this->record($a, $b, 102));
+    }
+
     public function test_absent_or_reverse_block_cannot_remove_trust_and_empty_pair_is_not_created(): void
     {
         [$a,$b]=User::factory()->count(2)->create()->all();
@@ -101,7 +122,7 @@ final class UserTrustBlockSuppressionTest extends TestCase
         try {
             DB::transaction(function () use ($a,$b,$blocks): void {
                 $blocks->update($a,$b,true);
-                $this->assertSame(2,$this->suppress($a,$b));
+                $this->assertSame(0,$this->suppress($a,$b));
                 throw new RuntimeException('rollback suppression');
             });
             $this->fail('Expected rollback.');
