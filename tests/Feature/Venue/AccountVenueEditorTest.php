@@ -347,21 +347,59 @@ final class AccountVenueEditorTest extends TestCase
         $this->assertSame('Москва, Новая улица, 11', $venue->draftRevision?->payload['location']['raw_address']);
     }
 
-    public function test_moderation_action_requires_contract_edit_not_only_superadmin_or_schedule_right(): void
+    public function test_moderation_action_allows_global_superadmin_but_not_schedule_only_right(): void
     {
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $superadmin = User::factory()->create([
             'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
         ]);
-        $this->actingAs($superadmin)
-            ->post(route('account.venues.moderation.submit', $venue->routeIdentifier()))
-            ->assertForbidden();
+        $this->actingAs($superadmin)->put(route('account.venues.update', $venue->routeIdentifier()), [
+            'editor_tab' => 'general', 'name' => $venue->name, 'type' => $venue->type->value,
+            'short_description' => 'Черновик суперадминистратора',
+        ])->assertRedirect();
+        $this->post(route('account.venues.moderation.submit', $venue->routeIdentifier()))
+            ->assertRedirect(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'general']))
+            ->assertSessionHas('status');
+        $this->assertSame(1, $venue->moderationRequests()->where('status', 'pending')->count());
 
         $scheduler = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
         $this->contract($scheduler, $venue, VenuePermissionEnum::EDIT_SCHEDULE);
         $this->actingAs($scheduler)
             ->post(route('account.venues.moderation.submit', $venue->routeIdentifier()))
             ->assertForbidden();
+    }
+
+    public function test_banner_only_editors_can_view_confirmation_but_cannot_edit_pending_banner_in_both_themes(): void
+    {
+        $super = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN]);
+        foreach (['mskba_app', 'mskba_dark'] as $theme) {
+            config()->set('themes.active', $theme);
+            app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+            View::replaceNamespace('theme', resource_path('themes/'.$theme.'/views'));
+            foreach ([true, false] as $global) {
+                $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+                $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => $global ? UserSystemRoleEnum::MANAGER : UserSystemRoleEnum::USER]);
+                if ($global) {
+                    app(\App\Modules\Identity\Application\Services\GlobalOperationalPermissionManager::class)
+                        ->sync($super, $user, [], ['venue.edit.banner'], true);
+                } else {
+                    $this->contract($user, $venue, VenuePermissionEnum::EDIT_BANNER);
+                }
+                $draft = app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->getOrCreateDraft($venue, null);
+                $draft->forceFill(['payload' => array_replace($draft->payload, ['banner' => null])])->save();
+                $edit = route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']);
+                $submit = route('account.venues.moderation.submit', $venue->routeIdentifier());
+                $this->actingAs($user)->get($edit)->assertOk();
+                $this->post($submit, ['editor_tab' => 'banner'])->assertRedirect($edit)->assertSessionHas('status');
+                $this->get($edit)->assertOk()->assertSee('Изменения на модерации')->assertDontSee('data-entity-banner-editor', false);
+                $this->assertFalse(app(\App\Modules\Venue\Application\Services\AccountVenueEditorAccess::class)
+                    ->capabilities($user, $venue->fresh())['banner']);
+                $this->post($submit, ['editor_tab' => 'banner'])->assertForbidden();
+                $this->assertSame(1, $venue->moderationRequests()->where('status', 'pending')->count());
+                $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+                $this->actingAs($outsider)->get($edit)->assertForbidden();
+            }
+        }
     }
 
     public function test_photo_tab_submission_returns_to_available_general_tab_once_pending(): void

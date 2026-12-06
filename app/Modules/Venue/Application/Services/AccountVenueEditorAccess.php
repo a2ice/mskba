@@ -53,8 +53,7 @@ final readonly class AccountVenueEditorAccess
             'address' => $details,
             'facilities' => $details,
             'photos' => $details && ! $venue->hasPendingModerationRequest(),
-            'banner' => $venue->allowsDetailsEditing() && ! $venue->hasPendingModerationRequest()
-                && ($managed(VenuePermissionEnum::EDIT_BANNER) || $bootstrap || $global->banner($user, $venue)),
+            'banner' => ! $venue->hasPendingModerationRequest() && $this->hasBannerGrant($user, $venue, $bootstrap),
             'courts' => $venue->allowsDetailsEditing() && ($editContract || $bootstrap),
             'schedule' => $schedule,
             'contracts' => $this->contracts->allows(
@@ -66,6 +65,28 @@ final readonly class AccountVenueEditorAccess
             'offers' => $managed(VenuePermissionEnum::MANAGE_GROUP_OFFERS),
             'memberships' => $managed(VenuePermissionEnum::MANAGE_MEMBERSHIPS),
         ];
+    }
+
+    /** Read-only confirmation while the banner mutation capability is locked. */
+    public function canViewPendingBanner(?User $user, Venue $venue): bool
+    {
+        if ($user === null || $user->isBlocked() || $user->trashed() || $venue->trashed()
+            || ! $venue->hasPendingModerationRequest()) {
+            return false;
+        }
+
+        $user = $user->canonical();
+        if ($user->isBlocked() || $user->trashed() || $user->isAnonymized()) {
+            return false;
+        }
+
+        return $this->hasBannerGrant($user, $venue, in_array($venue->id, $this->venues->bootstrapOwnedVenueIdsFor($user), true));
+    }
+
+    private function hasBannerGrant(User $user, Venue $venue, bool $bootstrap): bool
+    {
+        return $venue->allowsDetailsEditing() && ($this->memberships->allows($user, $venue, VenuePermissionEnum::EDIT_BANNER)
+            || $bootstrap || app(VenueGlobalEditorialAccess::class)->banner($user, $venue));
     }
 
     public function canOpen(?User $user, Venue $venue): bool

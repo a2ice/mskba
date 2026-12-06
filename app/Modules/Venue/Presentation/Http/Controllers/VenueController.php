@@ -689,19 +689,20 @@ class VenueController extends Controller
         if ($isApp) {
             $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
             $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
-            abort_unless(in_array(true, $editor, true), 403);
             $tab = (string) $request->query('tab', 'general');
+            $pendingBanner = $tab === 'banner' && app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue);
+            abort_unless(in_array(true, $editor, true) || $pendingBanner, 403);
             abort_unless(in_array($tab, [
                 'general', 'address', 'facilities', 'courts', 'schedule',
                 'photos', 'banner', 'contracts', 'rental',
             ], true), 404);
             $tabPermission = $tab === 'rental' ? ($editor['rental'] || $editor['offers'] || $editor['memberships'] || $editor['special_terms'])
                 : $editor[$tab];
-            abort_unless($tabPermission, 403);
+            abort_unless($tabPermission || $pendingBanner, 403);
         } elseif ($request->query('tab') === 'banner') {
             $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
             $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
-            abort_unless($editor['banner'], 403);
+            abort_unless($editor['banner'] || app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue), 403);
             $tab = 'banner';
         } else {
             try {
@@ -876,7 +877,7 @@ class VenueController extends Controller
         }
         $isAccountEditor = $isAccountEditor || $bannerTab;
 
-        // The photos tab is inaccessible during pending moderation.
+        // Photos become inaccessible during pending moderation; the banner tab remains read-only.
         $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities', 'banner'], true)
             ? (string) $request->input('editor_tab') : 'general';
         $returnRoute = $isAccountEditor

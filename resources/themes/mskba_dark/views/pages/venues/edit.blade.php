@@ -50,11 +50,15 @@
     @endif
 
     @if($venue !== null && ($tab ?? 'general') === 'banner')
-        @include('components.entity-banner-editor', [
-            'model' => $venue,
-            'context' => 'account',
-            'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
-        ])
+        @if($hasPendingModeration)
+            <div class="alert alert-info" role="status">Изменения на модерации. После решения модератора редактирование снова станет доступно.</div>
+        @elseif($editor['banner'] ?? false)
+            @include('components.entity-banner-editor', [
+                'model' => $venue,
+                'context' => 'account',
+                'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
+            ])
+        @endif
         <p>Изменения баннера опубликованной площадки проходят модерацию.</p>
         @if(!$hasPendingModeration && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($venue))
             <form method="POST" action="{{ route('account.venues.moderation.submit', $venue->routeIdentifier()) }}">
