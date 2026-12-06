@@ -36,6 +36,46 @@ final class EventAttendanceInvitationService
         private readonly PersonalDataDistributionConsentService $consents,
     ) {}
 
+    /** Read-only authorization for the organizer page and its entry points. */
+    public function canManage(Event $event, ?User $user): bool
+    {
+        $user = $user?->canonical();
+        if ($user === null || ! $user->isConfirmed() || $user->isBlocked()
+            || $user->trashed() || $user->isAnonymized()) {
+            return false;
+        }
+
+        return $user->system_role === \App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN
+            || app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                ->allows($user, \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::EVENT,
+                    $event->id, EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS->value);
+    }
+
+    public function canIssue(Event $event, ?User $user): bool
+    {
+        return $this->canManage($event, $user) && $this->eligibleContext($event);
+    }
+
+    /** Rotate a still-pending invitation without creating another participant slot. */
+    public function rotate(AccountInvitation $invitation, User $issuer): string
+    {
+        abort_unless($invitation->isEventAttendance(), 404);
+        $token = bin2hex(random_bytes(32));
+        DB::transaction(function () use ($invitation, $issuer, $token): void {
+            $event = Event::query()->lockForUpdate()->findOrFail($invitation->scope_id);
+            $record = $this->lockInvitation($invitation, $event);
+            $this->assertAttendanceContext($event);
+            [$issuer] = $this->lockIdentities($issuer);
+            $this->assertIssuer($event, $issuer);
+            abort_unless($issuer->isSameIdentity((int) $record->created_by_user_id), 403);
+            abort_unless($record->canManageLink() && ! $record->isExpired(), 410);
+            $record->forceFill(['token_hash' => hash('sha256', $token)])->save();
+            $this->lifecycle->event($record, 'link_rotated', ['issuer_id' => $issuer->id]);
+        }, 3);
+
+        return $token;
+    }
+
     /** @return array{0: AccountInvitation, 1: string} The raw token is returned only to the issuer. */
     public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7): array
     {
@@ -186,12 +226,20 @@ final class EventAttendanceInvitationService
 
     private function assertAttendanceContext(Event $event): void
     {
-        abort_unless($event->status === EventStatusEnum::COMPLETED
-            || ($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null
-                && $event->starts_at->lessThanOrEqualTo(now())), 409);
-        // Official match roster amendments require their own sport authority and workflow.
-        abort_if($event->primary_game_id !== null && TournamentMatch::query()
-            ->where('game_id', $event->primary_game_id)->exists(), 409);
+        abort_unless($this->eligibleContext($event), 409);
+    }
+
+    private function eligibleContext(Event $event): bool
+    {
+        if ($event->status !== EventStatusEnum::COMPLETED
+            && ! ($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null
+                && $event->starts_at->lessThanOrEqualTo(now()))) {
+            return false;
+        }
+
+        // Official match amendments require their own sport authority and workflow.
+        return $event->primary_game_id === null || ! TournamentMatch::query()
+            ->where('game_id', $event->primary_game_id)->exists();
     }
 
     private function assertIssuer(Event $event, User $issuer): \App\Modules\Identity\Domain\Models\Actor

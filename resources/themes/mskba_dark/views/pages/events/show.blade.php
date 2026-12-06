@@ -396,6 +396,9 @@
 
             @include('theme::pages.events.partials.social-wall')
 
+            @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>
+@endif
             <div class="event-participants-surface" data-event-participants-surface data-max-participants="{{ $event->max_participants }}" data-image-upload-surface>
                 @include('theme::partials.image-upload-loading', ['text' => 'Обновляем список участников…'])
             @foreach([

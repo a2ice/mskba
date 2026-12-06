@@ -903,6 +903,14 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('entry')->name('events.wall.update');
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
+        Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.attendance-invitations.index');
+        Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
+            ->middleware('throttle:20,1')->name('events.attendance-invitations.store');
+        Route::post('/{event}/attendance-invitations/{invitation}/rotate', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'rotate'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.rotate');
+        Route::post('/{event}/attendance-invitations/{invitation}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'revoke'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.revoke');
         Route::get('/{event}/participants/candidates', [EventController::class, 'participantCandidates'])
             ->middleware('throttle:60,1')
             ->name('events.participants.candidates');

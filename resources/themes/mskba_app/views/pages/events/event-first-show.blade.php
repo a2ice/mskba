@@ -186,6 +186,9 @@
                 data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
                 <section class="panel app-venue-block" id="event-participants">
+                    @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>
+@endif
                     @include('components.event-discussion', ['chatEvent'=>$event,'chatCanRespond'=>false,'chatShowRoster'=>true,'chatShowWall'=>false,'primaryButton'=>'button primary','secondaryButton'=>'button secondary'])
                 </section>
                 @include('theme::pages.events.partials.planned-games')
