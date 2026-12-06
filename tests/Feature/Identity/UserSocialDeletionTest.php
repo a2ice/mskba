@@ -114,7 +114,7 @@ final class UserSocialDeletionTest extends TestCase
         $target = $target->fresh();
         $target->delete();
         app(AdminForceDeleteUserHandler::class)->handle(
-            $admin, $target->id, $target->username, 'Secret#pass123', 'Проверка обезличивания.',
+            $admin, $target->id, $target->username ?: 'ID '.$target->id, 'Secret#pass123', 'Проверка обезличивания.',
         );
         $this->assertTrue(User::withTrashed()->findOrFail($target->id)->isAnonymized());
         $this->assertDatabaseCount('user_trust_connections', 2);
