@@ -25,6 +25,7 @@
                 @if(filled($contract->description) && $contract->description !== \App\Modules\Contract\Application\Services\EntityContractManager::COMMENT_MARKER)
                     <p>{{ $contract->description }}</p>
                 @endif
+                @include('account.partials.contract-revision')
                 @if($canRespond)
                     <p>Ожидает вашего ответа</p>
                     <div class="account-contracts-workspace__actions">

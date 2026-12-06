@@ -843,12 +843,20 @@ class AccountController extends Controller
             ]]);
         }
 
-        $details = [];
+        $model = \App\Modules\Contract\Domain\Models\Contract::query()
+            ->whereKey($contract->id)
+            ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
+            ->with(['membership', 'verification', 'evidenceDocuments', 'pendingRevision'])->firstOrFail();
+        $revision = $model->pendingRevision;
+        $canRespondRevision = $revision !== null && $model->status->value === 'active'
+            && app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)->snapshot($model) == $revision->base_snapshot;
+        $details = [
+            'model' => $model,
+            'pendingRevision' => $revision,
+            'canRespondRevision' => $canRespondRevision,
+            'effectiveRevision' => (int) ($model->revisions()->whereIn('state', ['applied', 'accepted'])->max('version') ?? 1),
+        ];
         if (app(ThemeResolver::class)->active() === 'mskba_app') {
-            $model = \App\Modules\Contract\Domain\Models\Contract::query()
-                ->whereKey($contract->id)
-                ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
-                ->with(['membership', 'verification', 'evidenceDocuments'])->firstOrFail();
             $manager = app(\App\Modules\Contract\Application\Services\EntityContractManager::class);
             $membership = $model->membership;
             $permission = $membership ? $manager->managePermission($membership->scope_type) : null;
@@ -857,8 +865,7 @@ class AccountController extends Controller
                 'venue_court' => \App\Modules\Venue\Domain\Models\VenueCourt::query()->find($membership->scope_id)?->venue,
                 default => null,
             };
-            $details = [
-                'model' => $model,
+            $details += [
                 'canManage' => $permission !== null && $manager->allows($user, $membership->scope_type, (int) $membership->scope_id, $permission),
                 'canRespond' => $model->comment === $manager::COMMENT_MARKER && $membership?->invitation_status?->value === 'pending',
                 'venue' => $venue,

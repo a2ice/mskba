@@ -41,6 +41,9 @@
                     <span class="account-contracts-workspace__status is-{{ $record['status']['tone'] }}">{{ $record['status']['label'] }}</span>
                 </div>
                 <p>Роль: <strong>{{ $record['role'] ?? '—' }}</strong></p>
+                @if($record['pending_revision'] ?? null)
+                    <p><a href="{{ $record['details_url'] }}">Редакция {{ $record['pending_revision'] }} ожидает вашего ответа</a></p>
+                @endif
                 @if($record['is_contract'])
                     <div class="account-contracts-workspace__meta">
                         <span>№ {{ $record['number'] }}</span>

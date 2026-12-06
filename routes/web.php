@@ -1388,6 +1388,8 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('membership')->middleware('throttle:5,1')->name('account.contracts.transfer');
         Route::post('/contracts/memberships/{membership}/respond', [EntityContractController::class, 'respond'])
             ->whereNumber('membership')->middleware('throttle:10,1')->name('account.contracts.respond');
+        Route::post('/contracts/{contract}/revisions/{revision}/respond', [EntityContractController::class, 'respondRevision'])
+            ->whereNumber('contract')->whereNumber('revision')->middleware('throttle:10,1')->name('account.contracts.revisions.respond');
         Route::delete('/contracts/memberships/{membership}/delegates/{target}', [EntityContractController::class, 'revoke'])
             ->whereNumber('membership')->whereNumber('target')->name('account.contracts.revoke');
         Route::get('/contracts/{number}', [AccountController::class, 'contract'])
