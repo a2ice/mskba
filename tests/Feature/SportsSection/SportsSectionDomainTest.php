@@ -78,6 +78,29 @@ final class SportsSectionDomainTest extends TestCase
         $handler->remove($section, $membership, $owner);
     }
 
+    public function test_section_coach_offer_is_visible_in_common_account_workspace(): void
+    {
+        config()->set('features.invitations.group_membership_workspace', true);
+        config()->set('features.sports_sections.enabled', true);
+        [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$coach] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$outsider] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        $section = app(CreateSportsSectionHandler::class)->handle($actor, $this->sectionData());
+        $membership = app(ManageSectionCoachHandler::class)->add($section, $coach, $owner,
+            [SportsSectionPermissionEnum::MANAGE_SESSIONS]);
+        $name = $membership->contract->name;
+        $incoming = route('account.invitations', ['type' => 'section', 'status' => 'pending']);
+        $outgoing = route('account.invitations', ['direction' => 'outgoing', 'type' => 'section']);
+        $this->actingAs($owner)->get($outgoing)->assertOk()->assertSee($name);
+        $this->actingAs($outsider)->get($incoming)->assertOk()->assertDontSee($name);
+        $this->actingAs($coach)->get($incoming)->assertOk()->assertSee($name)
+            ->assertSee(route('account.contracts.show', $membership->contract_id));
+        $this->assertFalse(app(SportsSectionAccess::class)->allows($coach, $section, SportsSectionPermissionEnum::MANAGE_SESSIONS));
+        app(EntityContractManager::class)->respond($membership, $coach, true);
+        $this->get($incoming)->assertOk()->assertDontSee($name);
+        $this->assertTrue(app(SportsSectionAccess::class)->allows($coach, $section, SportsSectionPermissionEnum::MANAGE_SESSIONS));
+    }
+
     public function test_trainee_membership_is_deactivated_without_destroying_history(): void
     {
         [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);

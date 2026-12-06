@@ -35,7 +35,7 @@ final class GroupInvitationWorkspace
     public function visibleTypes(User $user): array
     {
         $scopes = $this->visible($user)->distinct()->pluck('scope_type')
-            ->map(fn (Scope $scope): string => $scope === Scope::TEAM ? 'team' : 'section')->all();
+            ->map(fn ($scope): string => in_array($scope, [Scope::TEAM, Scope::TEAM->value], true) ? 'team' : 'section')->all();
 
         return array_intersect_key($this->types(), array_flip($scopes));
     }

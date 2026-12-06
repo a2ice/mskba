@@ -60,9 +60,11 @@ final class UserInvitationWorkspaceController
         $records = $query->latest('id')->paginate(20)->withQueryString();
         $events = $this->publicEvents($records->getCollection()->pluck('scope_id')->all());
         $groupRecords = $this->groups->page($user, $direction, $filters['type'] ?? null, $filters['status'] ?? null);
+        $teamIds = $groupRecords->getCollection()->filter(fn ($row) => $row->scope_type->value === 'team')->pluck('scope_id')->all();
+        $groupTeams = \App\Modules\Team\Domain\Models\Team::query()->whereIn('id', $teamIds)->get(['id', 'alias'])->keyBy('id');
 
         return ThemeResolver::page('account.invitations', [
-            'records' => $records, 'groupRecords' => $groupRecords, 'types' => $types, 'events' => $events,
+            'records' => $records, 'groupRecords' => $groupRecords, 'groupTeams' => $groupTeams, 'types' => $types, 'events' => $events,
             'direction' => $direction, 'filters' => $filters, 'selected' => null,
             'statuses' => InvitationDecisionStatusEnum::cases(),
         ])->withHeaders(self::HEADERS);

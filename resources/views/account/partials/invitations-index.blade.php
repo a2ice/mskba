@@ -94,7 +94,10 @@
                             <span class="account-contracts-workspace__status">{{ $expired ? 'Просрочено' : 'Ожидает подтверждения' }}</span>
                         </div>
                         @if($membership->contract->expires_at)<p>Срок: {{ $membership->contract->expires_at->format('d.m.Y H:i') }}</p>@endif
-                        @if($direction === 'incoming')
+                        @php($legacyTeam = $membership->scope_type->value === 'team' && $membership->contract->comment !== \App\Modules\Contract\Application\Services\EntityContractManager::COMMENT_MARKER)
+                        @if($legacyTeam && ($team = $groupTeams->get($membership->scope_id)))
+                            <a class="account-contracts-workspace__text-link" href="{{ route($direction === 'incoming' ? 'teams.show' : 'teams.management', $team->routeIdentifier()) }}">{{ $direction === 'incoming' ? 'Открыть приглашение в команду' : 'Управление приглашениями команды' }}</a>
+                        @elseif($direction === 'incoming')
                             <a class="account-contracts-workspace__text-link" href="{{ route('account.contracts.show', $membership->contract_id) }}">Рассмотреть условия контракта</a>
                         @else
                             <a class="account-contracts-workspace__text-link" href="{{ route('account.contracts.manage', $membership->id) }}">Управление контрактом</a>

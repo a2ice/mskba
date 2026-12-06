@@ -154,6 +154,34 @@ final class TeamPendingInvitationsTest extends TestCase
         $this->assertSame(ContractStatusEnum::INACTIVE, $membership->contract->fresh()->status);
     }
 
+    public function test_pending_invitation_is_projected_into_common_account_workspace(): void
+    {
+        config()->set('features.invitations.group_membership_workspace', true);
+        $this->seed(GameLifecycleDemoSeeder::class);
+        $creator = User::query()->where('username', GameLifecycleDemoSeeder::ORGANIZER_USERNAME)->firstOrFail();
+        $candidate = User::factory()->create(['username' => 'workspace-team-member', 'status' => UserStatusEnum::CONFIRMED]);
+        $this->allowGroupInvitations($candidate);
+        $team = Team::query()->where('alias', 'demo-red')->firstOrFail();
+
+        $response = $this->actingAs($creator)->postJson(route('teams.invitations.store', $team->routeIdentifier()), [
+            'user_id' => $candidate->id, 'member_type' => 'player', 'permissions' => [],
+        ])->assertCreated();
+        $membership = $team->memberships()->whereKey($response->json('invitation.id'))->firstOrFail();
+        $name = $membership->contract->name;
+        $outgoing = route('account.invitations', ['direction' => 'outgoing', 'type' => 'team', 'status' => 'pending']);
+        $incoming = route('account.invitations', ['direction' => 'incoming', 'type' => 'team', 'status' => 'pending']);
+        $this->get($outgoing)->assertOk()->assertSee($name)->assertSee(route('teams.management', $team->routeIdentifier()));
+        $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($outsider)->get($incoming)->assertOk()->assertDontSee($name);
+        $this->actingAs($candidate)->get($incoming)->assertOk()->assertSee($name)->assertSee(route('teams.show', $team->routeIdentifier()));
+        $this->assertSame(TeamInvitationStatusEnum::PENDING, $membership->fresh()->invitation_status);
+        $this->patchJson(route('teams.invitations.respond', $membership->id), ['decision' => 'accept'])->assertOk();
+        $this->get($incoming)->assertOk()->assertDontSee($name);
+        $this->assertSame(TeamInvitationStatusEnum::ACCEPTED, $membership->fresh()->invitation_status);
+        $this->assertSame(1, UserNotification::query()->where('user_id', $candidate->id)
+            ->where('payload->source', 'team.invitation.created')->count());
+    }
+
     private function allowGroupInvitations(User $user): void
     {
         foreach ([
