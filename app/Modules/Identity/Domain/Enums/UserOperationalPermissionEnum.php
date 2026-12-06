@@ -12,6 +12,8 @@ enum UserOperationalPermissionEnum: string
     case CREATE_LEAGUE = 'league.create';
     case CREATE_SEASON = 'season.create';
     case CREATE_VENUE = 'venue.create';
+    case EDIT_VENUES = 'venue.edit';
+    case EDIT_VENUE_BANNERS = 'venue.edit.banner';
     case MANAGE_SYSTEM_ROLES = 'user.system_role.manage';
     case REVIEW_PROFILE_CHANGES = 'identity.profile_change.review';
     case EDIT_OWN_PROFILE = 'identity.profile.self_edit';
@@ -161,6 +163,8 @@ enum UserOperationalPermissionEnum: string
             self::CREATE_LEAGUE => 'Создание лиг',
             self::CREATE_SEASON => 'Создание сезонов',
             self::CREATE_VENUE => 'Добавление площадок',
+            self::EDIT_VENUES => 'Редактировать параметры всех площадок',
+            self::EDIT_VENUE_BANNERS => 'Управлять баннерами всех площадок',
             self::MANAGE_SYSTEM_ROLES => 'Управление системными ролями',
             self::REVIEW_PROFILE_CHANGES => 'Модерировать заявки на изменение подтверждённых данных пользователей',
             self::EDIT_OWN_PROFILE => 'Изменять данные собственного профиля',
@@ -233,7 +237,7 @@ enum UserOperationalPermissionEnum: string
 
     public function defaultAllowed(): bool
     {
-        if ($this === self::CONTENT_MANAGE) {
+        if (in_array($this, [self::CONTENT_MANAGE, self::EDIT_VENUES, self::EDIT_VENUE_BANNERS], true)) {
             return false;
         }
 
@@ -253,6 +257,10 @@ enum UserOperationalPermissionEnum: string
 
     public function defaultAllowedFor(UserSystemRoleEnum $systemRole): bool
     {
+        if (in_array($this, [self::EDIT_VENUES, self::EDIT_VENUE_BANNERS], true)) {
+            return $systemRole === UserSystemRoleEnum::SUPERADMIN;
+        }
+
         // Legacy accounts remain readable until old references are retired.
         if ($this === self::CONTENT_MANAGE) {
             return $systemRole->atLeast(UserSystemRoleEnum::ADMIN)
