@@ -94,11 +94,22 @@ final class UserTrustConnectionLifecycle
      */
     public function recordValidatedEventAcceptance(User $organizer, User $acceptingUser, int $invitationId): UserTrustGrantResult
     {
+        return $this->recordValidatedAcceptance($organizer, $acceptingUser, $invitationId, 'event_invitation');
+    }
+
+    /** Only the explicit personal invitation adapter may call this boundary. */
+    public function recordValidatedPersonalAcceptance(User $issuer, User $recipient, int $invitationId): UserTrustGrantResult
+    {
+        return $this->recordValidatedAcceptance($issuer, $recipient, $invitationId, 'personal_invitation');
+    }
+
+    private function recordValidatedAcceptance(User $organizer, User $acceptingUser, int $invitationId, string $sourceType): UserTrustGrantResult
+    {
         if ($invitationId <= 0 || DB::transactionLevel() === 0) {
             throw new InvalidArgumentException('Validated invitation transaction required.');
         }
 
-        return DB::transaction(function () use ($organizer, $acceptingUser, $invitationId): UserTrustGrantResult {
+        return DB::transaction(function () use ($organizer, $acceptingUser, $invitationId, $sourceType): UserTrustGrantResult {
             $pair = $this->lockPair($organizer, $acceptingUser);
             if ($pair === null) {
                 return UserTrustGrantResult::Unavailable;
@@ -120,7 +131,7 @@ final class UserTrustConnectionLifecycle
             // different user pairs. Check global source provenance, including
             // aliases; never repair or reassign a partial/conflicting ledger.
             $prior = UserTrustConnectionEvent::query()
-                ->where('source_type', 'event_invitation')
+                ->where('source_type', $sourceType)
                 ->where('source_id', $invitationId)
                 ->where('action', 'granted')
                 ->orderBy('id')->get(['connection_id']);
@@ -146,10 +157,10 @@ final class UserTrustConnectionLifecycle
                 $edge->events()->create([
                     'actor_user_id' => $trusted->id,
                     'action' => 'granted',
-                    'event_key' => 'event-invitation:'.$invitationId,
-                    'source_type' => 'event_invitation',
+                    'event_key' => str_replace('_', '-', $sourceType).':'.$invitationId,
+                    'source_type' => $sourceType,
                     'source_id' => $invitationId,
-                    'reason' => 'Validated event invitation acceptance',
+                    'reason' => 'Validated '.str_replace('_', ' ', $sourceType).' acceptance',
                     'occurred_at' => $now,
                 ]);
             }
@@ -264,6 +275,7 @@ final class UserTrustConnectionLifecycle
         $trustedRoot = $rows->get($rootIds[1]);
         if ($ownerRoot === null || $trustedRoot === null
             || $ownerRoot->trashed() || $trustedRoot->trashed()
+            || $ownerRoot->isAnonymized() || $trustedRoot->isAnonymized()
             || $ownerRoot->canonical_user_id !== null || $trustedRoot->canonical_user_id !== null) {
             return null;
         }
@@ -298,6 +310,6 @@ final class UserTrustConnectionLifecycle
         $user = User::query()->find($id);
         $root = $user?->canonical();
 
-        return $root !== null && $root->canonical_user_id === null && ! $root->trashed() ? $root : null;
+        return $root !== null && $root->canonical_user_id === null && ! $root->trashed() && ! $root->isAnonymized() ? $root : null;
     }
 }
