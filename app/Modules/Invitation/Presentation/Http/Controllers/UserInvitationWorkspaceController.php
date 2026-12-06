@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Modules\Invitation\Presentation\Http\Controllers;
+
+use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Application\Services\EventAttendanceInvitationService;
+use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
+use App\Modules\Invitation\Application\Services\InvitationLifecycle;
+use App\Modules\Invitation\Domain\Enums\InvitationDecisionStatusEnum;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Presentation\Theming\ThemeResolver;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+
+final class UserInvitationWorkspaceController
+{
+    private const HEADERS = [
+        'Cache-Control' => 'private, no-store, max-age=0',
+        'Referrer-Policy' => 'no-referrer',
+        'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+    ];
+
+    public function __construct(
+        private readonly EventParticipationInvitationService $participation,
+        private readonly EventAttendanceInvitationService $attendance,
+        private readonly InvitationLifecycle $lifecycle,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $user = $this->user($request);
+        $types = $this->types();
+        $filters = $request->validate([
+            'direction' => ['nullable', Rule::in(['incoming', 'outgoing'])],
+            'type' => ['nullable', Rule::in(array_keys($types))],
+            'status' => ['nullable', Rule::in(array_column(InvitationDecisionStatusEnum::cases(), 'value'))],
+        ]);
+        $direction = $filters['direction'] ?? 'incoming';
+        $query = $this->supported();
+        if ($direction === 'outgoing') {
+            $query->whereIn('created_by_user_id', $user->identityIds());
+        } else {
+            $this->incoming($query, $user);
+        }
+        // Available context choices reflect both directions, not just the
+        // currently selected tab or status filter.
+        $visibleTypes = $this->visible($user)->distinct()->pluck('purpose')->all();
+        $types = array_intersect_key($types, array_flip($visibleTypes));
+        if (! empty($filters['type'])) {
+            $query->where('purpose', $filters['type']);
+        }
+        $this->filterStatus($query, $filters['status'] ?? null);
+        $records = $query->latest('id')->paginate(20)->withQueryString();
+        $events = $this->publicEvents($records->getCollection()->pluck('scope_id')->all());
+
+        return ThemeResolver::page('account.invitations', [
+            'records' => $records, 'types' => $types, 'events' => $events,
+            'direction' => $direction, 'filters' => $filters, 'selected' => null,
+            'statuses' => InvitationDecisionStatusEnum::cases(),
+        ])->withHeaders(self::HEADERS);
+    }
+
+    public function show(Request $request, string $invitation): Response
+    {
+        $user = $this->user($request);
+        $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
+        $incoming = $this->isIncoming($record, $user);
+        if ($incoming && $record->isEventParticipation() && $record->canManageLink()) {
+            $this->lifecycle->seen($record);
+            $record->refresh();
+        }
+        $event = $this->publicEvents([(int) $record->scope_id])->get($record->scope_id);
+
+        return ThemeResolver::page('account.invitations', [
+            'selected' => $record, 'incoming' => $incoming, 'event' => $event,
+            'types' => $this->types(),
+            'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
+            'ready' => $user->isConfirmed(),
+        ])->withHeaders(self::HEADERS);
+    }
+
+    public function respond(Request $request, string $invitation): RedirectResponse
+    {
+        $user = $this->user($request);
+        $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
+        $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'decline', 'interested', 'revoke'])]]);
+        $decision = $data['decision'];
+        if ($decision === 'revoke') {
+            abort_unless($user->isSameIdentity((int) $record->created_by_user_id), 403);
+            if ($record->isEventParticipation()) {
+                $this->participation->revoke($record, $user);
+            } else {
+                $this->attendance->revoke($record, $user);
+            }
+        } else {
+            abort_unless($this->isIncoming($record, $user), 403);
+            if ($decision === 'accept' && config('features.invitations.event_trust_recording')
+                && $record->status !== 'completed') {
+                $request->validate(['trust_acknowledged' => ['accepted']]);
+            }
+            if ($record->isEventParticipation()) {
+                match ($decision) {
+                    'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged')),
+                    'decline' => $this->participation->decline($record, $user),
+                    'interested' => $this->participation->interested($record, $user),
+                };
+            } else {
+                // A completed unassigned attendance link is only a receipt
+                // here. Pending addressed attendance may be accepted by its
+                // explicit authenticated recipient, not a bearer/guest.
+                abort_unless($decision === 'accept' && $record->recipient_user_id !== null, 409);
+                $this->attendance->accept($record, $user, $request->boolean('trust_acknowledged'));
+            }
+        }
+
+        return redirect()->route('account.invitations.show', $record->public_id)
+            ->with('status', match ($decision) {
+                'accept' => 'Приглашение принято.',
+                'decline' => 'Приглашение отклонено.',
+                'interested' => 'Ваш интерес отмечен.',
+                'revoke' => 'Приглашение аннулировано.',
+            })->withHeaders(self::HEADERS);
+    }
+
+    /** Bearer entry never exposes event or recipient data, and never accepts. */
+    public function entry(string $token): RedirectResponse
+    {
+        $record = $this->participation->findByToken($token);
+
+        return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
+    }
+
+    private function user(Request $request): User
+    {
+        abort_unless($this->types() !== [], 404);
+        $user = $request->user()?->canonical();
+        abort_unless($user !== null && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized(), 403);
+
+        return $user;
+    }
+
+    private function types(): array
+    {
+        return array_filter([
+            'event_participation' => config('features.invitations.event_participation') ? 'Мероприятия' : null,
+            'event_attendance' => config('features.invitations.event_attendance') ? 'Фактическое участие' : null,
+        ]);
+    }
+
+    private function supported(): Builder
+    {
+        return AccountInvitation::query()->where('category', 'user')->where('scope_type', 'event')
+            ->whereIn('purpose', array_keys($this->types()))->where('scope_id', '>', 0)
+            ->whereNull('role')->whereNull('granted_membership_id')->whereNull('contact_type')->whereNull('contact_value')
+            ->where(function (Builder $query): void {
+                $query->where(fn (Builder $q) => $q->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id'))
+                    ->orWhere(fn (Builder $q) => $q->where('purpose', 'event_attendance')
+                        ->where('recipient_mode', 'single_use_link')->whereNull('recipient_user_id'));
+            });
+    }
+
+    private function incoming(Builder $query, User $user): void
+    {
+        $ids = $user->identityIds();
+        $query->where(fn (Builder $q) => $q->whereIn('recipient_user_id', $ids)
+            ->orWhere(fn (Builder $receipt) => $receipt->where('status', 'completed')->whereIn('accepted_user_id', $ids)));
+    }
+
+    private function visible(User $user): Builder
+    {
+        return $this->supported()->where(function (Builder $query) use ($user): void {
+            $query->whereIn('created_by_user_id', $user->identityIds())
+                ->orWhere(fn (Builder $q) => $this->incoming($q, $user));
+        });
+    }
+
+    private function isIncoming(AccountInvitation $record, User $user): bool
+    {
+        return ($record->recipient_user_id !== null && $user->isSameIdentity((int) $record->recipient_user_id))
+            || ($record->status === 'completed' && $record->accepted_user_id !== null
+                && $user->isSameIdentity((int) $record->accepted_user_id));
+    }
+
+    private function filterStatus(Builder $query, ?string $status): void
+    {
+        match ($status) {
+            'accepted' => $query->whereNotNull('accepted_user_id'),
+            'declined', 'revoked' => $query->whereNull('accepted_user_id')->where('status', $status),
+            'expired' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '<', now()),
+            'pending' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '>=', now()),
+            default => null,
+        };
+    }
+
+    private function publicEvents(array $ids): \Illuminate\Support\Collection
+    {
+        // Invitation provenance alone does not grant access to a private event.
+        return Event::query()->whereIn('id', $ids)->where('visibility', EventVisibilityEnum::PUBLIC->value)
+            ->whereIn('status', ['published', 'completed'])->get(['id', 'title'])->keyBy('id');
+    }
+}

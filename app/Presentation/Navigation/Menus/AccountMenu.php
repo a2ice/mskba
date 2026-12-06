@@ -25,6 +25,7 @@ final class AccountMenu implements MenuHandler
         'account.uniforms' => 'shirt',
         'play-intents.mine' => 'bell',
         'favorites.mine' => 'heart',
+        'account.invitations' => 'contact-mail',
         'account.my-trainings' => 'clock',
         'account.sports-sections.index' => 'people',
         'account.venues' => 'pin',
@@ -87,6 +88,12 @@ final class AccountMenu implements MenuHandler
                 'url' => $this->routeUrl('account.sports-sections.index'),
                 'active' => $this->isActiveRoute('account.sports-sections.*'),
                 'visible' => true,
+            ];
+        }
+        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance')) {
+            $items[] = [
+                ...$this->link('Мои приглашения', 'account.invitations'),
+                'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
             ];
         }
         $items[] = $this->link('Уведомления', 'account.notifications', $newNotificationsCount);
@@ -220,6 +227,13 @@ final class AccountMenu implements MenuHandler
         $items[] = $this->link('Спортивная форма', 'account.uniforms');
         $items[] = $this->link('Подписки', 'play-intents.mine');
         $items[] = $this->link('Избранное', 'favorites.mine');
+        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance')) {
+            $items[] = [
+                ...$this->link('Мои приглашения', 'account.invitations'),
+                'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
+            ];
+        }
+
 
         $items[] = [
             ...$this->link('Сообщения', 'account.notifications', app(CountNewUserNotificationsHandler::class)->handle($user)),

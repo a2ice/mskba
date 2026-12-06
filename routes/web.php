@@ -1374,6 +1374,12 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.accept');
         Route::post('/contracts/agent-agreements/{agreement}/decline', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'decline'])
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
+        Route::get('/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.invitations')->defaults('breadcrumb', 'Мои приглашения');
+        Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
+            ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show');
+        Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
+            ->whereUuid('invitation')->middleware('throttle:10,1')->name('account.invitations.respond');
         Route::get('/contracts', [AccountContractsWorkspaceController::class, 'index'])
             ->name('account.contracts')->defaults('breadcrumb', 'Мои контракты');
         // Must precede /contracts/{number}; this is the canonical venue collection.
@@ -1684,6 +1690,10 @@ Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Ht
 Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// An addressed invitation link redirects to its authenticated account detail.
+Route::get('/event-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'entry'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:60,1')->name('event-invitations.show');
 
 // Individual attendance links use the same token-free session/intent boundary.
 Route::get('/attendance-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'show'])
