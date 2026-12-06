@@ -31,6 +31,7 @@ final class UserInvitationWorkspaceController
         private readonly EventAttendanceInvitationService $attendance,
         private readonly InvitationLifecycle $lifecycle,
         private readonly GroupInvitationWorkspace $groups,
+        private readonly \App\Modules\Invitation\Application\Services\SectionTraineeInvitationService $sectionTrainees,
     ) {}
 
     public function index(Request $request): Response
@@ -58,13 +59,14 @@ final class UserInvitationWorkspaceController
         }
         $this->filterStatus($query, $filters['status'] ?? null);
         $records = $query->latest('id')->paginate(20)->withQueryString();
-        $events = $this->publicEvents($records->getCollection()->pluck('scope_id')->all());
+        $events = $this->publicEvents($records->getCollection()->where('scope_type', 'event')->pluck('scope_id')->all());
+        $sections = $this->activeSections($records->getCollection()->where('scope_type', 'section')->pluck('scope_id')->all());
         $groupRecords = $this->groups->page($user, $direction, $filters['type'] ?? null, $filters['status'] ?? null);
         $teamIds = $groupRecords->getCollection()->filter(fn ($row) => $row->scope_type->value === 'team')->pluck('scope_id')->all();
         $groupTeams = \App\Modules\Team\Domain\Models\Team::query()->whereIn('id', $teamIds)->get(['id', 'alias'])->keyBy('id');
 
         return ThemeResolver::page('account.invitations', [
-            'records' => $records, 'groupRecords' => $groupRecords, 'groupTeams' => $groupTeams, 'types' => $types, 'events' => $events,
+            'records' => $records, 'groupRecords' => $groupRecords, 'groupTeams' => $groupTeams, 'types' => $types, 'events' => $events, 'sections' => $sections,
             'direction' => $direction, 'filters' => $filters, 'selected' => null,
             'statuses' => InvitationDecisionStatusEnum::cases(),
         ])->withHeaders(self::HEADERS);
@@ -75,16 +77,17 @@ final class UserInvitationWorkspaceController
         $user = $this->user($request);
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $incoming = $this->isIncoming($record, $user);
-        if ($incoming && $record->isEventParticipation() && $record->canManageLink()) {
+        if ($incoming && ($record->isEventParticipation() || $record->isSectionTrainee()) && $record->canManageLink()) {
             $this->lifecycle->seen($record);
             $record->refresh();
         }
-        $event = $this->publicEvents([(int) $record->scope_id])->get($record->scope_id);
+        $event = $record->scope_type === 'event' ? $this->publicEvents([(int) $record->scope_id])->get($record->scope_id) : null;
+        $section = $record->isSectionTrainee() ? $this->activeSections([(int) $record->scope_id])->get($record->scope_id) : null;
 
         return ThemeResolver::page('account.invitations', [
-            'selected' => $record, 'incoming' => $incoming, 'event' => $event,
+            'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
             'types' => $this->types(),
-            'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
+            'trustRecording' => ! $record->isSectionTrainee() && (bool) config('features.invitations.event_trust_recording'),
             'ready' => $user->isConfirmed(),
         ])->withHeaders(self::HEADERS);
     }
@@ -99,12 +102,14 @@ final class UserInvitationWorkspaceController
             abort_unless($user->isSameIdentity((int) $record->created_by_user_id), 403);
             if ($record->isEventParticipation()) {
                 $this->participation->revoke($record, $user);
+            } elseif ($record->isSectionTrainee()) {
+                $this->sectionTrainees->revoke($record, $user);
             } else {
                 $this->attendance->revoke($record, $user);
             }
         } else {
             abort_unless($this->isIncoming($record, $user), 403);
-            if ($decision === 'accept' && config('features.invitations.event_trust_recording')
+            if ($decision === 'accept' && ! $record->isSectionTrainee() && config('features.invitations.event_trust_recording')
                 && $record->status !== 'completed') {
                 $request->validate(['trust_acknowledged' => ['accepted']]);
             }
@@ -114,6 +119,8 @@ final class UserInvitationWorkspaceController
                     'decline' => $this->participation->decline($record, $user),
                     'interested' => $this->participation->interested($record, $user),
                 };
+            } elseif ($record->isSectionTrainee()) {
+                $this->sectionTrainees->respond($record, $user, $decision);
             } else {
                 // A completed unassigned attendance link is only a receipt
                 // here. Pending addressed attendance may be accepted by its
@@ -154,13 +161,20 @@ final class UserInvitationWorkspaceController
         return array_filter([
             'event_participation' => config('features.invitations.event_participation') ? 'Мероприятия' : null,
             'event_attendance' => config('features.invitations.event_attendance') ? 'Фактическое участие' : null,
+            'group_membership' => $this->sectionTrainees->enabled() ? 'Секции — занимающиеся' : null,
         ]);
     }
 
     private function supported(): Builder
     {
-        return AccountInvitation::query()->where('category', 'user')->where('scope_type', 'event')
-            ->whereIn('purpose', array_keys($this->types()))->where('scope_id', '>', 0)
+        return AccountInvitation::query()->where('category', 'user')
+            ->where(function (Builder $query): void {
+                $query->where(fn (Builder $q) => $q->where('scope_type', 'event')
+                    ->whereIn('purpose', array_intersect(['event_participation', 'event_attendance'], array_keys($this->types()))));
+                if ($this->sectionTrainees->enabled()) {
+                    $query->orWhere(fn (Builder $q) => $q->sectionTrainee());
+                }
+            })->where('scope_id', '>', 0)
             ->whereNull('role')->whereNull('granted_membership_id')->whereNull('contact_type')->whereNull('contact_value')
             ->where(function (Builder $query): void {
                 $query->where(fn (Builder $q) => $q->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id'))
@@ -200,6 +214,12 @@ final class UserInvitationWorkspaceController
             'pending' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '>=', now()),
             default => null,
         };
+    }
+
+    private function activeSections(array $ids): \Illuminate\Support\Collection
+    {
+        return \App\Modules\SportsSection\Domain\Models\SportsSection::query()
+            ->whereIn('id', $ids)->where('status', 'active')->get(['id', 'name'])->keyBy('id');
     }
 
     private function publicEvents(array $ids): \Illuminate\Support\Collection

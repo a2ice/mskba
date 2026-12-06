@@ -126,6 +126,24 @@ class AccountInvitation extends Model
             && $this->contact_type === null && $this->contact_value === null;
     }
 
+    public function scopeSectionTrainee(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'group_membership')
+            ->where('scope_type', 'section')->where('scope_id', '>', 0)
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isSectionTrainee(): bool
+    {
+        return $this->category === 'user' && $this->purpose === 'group_membership'
+            && $this->scope_type === 'section' && (int) $this->scope_id > 0
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
     public function isEventAttendance(): bool
     {
         return $this->category === InvitationCategoryEnum::USER->value

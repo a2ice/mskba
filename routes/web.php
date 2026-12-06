@@ -1432,6 +1432,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             Route::patch('/{sportsSection}/coaches/{membership}/head-coach', [SportsSectionPeopleController::class, 'headCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.head-coach');
             Route::delete('/{sportsSection}/coaches/{membership}', [SportsSectionPeopleController::class, 'removeCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.destroy');
             Route::post('/{sportsSection}/trainees', [SportsSectionPeopleController::class, 'addTrainee'])->name('account.sports-sections.trainees.store');
+            Route::post('/{sportsSection}/trainee-invitations', [SportsSectionPeopleController::class, 'inviteTrainee'])->middleware('throttle:10,1')->name('account.sports-sections.trainees.invite');
             Route::patch('/{sportsSection}/trainees/{membership}/deactivate', [SportsSectionPeopleController::class, 'deactivateTrainee'])->whereNumber('membership')->name('account.sports-sections.trainees.deactivate');
 
             Route::post('/{sportsSection}/plans', [SportsSectionResourceController::class, 'addPlan'])->name('account.sports-sections.plans.store');
