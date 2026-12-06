@@ -37,6 +37,22 @@ final class EventParticipationInvitationService
         private readonly UserTrustConnectionLifecycle $trust,
     ) {}
 
+    /** Read-only entry point; issue() repeats all checks under locks. */
+    public function canIssue(Event $event, ?User $issuer): bool
+    {
+        $issuer = $issuer?->canonical();
+        if (! config('features.invitations.event_participation') || ! $this->eligible($event)
+            || $issuer === null || ! $issuer->isConfirmed() || $issuer->isBlocked()
+            || $issuer->trashed() || $issuer->isAnonymized()) {
+            return false;
+        }
+
+        return $issuer->system_role === \App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::SUPERADMIN
+            || app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                ->allows($issuer, \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::EVENT,
+                    $event->id, EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS->value);
+    }
+
     /** @return array{AccountInvitation,string} */
     public function issue(Event $event, User $issuer, User $recipient, int $days = 7): array
     {
@@ -69,6 +85,22 @@ final class EventParticipationInvitationService
                 'created_by_user_id' => $issuer->id, 'expires_at' => $expires,
             ]);
             $this->lifecycle->event($record, 'created', ['issuer_id' => $issuer->id, 'organizer_user_id' => $owner->id]);
+            // The notification and invitation are committed together; no raw
+            // token, private profile or external delivery is stored in the notice.
+            $notification = app(\App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler::class)
+                ->handle(new \App\Modules\Notification\Application\DTO\CreateUserNotificationDTO(
+                    userId: (int) $recipient->id,
+                    type: \App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum::SYSTEM,
+                    title: 'Приглашение на мероприятие',
+                    body: 'Вам поступило персональное приглашение. Откройте его, чтобы принять решение.',
+                    actionUrl: route('account.invitations.show', $record->public_id, absolute: false),
+                    actionText: 'Открыть приглашение',
+                    payload: ['source' => 'event.participation.invitation.created', 'invitation_id' => $record->id,
+                        'delivery_channels' => ['in_app']],
+                ), true);
+            $record->forceFill(['sent_at' => now(), 'progress' => 'sent'])->save();
+            $this->lifecycle->event($record, 'sent', ['channel' => 'in_app', 'notification_id' => $notification->id]);
+
 
             return $record;
         }, 3);
@@ -228,11 +260,16 @@ final class EventParticipationInvitationService
     {
         // Initial adapter deliberately does not bypass private-event ACL,
         // payment/booking conditions or the standalone sports admissions.
-        abort_unless($event->status === EventStatusEnum::PUBLISHED && $event->visibility === EventVisibilityEnum::PUBLIC
+        abort_unless($this->eligible($event), 409);
+    }
+
+    private function eligible(Event $event): bool
+    {
+        return $event->status === EventStatusEnum::PUBLISHED && $event->visibility === EventVisibilityEnum::PUBLIC
             && $event->type !== EventTypeEnum::GAME && $event->primary_game_id === null
             && ! $event->is_paid && (int) $event->participant_cost_minor === 0
             && $event->starts_at !== null && $event->starts_at->isFuture()
-            && $event->ends_at !== null && $event->ends_at->isFuture(), 409);
+            && $event->ends_at !== null && $event->ends_at->isFuture();
     }
 
     private function assertIssuer(Event $event, User $issuer, User $owner): void
