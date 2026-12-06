@@ -77,6 +77,7 @@ final class EventAttendanceInvitationController
             'addressed' => $addressed,
             'receipt' => $receipt,
             'intent' => $this->intents->current($request, $record),
+            'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
             'formKey' => $this->intents->formKey($record),
             'ready' => $user !== null && $this->availableAccount($user)
                 && $user->isConfirmed() && ! $this->consents->requiresSetup($user),
@@ -133,7 +134,10 @@ final class EventAttendanceInvitationController
         if ($record->status !== 'completed') {
             abort_unless($this->intents->current($request, $record) === 'accept', 409);
         }
-        $this->attendance->accept($record, $user);
+        if ($record->status !== 'completed' && config('features.invitations.event_trust_recording')) {
+            $request->validate(['trust_acknowledged' => ['accepted']]);
+        }
+        $this->attendance->accept($record, $user, $request->boolean('trust_acknowledged'));
         $this->intents->clear($request);
         if ($request->session()->get('url.intended') === route('attendance-invitations.continue')) {
             $request->session()->forget('url.intended');

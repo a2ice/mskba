@@ -36,10 +36,16 @@
                 </form>
             @else
                 <p>Подтвердите, что именно вы участвовали в мероприятии. Это действие не подтверждает чужие контакты и не создаёт платежей.</p>
+                @if($trustRecording)
+                    <p>После подтверждения вы и организатор мероприятия добавляетесь в доверенные списки друг друга, если между вами нет блокировки или ранее удалённой связи. Ранее удалённые связи не восстанавливаются автоматически.</p>
+                @endif
                 <form method="POST" action="{{ route('attendance-invitations.accept') }}">
                     @csrf
                     <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
                     <label><input type="checkbox" name="accept_invitation" value="1" required> Я подтверждаю своё фактическое участие.</label>
+                    @if($trustRecording)
+                        <p><label><input type="checkbox" name="trust_acknowledged" value="1" required> Я ознакомился с правилом взаимной доверенной связи при принятии приглашения.</label></p>
+                    @endif
                     <p><button class="button primary" type="submit">Подтвердить участие</button></p>
                 </form>
             @endif
