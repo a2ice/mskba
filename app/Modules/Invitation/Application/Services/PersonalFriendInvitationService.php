@@ -101,7 +101,7 @@ final class PersonalFriendInvitationService
 
         return DB::transaction(function () use ($invitation, $recipient, $decision): AccountInvitation {
             $issuer = User::query()->find($invitation->created_by_user_id);
-            if ($decision !== 'accept' || $invitation->status === 'completed') {
+            if ($decision === 'decline' || $invitation->status === 'completed') {
                 [$recipient] = $this->lockUsers($recipient);
             } else {
                 abort_unless($issuer !== null, 403);
