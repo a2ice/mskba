@@ -7,24 +7,25 @@
             <div class="account-contracts-workspace__card-head">
                 <div>
                     <p class="account-contracts-workspace__eyebrow">{{ $types[$selected->purpose] }}</p>
-                    <h2>{{ $selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие') }}</h2>
+                    <h2>{{ $selected->isPersonalFriend() ? ($peerLabel ?: 'Приглашение в друзья') : ($selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие')) }}</h2>
                 </div>
                 <span class="account-contracts-workspace__status {{ $selected->status === 'completed' ? 'is-active' : '' }}">{{ $selected->invitationStatusLabel() }}</span>
             </div>
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · Действует до {{ $selected->expires_at->format('d.m.Y H:i') }}</p>
             @if($selected->status === 'completed')
-                <p>{{ $selected->isSectionTrainee() ? 'Приглашение принято. Членство было активировано при принятии.' : ($selected->isEventAttendance() ? 'Фактическое участие подтверждено.' : 'Приглашение принято. Участие было подтверждено при принятии.') }}</p>
+                <p>{{ $selected->isPersonalFriend() ? 'Приглашение в друзья было принято.' : ($selected->isSectionTrainee() ? 'Приглашение принято. Членство было активировано при принятии.' : ($selected->isEventAttendance() ? 'Фактическое участие подтверждено.' : 'Приглашение принято. Участие было подтверждено при принятии.')) }}</p>
             @elseif($incoming && $selected->canManageLink() && !$selected->isExpired())
                 @if($ready)
                     <form method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}">
                         @csrf
+                        @if($selected->isPersonalFriend())<p><label><input type="checkbox" name="friend_acknowledged" value="1"> Согласен добавить друг друга в доверенные списки. Приглашение не предоставляет административных полномочий.</label></p>@endif
                         @if($selected->isSectionTrainee())<p>Принятие добавляет вас в постоянный состав секции, но не оформляет покупку абонемента или оплату занятий.</p>@endif
                         @if($trustRecording)
                             <p><label><input type="checkbox" name="trust_acknowledged" value="1"> При принятии приглашения вы и организатор добавляетесь в доверенные списки друг друга, если связь не удалена и не заблокирована.</label></p>
                         @endif
                         <button class="account-contracts-workspace__primary" name="decision" value="accept" type="submit">{{ $selected->isEventAttendance() ? 'Подтвердить фактическое участие' : 'Принять' }}</button>
-                        @if($selected->isEventParticipation() || $selected->isSectionTrainee())
+                        @if($selected->isEventParticipation() || $selected->isSectionTrainee() || $selected->isPersonalFriend())
                             <button class="account-contracts-workspace__secondary" name="decision" value="interested" type="submit">Подумаю</button>
                             <button class="account-contracts-workspace__secondary" name="decision" value="decline" type="submit">Отказаться</button>
                         @endif
@@ -40,6 +41,27 @@
             @endif
         </article>
     @else
+        @if($friendEnabled)
+            <section class="account-contracts-workspace__card">
+                <h2>Пригласить в друзья</h2>
+                <form method="GET" action="{{ route('account.invitations') }}">
+                    <label>Имя или логин<input type="search" name="friend_query" value="{{ $friendQuery }}" minlength="2" maxlength="100" required></label>
+                    <button class="account-contracts-workspace__secondary" type="submit">Найти</button>
+                </form>
+                @if(mb_strlen($friendQuery) >= 2)
+                    @forelse($friendCandidates as $candidate)
+                        <form method="POST" action="{{ route('account.invitations.friends.store') }}">
+                            @csrf
+                            <input type="hidden" name="user_id" value="{{ $candidate->id }}">
+                            <span>{{ $candidate->nickname ?: $candidate->username }}</span>
+                            <button class="account-contracts-workspace__primary" type="submit">Пригласить</button>
+                        </form>
+                    @empty
+                        <p>Подходящие пользователи не найдены.</p>
+                    @endforelse
+                @endif
+            </section>
+        @endif
         <nav class="account-contracts-workspace__tabs" aria-label="Направление приглашений">
             @foreach(['incoming' => 'Входящие', 'outgoing' => 'Исходящие'] as $value => $label)
                 <a class="{{ $direction === $value ? 'is-current' : '' }}" @if($direction === $value) aria-current="page" @endif href="{{ route('account.invitations', ['direction' => $value]) }}">{{ $label }}</a>
@@ -69,7 +91,7 @@
                     <div class="account-contracts-workspace__card-head">
                         <div>
                             <p class="account-contracts-workspace__eyebrow">{{ $types[$record->purpose] ?? 'Приглашение' }}</p>
-                            <h2>{{ $record->isSectionTrainee() ? ($sections->get($record->scope_id)?->name ?: 'Приглашение в секцию') : ($events->get($record->scope_id)?->title ?: 'Приглашение на мероприятие') }}</h2>
+                            <h2>{{ $record->isPersonalFriend() ? ($peerLabels->get($record->id) ?: 'Приглашение в друзья') : ($record->isSectionTrainee() ? ($sections->get($record->scope_id)?->name ?: 'Приглашение в секцию') : ($events->get($record->scope_id)?->title ?: 'Приглашение на мероприятие')) }}</h2>
                         </div>
                         <span class="account-contracts-workspace__status {{ $record->status === 'completed' ? 'is-active' : '' }}">{{ $record->invitationStatusLabel() }}</span>
                     </div>

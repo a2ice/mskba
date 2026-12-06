@@ -1380,6 +1380,8 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
         Route::get('/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'index'])
             ->middleware('throttle:60,1')->name('account.invitations')->defaults('breadcrumb', 'Мои приглашения');
+        Route::post('/invitations/friends', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'issueFriend'])
+            ->middleware('throttle:10,1')->name('account.invitations.friends.store');
         Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
             ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show');
         Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])

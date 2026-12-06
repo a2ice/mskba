@@ -126,6 +126,24 @@ class AccountInvitation extends Model
             && $this->contact_type === null && $this->contact_value === null;
     }
 
+    public function scopePersonalFriend(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'personal_connection')
+            ->where('scope_type', 'personal')->whereNull('scope_id')
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isPersonalFriend(): bool
+    {
+        return $this->category === 'user' && $this->purpose === 'personal_connection'
+            && $this->scope_type === 'personal' && $this->scope_id === null
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
     public function scopeSectionTrainee(Builder $query): Builder
     {
         return $query->where('category', 'user')->where('purpose', 'group_membership')

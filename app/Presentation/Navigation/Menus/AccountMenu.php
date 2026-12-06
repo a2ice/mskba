@@ -90,7 +90,7 @@ final class AccountMenu implements MenuHandler
                 'visible' => true,
             ];
         }
-        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance') || config('features.invitations.group_membership_workspace') || (config('features.sports_sections.enabled') && config('features.invitations.section_trainee'))) {
+        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance') || config('features.invitations.group_membership_workspace') || config('features.invitations.personal_friends') || (config('features.sports_sections.enabled') && config('features.invitations.section_trainee'))) {
             $items[] = [
                 ...$this->link('Мои приглашения', 'account.invitations'),
                 'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
@@ -227,7 +227,7 @@ final class AccountMenu implements MenuHandler
         $items[] = $this->link('Спортивная форма', 'account.uniforms');
         $items[] = $this->link('Подписки', 'play-intents.mine');
         $items[] = $this->link('Избранное', 'favorites.mine');
-        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance') || config('features.invitations.group_membership_workspace') || (config('features.sports_sections.enabled') && config('features.invitations.section_trainee'))) {
+        if (config('features.invitations.event_participation') || config('features.invitations.event_attendance') || config('features.invitations.group_membership_workspace') || config('features.invitations.personal_friends') || (config('features.sports_sections.enabled') && config('features.invitations.section_trainee'))) {
             $items[] = [
                 ...$this->link('Мои приглашения', 'account.invitations'),
                 'active' => $this->isActiveRoute('account.invitations, account.invitations.*'),
