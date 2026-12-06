@@ -6,7 +6,6 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Read projection of recorded personal trust, not a permission rule.
@@ -19,11 +18,12 @@ final class RecordedTrustDirectory
     public function peers(User $owner, bool $inverse = false): Builder
     {
         $owner = $owner->canonical();
+        $fresh = User::query()->find($owner->id);
         $query = User::query()->whereNull('users.canonical_user_id')
             ->whereNull('users.anonymized_at')->where('users.status', UserStatusEnum::CONFIRMED->value)
             ->whereKeyNot($owner->id);
-        if (! $owner->isConfirmed() || $owner->trashed() || $owner->isAnonymized()
-            || $owner->canonical_user_id !== null) {
+        if ($fresh === null || ! $fresh->isConfirmed() || $fresh->trashed() || $fresh->isAnonymized()
+            || $fresh->canonical_user_id !== null) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -40,6 +40,17 @@ final class RecordedTrustDirectory
 
         // An existing personal block in either direction overrides all
         // physical aliases, including soft-deleted historical aliases.
+        return $this->withoutBlocks($query, $owner);
+    }
+
+    /** Apply the same alias-aware block predicate to a canonical User query. */
+    public function withoutBlocks(Builder $query, User $viewer): Builder
+    {
+        $viewer = $viewer->canonical();
+        $ids = User::withTrashed()->where(fn (Builder $q) => $q
+            ->whereKey($viewer->id)->orWhere('canonical_user_id', $viewer->id))
+            ->pluck('id')->all();
+
         return $query
             ->whereNotExists(fn (Query $q) => $this->block($q, 'blocker_user_id', 'blocked_user_id', $ids))
             ->whereNotExists(fn (Query $q) => $this->block($q, 'blocked_user_id', 'blocker_user_id', $ids));

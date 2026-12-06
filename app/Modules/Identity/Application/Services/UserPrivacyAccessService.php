@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\Services;
 use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserPrivacyVisibilityEnum;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Notification\Application\Services\DirectMessageBlockService;
 
 final class UserPrivacyAccessService
 {
@@ -20,6 +21,16 @@ final class UserPrivacyAccessService
 
         if ($viewer !== null && $viewer->id === $subject->id) {
             return true;
+        }
+
+        // Interpersonal blocks override every interaction visibility mode,
+        // not just MY_CONNECTIONS. Never extend this to profile/contract ACL.
+        if (config('features.invitations.directed_trust_privacy') && $viewer !== null
+            && in_array($type, [UserPrivacySettingTypeEnum::MESSAGES, UserPrivacySettingTypeEnum::GROUP_INVITATIONS], true)
+            && ($subject->trashed() || $viewer->trashed() || $subject->isAnonymized() || $viewer->isAnonymized()
+                || $subject->isBlocked() || $viewer->isBlocked()
+                || app(DirectMessageBlockService::class)->blockedBetween($subject, $viewer))) {
+            return false;
         }
 
         // An unfinished user must not leak through default EVERYONE settings.
