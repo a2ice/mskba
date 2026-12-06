@@ -57,11 +57,11 @@ final readonly class RentalConversationAccess
     public function side(RentalConversationEdge $edge, User $reference): ?string
     {
         $user = User::query()->find($reference->id);
-        if ($user === null || ! $user->isConfirmed() || $user->isBlocked()) {
+        if ($user === null || ! $user->isConfirmed() || $user->isBlocked() || $user->isAnonymized()) {
             return null;
         }
         $user = $user->canonical();
-        if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed()) {
+        if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()) {
             return null;
         }
         $participants = $this->currentParticipants($edge);

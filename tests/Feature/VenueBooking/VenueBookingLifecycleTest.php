@@ -475,6 +475,81 @@ final class VenueBookingLifecycleTest extends TestCase
         ]);
     }
 
+    public function test_accepted_personal_invitation_does_not_grant_rental_authority_or_bypass_payment(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        config()->set('features.invitations.personal_friends', true);
+        config()->set('features.invitations.directed_trust_privacy', true);
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$friend, $friendActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+
+        $friends = app(\App\Modules\Invitation\Application\Services\PersonalFriendInvitationService::class);
+        $offer = $friends->issue($owner, $friend);
+        $this->assertSame('completed', $friends->respond($offer, $friend, 'accept')->status);
+        $this->assertTrue(app(\App\Modules\Identity\Application\Services\UserConnectionAccessService::class)->allows($owner, $friend));
+
+        $booking = $this->request($venue, $owner, $customer, $actor, true);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        $this->assertTrue($chain->ready);
+        $this->assertSame([
+            ['role' => 'customer', 'user_ids' => [$customer->id]],
+            ['role' => 'portal', 'user_ids' => [$manager->id]],
+            ['role' => 'venue', 'user_ids' => [$owner->id]],
+        ], $chain->nodes);
+        $this->assertNotContains($friend->id, app(VenueMembershipAccess::class)
+            ->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $outbox = VenueBookingOutboxMessage::query()->where('venue_booking_id', $booking->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($outbox->id));
+        $this->assertDatabaseMissing('user_notifications', [
+            'user_id' => $friend->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $this->assertDatabaseCount('account_invitations', 1);
+        $this->assertDatabaseCount('user_trust_connections', 2);
+        $this->assertCount(0, app(\App\Modules\VenueBooking\Application\Services\RentalConversationCards::class)
+            ->handle($friend, $friendActor));
+
+        foreach ($chain->edges as $edge) {
+            $this->assertNull(app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class)->side($edge, $friend));
+            $this->actingAs($friend)->get(route('account.rental-conversations.show', $edge))->assertForbidden();
+        }
+        foreach ([
+            fn () => app(GetBookingDetails::class)->handle($booking, $friendActor),
+            fn () => app(AcceptVenueBookingHandler::class)->handle($booking->id, $friendActor),
+            fn () => app(RejectVenueBookingHandler::class)->handle($booking->id, $friendActor, 'Недопустимый отказ'),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Personal trust must not grant commercial authority.');
+            } catch (VenueBookingTransitionException $exception) {
+                $this->assertSame('BOOKING_FORBIDDEN', $exception->errorCode);
+            }
+        }
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $booking->fresh()->status);
+        $this->assertNull($booking->fresh()->hold_expires_at);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+        try {
+            app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+            $this->fail('Personal trust must not waive payment requirements.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('PAYMENT_NOT_CONFIRMED', $exception->errorCode);
+        }
+        $this->assertSame(VenueBookingStatusEnum::HELD, $booking->fresh()->status);
+        $this->assertDatabaseCount('venue_booking_transitions', 2);
+    }
+
     public function test_real_booking_notifies_only_accepted_representatives_not_venue_directory_contact(): void
     {
         Queue::fake();
