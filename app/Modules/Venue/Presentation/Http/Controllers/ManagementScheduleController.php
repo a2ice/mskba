@@ -5,6 +5,7 @@ namespace App\Modules\Venue\Presentation\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Venue\Application\Services\ManagementScheduleProjection;
+use App\Modules\Venue\Application\Services\BackofficeScheduleAccess;
 use App\Modules\Venue\Application\Services\ManagementScheduleHoursCommand;
 use App\Modules\Venue\Application\Services\ManagementScheduleOccupancyCommand;
 use App\Modules\Venue\Application\Services\ManagementScheduleTariffCommand;
@@ -33,9 +34,13 @@ final class ManagementScheduleController extends Controller
         $hours = $court === null ? $access->canEditSchedule($user, $venue, $actor) : $access->canEditCourtSchedule($user, $court, $actor);
         $prices = $court === null ? $commercial->allows($user, $venue, VenuePermissionEnum::MANAGE_BOOKING_POLICY)
             : $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+        if ($request->routeIs('backoffice.venues.schedule-studio.*')) {
+            abort_unless(app(BackofficeScheduleAccess::class)->allows($user, $venue), 403);
+            $hours = $prices = true;
+        }
         abort_unless($hours || $prices, 403);
         $data = $projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices);
-        $data['integration_preview_allowed'] = $court !== null && $data['integration'] !== null
+        $data['integration_preview_allowed'] = ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null && $data['integration'] !== null
             && config('venue_integrations.findsport_preview_enabled', false)
             && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
         return response()->json($data)
@@ -83,7 +88,7 @@ final class ManagementScheduleController extends Controller
         ]);
         abort_unless($request->user() !== null, 403);
         return response()->json($command->apply($venue, isset($input['court_id']) ? (int) $input['court_id'] : null,
-            $request->user(), $actors->resolveForRequest($request), $input))
+            $request->user(), $actors->resolveForRequest($request), $input, $request->routeIs('backoffice.venues.schedule-studio.*')))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -103,7 +108,7 @@ final class ManagementScheduleController extends Controller
         ]);
         abort_unless($request->user() !== null, 403);
         return response()->json($command->apply($venue, (int) $input['court_id'],
-            $request->user(), $actors->resolveForRequest($request), $input))
+            $request->user(), $actors->resolveForRequest($request), $input, $request->routeIs('backoffice.venues.schedule-studio.*')))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -125,7 +130,7 @@ final class ManagementScheduleController extends Controller
         ]);
         abort_unless($request->user() !== null, 403);
         return response()->json($command->apply($venue, isset($input['court_id']) ? (int) $input['court_id'] : null,
-            $request->user(), $actors->resolveForRequest($request), $input))
+            $request->user(), $actors->resolveForRequest($request), $input, $request->routeIs('backoffice.venues.schedule-studio.*')))
             ->header('Cache-Control', 'private, no-store');
     }
 }
