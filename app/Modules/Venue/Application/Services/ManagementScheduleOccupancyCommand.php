@@ -23,8 +23,8 @@ final readonly class ManagementScheduleOccupancyCommand
     public function apply(Venue $venue, int $courtId, User $user, ?Actor $actor, array $input, bool $backoffice = false): array
     {
         return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input, $backoffice) {
-            $court = VenueCourt::query()->where('venue_id', $venue->id)->whereKey($courtId)->lockForUpdate()->firstOrFail();
             $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
+            $court = VenueCourt::query()->where('venue_id', $venue->id)->whereKey($courtId)->lockForUpdate()->firstOrFail();
             if ($backoffice) {
                 $user = $user->fresh();
                 abort_unless($user !== null && app(BackofficeScheduleAccess::class)->allows($user, $lockedVenue), 403);

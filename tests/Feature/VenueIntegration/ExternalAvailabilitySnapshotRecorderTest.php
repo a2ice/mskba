@@ -856,6 +856,23 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $apply = route('account.venues.schedule-studio.integration-apply', $venue->id);
         $payload = ['court_id' => $court->id, 'scope' => 'cell', 'date' => '2026-11-14', 'start' => 420];
         $this->actingAs($actor);
+        $backofficePreview = route('backoffice.venues.schedule-studio.integration-preview', $venue->id);
+        $backofficeApply = route('backoffice.venues.schedule-studio.integration-apply', $venue->id);
+        $staff = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED,
+            'system_role' => UserSystemRoleEnum::ADMIN]);
+        foreach ([\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_ACCESS,
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE] as $permission) {
+            $staff->operationalPermissions()->updateOrCreate(['permission' => $permission->value], ['is_allowed' => true]);
+        }
+        $this->actingAs($staff)->postJson($backofficePreview, $payload)->assertForbidden();
+        $execute = \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_INTEGRATIONS_EXECUTE;
+        $staff->operationalPermissions()->updateOrCreate(['permission' => $execute->value], ['is_allowed' => true]);
+        $this->postJson($preview, $payload)->assertForbidden();
+        $staffToken = $this->postJson($backofficePreview, $payload)->assertOk()
+            ->assertJsonPath('apply_supported', true)->json('preview_token');
+        $staff->operationalPermissions()->where('permission', $execute->value)->update(['is_allowed' => false]);
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $staffToken])->assertForbidden();
+        $this->actingAs($actor);
         $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)
             ->assertJsonPath('eligible_count', 1)->json('preview_token');
         $this->assertNotNull($token);
@@ -868,11 +885,14 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertConflict();
         $manual->write($court, [['date' => '2026-11-14', 'start' => 420, 'end' => 450]], 'clear', $actor->id);
         $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)->json('preview_token');
-        $id = $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk()
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertForbidden();
+        $token = $this->postJson($backofficePreview, $payload)->assertOk()->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertForbidden();
+        $id = $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk()
             ->assertJsonPath('changed', 1)->json('snapshot_id');
-        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertConflict();
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertConflict();
         $next = ExternalAvailabilitySnapshot::query()->findOrFail($id);
-        $this->assertSame($snapshot->observed_at->toIso8601String(), $next->observed_at->toIso8601String());
+        $this->assertSame($snapshot->observed_at->getTimestamp(), $next->observed_at->getTimestamp());
         $this->assertCount(1, $next->diagnostic['scoped_observations']);
         foreach ([$snapshot, $next] as $notFull) {
             try {

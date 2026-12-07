@@ -1138,6 +1138,64 @@ final class VenueTariffGridTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_filament_drawer_keeps_schedule_booking_and_financial_permissions_separate(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => config('app.timezone')])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $date = '2026-12-14';
+        $range = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $interval = ['venue' => $venue->id, 'court_id' => $court->id, 'date' => $date, 'start' => 600, 'end' => 660];
+        $read = route('backoffice.venues.schedule-studio.read', $range);
+        $requests = route('backoffice.venues.schedule-studio.requests', $interval);
+        $external = route('backoffice.venues.schedule-studio.external-rentals', $interval);
+        $store = route('backoffice.venues.schedule-studio.external-rentals.store', $venue->id);
+        $staff = User::factory()->create(['status' => UserStatusEnum::CONFIRMED,
+            'system_role' => \App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::ADMIN]);
+        $grant = function (\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum $permission, bool $allowed = true) use ($staff): void {
+            $staff->operationalPermissions()->updateOrCreate(['permission' => $permission->value], ['is_allowed' => $allowed]);
+        };
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_ACCESS);
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE);
+        $this->actingAs($owner)->getJson($requests)->assertForbidden();
+        $this->getJson($external)->assertForbidden();
+        $this->actingAs($staff)->getJson($read)->assertOk()
+            ->assertJsonPath('requests_allowed', false)->assertJsonPath('external_records_allowed', false);
+        $this->getJson($requests)->assertForbidden();
+        $this->getJson($external)->assertForbidden();
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_VIEW);
+        $grid = $this->getJson($read)->assertOk()
+            ->assertJsonPath('requests_allowed', true)->assertJsonPath('external_records_allowed', true)->json();
+        $this->getJson($requests)->assertOk()->assertJsonCount(0, 'bookings');
+        $this->getJson($external)->assertOk()->assertJsonPath('can_create', false)->assertJsonPath('can_view_payments', false);
+        $command = [
+            ...$range, ...$interval, 'operation' => 'record', 'record_key' => (string) \Illuminate\Support\Str::uuid(),
+            'record_confirmed' => true, 'version' => $grid['version'], 'scope' => 'whole',
+            'renter_kind' => 'label', 'renter_label' => 'Backoffice private record',
+        ];
+        unset($command['venue']);
+        $this->postJson($store, $command)->assertForbidden();
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_MANAGE);
+        $this->getJson($external)->assertOk()->assertJsonPath('can_create', true);
+        $this->postJson(route('account.venues.schedule-studio.external-rentals.store', $venue->id),
+            [...$command, 'backoffice' => true])->assertForbidden();
+        $this->postJson($store, [...$command, 'agreed_amount_minor' => 100, 'currency' => 'RUB'])->assertForbidden();
+        $this->postJson($store, $command)->assertOk()->assertJsonPath('status', 'confirmed')->assertJsonPath('financial', null);
+        $this->getJson($external)->assertOk()->assertJsonCount(1, 'records')->assertJsonPath('records.0.link_url', null);
+        $this->getJson($read)->assertOk()->assertJsonPath('days.0.slots.20.status', 'booked');
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_MANAGE, false);
+        $this->postJson($store, ['court_id' => $court->id, 'record_key' => $command['record_key'], 'record_version' => 1,
+            'operation' => 'cancel', 'reason' => 'Test cancellation', 'cancel_confirmed' => true])->assertForbidden();
+        $grant(\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_VIEW, false);
+        $this->getJson($external)->assertForbidden();
+        $this->getJson($requests)->assertForbidden();
+        $this->assertDatabaseCount('venue_external_rental_records', 1);
+    }
+
     public function test_schedule_context_link_preserves_interval_and_requires_editor_access(): void
     {
         config()->set('themes.active', 'mskba_app');

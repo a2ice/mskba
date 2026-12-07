@@ -35,11 +35,13 @@ final readonly class ScheduleStudioIntegrationPreview
         private ScopedFindSportReconciliation $reconciliation,
     ) {}
 
-    public function can(User $user, VenueCourt $court, ?Actor $actor): bool
+    public function can(User $user, VenueCourt $court, ?Actor $actor, bool $backoffice = false): bool
     {
         return $this->integrations->can($user, Permission::BACKOFFICE_VENUE_INTEGRATIONS_EXECUTE)
-            && $this->access->canEditCourtSchedule($user, $court, $actor)
-            && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+            && ($backoffice
+                ? app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows($user, $court->venue)
+                : ($this->access->canEditCourtSchedule($user, $court, $actor)
+                    && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY)));
     }
 
     private function source(VenueCourt $court): VenueCourtExternalScheduleImport
@@ -59,9 +61,9 @@ final readonly class ScheduleStudioIntegrationPreview
         return $current;
     }
 
-    public function read(Venue $venue, VenueCourt $court, User $user, ?Actor $actor, array $input): array
+    public function read(Venue $venue, VenueCourt $court, User $user, ?Actor $actor, array $input, bool $backoffice = false): array
     {
-        abort_unless((int) $court->venue_id === (int) $venue->id && $this->can($user, $court, $actor), 403);
+        abort_unless((int) $court->venue_id === (int) $venue->id && $this->can($user, $court, $actor, $backoffice), 403);
         $current = $this->source($court);
         $source = $current->source;
         $version = $source->version;
@@ -81,7 +83,7 @@ final readonly class ScheduleStudioIntegrationPreview
             // source mapping or pre-fetch permission can authorize the result.
             $court = $venue->courts()->findOrFail($court->id);
             $user = $user->fresh();
-            abort_unless($user !== null && $this->can($user, $court, $actor), 403);
+            abort_unless($user !== null && $this->can($user, $court, $actor, $backoffice), 403);
             $latest = $this->source($court);
             abort_unless((int) $latest->venue_integration_source_id === (int) $source->id
                 && $latest->source->version === $version
@@ -137,7 +139,7 @@ final readonly class ScheduleStudioIntegrationPreview
                 $token = (string) Str::uuid();
                 $candidate['observed_at'] = $candidate['observed_at']->utc()->toIso8601String();
                 Cache::put('schedule-studio:integration-preview:'.$token, [
-                    'user_id' => $user->id, 'venue_id' => $venue->id, 'court_id' => $court->id,
+                    'backoffice' => $backoffice, 'user_id' => $user->id, 'venue_id' => $venue->id, 'court_id' => $court->id,
                     'source_id' => $source->id, 'source_version' => $version, 'snapshot_id' => $snapshotId,
                     'integration_id' => $source->venue_integration_id, 'integration_version' => $configurationVersion,
                     'from' => $from, 'to' => $to, 'version' => $model['version'], 'candidate' => $candidate,
@@ -156,23 +158,23 @@ final readonly class ScheduleStudioIntegrationPreview
         }
     }
 
-    public function apply(Venue $venue, VenueCourt $court, User $user, ?Actor $actor, string $token): array
+    public function apply(Venue $venue, VenueCourt $court, User $user, ?Actor $actor, string $token, bool $backoffice = false): array
     {
-        abort_unless((int) $court->venue_id === (int) $venue->id && $this->can($user, $court, $actor), 403);
+        abort_unless((int) $court->venue_id === (int) $venue->id && $this->can($user, $court, $actor, $backoffice), 403);
         $key = 'schedule-studio:integration-preview:'.$token;
         $preview = Cache::get($key);
         abort_unless(is_array($preview), 409, 'Предпросмотр истёк. Запросите данные заново.');
         abort_unless((int) $preview['user_id'] === (int) $user->id && (int) $preview['venue_id'] === (int) $venue->id
-            && (int) $preview['court_id'] === (int) $court->id, 403);
+            && (int) $preview['court_id'] === (int) $court->id && ($preview['backoffice'] ?? false) === $backoffice, 403);
         $lock = Cache::lock('venue-integration:findsport:refresh-lock:'.$preview['source_id'], 45);
         abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос.');
         try {
-            $result = DB::transaction(function () use ($venue, $court, $user, $actor, $preview, $key) {
+            $result = DB::transaction(function () use ($venue, $court, $user, $actor, $preview, $key, $backoffice) {
                 abort_unless(Cache::has($key), 409, 'Предпросмотр истёк.');
-                $court = $venue->courts()->whereKey($court->id)->lockForUpdate()->firstOrFail();
                 $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
+                $court = $venue->courts()->whereKey($court->id)->lockForUpdate()->firstOrFail();
                 $user = $user->fresh();
-                abort_unless($user !== null && $this->can($user, $court, $actor), 403);
+                abort_unless($user !== null && $this->can($user, $court, $actor, $backoffice), 403);
                 $import = VenueCourtExternalScheduleImport::query()->where('venue_court_id', $court->id)->lockForUpdate()->firstOrFail();
                 // Match configuration -> source lock order used by saveSource.
                 $config = VenueIntegration::query()->lockForUpdate()->findOrFail($preview['integration_id']);

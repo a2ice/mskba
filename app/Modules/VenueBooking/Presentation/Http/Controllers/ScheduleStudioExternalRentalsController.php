@@ -47,7 +47,7 @@ final class ScheduleStudioExternalRentalsController extends Controller
         $actor = $actors->resolveForRequest($request);
         abort_unless($request->user() !== null && $actor !== null, 403);
         return response()->json($records->list($venue, (int) $input['court_id'], $actor,
-            $input['date'], (int) $input['start'], (int) $input['end']))->header('Cache-Control', 'private, no-store');
+            $input['date'], (int) $input['start'], (int) $input['end'], $request->routeIs('backoffice.venues.schedule-studio.*')))->header('Cache-Control', 'private, no-store');
     }
 
     public function store(Request $request, Venue $venue, CurrentActorResolver $actors,
@@ -67,10 +67,11 @@ final class ScheduleStudioExternalRentalsController extends Controller
         abort_unless($request->user() !== null && $actor !== null, 403);
         $courtId = (int) $input['court_id'];
         $key = $input['record_key'];
+        $backoffice = $request->routeIs('backoffice.venues.schedule-studio.*');
         $result = match ($input['operation']) {
-            'record' => $records->record($venue, $courtId, $actor, $request->all()),
-            'update' => $records->update($venue, $courtId, $actor, $key, (int) $input['record_version'], $request->all()),
-            'cancel' => $records->cancel($venue, $courtId, $actor, $key, (int) $input['record_version'], $input['reason'], $request->boolean('detach_event')),
+            'record' => $records->record($venue, $courtId, $actor, $request->all(), $backoffice),
+            'update' => $records->update($venue, $courtId, $actor, $key, (int) $input['record_version'], $request->all(), $backoffice),
+            'cancel' => $records->cancel($venue, $courtId, $actor, $key, (int) $input['record_version'], $input['reason'], $request->boolean('detach_event'), $backoffice),
         };
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }

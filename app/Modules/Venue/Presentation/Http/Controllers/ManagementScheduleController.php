@@ -45,7 +45,8 @@ final class ManagementScheduleController extends Controller
         $hours = $court === null ? $access->canEditSchedule($user, $venue, $actor) : $access->canEditCourtSchedule($user, $court, $actor);
         $prices = $court === null ? $commercial->allows($user, $venue, VenuePermissionEnum::MANAGE_BOOKING_POLICY)
             : $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
-        if ($request->routeIs('backoffice.venues.schedule-studio.*')) {
+        $backoffice = $request->routeIs('backoffice.venues.schedule-studio.*');
+        if ($backoffice) {
             abort_unless(app(BackofficeScheduleAccess::class)->allows($user, $venue), 403);
             $hours = $prices = true;
         }
@@ -53,11 +54,12 @@ final class ManagementScheduleController extends Controller
             && app(\App\Modules\Venue\Application\Services\BookingScheduleAccess::class)->allows($user, $venue, $court);
         abort_unless($hours || $prices || $bookingRead, 403);
         $data = $projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices);
-        $data['external_records_allowed'] = config('features.venue_rental.rental_flow', false) && ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null
-            && app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords::class)->canView($user, $court);
-        $data['integration_preview_allowed'] = ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null && $data['integration'] !== null
+        $data['external_records_allowed'] = config('features.venue_rental.rental_flow', false) && $court !== null
+            && app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords::class)->canView($user, $court, $backoffice);
+        $data['integration_preview_allowed'] = $court !== null && $data['integration'] !== null
             && config('venue_integrations.findsport_preview_enabled', false)
-            && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
+            && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor, $backoffice);
+        $data['requests_allowed'] = $actor !== null && app(\App\Modules\VenueBooking\Application\Queries\GetScheduleStudioRequests::class)->canDiscover($venue, $court, $actor);
         $counts = $actor === null ? null : app(\App\Modules\VenueBooking\Application\Queries\GetScheduleStudioRequests::class)
             ->inquiryCounts($venue, $court, $actor, $data);
         // Keep private viewer-specific counts outside the shared version hash.
@@ -86,7 +88,7 @@ final class ManagementScheduleController extends Controller
         ]);
         abort_unless($request->user() !== null, 403);
         $court = $venue->courts()->findOrFail($input['court_id']);
-        return response()->json($preview->read($venue, $court, $request->user(), $actors->resolveForRequest($request), $input))
+        return response()->json($preview->read($venue, $court, $request->user(), $actors->resolveForRequest($request), $input, $request->routeIs('backoffice.venues.schedule-studio.*')))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -96,7 +98,7 @@ final class ManagementScheduleController extends Controller
         $input = $request->validate(['court_id' => ['required','integer','min:1'], 'preview_token' => ['required','uuid']]);
         abort_unless($request->user() !== null, 403);
         $court = $venue->courts()->findOrFail($input['court_id']);
-        return response()->json($preview->apply($venue, $court, $request->user(), $actors->resolveForRequest($request), $input['preview_token']))
+        return response()->json($preview->apply($venue, $court, $request->user(), $actors->resolveForRequest($request), $input['preview_token'], $request->routeIs('backoffice.venues.schedule-studio.*')))
             ->header('Cache-Control', 'private, no-store');
     }
 

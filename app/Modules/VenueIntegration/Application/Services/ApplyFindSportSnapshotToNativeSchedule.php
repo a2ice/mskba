@@ -104,9 +104,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $source, $snapshot, $actor, $mapping, $days, $dates, $firstDate, $lastDate,
             $openTime, $closeTime,
         ): VenueCourtExternalScheduleImport {
-            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
-                ->lockForUpdate()->firstOrFail();
             $venue = Venue::query()->whereKey($source->integration->venue_id)
+                ->lockForUpdate()->firstOrFail();
+            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
                 ->lockForUpdate()->firstOrFail();
 
             if ((int) $court->venue_id !== (int) $venue->id || $court->trashed()) {

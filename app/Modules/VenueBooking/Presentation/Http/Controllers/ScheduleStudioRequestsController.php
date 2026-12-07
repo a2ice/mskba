@@ -20,6 +20,10 @@ final class ScheduleStudioRequestsController extends Controller
             'start' => ['required', 'integer', 'between:0,1439'],
             'end' => ['required', 'integer', 'between:1,1440', 'gt:start'],
         ]);
+        if ($request->routeIs('backoffice.venues.schedule-studio.*')) {
+            abort_unless($request->user() !== null
+                && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows($request->user(), $venue), 403);
+        }
         $actor = $actors->resolveForRequest($request);
         abort_unless($request->user() !== null && $actor !== null, 403);
         $court = isset($input['court_id']) ? $venue->courts()->whereKey($input['court_id'])->firstOrFail() : null;

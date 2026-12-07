@@ -25,11 +25,10 @@ final readonly class ManagementScheduleTariffCommand
     public function apply(Venue $venue, ?int $courtId, User $user, ?\App\Modules\Identity\Domain\Models\Actor $actor, array $input, bool $backoffice = false): array
     {
         return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input, $backoffice) {
-            // Same order as the native importer. Booking creation serializes on
-            // the venue row; imported/manual court tariffs serialize on the court.
+            // Global venue -> court order shared with booking and imports.
+            $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
             $court = $courtId === null ? null : VenueCourt::query()->where('venue_id', $venue->id)
                 ->whereKey($courtId)->lockForUpdate()->firstOrFail();
-            $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
             if ($backoffice) {
                 $user = $user->fresh();
                 abort_unless($user !== null && app(BackofficeScheduleAccess::class)->allows($user, $lockedVenue), 403);

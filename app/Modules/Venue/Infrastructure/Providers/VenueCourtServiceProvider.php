@@ -29,6 +29,11 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     Route::post('/tariffs', [ManagementScheduleController::class, 'applyTariff'])->middleware('throttle:15,1')->name('tariffs');
                     Route::post('/hours', [ManagementScheduleController::class, 'applyHours'])->middleware('throttle:15,1')->name('hours');
                     Route::post('/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])->middleware('throttle:15,1')->name('occupancy');
+                    Route::get('/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)->middleware('venue-rental-feature:rental_flow')->middleware('throttle:30,1')->name('requests');
+                    Route::get('/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'index'])->middleware('venue-rental-feature:rental_flow')->middleware('throttle:30,1')->name('external-rentals');
+                    Route::post('/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])->middleware('venue-rental-feature:rental_flow')->middleware('throttle:20,1')->name('external-rentals.store');
+                    Route::post('/integration-preview', [ManagementScheduleController::class, 'previewIntegration'])->middleware('throttle:10,1')->name('integration-preview');
+                    Route::post('/integration-apply', [ManagementScheduleController::class, 'applyIntegration'])->middleware('throttle:10,1')->name('integration-apply');
                 });
 
             Route::middleware(['web', 'auth'])->group(function (): void {

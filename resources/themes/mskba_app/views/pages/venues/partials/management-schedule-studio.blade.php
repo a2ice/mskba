@@ -27,6 +27,9 @@
         data-renter-search-endpoint="{{ route('account.settings.privacy.users') }}"
         data-integration-endpoint="{{ route('account.venues.schedule-studio.integration-preview', $venue->id) }}"
         data-integration-apply-endpoint="{{ route('account.venues.schedule-studio.integration-apply', $venue->id) }}"
+        @if($studioUser && config('features.venue_rental.rental_flow') && $studioCommercial->allows($studioUser, $venue, $studioPermission))
+            data-settings-url="{{ route('account.venues.booking-policy.edit', $venue->id) }}"
+        @endif
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
         data-targets="{{ json_encode($studioTargets, JSON_THROW_ON_ERROR) }}"
         @if(isset($bookingScheduleTargets)) data-auto-load="1" @endif

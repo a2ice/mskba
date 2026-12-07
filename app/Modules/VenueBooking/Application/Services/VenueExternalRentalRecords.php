@@ -53,7 +53,7 @@ final readonly class VenueExternalRentalRecords
         private SearchDiscoverableUsers $directory,
     ) {}
 
-    public function record(Venue $venue, int $courtId, Actor $actor, array $input): array
+    public function record(Venue $venue, int $courtId, Actor $actor, array $input, bool $backoffice = false): array
     {
         $data = Validator::make($input, [
             ...$this->metadataRules(),
@@ -69,11 +69,11 @@ final readonly class VenueExternalRentalRecords
         ])->validate();
 
         try {
-            return DB::transaction(function () use ($venue, $courtId, $actor, $data) {
+            return DB::transaction(function () use ($venue, $courtId, $actor, $data, $backoffice) {
                 // Same initial venue lock as the ordinary booking lifecycle.
                 [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
-                $user = $this->viewer($actor, $court);
-                $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+                $user = $this->viewer($actor, $court, $backoffice);
+                $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS, $backoffice);
                 $financial = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS);
                 $metadata = $this->metadata($data, $user, $financial);
                 $scope = VenueBookingScopeEnum::from($data['scope']);
@@ -99,7 +99,7 @@ final readonly class VenueExternalRentalRecords
                 abort_if(VenueCourtExternalScheduleImport::query()->where('venue_court_id', $court->id)->exists(),
                     422, 'Для интегрированного зала сначала требуется сверка с источником.');
 
-                $prices = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+                $prices = $backoffice || $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
                 $current = $this->projection->read($lockedVenue, $court, $data['from'], $data['to'], true, $prices);
                 abort_unless(hash_equals($current['version'], $data['version']), 409, 'Расписание изменилось. Обновите данные.');
                 $start = (int) $data['start'];
@@ -155,7 +155,7 @@ final readonly class VenueExternalRentalRecords
         }
     }
 
-    public function list(Venue $venue, int $courtId, Actor $actor, string $date, int $start, int $end): array
+    public function list(Venue $venue, int $courtId, Actor $actor, string $date, int $start, int $end, bool $backoffice = false): array
     {
         Validator::make(compact('date', 'start', 'end'), [
             'date' => ['required', 'date_format:Y-m-d'],
@@ -163,7 +163,7 @@ final readonly class VenueExternalRentalRecords
             'end' => ['integer', 'between:1,1440', 'gt:start'],
         ])->validate();
         $court = $venue->courts()->findOrFail($courtId);
-        $user = $this->viewer($actor, $court);
+        $user = $this->viewer($actor, $court, $backoffice);
         $timezone = config('app.timezone');
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $timezone);
         abort_unless($day->addDay()->getTimestamp() - $day->getTimestamp() === 86400, 422);
@@ -177,13 +177,13 @@ final readonly class VenueExternalRentalRecords
             ->where('starts_at', '<', $until)->where('ends_at', '>', $from))
             ->with('booking')->orderBy('id')->limit(101)->get();
         abort_if($rows->count() > 100, 422, 'Сократите выбранный интервал.');
-        $editable = $this->access->canEditCourtSchedule($user, $court, $actor);
-        $manage = $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+        $manage = $this->canManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS, $backoffice);
+        $representative = $this->canManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS, false);
         return [
             'venue_id' => $venue->id, 'court_id' => $court->id, 'date' => $date, 'start' => $start, 'end' => $end,
             'timezone' => $timezone,
             'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $user, $financial) + [
-                'link_url' => $manage && config('features.venue_rental.booking_events') && $row->booking->event_id === null
+                'link_url' => $representative && config('features.venue_rental.booking_events') && $row->booking->event_id === null
                     && $row->booking->starts_at->isFuture()
                     ? route('account.venues.schedule-studio.external-rentals.link', [
                         'venue' => $venue->id, 'record' => $row->record_key, 'court_id' => $courtId,
@@ -193,20 +193,20 @@ final readonly class VenueExternalRentalRecords
             'can_create' => $manage && $this->policies->resolve($venue, $court)['is_open']
                 && ! VenueCourtExternalScheduleImport::query()->where('venue_court_id', $courtId)->exists(),
             'can_edit' => $manage,
-            'can_cancel' => $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::REJECT_BOOKING_REQUESTS),
+            'can_cancel' => $this->canManage($user, $court, $actor, VenuePermissionEnum::REJECT_BOOKING_REQUESTS, $backoffice),
             'can_view_payments' => $financial,
             'scopes' => array_values(array_filter(array_map(fn ($scope) => $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE) ? $scope->value : null, VenueBookingScopeEnum::cases()))),
             'self' => ['id' => $user->id, 'username' => $user->username],
         ];
     }
 
-    public function update(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, array $input): array
+    public function update(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, array $input, bool $backoffice = false): array
     {
         $data = Validator::make($input, $this->metadataRules(patch: true))->validate();
-        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $data) {
+        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $data, $backoffice) {
             [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
-            $user = $this->viewer($actor, $court);
-            $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+            $user = $this->viewer($actor, $court, $backoffice);
+            $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS, $backoffice);
             [$record, $booking] = $this->lockedRecord($lockedVenue, $court, $recordKey, $version);
             $financial = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS);
             $metadata = $this->metadata($data, $user, $financial);
@@ -236,14 +236,14 @@ final readonly class VenueExternalRentalRecords
         }, 3);
     }
 
-    public function cancel(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, string $reason, bool $detachEvent = false): array
+    public function cancel(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, string $reason, bool $detachEvent = false, bool $backoffice = false): array
     {
         $reason = trim($reason);
         Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:2000']])->validate();
-        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $reason, $detachEvent) {
+        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $reason, $detachEvent, $backoffice) {
             [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
-            $user = $this->viewer($actor, $court);
-            $this->assertManage($user, $court, $actor, VenuePermissionEnum::REJECT_BOOKING_REQUESTS);
+            $user = $this->viewer($actor, $court, $backoffice);
+            $this->assertManage($user, $court, $actor, VenuePermissionEnum::REJECT_BOOKING_REQUESTS, $backoffice);
             [$record, $booking] = $this->lockedRecord($lockedVenue, $court, $recordKey, $version);
             abort_if($booking->quote_id !== null || $booking->quote_snapshot !== null
                 || $booking->paymentAttempt()->exists() || $booking->invoices()->exists()
@@ -291,25 +291,35 @@ final readonly class VenueExternalRentalRecords
         return [$locked, $court];
     }
 
-    public function canView(User $user, VenueCourt $court): bool
+    public function canView(User $user, VenueCourt $court, bool $backoffice = false): bool
     {
         $user = $user->canonical();
         return $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed()
             && ! $user->isAnonymized()
-            && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS);
+            && ($backoffice
+                ? app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows($user, $court->venue)
+                    && app(VenueBookingBackofficeAccess::class)->canView($user)
+                : $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
     }
 
-    private function viewer(Actor $actor, VenueCourt $court): User
+    private function viewer(Actor $actor, VenueCourt $court, bool $backoffice): User
     {
         $user = $actor->user_id === null ? null : User::query()->find($actor->user_id)?->canonical();
-        abort_unless($user !== null && $this->canView($user, $court), 403);
+        abort_unless($user !== null && $this->canView($user, $court, $backoffice), 403);
         return $user;
     }
 
-    private function assertManage(User $user, VenueCourt $court, Actor $actor, VenuePermissionEnum $permission): void
+    private function canManage(User $user, VenueCourt $court, Actor $actor, VenuePermissionEnum $permission, bool $backoffice): bool
     {
-        abort_unless($this->access->canEditCourtSchedule($user, $court, $actor)
-            && $this->commercial->allowsForCourt($user, $court, $permission), 403);
+        return $backoffice
+            ? $this->canView($user, $court, true) && app(VenueBookingBackofficeAccess::class)->canManage($user)
+            : $this->access->canEditCourtSchedule($user, $court, $actor)
+                && $this->commercial->allowsForCourt($user, $court, $permission);
+    }
+
+    private function assertManage(User $user, VenueCourt $court, Actor $actor, VenuePermissionEnum $permission, bool $backoffice): void
+    {
+        abort_unless($this->canManage($user, $court, $actor, $permission, $backoffice), 403);
     }
 
     private function lockedRecord(Venue $venue, VenueCourt $court, string $key, int $version): array

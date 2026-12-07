@@ -63,7 +63,7 @@ export function projectManagement(payload, expected) {
     return {days,dates,step:payload.step,version:payload.version,permissions,currency,
         exponent:currency?exponent:2,timezone:payload.timezone,integration,
         minimum:payload.minimum_minutes,maximum:payload.maximum_minutes,sharedHoursProtected:payload.shared_hours_protected===true,
-        occupancyEvidenceRequired:payload.occupancy_evidence_required===true,externalRecordsAllowed:payload.external_records_allowed===true};
+        occupancyEvidenceRequired:payload.occupancy_evidence_required===true,requestsAllowed:payload.requests_allowed===true,externalRecordsAllowed:payload.external_records_allowed===true};
 }
 
 // Only a draft plan; the backend must recompute scope/protection and version.

@@ -42,11 +42,28 @@ final readonly class GetScheduleStudioRequests
         private FeatureFlags $features,
     ) {}
 
+    public function canDiscover(Venue $venue, ?VenueCourt $court, Actor $actor): bool
+    {
+        $user = $actor->user?->canonical();
+        if (! $this->features->enabled(VenueRentalFeature::RENTAL_FLOW)
+            || $user === null || ! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
+            || ($court !== null && (int) $court->venue_id !== (int) $venue->id)) {
+            return false;
+        }
+        $allows = fn (VenuePermissionEnum $permission): bool => $court === null
+            ? $this->commercial->allows($user, $venue, $permission)
+            : $this->commercial->allowsForCourt($user, $court, $permission);
+
+        return $allows(VenuePermissionEnum::VIEW_BOOKING_REQUESTS) || $this->backoffice->canView($user)
+            || $allows(VenuePermissionEnum::VIEW_EVENT_INTERESTS) || $allows(VenuePermissionEnum::PROPOSE_EVENT_BOOKING)
+            || $this->memberships->hasActiveVenueManagementRole($user, $venue);
+    }
+
     public function handle(Venue $venue, ?VenueCourt $court, Actor $actor, string $date, int $start, int $end): array
     {
         $this->features->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
         $user = $actor->user?->canonical();
-        abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed(), 403);
+        abort_unless($user !== null && $this->canDiscover($venue, $court, $actor), 403);
         abort_if($court !== null && (int) $court->venue_id !== (int) $venue->id, 404);
 
         $allows = fn (VenuePermissionEnum $permission): bool => $court === null

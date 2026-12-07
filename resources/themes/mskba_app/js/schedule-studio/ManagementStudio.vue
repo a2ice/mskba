@@ -4,22 +4,26 @@ import ScheduleStudio from './ScheduleStudio.vue';
 import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import ExternalRentalPanel from './ExternalRentalPanel.vue';
 import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
-import {scheduleDates} from './calendar.js';
+import {scheduleDates,scheduleRows} from './calendar.js';
+import {moveScheduleMonth,readStudioDisplay} from './studio-display.js';
 import {resolveScheduleFocus} from './context-focus.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,externalRentalsEndpoint:String,renterSearchEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,externalRentalsEndpoint:String,renterSearchEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object,settingsUrl:String,display:Object,initialRange:Object,initialTimeRange:Object});
 const courtId=ref(props.initialFocus?.courtId??props.targets[0]?.id??'');
-const from=ref(props.today),to=ref(props.today);
+const from=ref(props.initialRange?.from??props.today),to=ref(props.initialRange?.to??props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
 const selection=ref(null),anchor=ref(null),scope=ref('slot'),effect=ref('week'),priceScope=ref('whole');
-const active=ref(null),timeRange={from:'00:00',to:'24:00'};
+const active=ref(null),timeRange=ref(props.initialTimeRange??{from:'00:00',to:'24:00'});
+const display=ref(readStudioDisplay(props.display)),rangeDraft=ref({...timeRange.value}),menu=ref(null),contextOpen=ref(false);
+const clipboard=ref(null),undoStack=ref([]),redoStack=ref([]);
 const panel=ref(null),gridShell=ref(null);
 const draftAction=ref(['hours','price','occupancy'].includes(props.initialField)?props.initialField:'price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
 const drawerTab=ref('parameters'),requestsLocked=ref(false);
 const externalEnabled=computed(()=>!!props.externalRentalsEndpoint&&!!courtId.value&&model.value?.externalRecordsAllowed===true);
-const externalCreateAllowed=computed(()=>selection.value?.fromDay===selection.value?.toDay&&scope.value==='slot');
+const externalCreateAllowed=computed(()=>!!selection.value&&selection.value.fromDay===selection.value.toDay&&scope.value==='slot');
+const requestsEnabled=computed(()=>!!props.requestsEndpoint&&model.value?.requestsAllowed===true);
 const integrationEnabled=computed(()=>!!props.integrationEndpoint&&model.value?.integration?.previewAllowed===true);
 const blocked=computed(()=>applying.value||requestsLocked.value);
 const requestInterval=computed(()=>active.value?{
@@ -30,7 +34,7 @@ const requestInterval=computed(()=>active.value?{
 const requestKey=computed(()=>JSON.stringify(requestInterval.value));
 let drawerScroll=null;
 const target=computed(()=>props.targets.find(item=>String(item.id)===String(courtId.value)));
-const plan=computed(()=>planManagementSelection(model.value,timeRange,selection.value,scope.value,effect.value,draftAction.value,draftAction.value==='occupancy'?draftOccupancy.value:draftAvailability.value));
+const plan=computed(()=>planManagementSelection(model.value,timeRange.value,selection.value,scope.value,effect.value,draftAction.value,draftAction.value==='occupancy'?draftOccupancy.value:draftAvailability.value));
 const selectedStarts=computed(()=>plan.value.selected.map(slotKey));
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 const levelLabel={venue:'Площадка',court:'Зал',mixed:'Зал + ограничения площадки'};
@@ -49,13 +53,13 @@ const actionOptions=computed(()=>[
 const activeTariff=computed(()=>active.value?.tariffs?.[priceScope.value]??null);
 const formatMinor=minor=>model.value?.currency&&minor!=null?new Intl.NumberFormat('ru-RU',{style:'currency',currency:model.value.currency,maximumFractionDigits:model.value.exponent}).format(minor/10**model.value.exponent):'—';
 let controller=null;
-function resetSelection(){drawerTab.value='parameters';requestsLocked.value=false;confirming.value=false;drawerScroll=null;selection.value=null;anchor.value=null;active.value=null;scope.value='slot';effect.value='week';}
+function resetSelection(){undoStack.value=[];redoStack.value=[];drawerTab.value='parameters';requestsLocked.value=false;confirming.value=false;drawerScroll=null;selection.value=null;anchor.value=null;active.value=null;scope.value='slot';effect.value='week';}
 function defaultRange(){
     const day=new Date(props.today+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+6);
     to.value=day.toISOString().slice(0,10);
 }
-defaultRange();
-function dateChanged(){controller?.abort();notice.value='';model.value=null;loading.value=false;error.value='';resetSelection();}
+if(!props.initialRange)defaultRange();
+function dateChanged(){clipboard.value=null;controller?.abort();notice.value='';model.value=null;loading.value=false;error.value='';resetSelection();}
 async function load({keepNotice=false,keepSelection=false}={}){
     if(!keepNotice)notice.value='';
     controller?.abort();const request=new AbortController();controller=request;
@@ -76,6 +80,8 @@ async function load({keepNotice=false,keepSelection=false}={}){
                 active.value=result.days.get(active.value.date)?.slots.get(active.value.start)||null;
                 confirming.value=false;
             }else if(keepSelection){resetSelection();}
+            if(!scheduleRows(result.step,timeRange.value).length)throw new Error('В выбранном диапазоне нет полного шага расписания. Измените видимые часы.');
+            if(clipboard.value&&(clipboard.value.step!==result.step||clipboard.value.currency!==result.currency||clipboard.value.courtId!==expected.courtId))clipboard.value=null;
             model.value=result;if(!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'occupancy';
         }
     }catch(e){if(!request.signal.aborted){model.value=null;resetSelection();error.value=e instanceof RangeError?'Выберите корректный период до 31 дня.':e.message;}}
@@ -89,16 +95,74 @@ async function selectSlot(slot,{extend=false}={}){
     const first=extend&&anchor.value?anchor.value:slot;
     if(!extend||!anchor.value)anchor.value=slot;
     active.value=slot;scope.value='slot';effect.value='week';
-    if(props.requestsEndpoint&&(slot.protection==='booking'||!actionOptions.value.length))drawerTab.value='requests';
+    if(requestsEnabled.value&&(slot.protection==='booking'||slot.inquiryCount>0||!actionOptions.value.length))drawerTab.value='requests';
     else if((drawerTab.value==='integration'&&!integrationEnabled.value)||(drawerTab.value==='external'&&!externalEnabled.value))drawerTab.value='parameters';
     selection.value={day:slot.date,fromDay:[first.date,slot.date].sort()[0],toDay:[first.date,slot.date].sort()[1],
         start:Math.min(first.start,slot.start),end:Math.max(first.end,slot.end)};
-    draftPrice.value='';
+    draftPrice.value='';undoStack.value=[];redoStack.value=[];lastDraft=draftSnapshot();
     await nextTick();
     const cell=gridShell.value?.querySelector('[data-date="'+slot.date+'"][data-start="'+slot.start+'"]');
     if(cell&&sc){const c=cell.getBoundingClientRect(),r=sc.getBoundingClientRect();if(c.right>r.right)sc.scrollLeft+=c.right-r.right;else if(c.left<r.left+60)sc.scrollLeft+=c.left-r.left-60;}
 }
 function setScope(value){scope.value=value;confirming.value=false;}
+function goRange(kind){
+    if(blocked.value||loading.value)return;
+    try{
+        const range=kind==='today'?{from:props.today,to:props.today}:moveScheduleMonth({from:from.value,to:to.value},kind);
+        if(kind==='today'){const day=new Date(props.today+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+6);range.to=day.toISOString().slice(0,10);}
+        from.value=range.from;to.value=range.to;void load();
+    }catch{error.value='Выберите корректный период.';}
+}
+function openTab(tab){
+    if(!active.value||blocked.value)return;
+    drawerTab.value=tab;confirming.value=false;
+}
+function draftSnapshot(){return {field:draftAction.value,price:draftPrice.value,priceScope:priceScope.value,priceOperation:priceOperation.value,hours:draftAvailability.value,occupancy:draftOccupancy.value};}
+function restoreDraft(value){
+    draftAction.value=value.field;draftPrice.value=value.price;priceScope.value=value.priceScope;
+    priceOperation.value=value.priceOperation;draftAvailability.value=value.hours;draftOccupancy.value=value.occupancy;confirming.value=false;
+}
+let lastDraft=null,replaying=false;
+function recordDraft(){
+    const next=draftSnapshot();
+    if(!replaying&&active.value&&lastDraft&&JSON.stringify(next)!==JSON.stringify(lastDraft)){undoStack.value=[...undoStack.value.slice(-29),lastDraft];redoStack.value=[];}
+    lastDraft=next;confirming.value=false;
+}
+function historyDraft(direction){
+    if(blocked.value||!active.value)return;
+    const source=direction==='undo'?undoStack:redoStack,target=direction==='undo'?redoStack:undoStack;
+    if(!source.value.length)return;
+    const previous=source.value.at(-1);
+    source.value=source.value.slice(0,-1);target.value=[...target.value,draftSnapshot()];
+    replaying=true;restoreDraft(previous);lastDraft=draftSnapshot();replaying=false;
+}
+function copySlot(){
+    if(!active.value||!actionOptions.value.some(([k])=>k===draftAction.value))return;
+    const field=draftAction.value,slot=active.value;
+    if(field==='price'&&activeTariff.value)clipboard.value={step:model.value.step,currency:model.value.currency,courtId:courtId.value||null,field,priceScope:priceScope.value,priceOperation:'set',price:String(activeTariff.value.minor/10**model.value.exponent)};
+    else if(field==='hours'&&slot.hoursOpen!==null)clipboard.value={step:model.value.step,currency:model.value.currency,courtId:courtId.value||null,field,hours:slot.hoursOpen?'open':'closed'};
+    else if(field==='occupancy'&&slot.occupancyStatus)clipboard.value={step:model.value.step,currency:model.value.currency,courtId:courtId.value||null,field,occupancy:slot.occupancyStatus};
+    else{notice.value='Нет подтверждённого значения для копирования.';return;}
+    notice.value='Параметр скопирован. Вставка не сохраняет изменения.';
+}
+function pasteSlot(){
+    if(!active.value||!clipboard.value||!actionOptions.value.some(([k])=>k===clipboard.value.field))return;
+    if(clipboard.value.step!==model.value.step||clipboard.value.currency!==model.value.currency||clipboard.value.courtId!==(courtId.value||null)){clipboard.value=null;return;}
+    const previous=draftSnapshot();restoreDraft({...previous,...clipboard.value});lastDraft=previous;recordDraft();
+    drawerTab.value='parameters';notice.value='Параметр вставлен в черновик. Проверьте и подтвердите изменение.';
+}
+function applyDisplay(){
+    try{
+        if(!scheduleRows(model.value?.step??5,rangeDraft.value).length)throw new Error();
+        timeRange.value={...rangeDraft.value};contextOpen.value=false;resetSelection();if(!model.value)void load();else error.value='';
+    }catch{error.value='Укажите диапазон с хотя бы одним полным шагом расписания (00:00–24:00).';}
+}
+function toggleMenu(name){menu.value=menu.value===name?null:name;}
+function menuAction(action){menu.value=null;action();}
+function closeMenus(event){if(!event.target.closest?.('[data-studio-toolbar]'))menu.value=null;}
+function escapeMenus(event){if(event.key==='Escape'){menu.value=null;contextOpen.value=false;}}
+onMounted(()=>{document.addEventListener('click',closeMenus);document.addEventListener('keydown',escapeMenus);});
+onBeforeUnmount(()=>{document.removeEventListener('click',closeMenus);document.removeEventListener('keydown',escapeMenus);});
 async function closeSelection(){if(blocked.value)return;const saved=drawerScroll;resetSelection();await nextTick();const sc=gridShell.value?.querySelector('.schedule-studio__scroll');if(sc&&saved){sc.scrollLeft=saved.left;sc.scrollTop=saved.top;}}
 const canApply=computed(()=>plan.value.eligible.length>0 && plan.value.selected.length<=2000 &&
     (draftAction.value==='occupancy'?model.value?.permissions.occupancy&&!!props.occupancyEndpoint:draftAction.value==='hours' ? model.value?.permissions.hours : model.value?.permissions.prices &&
@@ -116,7 +180,7 @@ async function applyChanges(){
                 ...(occupancy?{operation:draftOccupancy.value}:hours?{operation:draftAvailability.value}:{scope:priceScope.value,operation:priceOperation.value,amount:priceOperation.value==='clear'?null:draftPrice.value.trim()})})});
         const data=await response.json();
         if(!response.ok)throw new Error(Object.values(data.errors||{}).flat()[0]||data.message||'Не удалось сохранить параметры');
-        notice.value='Сохранено: '+data.changed+' · защищённых пропущено: '+data.skipped;
+        notice.value='Сохранено: '+data.changed+' · защищённых пропущено: '+data.skipped;undoStack.value=[];redoStack.value=[];lastDraft=draftSnapshot();
         await load({keepNotice:true,keepSelection:true});
     }catch(e){error.value=e.message;confirming.value=false;}
     finally{applying.value=false;}
@@ -133,7 +197,7 @@ onMounted(async()=>{
     await selectSlot(match.first);
     if(!active.value||courtId.value!==focus.courtId||from.value!==focus.date||to.value!==focus.date)return;
     selection.value=match.selection;
-    if(props.requestsEndpoint)drawerTab.value='requests';
+    if(requestsEnabled.value)drawerTab.value='requests';
     await nextTick();
     gridShell.value?.querySelector('[data-date="'+focus.date+'"][data-start="'+focus.start+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
 });
@@ -142,12 +206,35 @@ onBeforeUnmount(()=>controller?.abort());
 
 <template>
     <section class="panel app-venue-editor__panel management-studio">
-        <h2>Schedule Studio · управление расписанием</h2>
-        <p class="muted">Рабочая сетка. Период до 31 дня; тарифы за один шаг без комиссий и индивидуальных скидок.</p>
-        <form class="management-studio__controls" @submit.prevent="load">
-            <label>Площадка / зал<select v-model="courtId" :disabled="blocked" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
-            <label>Начало<input v-model="from" :disabled="blocked" type="date" required @change="dateChanged"></label>
-            <label>Конец<input v-model="to" :disabled="blocked" type="date" required @change="dateChanged"></label>
+        <h2 v-if="display.header">Расписание и аренда</h2>
+        <p v-if="display.header" class="muted">Рабочая сетка. Период до 31 дня; тарифы за один шаг без комиссий и индивидуальных скидок.</p>
+        <nav v-if="display.toolbar" class="management-studio__toolbar" data-studio-toolbar aria-label="Меню расписания">
+            <div class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='schedule'" @click="toggleMenu('schedule')">Расписание ▾</button>
+                <div v-if="menu==='schedule'" class="management-studio__dropdown"><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange('today'))">Сегодня</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange(-1))">Предыдущий месяц</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange(1))">Следующий месяц</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>load({keepSelection:true}))">Обновить</button></div>
+            </div>
+            <div v-if="actionOptions.length" class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='edit'" @click="toggleMenu('edit')">Правка ▾</button>
+                <div v-if="menu==='edit'" class="management-studio__dropdown"><button type="button" :disabled="blocked||!undoStack.length" @click="menuAction(()=>historyDraft('undo'))">Отменить правку черновика</button><button type="button" :disabled="blocked||!redoStack.length" @click="menuAction(()=>historyDraft('redo'))">Повторить правку черновика</button><button type="button" :disabled="blocked||!active" @click="menuAction(copySlot)">Копировать параметр слота</button><button type="button" :disabled="blocked||!active||!clipboard" @click="menuAction(pasteSlot)">Вставить параметр в черновик</button></div>
+            </div>
+            <div v-if="actionOptions.length" class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='selection'" @click="toggleMenu('selection')">Выделение ▾</button>
+                <div v-if="menu==='selection'" class="management-studio__dropdown"><button v-for="[key,label] in scopeOptions" :key="key" type="button" :disabled="blocked||!active" @click="menuAction(()=>setScope(key))">{{label}}</button><button type="button" :disabled="blocked||!active" @click="menuAction(closeSelection)">Снять выделение</button></div>
+            </div>
+            <div v-if="requestsEnabled||externalEnabled" class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='rental'" @click="toggleMenu('rental')">Аренда ▾</button>
+                <div v-if="menu==='rental'" class="management-studio__dropdown"><button v-if="requestsEnabled" type="button" :disabled="blocked||!active" @click="menuAction(()=>openTab('requests'))">Заявки выбранного интервала</button><button v-if="externalEnabled" type="button" :disabled="blocked||!active" @click="menuAction(()=>openTab('external'))">Внешние аренды</button></div>
+            </div>
+            <div class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='view'" @click="toggleMenu('view')">Вид ▾</button>
+                <div v-if="menu==='view'" class="management-studio__dropdown"><button type="button" @click="menuAction(()=>display.density=display.density==='compact'?'normal':'compact')">Обычная / компактная сетка</button><button type="button" @click="menuAction(()=>display.prices=!display.prices)">{{display.prices?'Скрыть цены':'Показать цены'}}</button><button type="button" @click="menuAction(()=>display.legend=!display.legend)">{{display.legend?'Скрыть легенду':'Показать легенду'}}</button><button type="button" :disabled="blocked" @click="menuAction(()=>{rangeDraft={...timeRange};contextOpen=true})">Настроить видимые часы</button></div>
+            </div>
+            <div v-if="settingsUrl||integrationEnabled" class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='settings'" @click="toggleMenu('settings')">Настройки ▾</button>
+                <div v-if="menu==='settings'" class="management-studio__dropdown"><a v-if="settingsUrl" :href="blocked?undefined:settingsUrl" :aria-disabled="blocked">Временной шаг и правила аренды</a><button v-if="integrationEnabled" type="button" :disabled="blocked||!active" @click="menuAction(()=>openTab('integration'))">Интеграция</button></div>
+            </div>
+        </nav>
+        <form v-if="contextOpen" class="management-studio__controls" @submit.prevent="applyDisplay">
+            <label>От (ЧЧ:ММ)<input v-model="rangeDraft.from" required pattern="[0-2][0-9]:[0-5][0-9]"></label><label>До (ЧЧ:ММ)<input v-model="rangeDraft.to" required pattern="[0-2][0-9]:[0-5][0-9]"></label><button type="submit" class="button primary" :disabled="blocked">Применить вид</button><button type="button" class="button secondary" @click="contextOpen=false">Отмена</button>
+        </form>
+        <form v-if="display.navigation||display.venue" class="management-studio__controls" @submit.prevent="load">
+            <label v-if="display.venue">Площадка / зал<select v-model="courtId" :disabled="blocked" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
+            <label v-if="display.navigation">Начало<input v-model="from" :disabled="blocked" type="date" required @change="dateChanged"></label>
+            <label v-if="display.navigation">Конец<input v-model="to" :disabled="blocked" type="date" required @change="dateChanged"></label>
             <button type="submit" class="button primary" :disabled="loading||blocked">{{ loading?'Загрузка…':'Показать расписание' }}</button>
         </form>
         <p v-if="notice" role="status">{{ notice }}</p>
@@ -157,8 +244,8 @@ onBeforeUnmount(()=>controller?.abort());
                 <span>Шаг: {{ model.step }} мин</span><span>{{ model.timezone }}</span>
                 <span v-if="model.minimum">Минимум {{ model.minimum }} мин</span>
                 <span v-if="model.maximum">Максимум {{ model.maximum }} мин</span>
-                <label v-if="actionOptions.length>1">Параметр<select v-model="draftAction" :disabled="blocked" @change="confirming=false"><option v-for="[key,label] in actionOptions" :key="key" :value="key">{{ label }}</option></select></label>
-                <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="confirming=false"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
+                <label v-if="actionOptions.length>1">Параметр<select v-model="draftAction" :disabled="blocked" @change="recordDraft"><option v-for="[key,label] in actionOptions" :key="key" :value="key">{{ label }}</option></select></label>
+                <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="recordDraft"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
             </div>
             <p class="muted" v-if="!courtId">Уровень площадки: общие правила, а не доступность каждого зала. Заявки любого зала защищены.</p>
             <p class="muted" v-if="model.sharedHoursProtected">Общие часы площадки защищены: один или несколько залов используют внешний источник. Выберите конкретный зал.</p>
@@ -166,13 +253,13 @@ onBeforeUnmount(()=>controller?.abort());
             <div class="management-studio__workspace" :class="{'has-selection':active}">
                 <aside v-if="active" ref="panel" class="management-studio__drawer">
                     <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" :disabled="blocked" @click="closeSelection">×</button></div>
-                    <div v-if="requestsEndpoint||integrationEnabled||externalEnabled" class="management-studio__tabs">
+                    <div v-if="requestsEnabled||integrationEnabled||externalEnabled" class="management-studio__tabs">
                         <button type="button" class="button secondary" :aria-pressed="drawerTab==='parameters'" :disabled="blocked" @click="drawerTab='parameters'">Параметры</button>
-                        <button v-if="requestsEndpoint" type="button" class="button secondary" :aria-pressed="drawerTab==='requests'" :disabled="blocked" @click="drawerTab='requests'">Заявки</button>
+                        <button v-if="requestsEnabled" type="button" class="button secondary" :aria-pressed="drawerTab==='requests'" :disabled="blocked" @click="drawerTab='requests'">Заявки</button>
                         <button v-if="externalEnabled" type="button" class="button secondary" :aria-pressed="drawerTab==='external'" :disabled="blocked" @click="drawerTab='external'">Внешние аренды</button>
                         <button v-if="integrationEnabled" type="button" class="button secondary" :aria-pressed="drawerTab==='integration'" :disabled="blocked" @click="drawerTab='integration'">Интеграция</button>
                     </div>
-                    <ScheduleRequestsPanel v-if="drawerTab==='requests'&&requestInterval&&requestsEndpoint" :key="requestKey"
+                    <ScheduleRequestsPanel v-if="drawerTab==='requests'&&requestInterval&&requestsEnabled" :key="requestKey"
                         :endpoint="requestsEndpoint" :context="requestInterval" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <ExternalRentalPanel v-else-if="drawerTab==='external'&&externalEnabled&&requestInterval" :key="requestKey"
                         :endpoint="externalRentalsEndpoint" :search-endpoint="renterSearchEndpoint" :context="requestInterval"
@@ -202,7 +289,7 @@ onBeforeUnmount(()=>controller?.abort());
                     <fieldset v-if="actionOptions.length" :disabled="blocked"><legend>Объём выделения</legend>
                         <label v-for="[key,label] in scopeOptions" :key="key"><input type="radio" name="studio-scope" :checked="scope===key" @change="setScope(key)"> {{ label }}</label>
                     </fieldset>
-                    <label v-if="actionOptions.length" class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="blocked" @change="confirming=false"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
+                    <label v-if="actionOptions.length" class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="blocked" @change="recordDraft"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
                     <div v-if="actionOptions.length" class="management-studio__counts">
                         <span>Выделено <strong>{{ plan.selected.length }}</strong></span>
                         <span>Доступно для действия <strong>{{ plan.eligible.length }}</strong></span>
@@ -212,16 +299,16 @@ onBeforeUnmount(()=>controller?.abort());
                     <div v-if="actionOptions.length" class="management-studio__draft">
                         <strong>Подготовка изменений</strong>
                         <template v-if="draftAction==='price'">
-                            <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="blocked" @change="confirming=false"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>
-                            <label v-if="priceOperation==='set'" class="management-studio__field">Новая цена за шаг<input v-model="draftPrice" :disabled="blocked" @input="confirming=false" inputmode="decimal" placeholder="Например, 3500"></label>
+                            <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="blocked" @change="recordDraft"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>
+                            <label v-if="priceOperation==='set'" class="management-studio__field">Новая цена за шаг<input v-model="draftPrice" :disabled="blocked" @input="recordDraft" inputmode="decimal" placeholder="Например, 3500"></label>
                             <p class="muted">Только выбранный тариф и даты. Недельные правила, другой тариф и импорт не изменяются.</p>
                         </template>
                         <template v-else-if="draftAction==='occupancy'">
-                            <label class="management-studio__field">Фактическая занятость<select v-model="draftOccupancy" :disabled="blocked" @change="confirming=false"><option value="available">Свободно</option><option value="booked">Занято</option><option value="unknown">Не определено</option><option value="clear">Сбросить ручное определение</option></select></label>
+                            <label class="management-studio__field">Фактическая занятость<select v-model="draftOccupancy" :disabled="blocked" @change="recordDraft"><option value="available">Свободно</option><option value="booked">Занято</option><option value="unknown">Не определено</option><option value="clear">Сбросить ручное определение</option></select></label>
                             <p class="muted">Ручное подтверждение для выбранного зала. Не меняет график, цену и существующие аренды. Не определено — только уточнение. Сброс возвращает прежнее правило.</p>
                         </template>
                         <template v-else>
-                            <label class="management-studio__field">График<select v-model="draftAvailability" :disabled="blocked" @change="confirming=false"><option value="closed">Закрыть</option><option value="open">Открыть</option><option value="clear">Сбросить ручное исключение</option></select></label>
+                            <label class="management-studio__field">График<select v-model="draftAvailability" :disabled="blocked" @change="recordDraft"><option value="closed">Закрыть</option><option value="open">Открыть</option><option value="clear">Сбросить ручное исключение</option></select></label>
                             <p class="muted">Только выбранные даты и часы. Сброс возвращает исходный график; закрытие площадки нельзя обойти на уровне зала.</p>
                         </template>
                         <p v-if="plan.selected.length>2000" role="status">Не более 2000 ячеек за операцию.</p>
@@ -236,8 +323,8 @@ onBeforeUnmount(()=>controller?.abort());
                 </aside>
                 <div ref="gridShell" class="management-studio__grid">
                     <ScheduleStudio :date-range="{from: model.dates[0],to:model.dates.at(-1)}" :time-range="timeRange" :days="model.days" :step="model.step"
-                        :venue-name="venueName" :court-name="target?.label||''" mode="edit" layout="full" :show-header="false"
-                        :loading="blocked||loading" :show-prices="model.permissions.prices&&draftAction==='price'" :management-field="draftAction" :show-legend="false" :selected-starts="selectedStarts" :price-scope="priceScope"
+                        :venue-name="venueName" :court-name="target?.label||''" mode="edit" :layout="display.density==='compact'?'compact':'full'" :show-header="false"
+                        :loading="blocked||loading" :show-prices="display.prices&&model.permissions.prices&&draftAction==='price'" :management-field="draftAction" :show-legend="display.legend" :selected-starts="selectedStarts" :price-scope="priceScope"
                         :currency="model.currency||'RUB'" :currency-exponent="model.exponent" @select-slot="selectSlot"/>
                     <p class="muted">Пунктир — наследуемые параметры; штриховка — защищённый интервал. Shift + нажатие — диапазон.</p>
                 </div>
@@ -248,4 +335,5 @@ onBeforeUnmount(()=>controller?.abort());
 <style>
 .management-studio{min-width:0}.management-studio__controls,.management-studio__meta{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:12px}.management-studio__controls label,.management-studio__field{display:grid;gap:4px;font-size:12px}.management-studio__controls input,.management-studio__controls select,.management-studio__field input,.management-studio__field select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--field,var(--surface));color:var(--text);font:inherit}.management-studio__meta{font-size:12px;align-items:center;color:var(--muted)}.management-studio__meta label{display:flex;align-items:center;gap:5px}.management-studio__workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.management-studio__workspace.has-selection{grid-template-columns: minmax(210px,270px) minmax(0,1fr)}.management-studio__grid{min-width:0}.management-studio__drawer{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:min(65vh,680px);overflow:auto;font-size:12px}.management-studio__drawer-heading{display:flex;justify-content:space-between;align-items:center;gap:4px}.management-studio__drawer dl{display:grid;gap:4px}.management-studio__drawer dt{color:var(--muted);font-size:11px}.management-studio__drawer dd{margin:0 0 6px;overflow-wrap:anywhere}.management-studio__drawer fieldset{display:grid;gap:5px;margin-block:10px;padding:8px;border:1px solid var(--line);border-radius:8px}.management-studio__drawer fieldset label{display:flex;align-items:center;gap:6px}.management-studio__counts{display:grid;gap:5px;padding:10px 0}.management-studio__counts span{display:flex;justify-content:space-between}.management-studio__draft{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.management-studio__error{color:var(--danger,#b42318)}@media(max-width:900px){.management-studio__workspace.has-selection{grid-template-columns:minmax(0,1fr)}.management-studio__drawer{max-height:300px}}
 .management-studio__tabs{display:flex;gap:6px;margin-block:8px}.management-studio__tabs button{flex:1;min-width:0;white-space:normal}.management-studio__tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.management-studio__toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}.management-studio__menu{position:relative}.management-studio__dropdown{position:absolute;inset-block-start:100%;inset-inline-start:0;z-index:12;min-width:190px;max-width:min(280px,80vw);display:grid;background:var(--surface,#fff);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 20px #0002}.management-studio__dropdown button,.management-studio__dropdown a{color:var(--text);background:none;text-align:start;padding:9px;border:0;border-radius:4px;font:inherit;white-space:normal}.management-studio__dropdown button:hover,.management-studio__dropdown a:hover{background:var(--field,var(--surface))}.management-studio__dropdown button:disabled{opacity:.45;cursor:not-allowed}
 </style>
