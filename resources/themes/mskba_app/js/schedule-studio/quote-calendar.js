@@ -6,7 +6,7 @@ import {toggleQuoteSlot,quoteSelection} from './quote-selection.js';
 
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 
-export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUnavailable}){
+export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUnavailable,allowInquiry=true,fixedDuration=null}){
     const host=root.querySelector('[data-quote-calendar-host]');
     const date=root.querySelector('[data-quote-calendar-date]');
     const apply=root.querySelector('[data-quote-calendar-apply]');
@@ -18,18 +18,27 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
     const state=shallowReactive({dateRange:{from:dates[0],to:dates[0]},days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'},selected:[]});
     let app=null,controller=null,expanded=false,failed=false,loadedCourt='';
     const currentDay=()=>state.days.get(state.dateRange.from);
+    function currentSelection(){
+        const result=quoteSelection(currentDay(),state.selected);
+        return result&&(!result.inquiry||allowInquiry)&&(fixedDuration===null||result.duration===fixedDuration)?result:null;
+    }
     function redraw(){
-        const selection=quoteSelection(currentDay(),state.selected);
+        const selection=currentSelection();
         apply.disabled=state.loading||!selection||scope.value!=='whole'||court.value!==loadedCourt;
         apply.textContent=selection?.inquiry?'Применить время для уточнения':'Применить выбранное время';
         status.textContent=state.loading?'Загружаем расписание…':state.errors.size?'Не удалось загрузить расписание. Повторите попытку.':selection?
             clock(state.selected[0])+'–'+clock(state.selected.at(-1)+state.step)+' · '+selection.duration+' мин'+(selection.inquiry?' · Требуется уточнение':' · Стоимость рассчитывается отдельно'):
-            'Выберите непрерывные интервалы. Минимум '+(currentDay()?.minimum??'—')+' мин.';
+            fixedDuration!==null?'Выберите начало свободного диапазона на '+fixedDuration+' мин.':'Выберите непрерывные интервалы. Минимум '+(currentDay()?.minimum??'—')+' мин.';
         retry.hidden=!state.errors.size||state.loading;
     }
     function choose(slot){
         if(!expanded||state.loading||court.value!==loadedCourt||scope.value!=='whole'||slot.date!==state.dateRange.from)return;
-        state.selected=toggleQuoteSlot(currentDay(),state.selected,slot.start);
+        const day=currentDay();
+        if(fixedDuration!==null){
+            const candidate=Array.from({length:Math.ceil(fixedDuration/day.step)},(_,i)=>slot.start+i*day.step);
+            const result=quoteSelection(day,candidate);
+            state.selected=result&&!result.inquiry&&result.duration===fixedDuration?candidate:[];
+        }else state.selected=toggleQuoteSlot(day,state.selected,slot.start);
         redraw();
     }
     function close(){
@@ -50,7 +59,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
             const day=result.days.get(chosen);
             if(day){
                 // This picker selects time only. It never opens event details.
-                for(const [key,slot] of day.slots)day.slots.set(key,{...slot,event:null});
+                for(const [key,slot] of day.slots)day.slots.set(key,{...slot,event:null,...(!allowInquiry?{inquiryAllowed:false,selectable:slot.status==='available'&&slot.selectable===true&&!slot.stale}: {})});
                 const slots=[...day.slots.values()];
                 state.step=day.step;
                 state.timeRange=slots.length?{from:clock(Math.min(...slots.map(s=>s.start))),to:clock(Math.max(...slots.map(s=>s.end)))}:{from:'00:00',to:'24:00'};
@@ -74,7 +83,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         try{
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
                 dateRange:state.dateRange,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
-                loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:false,openInquiry:true,
+                loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:false,openInquiry:allowInquiry,
                 selectedStarts:state.selected.map(s=>state.dateRange.from+'|'+s),onSelectSlot:choose,onRetry:load,
             });}});
             app.config.errorHandler=()=>queueMicrotask(()=>{failed=true;close();onUnavailable?.();});
@@ -84,7 +93,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
     date.addEventListener('change',()=>{if(dates.includes(date.value))void load();else close();});
     retry.addEventListener('click',()=>void load());
     apply.addEventListener('click',()=>{
-        const selection=quoteSelection(currentDay(),state.selected);
+        const selection=currentSelection();
         if(apply.disabled||!selection||state.loading||court.value!==selection.courtId||scope.value!=='whole')return;
         start.value=selection.startsAt;duration.value=String(selection.duration);
         close();onApply(selection);
