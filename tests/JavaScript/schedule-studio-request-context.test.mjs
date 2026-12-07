@@ -21,6 +21,7 @@ test('wrong context, foreign court, duplicate records and unsafe URLs are reject
     const foreign=fixture();foreign.bookings[0].court_id=3;assert.throws(()=>projectRequestContext(foreign,expected,baseUrl));
     const duplicate=fixture();duplicate.bookings.push(duplicate.bookings[0]);assert.throws(()=>projectRequestContext(duplicate,expected,baseUrl));
     const unsafe=fixture();unsafe.inquiries[0].details_url='https://other.example/';assert.throws(()=>projectRequestContext(unsafe,expected,baseUrl));
+    unsafe.inquiries[0].details_url='https://dev.mskba.ru//other.example/';assert.throws(()=>projectRequestContext(unsafe,expected,baseUrl));
 });
 test('loader uses exact same-origin scope, no cache and handles revoked rights',async()=>{
     const requests=[];
