@@ -345,6 +345,15 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const calendar = dayBookingDialog.querySelector('[data-venue-day-dates]');
     // The original preference is a marker, not a navigation restriction.
     const visibleDates = () => dateValues;
+    const extraDate = dayBookingDialog.querySelector('[data-venue-extra-date]');
+    const extraDateLabel = dayBookingDialog.querySelector('[data-venue-extra-date-label]');
+    function allowedDate(date) {
+        if (dateValues.includes(date)) return true;
+        if (!extraDate || extraDateLabel?.hidden || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+        const timestamp = Date.parse(date+'T00:00:00Z');
+        return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0,10) === date
+            && date >= extraDate.min && date <= extraDate.max;
+    }
     const isPreferredDate = date => !!rentalSearch
         && date >= rentalSearch.criteria.from && date <= rentalSearch.criteria.to;
     function markPreferredDates() {
@@ -938,6 +947,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
 
     function setActiveDate(date) {
         activeDate = date;
+        if (extraDate && !extraDateLabel?.hidden) extraDate.value = date;
         if (rentalSearch && searchNote) {
             searchNote.textContent = isPreferredDate(date) ? rentalSearch.note
                 : 'Ты смотришь другой день. Даты исходного запроса выделены рамкой.';
@@ -970,7 +980,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     }
 
     async function showDay(date, resumeBooking = null) {
-        if (inquiryDrawer?.isOpen() || !date || !visibleDates().includes(date)) return;
+        if (inquiryDrawer?.isOpen() || !date || !allowedDate(date)) return;
         // The venue overview may have many halls with different free slots.
         // Never silently book the first hall when no explicit selection exists.
         if (!dayBookingDialog.dataset.courtId) {
@@ -1098,6 +1108,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     dateButtons.forEach(button => {
         button.addEventListener('click', () => void showDay(button.dataset.venueDayDate));
     });
+    extraDate?.addEventListener('change', () => {
+        if (allowedDate(extraDate.value)) void showDay(extraDate.value);
+    });
     dateNav.forEach(button => {
         button.addEventListener('click', () => {
             const dates = visibleDates();
@@ -1114,6 +1127,13 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     function syncCourtDates(courtId) {
         const group = document.querySelector('[data-venue-schedule-court="' + courtId + '"]');
         if (previewOnly) return;
+        if (extraDate && extraDateLabel) {
+            const max = group?.dataset.calendarMaxDate;
+            extraDateLabel.hidden = !max || !/^\d{4}-\d{2}-\d{2}$/.test(max) || max <= dateValues.at(-1);
+            extraDate.min = dateValues[0] || '';
+            extraDate.max = extraDateLabel.hidden ? '' : max;
+            extraDate.value = activeDate && allowedDate(activeDate) ? activeDate : dateValues[0] || '';
+        }
         if (group) dayBookingDialog.dataset.courtName = group.dataset.courtName || '';
         if (!group && [dayBookingDialog.dataset.eventCalendarCourt, dayBookingDialog.dataset.initialCalendarCourt].includes(String(courtId))) return;
         dateButtons.forEach(button => {
@@ -1144,7 +1164,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     if (dayBookingDialog.dataset.courtId) syncCourtDates(dayBookingDialog.dataset.courtId);
 
     const pendingResume = previewOnly ? null : readBookingResume();
-    if (pendingResume && dateValues.includes(pendingResume.date)) {
+    if (pendingResume?.courtId && /^\d+$/.test(String(pendingResume.courtId))) {
+        dayBookingDialog.dataset.courtId = pendingResume.courtId;
+        syncCourtDates(pendingResume.courtId);
+    }
+    if (pendingResume && allowedDate(pendingResume.date)) {
         try { window.sessionStorage?.removeItem(bookingResumeKey); } catch { /* optional */ }
         if (pendingResume.courtId) {
             dayBookingDialog.dataset.courtId = pendingResume.courtId;
@@ -1206,10 +1230,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         }
         const preferredDate = event.detail?.date;
         const overviewIntent = ['select','occupied','inquiry'].includes(event.detail?.intent)
-            && dateValues.includes(preferredDate) && typeof event.detail.startsAt === 'string'
+            && allowedDate(preferredDate) && typeof event.detail.startsAt === 'string'
             ? {intent:event.detail.intent,startsAt:event.detail.startsAt,bookingKey:event.detail.bookingKey||null} : null;
-        void showDay(dateValues.includes(preferredDate) ? preferredDate
-            : (dateValues.includes(activeDate) ? activeDate : dateValues[0]), overviewIntent);
+        void showDay(allowedDate(preferredDate) ? preferredDate
+            : (allowedDate(activeDate) ? activeDate : dateValues[0]), overviewIntent);
     });
 }
 
