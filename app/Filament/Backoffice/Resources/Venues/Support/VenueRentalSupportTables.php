@@ -62,6 +62,7 @@ final class VenueRentalSupportTables
     public static function bookings(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->where('venue_bookings.flow', '!=', 'external'))
             ->columns([
                 TextColumn::make('public_id')->label('Заявка')->searchable()->copyable()->limit(12),
                 TextColumn::make('venue.name')->label('Площадка')->searchable(),
