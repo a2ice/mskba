@@ -23,7 +23,7 @@
             @endphp
             <article class="panel {{ $appTheme ? '' : 'card' }}" style="padding:16px">
                 <h2>{{ $linkEvent ? $booking->venue->name : $event->title }}</h2>
-                <p>{{ $candidate->status->label() }}</p>
+                <p>{{ $candidate->status->label() }} @if($booking->flow === 'external') · Внешняя аренда @endif</p>
                 <p>Аренда: {{ $booking->venue->name }} · {{ $booking->court?->publicName() ?? 'Вся площадка' }} · {{ $booking->starts_at->setTimezone($tz)->format('d.m.Y H:i') }}–{{ $booking->ends_at->setTimezone($tz)->format('H:i') }}</p>
                 @unless($matches)
                     <p>Мероприятие: {{ $event->venue?->name ?? 'Место не указано' }} · {{ $event->court?->publicName() ?? 'Зал не указан' }} · {{ $event->starts_at?->setTimezone($event->venue?->schedule?->timezone ?: config('app.timezone'))->format('d.m.Y H:i') ?? 'Время не указано' }}</p>
