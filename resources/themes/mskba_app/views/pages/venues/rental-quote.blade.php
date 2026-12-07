@@ -49,6 +49,9 @@
     @if($errors->any())<p class="app-rental-pricing__error" role="alert">{{ $errors->first() }}</p>@endif
     @if(session('error'))<p class="app-rental-pricing__error" role="alert">{{ session('error') }}</p>@endif
 
+    @if(($inquiryOnly ?? false) && !auth()->check())
+        @include('partials.venues.rental-inquiry-guest')
+    @else
     <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-form-heading">
         <h2 id="rental-quote-form-heading">Параметры аренды</h2>
         <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
@@ -123,6 +126,9 @@
             @endauth
         </form>
     </section>
+
+    @endif
+    @include('partials.venues.public-manager-contacts')
 
     @if($quote && !$requestOnly)
         <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-result-heading"

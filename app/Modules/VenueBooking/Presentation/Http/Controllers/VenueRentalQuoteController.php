@@ -45,6 +45,39 @@ final class VenueRentalQuoteController extends Controller
     /** Resume a non-occupying request after authentication without posting a booking. */
     public function prepareRequest(Request $request, Venue $venue): Response
     {
+        [$submitted, $court, $interval] = $this->validateInquiry($request, $venue);
+        $policy = $interval['policy'];
+        return ThemeResolver::page('venues.rental-quote', [
+            'venue' => $venue,
+            'policy' => $policy,
+            'court' => $court,
+            'inquiryOnly' => true,
+            'publicManager' => app(\App\Modules\Venue\Application\Services\PublicVenueManagerContacts::class)->forVenue($venue),
+            'courts' => $venue->courts()->published()->get(),
+            'quote' => null,
+            'submitted' => $submitted,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Guest explicitly submits a question; keep its private payload in the session. */
+    public function stageInquiry(Request $request, Venue $venue): RedirectResponse
+    {
+        abort_if($request->user() !== null, 409);
+        [$data, $court, $interval] = $this->validateInquiry($request, $venue);
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:4000']]);
+        $token = (string) \Illuminate\Support\Str::uuid();
+        $request->session()->put('rental.inquiry_intent', [
+            'token' => $token, 'venue_id' => $venue->id, 'expires_at' => now()->addHour()->timestamp,
+            'payload' => [...$data, 'note' => $note['note'] ?? null, 'idempotency_key' => $token],
+        ]);
+        $resume = route('venues.pre-requests.resume', [$venue->id, $token]);
+        app(\App\Modules\Identity\Presentation\Http\Support\SafeAuthenticationRedirectResolver::class)
+            ->rememberIntended($request, $resume);
+        return redirect()->route('login');
+    }
+
+    private function validateInquiry(Request $request, Venue $venue): array
+    {
         abort_unless($venue->isPubliclyVisible(), 404);
         $submitted = $request->validate([
             'venue_court_id' => ['required', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', $venue->id)->whereNull('deleted_at')],
@@ -65,16 +98,7 @@ final class VenueRentalQuoteController extends Controller
         } catch (VenueBookingPolicyException|InvalidArgumentException $exception) {
             abort(409, $exception->getMessage());
         }
-        $policy = $interval['policy'];
-        return ThemeResolver::page('venues.rental-quote', [
-            'venue' => $venue,
-            'policy' => $policy,
-            'court' => $court,
-            'inquiryOnly' => true,
-            'courts' => $venue->courts()->published()->get(),
-            'quote' => null,
-            'submitted' => $submitted,
-        ])->header('Cache-Control', 'private, no-store');
+        return [$submitted, $court, $interval];
     }
 
     public function quote(

@@ -48,6 +48,53 @@ final class VenueRentalPreRequestController extends Controller
             : redirect()->route('account.venue-pre-requests.show', $pre);
     }
 
+    private function inquiryIntent(Request $request, Venue $venue, string $token): array
+    {
+        $draft = $request->session()->get('rental.inquiry_intent');
+        abort_unless(is_array($draft) && hash_equals($draft['token'], $token)
+            && (int) $draft['venue_id'] === (int) $venue->id && $draft['expires_at'] >= now()->timestamp, 404);
+        abort_unless($venue->isPubliclyVisible(), 404);
+        if ($request->isMethod('GET')) {
+            app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)
+                ->bind($request, $request->user(), $draft);
+        } else {
+            abort_unless((int) ($draft['user_id'] ?? 0) === (int) $request->user()->canonical()->id, 403);
+        }
+        return $draft['payload'];
+    }
+
+    public function resumeInquiry(Request $request, Venue $venue, string $token): Response
+    {
+        $payload = $this->inquiryIntent($request, $venue, $token);
+        $user = $request->user()->canonical();
+        abort_if($user->isBlocked() || $user->trashed(), 403);
+        $court = $venue->courts()->published()->findOrFail($payload['venue_court_id']);
+        return ThemeResolver::page('venues.rental-inquiry-resume', [
+            'venue' => $venue, 'court' => $court, 'payload' => $payload, 'token' => $token,
+            'canSend' => app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user),
+            'needsPrivacy' => app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup($user),
+            'autoResume' => ! $request->session()->get('rental.inquiry_intent.manual_retry', false),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function completeInquiry(Request $request, Venue $venue, string $token): RedirectResponse
+    {
+        $data = $this->inquiryIntent($request, $venue, $token);
+        $user = $request->user()->canonical();
+        abort_unless(app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user), 403);
+        try {
+            $pre = $this->service->create($this->actors->resolveForRequest($request), $venue,
+                $venue->courts()->published()->findOrFail($data['venue_court_id']),
+                CarbonImmutable::parse($data['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']), $data['idempotency_key'], $data['note']);
+        } catch (VenueBookingPolicyException|VenueBookingTransitionException $exception) {
+            $request->session()->put('rental.inquiry_intent.manual_retry', true);
+            return redirect()->route('venues.pre-requests.resume', [$venue->id, $token])->with('error', $exception->getMessage());
+        }
+        $request->session()->forget('rental.inquiry_intent');
+        return redirect()->route('account.venue-pre-requests.show', $pre);
+    }
+
     public function index(Request $request): Response
     {
         $user = $request->user()->canonical();

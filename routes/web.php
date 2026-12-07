@@ -678,10 +678,19 @@ Route::prefix('account/venue-ownership-claims')
             ->name('account.venue-ownership-claims.cancel');
     });
 
-Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
-    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+Route::middleware(['venue-rental-feature:rental_flow', 'throttle:20,1'])->group(function (): void {
     Route::get('/venues/{venue}/pre-requests/prepare', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'prepareRequest'])
         ->whereNumber('venue')->name('venues.pre-requests.prepare');
+    Route::post('/venues/{venue}/pre-requests/stage', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'stageInquiry'])
+        ->whereNumber('venue')->name('venues.pre-requests.stage');
+});
+
+Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
+    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+    Route::get('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'resumeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.resume');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'completeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:20,1')->name('venues.pre-requests.complete');
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
     Route::get('/account/venues/{venue}/schedule-studio/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)
         ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.requests');

@@ -27,6 +27,9 @@
         @if(isset($error))<div class="alert alert-danger">{{ $error['message'] }}</div>@endif
         @if(session('error'))<div class="alert alert-danger" role="alert">{{ session('error') }}</div>@endif
         @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
+    @if(($inquiryOnly ?? false) && !auth()->check())
+        @include('partials.venues.rental-inquiry-guest')
+    @else
         <div class="card mb-4"><div class="card-body">
             <p>Расчёт выполняется по версии условий №{{ $policy->version }}. Он не резервирует зал.</p>
             <form method="POST" action="{{ route('venues.rental.quote', $venue) }}" data-venue-rental-court-form>
@@ -81,6 +84,9 @@
                 @endauth
             </form>
         </div></div>
+
+    @endif
+    @include('partials.venues.public-manager-contacts')
 
         @if($quote && !$requestOnly)
             <div class="card"><div class="card-body">

@@ -51,6 +51,35 @@ final class VenueAssignedManagerTest extends TestCase
         $this->assertSame(2, VenueAssignedManager::query()->where('venue_id', $venue->id)->count());
     }
 
+    public function test_public_manager_contacts_require_current_assignment_and_both_privacy_gates(): void
+    {
+        $admin = $this->user(Role::SUPERADMIN);
+        $manager = $this->user(Role::MANAGER);
+        $replacement = $this->user(Role::MANAGER);
+        $venue = Venue::factory()->create(['status' => \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED]);
+        $service = app(VenueAssignedManagerService::class);
+        $projection = app(\App\Modules\Venue\Application\Services\PublicVenueManagerContacts::class);
+        $service->assign($venue, $manager, $admin);
+        $public = $manager->contacts()->create(['type' => 'email', 'value' => 'public-manager@example.com',
+            'is_public' => true, 'verified_at' => now()]);
+        $manager->contacts()->create(['type' => 'email', 'value' => 'private-manager@example.com',
+            'is_public' => false, 'verified_at' => now()]);
+        $manager->contacts()->create(['type' => 'email', 'value' => 'unverified-manager@example.com', 'is_public' => true]);
+        $privacy = $manager->privacySettings()->updateOrCreate(['type' => 'contacts'], ['visibility' => 'everyone']);
+        $result = $projection->forVenue($venue->fresh());
+        $this->assertSame([['value' => 'public-manager@example.com', 'href' => 'mailto:public-manager@example.com']], $result['contacts']);
+        $privacy->update(['visibility' => 'nobody']);
+        $this->assertNull($projection->forVenue($venue->fresh()));
+        $privacy->update(['visibility' => 'everyone']);
+        $public->update(['is_public' => false]);
+        $this->assertNull($projection->forVenue($venue->fresh()));
+        $public->update(['is_public' => true]);
+        $manager->forceFill(['personal_data_distribution_required_at' => now(), 'personal_data_distribution_setup_completed_at' => null])->save();
+        $this->assertNull($projection->forVenue($venue->fresh()));
+        $service->assign($venue, $replacement, $admin);
+        $this->assertNull($projection->forVenue($venue->fresh()));
+    }
+
     public function test_assignment_requires_portal_staff_and_superadmin_authority(): void
     {
         $admin = $this->user(Role::SUPERADMIN);

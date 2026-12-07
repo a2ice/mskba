@@ -721,6 +721,92 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_schedule_studio_guest_question_survives_auth_and_requires_verified_post(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole'];
+        $this->get(route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$params]))
+            ->assertOk()->assertSee('Ваш вопрос')->assertSee(route('venues.pre-requests.stage', $venue->id));
+        $note = 'Можно ли арендовать зал в это время?';
+        $this->post(route('venues.pre-requests.stage', $venue->id), [...$params, 'note' => $note])->assertRedirect(route('login'));
+        $draft = session('rental.inquiry_intent');
+        $this->assertSame($note, $draft['payload']['note']);
+        $resume = route('venues.pre-requests.resume', [$venue->id, $draft['token']]);
+        $complete = route('venues.pre-requests.complete', [$venue->id, $draft['token']]);
+        $this->assertSame($resume, session('url.intended'));
+        $this->assertStringNotContainsString($note, $resume);
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->get($resume)->assertRedirect(route('login'));
+        $this->actingAs(User::factory()->create(['status' => UserStatusEnum::CONFIRMED]));
+        $this->post($complete)->assertForbidden();
+        $this->actingAs($customer);
+        $this->get($resume)->assertOk()->assertSee($note)->assertSee('data-rental-inquiry-auto-resume');
+        $this->assertSame($customer->id, session('rental.inquiry_intent.user_id'));
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->post($complete, ['note' => 'Подмена вопроса'])->assertRedirect();
+        $pre = VenueRentalPreRequest::query()->sole();
+        $this->assertSame($note, $pre->note);
+        $this->assertSame($customer->id, $pre->requester_user_id);
+        $this->assertSame($draft['token'], $pre->idempotency_key);
+        $this->assertNull(session('rental.inquiry_intent'));
+        $this->post($complete)->assertNotFound();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
+    public function test_schedule_studio_guest_question_actual_login_and_public_contacts(): void
+    {
+        [, , $venue] = $this->venue();
+        $manager = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER]);
+        $admin = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $manager->privacySettings()->updateOrCreate(['type' => 'contacts'], ['visibility' => 'everyone']);
+        $manager->contacts()->create(['type' => 'email', 'value' => 'public-manager@example.com', 'is_public' => true, 'verified_at' => now()]);
+        $manager->contacts()->create(['type' => 'email', 'value' => 'secret-manager@example.com', 'is_public' => false, 'verified_at' => now()]);
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole'];
+        $this->get(route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$params]))
+            ->assertOk()->assertSee('Закреплённый менеджер MSKBA')->assertSee('mailto:public-manager@example.com')
+            ->assertDontSee('secret-manager@example.com');
+        $customer = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED,
+            'username' => 'rental_guest_resume', 'password' => \Illuminate\Support\Facades\Hash::make('Password123!'), 'is_temporary_password' => false]);
+        $this->post(route('venues.pre-requests.stage', $venue->id), [...$params, 'note' => 'Вопрос до входа'])->assertRedirect(route('login'));
+        $token = session('rental.inquiry_intent.token');
+        $resume = route('venues.pre-requests.resume', [$venue->id, $token]);
+        $this->post(route('auth.login'), ['login' => $customer->username, 'password' => 'Password123!'])->assertRedirect($resume);
+        $this->assertAuthenticatedAs($customer);
+        $this->get($resume)->assertOk()->assertSee('Вопрос до входа')->assertSee('data-rental-inquiry-auto-resume');
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->post(route('venues.pre-requests.complete', [$venue->id, $token]))->assertRedirect();
+        $this->assertDatabaseHas('venue_rental_pre_requests', ['requester_user_id' => $customer->id, 'note' => 'Вопрос до входа']);
+    }
+
+    public function test_schedule_studio_guest_question_rechecks_occupancy_after_login(): void
+    {
+        [$owner, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $params = ['venue_court_id' => $court->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'note' => 'Уточните время'];
+        $this->post(route('venues.pre-requests.stage', $venue->id), $params)->assertRedirect(route('login'));
+        $token = session('rental.inquiry_intent.token');
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-11-18', 'start' => 720, 'end' => 780]], 'booked', $owner->id);
+        $this->actingAs($customer)->get(route('venues.pre-requests.resume', [$venue->id, $token]))->assertOk();
+        $this->post(route('venues.pre-requests.complete', [$venue->id, $token]))
+            ->assertRedirect(route('venues.pre-requests.resume', [$venue->id, $token]))->assertSessionHas('error');
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->get(route('venues.pre-requests.resume', [$venue->id, $token]))->assertOk()
+            ->assertDontSee('data-rental-inquiry-auto-resume');
+        $this->get(route('venues.pre-requests.resume', [$venue->id, $token]))->assertOk()->assertDontSee('data-rental-inquiry-auto-resume');
+        $this->assertSame($params['note'], session('rental.inquiry_intent.payload.note'));
+        $this->travel(61)->minutes();
+        $this->get(route('venues.pre-requests.resume', [$venue->id, $token]))->assertNotFound();
+    }
+
     private function pre(Venue $venue, Actor $actor, ?string $key = null): VenueRentalPreRequest
     {
         return app(VenueRentalPreRequests::class)->create($actor, $venue, $venue->primaryCourt()->firstOrFail(),
