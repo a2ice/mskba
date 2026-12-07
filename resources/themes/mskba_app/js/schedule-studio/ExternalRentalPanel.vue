@@ -93,7 +93,7 @@ function prepare(){
     const body={operation:d.mode,court_id:Number(props.context.courtId),record_key:d.recordKey};
     if(d.mode==='cancel'){
         if(!d.confirmed||!d.reason.trim())throw new Error('Подтвердите фактическую отмену и укажите причину.');
-        return {...body,record_version:d.version,reason:d.reason.trim()};
+        return {...body,record_version:d.version,reason:d.reason.trim(),cancel_confirmed:true};
     }
     if(d.mode==='record'){
         if(!props.allowCreate||!d.confirmed||!data.value.scopes.includes(d.scope))throw new Error('Подтвердите существующую внешнюю аренду.');
