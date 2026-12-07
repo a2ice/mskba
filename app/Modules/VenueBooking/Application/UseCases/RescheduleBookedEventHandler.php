@@ -15,6 +15,7 @@ use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Application\Services\VenueBookingConflictService;
+use App\Modules\VenueBooking\Application\Services\CalendarRentalReschedule;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Support\Features\FeatureFlags;
@@ -29,6 +30,7 @@ final readonly class RescheduleBookedEventHandler
         private VenueEventAvailability $availability,
         private VenueBookingConflictService $conflicts,
         private FeatureFlags $features,
+        private CalendarRentalReschedule $calendar,
     ) {}
 
     public function handle(
@@ -41,6 +43,7 @@ final readonly class RescheduleBookedEventHandler
         VenueBookingScopeEnum $scope,
         ?string $emergencyReason = null,
         ?int $venueCourtId = null,
+        ?int $expectedVersion = null,
     ): Event {
         $this->features->ensureEnabled(VenueRentalFeature::BOOKING_EVENTS);
         if ($durationMinutes < 1 || $durationMinutes > 1440 || ! $startsAt->isFuture()) {
@@ -53,11 +56,31 @@ final readonly class RescheduleBookedEventHandler
         $bookingReference = VenueBooking::query()->findOrFail($reference->booking_id);
         $venueIds = collect([$bookingReference->venue_id, $venueId])->unique()->sort()->values();
 
-        return DB::transaction(function () use ($eventId, $bookingReference, $venueId, $venueIds, $startsAt, $durationMinutes, $scope, $actor, $emergencyReason, $venueCourtId): Event {
+        return DB::transaction(function () use ($eventId, $bookingReference, $venueId, $venueIds, $startsAt, $durationMinutes, $scope, $actor, $emergencyReason, $venueCourtId, $expectedVersion): Event {
             $venues = Venue::query()->whereKey($venueIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $targetVenue = $venues->get($venueId);
             if (! $targetVenue instanceof Venue) {
                 throw new VenueBookingTransitionException('Площадка недоступна.', 'VENUE_UNAVAILABLE');
+            }
+
+            // Authorization precedes availability/conflict inspection.
+            $event = Event::query()->lockForUpdate()->findOrFail($eventId);
+            $booking = VenueBooking::query()->lockForUpdate()->findOrFail($bookingReference->id);
+            if ($event->booking_id !== $booking->id || $booking->status !== VenueBookingStatusEnum::CONFIRMED
+                || (int) $booking->venue_id !== (int) $bookingReference->venue_id) {
+                throw new VenueBookingTransitionException('Связанная бронь уже изменилась.', 'BOOKING_VERSION_CONFLICT');
+            }
+            $this->eventAccess->assertAllows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT);
+            $isRequester = $actor->user_id === $booking->requester_user_id;
+            $isSuperadmin = $actor->user?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
+            if (! $isRequester && ! $isSuperadmin) {
+                throw new VenueBookingTransitionException('Недостаточно прав для переноса брони.', 'BOOKING_FORBIDDEN');
+            }
+            if ($isSuperadmin && ! $isRequester && trim((string) $emergencyReason) === '') {
+                throw new VenueBookingTransitionException('Для аварийного переноса нужна причина.', 'EMERGENCY_REASON_REQUIRED');
+            }
+            if ($expectedVersion !== null && $booking->optimistic_version !== $expectedVersion) {
+                throw new VenueBookingTransitionException('Бронь изменилась. Откройте актуальную карточку.', 'BOOKING_VERSION_CONFLICT');
             }
 
             $targetCourtId = $venueCourtId;
@@ -70,13 +93,20 @@ final readonly class RescheduleBookedEventHandler
                 ? VenueCourt::query()
                     ->where('venue_id', $targetVenue->id)
                     ->whereKey($targetCourtId)
-                    ->first()
+                    ->lockForUpdate()->first()
                 : ($targetVenue->primaryCourt()->first() ?? $targetVenue->courts()->first());
 
             if ($targetCourt === null) {
                 throw new VenueBookingTransitionException('Выбранный зал недоступен.', 'BOOKING_COURT_UNAVAILABLE');
             }
 
+            if ($expectedVersion !== null) {
+                $booking->setRelation('venue', $targetVenue);
+                // The guard checks the original booking IDs before evaluating new terms.
+                $booking->unsetRelation('venue')->unsetRelation('court');
+                $this->calendar->assertTarget($booking, $event, $actor, $targetVenue, $targetCourt,
+                    $startsAt, $durationMinutes, $scope, $expectedVersion);
+            }
             $endsAt = $startsAt->addMinutes($durationMinutes);
             $candidate = $bookingReference->replicate();
             $candidate->id = $bookingReference->id;
@@ -97,20 +127,6 @@ final readonly class RescheduleBookedEventHandler
                 court: $targetCourt,
             );
 
-            $event = Event::query()->lockForUpdate()->findOrFail($eventId);
-            $booking = VenueBooking::query()->lockForUpdate()->findOrFail($bookingReference->id);
-            if ($event->booking_id !== $booking->id || $booking->status !== VenueBookingStatusEnum::CONFIRMED) {
-                throw new VenueBookingTransitionException('Связанная бронь уже изменилась.', 'BOOKING_VERSION_CONFLICT');
-            }
-            $this->eventAccess->assertAllows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT);
-            $isRequester = $actor->user_id === $booking->requester_user_id;
-            $isSuperadmin = $actor->user?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
-            if (! $isRequester && ! $isSuperadmin) {
-                throw new VenueBookingTransitionException('Недостаточно прав для переноса брони.', 'BOOKING_FORBIDDEN');
-            }
-            if ($isSuperadmin && trim((string) $emergencyReason) === '') {
-                throw new VenueBookingTransitionException('Для аварийного переноса нужна причина.', 'EMERGENCY_REASON_REQUIRED');
-            }
             if ($booking->venue_id === $venueId
                 && (int) $booking->venue_court_id === (int) $targetCourt->id
                 && $booking->scope === $scope
@@ -164,6 +180,10 @@ final readonly class RescheduleBookedEventHandler
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
                 'planned_booking_scope' => $scope,
+                'booking_snapshot' => array_replace($event->booking_snapshot ?? [], [
+                    'venue_court_id' => $targetCourt->id, 'scope' => $scope->value,
+                    'starts_at' => $startsAt->toIso8601String(), 'ends_at' => $endsAt->toIso8601String(),
+                ]),
                 'participation_confirmation_version' => $event->participation_confirmation_version + 1,
             ])->save();
             DB::afterCommit(static function () use ($event, $booking): void {
@@ -172,6 +192,6 @@ final readonly class RescheduleBookedEventHandler
             });
 
             return $event->fresh(['sourceBooking', 'venue', 'court']);
-        });
+        }, 3);
     }
 }
