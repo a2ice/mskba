@@ -22,6 +22,8 @@
         data-tariff-endpoint="{{ route('account.venues.schedule-studio.tariffs', $venue->id) }}"
         data-hours-endpoint="{{ route('account.venues.schedule-studio.hours', $venue->id) }}"
         data-occupancy-endpoint="{{ route('account.venues.schedule-studio.occupancy', $venue->id) }}"
+        data-occupancy-audit-endpoint="{{ route('account.venues.schedule-studio.occupancy-audit', $venue->id) }}"
+        data-occupancy-activate-endpoint="{{ route('account.venues.schedule-studio.occupancy-activate', $venue->id) }}"
         data-requests-endpoint="{{ route('account.venues.schedule-studio.requests', $venue->id) }}"
         data-integration-endpoint="{{ route('account.venues.schedule-studio.integration-preview', $venue->id) }}"
         data-integration-apply-endpoint="{{ route('account.venues.schedule-studio.integration-apply', $venue->id) }}"
