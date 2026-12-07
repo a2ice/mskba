@@ -76,7 +76,7 @@ async function load({keepNotice=false,keepSelection=false}={}){
                 active.value=result.days.get(active.value.date)?.slots.get(active.value.start)||null;
                 confirming.value=false;
             }else if(keepSelection){resetSelection();}
-            model.value=result;if(!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'hours';
+            model.value=result;if(!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'occupancy';
         }
     }catch(e){if(!request.signal.aborted){model.value=null;resetSelection();error.value=e instanceof RangeError?'Выберите корректный период до 31 дня.':e.message;}}
     finally{if(!request.signal.aborted)loading.value=false;}
@@ -89,7 +89,7 @@ async function selectSlot(slot,{extend=false}={}){
     const first=extend&&anchor.value?anchor.value:slot;
     if(!extend||!anchor.value)anchor.value=slot;
     active.value=slot;scope.value='slot';effect.value='week';
-    if(props.requestsEndpoint&&slot.protection==='booking')drawerTab.value='requests';
+    if(props.requestsEndpoint&&(slot.protection==='booking'||!actionOptions.value.length))drawerTab.value='requests';
     else if((drawerTab.value==='integration'&&!integrationEnabled.value)||(drawerTab.value==='external'&&!externalEnabled.value))drawerTab.value='parameters';
     selection.value={day:slot.date,fromDay:[first.date,slot.date].sort()[0],toDay:[first.date,slot.date].sort()[1],
         start:Math.min(first.start,slot.start),end:Math.max(first.end,slot.end)};
@@ -199,17 +199,17 @@ onBeforeUnmount(()=>controller?.abort());
                         <template v-if="active.externalStatus"><dt>Данные интеграции</dt><dd>{{ externalLabel[active.externalStatus]||'Неизвестно' }}</dd></template>
                         <template v-if="active.protected"><dt>Защищённый интервал</dt><dd>{{ protectionLabel[active.protection]||'Изменение недоступно' }}</dd></template>
                     </dl>
-                    <fieldset :disabled="blocked"><legend>Объём выделения</legend>
+                    <fieldset v-if="actionOptions.length" :disabled="blocked"><legend>Объём выделения</legend>
                         <label v-for="[key,label] in scopeOptions" :key="key"><input type="radio" name="studio-scope" :checked="scope===key" @change="setScope(key)"> {{ label }}</label>
                     </fieldset>
-                    <label class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="blocked" @change="confirming=false"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
-                    <div class="management-studio__counts">
+                    <label v-if="actionOptions.length" class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="blocked" @change="confirming=false"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
+                    <div v-if="actionOptions.length" class="management-studio__counts">
                         <span>Выделено <strong>{{ plan.selected.length }}</strong></span>
                         <span>Доступно для действия <strong>{{ plan.eligible.length }}</strong></span>
                         <span>Будет пропущено <strong>{{ plan.protected.length }}</strong></span>
                     </div>
                     <p v-if="draftAction==='occupancy'&&model.occupancyEvidenceRequired" class="muted">Часы работы и цена не подтверждают свободу времени. Сброс ручного факта вернёт статус «Не определено».</p>
-                    <div v-if="model.permissions.prices||model.permissions.hours" class="management-studio__draft">
+                    <div v-if="actionOptions.length" class="management-studio__draft">
                         <strong>Подготовка изменений</strong>
                         <template v-if="draftAction==='price'">
                             <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="blocked" @change="confirming=false"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>

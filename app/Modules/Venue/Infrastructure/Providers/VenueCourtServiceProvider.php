@@ -32,6 +32,8 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                 });
 
             Route::middleware(['web', 'auth'])->group(function (): void {
+                Route::get('/account/venues/{venue}/booking-schedule', [ManagementScheduleController::class, 'bookingWorkspace'])
+                    ->whereNumber('venue')->name('account.venues.booking-schedule');
                 Route::get('/account/venues/{venue}/schedule-studio', ManagementScheduleController::class)
                     ->middleware('throttle:30,1')->whereNumber('venue')->name('account.venues.schedule-studio.read');
                 Route::post('/account/venues/{venue}/schedule-studio/tariffs', [ManagementScheduleController::class, 'applyTariff'])

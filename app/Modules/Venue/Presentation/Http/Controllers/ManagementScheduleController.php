@@ -19,6 +19,17 @@ use Illuminate\Validation\Rule;
 
 final class ManagementScheduleController extends Controller
 {
+    public function bookingWorkspace(Request $request, Venue $venue, \App\Modules\Venue\Application\Services\BookingScheduleAccess $access): \Illuminate\Http\Response
+    {
+        abort_unless($request->user() !== null && app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app', 403);
+        $targets = $access->targets($request->user(), $venue);
+        abort_if($targets === [], 403);
+
+        return \App\Presentation\Theming\ThemeResolver::page('venues.booking-schedule', [
+            'venue' => $venue, 'bookingScheduleTargets' => $targets,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function __invoke(Request $request, Venue $venue, VenueAccessResolver $access, VenueCommercialAccess $commercial,
         CurrentActorResolver $actors, ManagementScheduleProjection $projection): JsonResponse
     {
@@ -38,7 +49,9 @@ final class ManagementScheduleController extends Controller
             abort_unless(app(BackofficeScheduleAccess::class)->allows($user, $venue), 403);
             $hours = $prices = true;
         }
-        abort_unless($hours || $prices, 403);
+        $bookingRead = ! $request->routeIs('backoffice.venues.schedule-studio.*')
+            && app(\App\Modules\Venue\Application\Services\BookingScheduleAccess::class)->allows($user, $venue, $court);
+        abort_unless($hours || $prices || $bookingRead, 403);
         $data = $projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices);
         $data['external_records_allowed'] = config('features.venue_rental.rental_flow', false) && ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null
             && app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords::class)->canView($user, $court);

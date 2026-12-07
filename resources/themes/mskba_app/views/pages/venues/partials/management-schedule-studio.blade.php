@@ -4,13 +4,13 @@
     $studioAccess = app(\App\Modules\Venue\Application\Services\VenueAccessResolver::class);
     $studioCommercial = app(\App\Modules\Venue\Application\Services\VenueCommercialAccess::class);
     $studioPermission = \App\Modules\Venue\Domain\Enums\VenuePermissionEnum::MANAGE_BOOKING_POLICY;
-    $studioTargets = [];
-    if ($studioUser && ($studioAccess->canEditSchedule($studioUser, $venue, $studioActor)
+    $studioTargets = $bookingScheduleTargets ?? [];
+    if (!isset($bookingScheduleTargets) && $studioUser && ($studioAccess->canEditSchedule($studioUser, $venue, $studioActor)
         || $studioCommercial->allows($studioUser, $venue, $studioPermission))) {
         $studioTargets[] = ['id' => '', 'label' => 'Площадка · общие параметры'];
     }
-    foreach ($venue->courts as $studioCourt) {
-        if ($studioUser && ($studioAccess->canEditCourtSchedule($studioUser, $studioCourt, $studioActor)
+    foreach (isset($bookingScheduleTargets) ? [] : $venue->courts as $studioCourt) {
+        if (!isset($bookingScheduleTargets) && $studioUser && ($studioAccess->canEditCourtSchedule($studioUser, $studioCourt, $studioActor)
             || $studioCommercial->allowsForCourt($studioUser, $studioCourt, $studioPermission))) {
             $studioTargets[] = ['id' => (string) $studioCourt->id, 'label' => $studioCourt->name];
         }
@@ -29,5 +29,6 @@
         data-integration-apply-endpoint="{{ route('account.venues.schedule-studio.integration-apply', $venue->id) }}"
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
         data-targets="{{ json_encode($studioTargets, JSON_THROW_ON_ERROR) }}"
+        @if(isset($bookingScheduleTargets)) data-auto-load="1" @endif
         data-today="{{ now($venue->schedule?->timezone ?: config('app.timezone'))->toDateString() }}"></div>
 @endif

@@ -30,13 +30,13 @@ final class ScheduleStudioLink
         if ($record->venue_court_id !== null && ($court === null || (int) $court->venue_id !== (int) $venue->id)) {
             return null;
         }
+        $bookingWorkspace = false;
         if ($backoffice) {
             if (! app(BackofficeScheduleAccess::class)->allows($user, $venue)) {
                 return null;
             }
         } else {
-            if (app(ThemeResolver::class)->active() !== 'mskba_app'
-                || ! (app(AccountVenueEditorAccess::class)->capabilities($user, $venue)['schedule'] ?? false)) {
+            if (app(ThemeResolver::class)->active() !== 'mskba_app') {
                 return null;
             }
             $access = app(VenueAccessResolver::class);
@@ -44,8 +44,11 @@ final class ScheduleStudioLink
             $allowed = $court === null
                 ? $access->canEditSchedule($user, $venue, $actor) || $commercial->allows($user, $venue, VenuePermissionEnum::MANAGE_BOOKING_POLICY)
                 : $access->canEditCourtSchedule($user, $court, $actor) || $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
-            if (! $allowed) {
-                return null;
+            if (! $allowed || ! (app(AccountVenueEditorAccess::class)->capabilities($user, $venue)['schedule'] ?? false)) {
+                if (! app(BookingScheduleAccess::class)->allows($user, $venue, $court)) {
+                    return null;
+                }
+                $bookingWorkspace = true;
             }
         }
         if ($record->starts_at === null || $record->ends_at === null) {
@@ -66,6 +69,10 @@ final class ScheduleStudioLink
         if ($court !== null) {
             $params['court'] = $court->id;
         }
+        if ($bookingWorkspace) {
+            return route('account.venues.booking-schedule', ['venue' => $venue->id, ...$params], false).'#schedule-studio';
+        }
+
         return $backoffice
             ? VenueResource::getUrl('schedule-studio', ['record' => $venue->id, ...$params, 'field' => 'occupancy'])
             : route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'schedule', ...$params], false).'#schedule-studio';

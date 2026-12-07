@@ -112,6 +112,65 @@ final class ScheduleStudioRequestsTest extends TestCase
         $this->getJson($this->url($venue, $court, ['end' => 1441]))->assertUnprocessable();
     }
 
+    public function test_court_booking_operator_can_open_read_only_workspace_without_editor_grants(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        [, $venue, $court] = $this->venueWithOwner();
+        $venue->schedule()->create(['timezone' => config('app.timezone')]);
+        $otherCourt = $venue->courts()->create(['name' => 'Закрытый для оператора зал', 'alias' => 'private-court', 'sort_order' => 20, 'is_primary' => false]);
+        $operator = $this->user();
+        $customer = $this->user();
+        $booking = $this->booking($venue, $court, $customer, '10:00', '11:00');
+        $this->inquiry($venue, $court, $customer);
+        $contract = Contract::query()->create([
+            'family' => ContractFamilyEnum::MEMBERSHIP, 'name' => 'Court booking operator',
+            'status' => ContractStatusEnum::ACTIVE,
+            'assigner' => UserParticipationRoleAssignerEnum::OTHER->value, 'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::VENUE_COURT, 'scope_id' => $court->id,
+            'user_id' => $operator->id, 'access_level' => VenueMembershipAccessLevelEnum::MANAGER->value,
+        ]);
+        $contract->permissions()->create(['permission' => VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value]);
+
+        $workspace = route('account.venues.booking-schedule', $venue->id);
+        $this->actingAs($operator)->get($workspace)->assertOk()
+            ->assertSee('data-management-schedule-studio', false)
+            ->assertSee('data-auto-load="1"', false)
+            ->assertDontSee('Закрытый для оператора зал');
+        $link = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord($operator, $booking);
+        $this->assertStringContainsString('/booking-schedule?', $link);
+        $this->assertStringContainsString('focus_start=600', $link);
+        $args = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => '2026-12-14', 'to' => '2026-12-14'];
+        $read = route('account.venues.schedule-studio.read', $args);
+        $data = $this->getJson($read)->assertOk()
+            ->assertJsonPath('permissions.hours', false)
+            ->assertJsonPath('permissions.prices', false)
+            ->assertJsonPath('permissions.occupancy', false)
+            ->assertJsonPath('days.0.slots.20.inquiry_count', 1)->json();
+        $this->assertSame([], $data['days'][0]['slots'][20]['tariffs']);
+        $this->getJson($this->url($venue, $court))->assertOk()->assertJsonCount(1, 'bookings');
+        $this->getJson(route('account.venues.schedule-studio.read', [...$args, 'court_id' => $otherCourt->id]))->assertForbidden();
+        $this->getJson(route('account.venues.schedule-studio.read', [...$args, 'court_id' => null]))->assertForbidden();
+        $this->postJson(route('account.venues.schedule-studio.hours', $venue->id), [
+            ...$args, 'version' => $data['version'], 'operation' => 'open', 'slots' => [['date' => $args['from'], 'start' => 600]],
+        ])->assertForbidden();
+        $this->postJson(route('account.venues.schedule-studio.occupancy', $venue->id), [
+            ...$args, 'version' => $data['version'], 'operation' => 'available', 'slots' => [['date' => $args['from'], 'start' => 600]],
+        ])->assertForbidden();
+        $this->postJson(route('account.venues.schedule-studio.tariffs', $venue->id), [
+            ...$args, 'version' => $data['version'], 'operation' => 'set', 'scope' => 'whole', 'amount' => '100', 'slots' => [['date' => $args['from'], 'start' => 600]],
+        ])->assertForbidden();
+
+        $this->actingAs($customer)->get($workspace)->assertForbidden();
+        $this->actingAs($operator);
+        $contract->permissions()->delete();
+        $this->get($workspace)->assertForbidden();
+        $this->getJson($read)->assertForbidden();
+    }
+
     public function test_management_grid_counts_active_inquiries_without_changing_shared_version_or_occupancy(): void
     {
         [$owner, $venue, $court] = $this->venueWithOwner();
