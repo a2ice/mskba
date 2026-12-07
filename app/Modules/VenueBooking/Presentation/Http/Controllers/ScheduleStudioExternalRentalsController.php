@@ -36,6 +36,7 @@ final class ScheduleStudioExternalRentalsController extends Controller
             'record_key' => ['required', 'uuid'],
             'record_version' => ['required_unless:operation,record', 'nullable', 'integer', 'min:1'],
             'reason' => ['required_if:operation,cancel', 'nullable', 'string', 'max:2000'],
+            'cancel_confirmed' => ['accepted_if:operation,cancel'],
         ]);
         $actor = $actors->resolveForRequest($request);
         abort_unless($request->user() !== null && $actor !== null, 403);
