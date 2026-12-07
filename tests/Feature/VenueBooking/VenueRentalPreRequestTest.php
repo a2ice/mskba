@@ -807,6 +807,75 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->get(route('venues.pre-requests.resume', [$venue->id, $token]))->assertNotFound();
     }
 
+    public function test_schedule_studio_contextual_registration_confirms_contact_without_full_profile_and_resumes_question(): void
+    {
+        [$owner, , $venue] = $this->venue();
+        [$other, $otherActor] = $this->person();
+        $otherPre = $this->pre($venue, $otherActor);
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'note' => 'Уточните цену и время', 'next' => 'register'];
+        $this->post(route('venues.pre-requests.stage', $venue->id), $params)->assertRedirect();
+        $token = session('rental.inquiry_intent.token');
+        $signup = route('venues.pre-requests.registration', [$venue->id, $token]);
+        $store = route('venues.pre-requests.registration.store', [$venue->id, $token]);
+        $resume = route('venues.pre-requests.resume', [$venue->id, $token]);
+        $complete = route('venues.pre-requests.complete', [$venue->id, $token]);
+        $verify = route('venues.pre-requests.registration.verify', [$venue->id, $token]);
+        $this->get($signup)->assertOk()->assertSee($params['note'])->assertSee('Как вас зовут?')
+            ->assertDontSee('name="birth_date"', false)->assertDontSee('name="gender"', false);
+        $data = ['first_name' => 'Дмитрий', 'email' => 'new-rental-customer@example.test',
+            'password' => 'ExamplePassword123!', 'password_confirmation' => 'ExamplePassword123!',
+            'privacy_consent' => '1', 'private_profile' => '1'];
+        $before = User::query()->count();
+        $this->from($signup)->post($store, [...$data, 'email' => $other->primaryEmail()->value])
+            ->assertRedirect($signup)->assertSessionHas('error');
+        $this->assertSame($before, User::query()->count());
+        $this->post($store, $data)->assertRedirect($resume);
+        $customer = User::query()->where('username', 'new-rental-customer')->sole();
+        $this->assertAuthenticatedAs($customer);
+        $this->assertSame(UserStatusEnum::UNCONFIRMED, $customer->status);
+        $this->assertNull($customer->profile->last_name);
+        $this->assertNull($customer->profile->birth_date);
+        $this->assertNull($customer->profile->gender);
+        $this->assertNotNull($customer->personal_data_distribution_setup_completed_at);
+        $contact = $customer->primaryEmail();
+        $this->assertFalse((bool) $contact->is_public);
+        $this->assertNull($contact->verified_at);
+        $this->get($resume)->assertOk()->assertSee('Код из письма')->assertDontSee('data-rental-inquiry-auto-resume');
+        $this->post($complete)->assertForbidden();
+        $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();
+
+        // Exercise the real confirmation handler with a deterministic delivery
+        // fixture; do not make a live email request from a feature test.
+        $verification = $contact->verifications()->create([
+            'channel' => 'email', 'status' => 'pending',
+            'code_hash' => \Illuminate\Support\Facades\Hash::make('123456'),
+            'sent_to' => $contact->value, 'attempts_count' => 0, 'max_attempts' => 5,
+            'expires_at' => now()->addMinutes(10),
+        ]);
+        $this->post($verify, ['code' => '999999'])->assertRedirect($resume)->assertSessionHas('error');
+        $this->assertNull($contact->fresh()->verified_at);
+        $this->assertSame(1, $verification->fresh()->attempts_count);
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->post($verify, ['code' => '123456'])->assertRedirect($resume);
+        $this->assertNotNull($contact->fresh()->verified_at);
+        $this->assertSame(UserStatusEnum::UNCONFIRMED, $customer->fresh()->status);
+        $this->get($resume)->assertOk()->assertSee('data-rental-inquiry-auto-resume');
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->post($complete)->assertRedirect();
+        $pre = VenueRentalPreRequest::query()->where('requester_user_id', $customer->id)->sole();
+        $this->assertSame($params['note'], $pre->note);
+        $this->get(route('account.venue-pre-requests.show', $pre))->assertOk()->assertSee($params['note']);
+        $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();
+        $this->postJson(route('account.venue-pre-requests.offer', $pre))->assertForbidden();
+        $this->post(route('account.venue-pre-requests.send', $pre), [
+            'client_id' => (string) Str::uuid(), 'body' => 'Спасибо, жду ответа.',
+        ])->assertRedirect();
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_rental_pre_requests', 2);
+    }
+
     private function pre(Venue $venue, Actor $actor, ?string $key = null): VenueRentalPreRequest
     {
         return app(VenueRentalPreRequests::class)->create($actor, $venue, $venue->primaryCourt()->firstOrFail(),
