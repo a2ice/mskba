@@ -934,11 +934,15 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         const popup=document.querySelector('[data-venue-play-dialog]');
         const url=sameOriginUrl(eventUrl,window.location.href);
-        if(!popup||!url)return;
+        if(!url)return;
         const request=new CustomEvent('mskba:venue-play-context',{cancelable:true,detail:{eventUrl:url.href,intent}});
-        if(!popup.dispatchEvent(request)){
+        if(popup&&!popup.dispatchEvent(request)){
             event.preventDefault();
             if(eventInfoDialog?.open)eventInfoDialog.close();
+        }else{
+            // The later event may not be rendered in the venue popup. The real
+            // page receives the visitor's exact intent, not an automatic GET action.
+            try{stageEventPreviewIntent(window.sessionStorage,url.href,intent,window.location.href);}catch{}
         }
     }
 
