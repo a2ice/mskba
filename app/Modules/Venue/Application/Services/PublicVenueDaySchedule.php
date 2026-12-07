@@ -226,6 +226,7 @@ final readonly class PublicVenueDaySchedule
         $endIndex = (int) ceil($maxMinute / $step);
         $slots = [];
         $publicEventCache = [];
+        $publicLocationCards = null;
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
         $isSuperadmin = $viewer?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
@@ -403,6 +404,25 @@ final readonly class PublicVenueDaySchedule
                     'discussion' => null,
                 ];
                 if ($isPublicEvent) {
+                    if ($publicLocationCards === null && $venue->isPubliclyVisible() && $court->isPublished()) {
+                        $address = $venue->location?->address?->full_address ?: $venue->raw_address;
+                        $venuePhoto = $venue->representativePhoto();
+                        $courtPhoto = $court->media->where('collection', 'gallery')->sortBy('sort_order')->first();
+                        $publicLocationCards = [
+                            'venue' => [
+                                'name' => $venue->name, 'address' => $address,
+                                'image_url' => $venuePhoto?->publicUrl(),
+                                'url' => route('venues.show', $venue->routeIdentifier()),
+                                'display_tags' => [],
+                            ],
+                            'court' => [
+                                'name' => $court->publicName(), 'address' => $address,
+                                'image_url' => $courtPhoto?->publicUrl(),
+                                'url' => route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]),
+                                'display_tags' => array_values(array_filter([$court->surface_type?->label()])),
+                            ],
+                        ];
+                    }
                     $organizer = $event->organizerActor?->user;
                     $organizerName = trim(implode(' ', array_filter([
                         $organizer?->profile?->first_name,
@@ -450,6 +470,7 @@ final readonly class PublicVenueDaySchedule
                     $details = [
                         ...$details,
                         'discussion' => $discussion,
+                        'location_cards' => $publicLocationCards,
                         'description' => Str::limit(trim(strip_tags((string) $event->description)), 500),
                         'url' => route('events.show', $event->routeIdentifier()),
                         'confirmed_count' => $counts['confirmed'],
