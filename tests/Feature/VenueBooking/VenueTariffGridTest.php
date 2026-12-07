@@ -738,6 +738,53 @@ final class VenueTariffGridTest extends TestCase
         $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
     }
 
+    public function test_external_rental_cancellation_releases_link_without_cancelling_event(): void
+    {
+        config()->set('features.venue_rental.booking_events', true);
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        [$owner, $venue] = $this->ownedVenue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $renter = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $actors = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class);
+        $actor = $actors->resolve($renter, null);
+        $start = CarbonImmutable::now()->addDay();
+        $booking = \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->create([
+            'flow' => 'external', 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actors->resolve($owner, null)->id, 'status' => 'confirmed',
+            'scope' => 'whole', 'starts_at' => $start, 'ends_at' => $start->addHour(),
+            'payment_state' => 'not_required', 'optimistic_version' => 1,
+        ]);
+        $record = \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->create([
+            'venue_booking_id' => $booking->id, 'record_key' => (string) \Illuminate\Support\Str::uuid(),
+            'creation_hash' => str_repeat('a', 64), 'renter_kind' => 'user', 'renter_user_id' => $renter->id,
+        ]);
+        $event = app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
+            'title' => 'External cancellation', 'type' => 'game', 'visibility' => 'public',
+            'draft_first' => true, 'event_first_funnel' => true, 'is_paid' => false,
+        ]);
+        $event->forceFill(['status' => 'published', 'venue_id' => $venue->id,
+            'venue_court_id' => $court->id, 'starts_at' => $start, 'ends_at' => $start->addHour(),
+            'planned_booking_scope' => 'whole'])->save();
+        $this->actingAs($renter)->postJson(route('events.booking.attach', $event->routeIdentifier()),
+            ['booking_id' => $booking->id])->assertOk();
+        $url = route('account.venues.schedule-studio.external-rentals.store', $venue->id);
+        $cancel = ['operation' => 'cancel', 'court_id' => $court->id, 'record_key' => $record->record_key,
+            'record_version' => 2, 'reason' => 'Отменено вне платформы', 'cancel_confirmed' => true];
+        $this->actingAs($owner)->postJson($url, $cancel)->assertConflict();
+        $this->postJson($url, [...$cancel, 'detach_event' => true])->assertUnprocessable();
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+        $this->postJson($url, [...$cancel, 'detach_event' => true, 'detach_event_confirmed' => true])
+            ->assertOk()->assertJsonPath('status', 'cancelled')->assertJsonPath('event_linked', false)
+            ->assertJsonPath('version', 3);
+        $this->assertNull($booking->fresh()->event_id);
+        $this->assertNull($event->fresh()->booking_id);
+        $this->assertSame('published', $event->fresh()->status->value);
+        $this->assertTrue($event->fresh()->starts_at->equalTo($start));
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $renter->id, 'title' => 'Внешняя аренда отменена']);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
     public function test_schedule_studio_hours_inherit_live_parent_and_clear_only_selected_minutes(): void
     {
         [$owner, $venue] = $this->ownedVenue();
