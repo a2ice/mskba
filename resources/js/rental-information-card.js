@@ -10,7 +10,7 @@ export function renderRentalInformationCard(card, doc = document, origin = windo
         try{const url=new URL(value,origin);return url.origin===origin&&url.protocol.match(/^https?:$/)&&!url.username&&!url.password?url.href:null;}catch{return null;}
     };
     const appendOption=(parent,row,original)=>{
-        parent.append(element('p',row.interval||''));
+        parent.append(element('p',(!original&&row.court_name?row.court_name+' · ':'')+(row.interval||'')));
         if(row.price!=null)parent.append(element('p',(original?'Стоимость на момент уточнения: ':'')+row.price));
         const href=safeHref(row.action_url);
         if(href){const link=element('a',row.action_label||'Арендовать',original?'button primary':'button secondary');link.href=href;parent.append(link);}
