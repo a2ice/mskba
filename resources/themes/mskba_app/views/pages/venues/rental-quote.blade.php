@@ -205,7 +205,8 @@
     <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
         class="app-venue-day-dialog__footer" data-venue-day-booking-form
         data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}">
+        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
+            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
         <input type="hidden" name="venue_court_id" data-venue-day-court>
@@ -218,6 +219,7 @@
         </div>
         <button type="submit" class="button primary" data-venue-day-book disabled>Выбрать это время</button>
     </form>
+    @include('partials.venues.schedule-inquiry-drawer')
 </dialog>
 @include('theme::pages.venues.partials.day-event-dialog')
 @auth
