@@ -31,6 +31,13 @@ final class VenueRentalPreRequestsRelationManager extends RelationManager
             TextColumn::make('status')->label('Статус')->formatStateUsing(fn ($state) => $state->label()),
             TextColumn::make('created_at')->label('Создана')->dateTime(),
         ])->defaultSort('id', 'desc')->recordActions([
+            Action::make('scheduleStudio')->label('В расписании')->icon('heroicon-o-calendar-days')
+                ->visible(fn (VenueRentalPreRequest $record): bool => app(VenueBookingBackofficeAccess::class)->canView(auth('web')->user())
+                    && auth('web')->user() !== null
+                    && app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true) !== null)
+                ->url(fn (VenueRentalPreRequest $record): ?string => auth('web')->user() === null ? null
+                    : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true))
+                ->openUrlInNewTab(),
             Action::make('conversation')->label('Переписка')->icon('heroicon-o-chat-bubble-left-right')
                 ->url(fn (VenueRentalPreRequest $record) => route('account.venue-pre-requests.show', $record)),
         ]);
