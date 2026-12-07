@@ -53,10 +53,11 @@ if (review) {
         (selection.inquiry?inquiryButton:calculate)?.focus();
     },onUnavailable(){note('Не удалось открыть встроенное расписание. Повторите выбор времени или заполните поля вручную.');}}) : null;
     const openCalendar = (targetCourt = court?.value) => {
-        if(scope?.value!=='whole'||(calendarRoot?.dataset.timezone||review.dataset.rentalTimezone)!=='Europe/Moscow'){
-            inline?.close();note('Для выбранной области аренды или часового пояса укажите начало и длительность вручную. Доступность проверит сервер.');start?.focus();return;
+        if((calendarRoot?.dataset.timezone||review.dataset.rentalTimezone)!=='Europe/Moscow'){
+            inline?.close();note('Для выбранного часового пояса укажите начало и длительность вручную. Доступность проверит сервер.');start?.focus();return;
         }
         if(inline?.open())return;
+        if(scope?.value!=='whole'){note('Не удалось открыть расписание выбранной половины. Укажите начало и длительность вручную.');start?.focus();return;}
         if (!calendar) return;
         calendar.dispatchEvent(new CustomEvent('mskba:choose-court', {
             detail: {

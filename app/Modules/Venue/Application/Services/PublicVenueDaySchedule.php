@@ -51,7 +51,7 @@ final readonly class PublicVenueDaySchedule
     ) {}
 
     /** Configuration eligibility, independent of a particular day's free slots. */
-    public function bookingEnabled(Venue $venue, VenueCourt $court, int $sourceMinimum = 0, ?VenueBookingPolicy $policy = null): bool
+    public function bookingEnabled(Venue $venue, VenueCourt $court, int $sourceMinimum = 0, ?VenueBookingPolicy $policy = null, VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE): bool
     {
         $policy ??= VenueBookingPolicy::query()->where('venue_id', $venue->id)
             ->where('active_marker', true)->first();
@@ -64,7 +64,7 @@ final readonly class PublicVenueDaySchedule
             && config('features.venue_rental.rental_flow', false)
             && $policy !== null && $policy->is_enabled
             && (bool) $effective['rental_enabled']
-            && $court->allows_whole
+            && $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE)
             && $maximum >= $minimum
             && (int) $policy->time_step_minutes > 0
             && $step % (int) $policy->time_step_minutes === 0;
@@ -89,6 +89,7 @@ final readonly class PublicVenueDaySchedule
         ?User $viewer = null,
         ?Actor $viewerActor = null,
         bool $pricePreviewOnly = false,
+        VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
     ): array
     {
         if ($court->venue_id !== $venue->id || $court->trashed()) {
@@ -117,9 +118,10 @@ final readonly class PublicVenueDaySchedule
         $rangeStart = $day;
         $rangeEnd = $day->addDay();
         $projection = $this->availability->handle(
-            $venue, $rangeStart->utc(), $rangeEnd->utc(), $court,
+            $venue, $rangeStart->utc(), $rangeEnd->utc(), $court, $scope,
         );
-        $busy = collect($projection['busy'] ?? []);
+        $busy = collect($projection['busy'] ?? [])->filter(static fn (array $entry): bool =>
+            ($entry['scope'] ?? null) === null || in_array($entry['scope'], $scope->conflictingValues(), true));
         // Group only single, fully covering MSKBA-owned reservations, not
         // arbitrary adjacent imported busy cells. Never return private data.
         $bookings = VenueBooking::query()
@@ -128,6 +130,7 @@ final readonly class PublicVenueDaySchedule
                 $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
+            ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
             ->where('starts_at', '<', $rangeEnd->utc())
             ->where('ends_at', '>', $rangeStart->utc())
             ->with([
@@ -155,10 +158,10 @@ final readonly class PublicVenueDaySchedule
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
         $leadTime = (int) ($effective['minimum_lead_time_minutes'] ?? 0);
         $latestStart = CarbonImmutable::now('Europe/Moscow')->addDays((int) ($effective['maximum_advance_days'] ?? 90));
-        $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy);
+        $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy, $scope);
         // This is a read-only planning estimate, not a quote or a booking permission.
         $pricePreviewEnabled = $pricePreviewOnly && $supportedStep && $effective['is_open']
-            && $court->allows_whole && $maximum >= $minimum;
+            && $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE) && $maximum >= $minimum;
         $canSelect = $pricePreviewOnly ? $pricePreviewEnabled : $rentalEnabled;
 
         $intervals = $this->hours->intervals($venue, $court, $day);
@@ -199,7 +202,7 @@ final readonly class PublicVenueDaySchedule
         $nativePrices = $policy !== null && $supportedStep
             && (int) $policy->time_step_minutes > 0 && $step % (int) $policy->time_step_minutes === 0
             ? $this->slotPricing->calculate(
-                $venue, $policy, $day, 1440, VenueBookingScopeEnum::WHOLE, $court, $effective,
+                $venue, $policy, $day, 1440, $scope, $court, $effective,
             )['prices_per_step_minor']
             : null;
 
@@ -266,14 +269,15 @@ final readonly class PublicVenueDaySchedule
                     // The native court calendar is authoritative after an import.
                     // It includes later manual edits and the venue minimum price,
                     // matching the booking quote instead of stale source prices.
-                    $priceMinor = $nativePrices[$index] ?? $projected['price_minor'];
+                    $priceMinor = $nativePrices[$index] ?? ($scope === VenueBookingScopeEnum::WHOLE ? $projected['price_minor'] : null);
                 } else {
                     $priceMinor = null;
                 }
             } else {
+                $column = $scope === VenueBookingScopeEnum::WHOLE ? 'whole_price_per_step_minor' : 'half_price_per_step_minor';
                 $priceMinor = $nativePrices[$index]
-                    ?? $court->whole_price_per_step_minor
-                    ?? $policy?->whole_price_per_step_minor;
+                    ?? $court->{$column}
+                    ?? $policy?->{$column};
                 $priceMinor = $priceMinor === null ? null : (int) $priceMinor;
             }
 
@@ -358,7 +362,7 @@ final readonly class PublicVenueDaySchedule
                 $basePriceMinor = $effective['requires_payment'] ? (int) $basePriceMinor : 0;
                 $adjusted = $this->pricingRules->evaluate(
                     $venue, $court, $start, $step, $step,
-                    VenueBookingScopeEnum::WHOLE, $basePriceMinor,
+                    $scope, $basePriceMinor,
                 );
                 $priceBreakdown = $this->commissions->calculate(
                     $venue, $court, $adjusted['total_minor'], $policy?->currency ?? 'RUB',
@@ -586,7 +590,7 @@ final readonly class PublicVenueDaySchedule
             $baseAmount = array_sum(array_column($selected, 'base_price_minor'));
             $priceAfterRules = $this->pricingRules->evaluate(
                 $venue, $court, $day->setTimeFromTimeString($previewStart),
-                $previewDurationMinutes, $step, VenueBookingScopeEnum::WHOLE, $baseAmount,
+                $previewDurationMinutes, $step, $scope, $baseAmount,
             );
             $breakdown = $this->commissions->calculate(
                 $venue, $court, $priceAfterRules['total_minor'], $policy?->currency ?? 'RUB',
@@ -606,6 +610,7 @@ final readonly class PublicVenueDaySchedule
             'price_preview' => $preview,
             'date' => $date,
             'venue_court_id' => $court->id,
+            'scope' => $scope->value,
             'venue_court_name' => $court->publicName(),
             'timezone' => 'Europe/Moscow',
             'step_minutes' => $step,

@@ -19,8 +19,9 @@ function publicEvent(event) {
     };
 }
 
-export function projectPublicDay(payload, expectedDate, expectedCourtId) {
+export function projectPublicDay(payload, expectedDate, expectedCourtId, expectedScope = null) {
     if (payload?.date !== expectedDate || String(payload.venue_court_id) !== String(expectedCourtId)
+        || (expectedScope !== null && payload.scope !== expectedScope)
         || !Number.isInteger(payload.step_minutes) || payload.step_minutes < 1
         || 1440 % payload.step_minutes !== 0 || !Array.isArray(payload.slots)) {
         throw new Error('Invalid public schedule response');
@@ -45,7 +46,7 @@ export function projectPublicDay(payload, expectedDate, expectedCourtId) {
         });
     }
     return {
-        date: expectedDate, courtId: expectedCourtId, courtName: text(payload.venue_court_name),
+        date: expectedDate, courtId: expectedCourtId, scope: payload.scope ?? 'whole', courtName: text(payload.venue_court_name),
         step, minimum: count(payload.minimum_minutes), maximum: count(payload.maximum_minutes),
         bookingEnabled: payload.booking_enabled === true, pricePreviewEnabled: payload.price_preview_enabled === true,
         stale, refreshState: text(payload.refresh_state), slots,
@@ -70,7 +71,7 @@ export function cellAt(day, row) {
 
 // Keep the existing nine-day public server horizon. A failed day stays unknown,
 // rather than turning a failed request into an empty/free calendar.
-export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, pricePreviewOnly = false, fetcher = globalThis.fetch, baseUrl = globalThis.location?.href }) {
+export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, pricePreviewOnly = false, scope = null, fetcher = globalThis.fetch, baseUrl = globalThis.location?.href }) {
     const dates = scheduleDates(dateRange, 9);
     const endpoint = new URL(dayUrl, baseUrl);
     const origin = new URL(baseUrl).origin;
@@ -85,10 +86,11 @@ export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, price
             url.searchParams.set('date', date);
             url.searchParams.set('venue_court_id', String(courtId));
             if (pricePreviewOnly) url.searchParams.set('price_preview_only', '1');
+            if (scope !== null) url.searchParams.set('scope', scope);
             try {
                 const response = await fetcher(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                days.set(date, projectPublicDay(await response.json(), date, courtId));
+                days.set(date, projectPublicDay(await response.json(), date, courtId, scope));
             } catch (error) {
                 if (signal?.aborted) throw signal.reason ?? error;
                 errors.set(date, 'Не удалось загрузить расписание');

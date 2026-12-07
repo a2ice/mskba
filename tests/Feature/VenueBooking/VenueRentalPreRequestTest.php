@@ -161,6 +161,48 @@ final class VenueRentalPreRequestTest extends TestCase
         $service->forDate($venue, $court, $today->addDays(91)->toDateString());
     }
 
+    public function test_public_calendar_uses_exact_half_scope_and_half_tariff(): void
+    {
+        [$owner, $representative, $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        app(PublishVenueBookingPolicyHandler::class)->handle($venue, $owner, $this->policyData(true));
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['requires_payment' => true, 'whole_price_per_step_minor' => 1000, 'half_price_per_step_minor' => 600]);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-11-18', 'start' => 720, 'end' => 840]], 'available', $owner->id);
+        $start = CarbonImmutable::parse('2026-11-18 12:00:00', 'Europe/Moscow')->setTimezone(config('app.timezone'));
+        foreach ([[VenueBookingScopeEnum::HALF_A, $start], [VenueBookingScopeEnum::WHOLE, $start->addHour()]] as [$scope, $time]) {
+            VenueBooking::query()->create(['venue_id' => $venue->id, 'venue_court_id' => $court->id,
+                'created_by_actor_id' => $actor->id, 'requester_user_id' => $customer->id,
+                'status' => VenueBookingStatusEnum::CONFIRMED, 'scope' => $scope,
+                'starts_at' => $time, 'ends_at' => $time->addHour()]);
+        }
+        $params = ['venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => '2026-11-18'];
+        foreach (['whole', 'half_a', 'half_b'] as $scope) {
+            $day = $this->getJson(route('venues.schedule.day', [...$params, 'scope' => $scope]))
+                ->assertOk()->assertJsonPath('scope', $scope)->assertJsonPath('booking_enabled', true)->json();
+            $first = collect($day['slots'])->firstWhere('starts_at', '12:00');
+            $second = collect($day['slots'])->firstWhere('starts_at', '13:00');
+            $unknown = collect($day['slots'])->firstWhere('starts_at', '14:00');
+            $this->assertSame($scope === 'half_b' ? 'available' : 'booked', $first['status']);
+            $this->assertSame($scope === 'half_b', $first['selectable']);
+            $this->assertSame($scope === 'whole' ? 1000 : 600, $first['price_minor']);
+            $this->assertSame('booked', $second['status']);
+            $this->assertFalse($second['selectable']);
+            $this->assertSame('unknown', $unknown['status']);
+            $this->assertFalse($unknown['selectable']);
+            $this->assertTrue($unknown['inquiry_allowed']);
+            if ($scope === 'half_b') {
+                $this->assertNull($first['booking_group']);
+            }
+        }
+        $this->getJson(route('venues.schedule.day', [...$params, 'scope' => 'invalid']))->assertUnprocessable();
+        $court->update(['allows_halves' => false]);
+        $this->getJson(route('venues.schedule.day', [...$params, 'scope' => 'half_b']))->assertUnprocessable();
+        $this->getJson(route('venues.schedule.day', $params))->assertOk()->assertJsonPath('scope', 'whole');
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
     public function test_schedule_studio_unknown_hours_do_not_hide_existing_booking(): void
     {
         [, , $venue] = $this->venue();

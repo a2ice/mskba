@@ -102,3 +102,16 @@ test('composite snapshot exposes only explicitly fresh source cells for booking'
     assert(!result.slots.get(1140).selectable);
     assert(matchesVisibility(result.slots.get(1170),'busy'));
 });
+
+test('half picker rejects a whole or other half projection including a missing scope',async()=>{
+    assert.throws(()=>projectPublicDay(payload([raw()]),date,court,'half_b'));
+    assert.throws(()=>projectPublicDay(payload([raw()],{scope:'whole'}),date,court,'half_b'));
+    assert.throws(()=>projectPublicDay(payload([raw()],{scope:'half_a'}),date,court,'half_b'));
+    const result=await loadPublicDays({dayUrl:'/day',courtId:court,scope:'half_b',dateRange:{from:date,to:date},
+        baseUrl:'https://dev.mskba.ru',fetcher:async url=>{
+            assert.equal(url.searchParams.get('scope'),'half_b');
+            return {ok:true,json:async()=>payload([raw()],{scope:'half_b'})};
+        }});
+    assert.equal(result.days.get(date).scope,'half_b');
+    assert.equal(result.errors.size,0);
+});

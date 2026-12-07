@@ -3,6 +3,7 @@
 namespace App\Modules\VenueBooking\Application\Queries;
 
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
+use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Application\Services\ManualCourtOccupancy;
 use App\Modules\Venue\Application\Services\RentalOccupancyEvidence;
@@ -23,6 +24,7 @@ final class GetVenueAvailability
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?VenueCourt $court = null,
+        VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
     ): array {
         if ($to->lessThanOrEqualTo($from) || $from->diffInDays($to) > 31) {
             throw new InvalidArgumentException('Диапазон доступности должен быть положительным и не превышать 31 день.');
@@ -40,6 +42,7 @@ final class GetVenueAvailability
                 $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
+            ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
             ->where('starts_at', '<', $to)
             ->where('ends_at', '>', $from)
             ->orderBy('starts_at')

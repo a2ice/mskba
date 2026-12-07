@@ -38,6 +38,7 @@ final class VenueScheduleDayController extends Controller
             'search_from_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
             'search_to_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
             'price_preview_only' => ['sometimes', 'boolean'],
+            'scope' => ['sometimes', Rule::enum(VenueBookingScopeEnum::class)],
             'preview_start' => ['nullable', 'date_format:H:i', 'required_with:preview_duration_minutes'],
             'preview_duration_minutes' => ['nullable', 'integer', 'min:30', 'max:1440', 'required_with:preview_start'],
             'venue_court_id' => ['nullable', 'integer',
@@ -51,6 +52,10 @@ final class VenueScheduleDayController extends Controller
             : ($venue->primaryCourt()->published()->first() ?? $venue->courts()->published()->firstOrFail());
 
         try {
+            $scope = VenueBookingScopeEnum::from($data['scope'] ?? 'whole');
+            if (isset($data['scope']) && ! $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE)) {
+                throw new InvalidArgumentException('Выбранный вариант аренды зала недоступен.');
+            }
             // One bounded request per court. Return only the data needed to
             // summarize the search; detailed booking information is fetched
             // separately by the existing day dialog.
@@ -68,7 +73,7 @@ final class VenueScheduleDayController extends Controller
                 $searchDays = [];
                 for ($day = $first; $day->lessThanOrEqualTo($last); $day = $day->addDay()) {
                     $dayResult = $days->forDate($venue, $court, $day->toDateString(), null, null,
-                        $request->user(), $viewerActor, $request->boolean('price_preview_only'));
+                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope);
                     $lower = $day->equalTo($first) ? $data['search_from_time'] : '00:00';
                     $upper = $day->equalTo($last) ? $endClock : '24:00';
                     $slots = [];
@@ -82,20 +87,20 @@ final class VenueScheduleDayController extends Controller
                         + ['slots' => $slots];
                 }
 
-                return response()->json(['days' => $searchDays, 'venue_court_id' => $court->id])
+                return response()->json(['days' => $searchDays, 'venue_court_id' => $court->id, 'scope' => $scope->value])
                     ->header('Cache-Control', 'private, no-store');
             }
             $result = $days->forDate(
                 $venue, $court, $data['date'],
                 $data['preview_start'] ?? null, isset($data['preview_duration_minutes']) ? (int) $data['preview_duration_minutes'] : null,
-                $request->user(), $viewerActor, $request->boolean('price_preview_only'),
+                $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope,
             );
             if ($result['price_preview'] !== null) {
                 $baseline = $result['price_preview']['total_minor'];
                 $personal = app(VenuePersonalPricing::class)->evaluate(
                     $venue, $court, $request->user(),
                     CarbonImmutable::parse($data['date'].' '.$data['preview_start'], $result['timezone']),
-                    (int) $data['preview_duration_minutes'], VenueBookingScopeEnum::WHOLE,
+                    (int) $data['preview_duration_minutes'], $scope,
                     $baseline, $result['currency'] ?? $venue->bookingPolicyCurrency(), $data['coupon_code'] ?? null,
                 );
                 $result['price_preview'] = [
