@@ -1,8 +1,8 @@
 import {clockMinutes} from './calendar.js';
 
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
-export const quoteSlotAllowed=slot=>!!slot&&['available','requestable','unknown'].includes(slot.status)
-    &&(slot.selectable===true||slot.inquiryAllowed===true);
+const confirmed=slot=>slot?.status==='available'&&slot.selectable===true&&slot.stale===false;
+export const quoteSlotAllowed=slot=>confirmed(slot)||!!slot&&['available','requestable','unknown'].includes(slot.status)&&slot.inquiryAllowed===true;
 
 // Work only with the latest projected day, not with a clicked object's claims.
 export function toggleQuoteSlot(day, selected, minute) {
@@ -24,8 +24,7 @@ export function quoteSelection(day, selected) {
     if(starts.length*day.step<day.minimum||starts.length*day.step>day.maximum)return null;
     const slots=starts.map(start=>day.slots.get(start));
     if(slots.some((slot,i)=>!quoteSlotAllowed(slot)||slot.date!==day.date||slot.start!==starts[i]||slot.end-slot.start!==day.step||(i>0&&slots[i-1].end!==slot.start)))return null;
-    const inquiry=slots.some(slot=>slot.status!=='available'||slot.selectable!==true);
-    if(inquiry&&slots.some(slot=>slot.selectable!==true&&slot.inquiryAllowed!==true))return null;
+    const inquiry=slots.some(slot=>!confirmed(slot));
     const start=clock(starts[0]);
     if(clockMinutes(start)>=1440)return null;
     return {courtId:String(day.courtId),date:day.date,startsAt:day.date+'T'+start,duration:starts.length*day.step,inquiry};
