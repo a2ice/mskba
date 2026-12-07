@@ -104,6 +104,24 @@
                     </span>
                 </label>
             </div>
+            <div data-rental-inline-calendar hidden
+                data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
+                data-timezone="{{ $timezone }}"
+                data-from="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
+                data-to="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
+                <label class="field-group">Дата расписания
+                    <input type="date" data-quote-calendar-date
+                        min="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
+                        max="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
+                </label>
+                <div data-quote-calendar-host></div>
+                <p data-quote-calendar-status role="status" aria-live="polite"></p>
+                <div class="app-rental-pricing__actions">
+                    <button class="button secondary" type="button" data-quote-calendar-retry hidden>Повторить загрузку</button>
+                    <button class="button primary" type="button" data-quote-calendar-apply disabled>Применить выбранное время</button>
+                </div>
+            </div>
+            <p data-rental-calendar-note role="status" hidden></p>
             @if(config('features.venue_rental.special_terms'))
                 <label class="field-group">Промокод <input name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
             @endif
@@ -113,9 +131,9 @@
                 @endif
                 @auth
                     <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                    <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
                 @else
-                    <a class="button secondary" href="{{ route('login') }}">Уточнить аренду · войти</a>
+                    <a class="button secondary" data-rental-guest-inquiry data-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}" href="{{ route('login') }}">Уточнить аренду</a>
                 @endauth
                 <button class="button secondary" type="button" data-rental-open-calendar>Выбрать время</button>
                 <a class="button secondary" href="{{ route('venues.show', $venue->routeIdentifier()) }}">К площадке</a>
@@ -183,7 +201,7 @@
     @include('theme::pages.venues.partials.day-calendar')
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid" data-venue-day-slots aria-label="Интервалы бронирования"></div>
+    <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>
     <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
         class="app-venue-day-dialog__footer" data-venue-day-booking-form
         data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
