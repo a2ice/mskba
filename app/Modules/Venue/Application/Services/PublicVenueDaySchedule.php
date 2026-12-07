@@ -70,6 +70,18 @@ final readonly class PublicVenueDaySchedule
             && $step % (int) $policy->time_step_minutes === 0;
     }
 
+    /** Display horizon follows the rental policy, not external snapshot coverage. */
+    public function maximumDisplayDate(Venue $venue, VenueCourt $court, ?VenueBookingPolicy $policy = null): CarbonImmutable
+    {
+        $policy ??= VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
+        $effective = $this->policies->resolve($venue, $court, $policy);
+        // Keep the existing nine-day informational window even for short/disabled
+        // policies. Slot selection separately checks the exact policy lead time.
+        $days = $policy?->is_enabled ? max(8, (int) ($effective['maximum_advance_days'] ?? 8)) : 8;
+
+        return CarbonImmutable::now('Europe/Moscow')->startOfDay()->addDays(min(365, $days));
+    }
+
     /** @return array<string, mixed> */
     public function forDate(
         Venue $venue, VenueCourt $court, string $date,
@@ -88,8 +100,10 @@ final readonly class PublicVenueDaySchedule
         }
 
         $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
-        if ($day->lessThan($today) || $day->greaterThan($today->addDays(8))) {
-            throw new InvalidArgumentException('Доступен просмотр текущего дня и следующих восьми дней.');
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
+            ->where('active_marker', true)->first();
+        if ($day->lessThan($today) || $day->greaterThan($this->maximumDisplayDate($venue, $court, $policy))) {
+            throw new InvalidArgumentException('Дата за пределами доступного периода просмотра.');
         }
 
         $refresh = $this->refresher->forCourt($court);
@@ -132,8 +146,6 @@ final readonly class PublicVenueDaySchedule
             ->with(['organizerActor.user.profile', 'participants'])
             ->get()
             ->keyBy('booking_id');
-        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
-            ->where('active_marker', true)->first();
         $effective = $this->policies->resolve($venue, $court, $policy);
         $step = (int) ($effective['time_step_minutes'] ?? 30);
         // The native calendar uses the configured rental step.
