@@ -193,6 +193,7 @@ onBeforeUnmount(()=>{disposed=true;controller?.abort();chatController?.abort();e
             <div class="schedule-requests-panel__heading"><button type="button" class="button secondary" :disabled="locked" @click="back">← К списку</button><button type="button" class="button secondary" :disabled="loading||locked" @click="reloadDetails">↻</button></div>
             <template v-if="details">
                 <strong>{{ details.status_label }}</strong>
+                <small class="muted">Канал аренды: {{ selected.channel==='mskba'?'MSKBA':'Не определён' }}</small>
                 <span>{{ interval(details) }}</span>
                 <span v-if="details.requester?.name">Арендатор: {{ details.requester.name }}</span>
                 <span v-if="amount">Согласованная стоимость: {{ amount }}</span>
