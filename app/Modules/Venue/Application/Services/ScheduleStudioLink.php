@@ -74,7 +74,7 @@ final class ScheduleStudioLink
         }
 
         return $backoffice
-            ? VenueResource::getUrl('schedule-studio', ['record' => $venue->id, ...$params, 'field' => 'occupancy'])
+            ? VenueResource::getUrl('schedule-studio', ['record' => $venue->id, ...$params, 'field' => 'occupancy'], panel: 'backoffice')
             : route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'schedule', ...$params], false).'#schedule-studio';
     }
 }

@@ -6,7 +6,7 @@
     @else
         @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue))
             <x-filament::button tag="a" target="_blank" rel="noopener noreferrer"
-                :href="\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id, 'court' => $court?->id, 'field' => 'price'])">
+                :href="\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id, 'court' => $court?->id, 'field' => 'price'], panel: 'backoffice')">
                 Цены по датам в Schedule Studio
             </x-filament::button>
             <p class="text-xs text-gray-500">Новый редактор открывается отдельно. Сохраните изменения недельного шаблона перед переходом.</p>

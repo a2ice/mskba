@@ -147,7 +147,7 @@ final class AdminVenueEditingTest extends TestCase
         $legacy = route('admin.venues.schedule.edit', $venue);
 
         $this->actingAs($superadmin)->get($legacy)
-            ->assertRedirect(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id]));
+            ->assertRedirect(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice'));
 
         $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.venues.schedule.update'));
         $this->actingAs($superadmin)->put($legacy, [

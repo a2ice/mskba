@@ -501,7 +501,7 @@ Route::prefix('admin')
             abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venue)
                 && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue), 403);
 
-            return redirect()->to(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id]));
+            return redirect()->to(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice'));
         })->middleware('can:edit-venues-as-superadmin')->name('admin.venues.schedule.edit');
         Route::post('/venues/{venue}/photos', [AdminVenuesController::class, 'storePhoto'])
             ->middleware('can:edit-venues-as-superadmin', 'throttle:10,1')->name('admin.venues.photos.store');

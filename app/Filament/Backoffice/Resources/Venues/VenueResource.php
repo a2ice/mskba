@@ -591,7 +591,7 @@ final class VenueResource extends Resource
                         ->label('Расписание по датам')->icon('heroicon-o-calendar-days')
                         ->visible(fn (?Venue $record): bool => $record !== null && auth('web')->user() instanceof User
                             && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $record))
-                        ->url(fn (Venue $record): string => self::getUrl('schedule-studio', ['record' => $record->id]))
+                        ->url(fn (Venue $record): string => self::getUrl('schedule-studio', ['record' => $record->id], panel: 'backoffice'))
                         ->openUrlInNewTab()]),
 
                     Section::make('На всю неделю')->schema([

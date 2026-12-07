@@ -1147,8 +1147,8 @@ final class VenueTariffGridTest extends TestCase
         $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
         $record = new \App\Modules\VenueBooking\Domain\Models\VenueBooking;
         $record->forceFill(['venue_id' => $venue->id, 'venue_court_id' => $court->id,
-            'starts_at' => CarbonImmutable::parse('2026-12-14 21:00:00', 'UTC'),
-            'ends_at' => CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC')]);
+            'starts_at' => CarbonImmutable::parse('2026-12-14 21:00:00', 'UTC')->setTimezone(config('app.timezone')),
+            'ends_at' => CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC')->setTimezone(config('app.timezone'))]);
         $record->setRelation('venue', $venue);
         $record->setRelation('court', $court);
         $links = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class);
@@ -1165,9 +1165,9 @@ final class VenueTariffGridTest extends TestCase
         $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
         $this->assertNull($links->forRecord($outsider, $record));
         $this->assertNull($links->forRecord($owner, $record, backoffice: true));
-        $record->ends_at = CarbonImmutable::parse('2026-12-15 22:00:00', 'UTC');
+        $record->ends_at = CarbonImmutable::parse('2026-12-15 22:00:00', 'UTC')->setTimezone(config('app.timezone'));
         $this->assertNull($links->forRecord($owner, $record));
-        $record->ends_at = CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC');
+        $record->ends_at = CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC')->setTimezone(config('app.timezone'));
         $foreign = Venue::factory()->create()->primaryCourt()->firstOrFail();
         $record->venue_court_id = $foreign->id;
         $record->setRelation('court', $foreign);

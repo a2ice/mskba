@@ -404,7 +404,7 @@ final class CourtsRelationManager extends RelationManager
                     && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $this->getOwnerRecord()))
                 ->url(fn (VenueCourt $record): string => VenueResource::getUrl('schedule-studio', [
                     'record' => $this->getOwnerRecord()->id, 'court' => $record->id,
-                ]))->openUrlInNewTab(),
+                ], panel: 'backoffice'))->openUrlInNewTab(),
             Action::make('editCourtSchedule')->label('Расписание')->icon('heroicon-o-clock')
                 ->schema([
                     Toggle::make('override')->label('Индивидуальный график зала')

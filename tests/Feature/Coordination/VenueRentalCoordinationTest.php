@@ -213,6 +213,11 @@ final class VenueRentalCoordinationTest extends TestCase
             VenueMembershipAccessLevelEnum::OWNER->defaultPermissions(),
         ));
 
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write(
+            $venue->primaryCourt()->firstOrFail(),
+            [['date' => '2026-08-26', 'start' => 720, 'end' => 780]], 'available', $owner->id,
+        );
+
         return [$owner, $actor, $venue];
     }
 

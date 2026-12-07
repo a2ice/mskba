@@ -16,7 +16,7 @@
 
     <div class="admin-card">
         @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue))
-            <div class="mb-4"><a href="{{ \App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id]) }}" class="btn btn--secondary btn--sm">Расписание в Filament</a></div>
+            <div class="mb-4"><a href="{{ \App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice') }}" class="btn btn--secondary btn--sm">Расписание в Filament</a></div>
         @endif
         @include('theme::partials.venues.gallery-editor', [
             'venue' => $venue,
