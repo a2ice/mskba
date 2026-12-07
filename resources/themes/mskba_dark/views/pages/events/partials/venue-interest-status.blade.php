@@ -23,6 +23,17 @@
         <div class="alert alert-success mb-3"><strong>Зал забронирован.</strong> Бронь подтверждена площадкой.
             @if($sourceBooking->public_id)<a href="{{ route('account.venue-bookings.show', $sourceBooking) }}">Детали бронирования</a>@elseif($sourceBooking->flow === 'external') Внешняя аренда. @endif
         </div>
+        @if($sourceBooking->flow === 'external' && $sourceBooking->starts_at->isFuture() && $event->status->value !== 'completed'
+            && auth()->user() && $event->organizerActor?->user?->canonical()->id === auth()->user()->canonical()->id
+            && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+            <form method="POST" action="{{ route('events.booking.detach-external', $event->routeIdentifier()) }}" class="mb-3">
+                @csrf
+                <input type="hidden" name="booking_id" value="{{ $sourceBooking->id }}">
+                <input type="hidden" name="booking_version" value="{{ $sourceBooking->optimistic_version }}">
+                <label class="form-check"><input class="form-check-input" type="checkbox" name="detach_confirmed" value="1" required> Снять только связь. Аренда и занятость сохраняются.</label>
+                <button class="btn btn--secondary btn--sm" type="submit">Отвязать мероприятие</button>
+            </form>
+        @endif
     @elseif($sourceBooking)
         <div class="alert alert-info mb-3">
             <strong>Бронирование ещё не подтверждено.</strong>
