@@ -2,7 +2,7 @@ import {createApp,h,shallowReactive} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import {loadPublicDays} from './public-projection.js';
 import {scheduleDates} from './calendar.js';
-import {toggleQuoteSlot,quoteSelection} from './quote-selection.js';
+import {toggleQuoteSlot,quoteSelection,fixedQuoteRange} from './quote-selection.js';
 
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 
@@ -35,9 +35,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         if(!expanded||state.loading||court.value!==loadedCourt||scope.value!=='whole'||slot.date!==state.dateRange.from)return;
         const day=currentDay();
         if(fixedDuration!==null){
-            const candidate=Array.from({length:Math.ceil(fixedDuration/day.step)},(_,i)=>slot.start+i*day.step);
-            const result=quoteSelection(day,candidate);
-            state.selected=result&&!result.inquiry&&result.duration===fixedDuration?candidate:[];
+            state.selected=fixedQuoteRange(day,slot.start,fixedDuration);
         }else state.selected=toggleQuoteSlot(day,state.selected,slot.start);
         redraw();
     }
