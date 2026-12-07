@@ -53,6 +53,7 @@ final readonly class VenueExternalRentalRecords
         $data = Validator::make($input, [
             ...$this->metadataRules(),
             'record_key' => ['required', 'uuid'],
+            'record_confirmed' => ['accepted'],
             'from' => ['required', 'date_format:Y-m-d'],
             'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:from', 'before_or_equal:to'],
@@ -180,6 +181,8 @@ final readonly class VenueExternalRentalRecords
             'can_edit' => $manage,
             'can_cancel' => $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::REJECT_BOOKING_REQUESTS),
             'can_view_payments' => $financial,
+            'scopes' => array_values(array_filter(array_map(fn ($scope) => $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE) ? $scope->value : null, VenueBookingScopeEnum::cases()))),
+            'self' => ['id' => $user->id, 'username' => $user->username],
         ];
     }
 
@@ -243,12 +246,18 @@ final readonly class VenueExternalRentalRecords
         return [$locked, $court];
     }
 
+    public function canView(User $user, VenueCourt $court): bool
+    {
+        $user = $user->canonical();
+        return $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed()
+            && ! $user->isAnonymized()
+            && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS);
+    }
+
     private function viewer(Actor $actor, VenueCourt $court): User
     {
         $user = $actor->user_id === null ? null : User::query()->find($actor->user_id)?->canonical();
-        abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked()
-            && ! $user->trashed() && ! $user->isAnonymized()
-            && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS), 403);
+        abort_unless($user !== null && $this->canView($user, $court), 403);
         return $user;
     }
 
