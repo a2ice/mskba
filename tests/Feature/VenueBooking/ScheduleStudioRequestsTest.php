@@ -83,6 +83,18 @@ final class ScheduleStudioRequestsTest extends TestCase
         $this->actingAs($customer)->getJson($this->url($venue, $court))->assertForbidden();
         $outsider = $this->user();
         $this->actingAs($outsider)->getJson($this->url($venue, $court))->assertForbidden();
+        $editor = $this->user();
+        $contract = Contract::query()->create([
+            'family' => ContractFamilyEnum::MEMBERSHIP, 'name' => 'Hours only',
+            'status' => ContractStatusEnum::ACTIVE,
+            'assigner' => UserParticipationRoleAssignerEnum::OTHER->value, 'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::VENUE, 'scope_id' => $venue->id,
+            'user_id' => $editor->id, 'access_level' => VenueMembershipAccessLevelEnum::MANAGER->value,
+        ]);
+        $contract->permissions()->create(['permission' => VenuePermissionEnum::EDIT_SCHEDULE->value]);
+        $this->actingAs($editor)->getJson($this->url($venue, $court))->assertForbidden();
         $this->actingAs($owner);
         $other = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $this->getJson($this->url($venue, $other->primaryCourt()->firstOrFail()))->assertNotFound();
