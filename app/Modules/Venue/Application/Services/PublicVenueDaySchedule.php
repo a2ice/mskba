@@ -150,6 +150,13 @@ final readonly class PublicVenueDaySchedule
         $canSelect = $pricePreviewOnly ? $pricePreviewEnabled : $rentalEnabled;
 
         $intervals = $this->hours->intervals($venue, $court, $day);
+        $occupancyService = app(ManualCourtOccupancy::class);
+        $occupancyTimezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $occupancyDays = [];
+        for ($localDay = $rangeStart->setTimezone($occupancyTimezone)->startOfDay();
+            $localDay->lt($rangeEnd); $localDay = $localDay->addDay()) {
+            $occupancyDays[$localDay->toDateString()] = $occupancyService->rows($court, $localDay->toDateString());
+        }
         $inquiryHours = $snapshot === null ? $intervals : $this->hours->intervals($venue, null, $day);
         $manualClosures = $snapshot === null ? collect() : app(ManualVenueHours::class)
             ->rows($venue, $court, $date)->filter(fn ($row) => ! (bool) $row->is_open);
@@ -264,6 +271,29 @@ final readonly class PublicVenueDaySchedule
             }
             if (! $isBusy && ! $effective['is_open']) {
                 $status = 'unavailable';
+            }
+            $factStates = [];
+            for ($cursor = $start; $cursor->lt($end); $cursor = $boundary) {
+                $local = $cursor->setTimezone($occupancyTimezone);
+                $midnight = $local->startOfDay()->addDay();
+                $boundary = $end->lt($midnight) ? $end : $midnight;
+                $localEnd = $boundary->setTimezone($occupancyTimezone);
+                $factStates[] = $occupancyService->project($occupancyDays[$local->toDateString()] ?? collect(),
+                    $local->hour * 60 + $local->minute,
+                    $localEnd->isSameDay($local) ? $localEnd->hour * 60 + $localEnd->minute : 1440)['status'];
+            }
+            $fact = ['status' => in_array('booked', $factStates, true) ? 'booked'
+                : (in_array('unknown', $factStates, true) ? 'unknown'
+                    : (count(array_filter($factStates, fn ($state) => $state === 'available')) === count($factStates) ? 'available' : null))];
+            if ($fact['status'] === 'booked') {
+                $status = 'booked';
+                $isBusy = true;
+            } elseif (! $isBusy && $effective['is_open'] && $status !== 'unavailable') {
+                if ($fact['status'] === 'unknown') {
+                    $status = 'unknown';
+                } elseif ($fact['status'] === 'available' && $snapshot === null && ($inHours || $intervals === null)) {
+                    $status = 'available';
+                }
             }
 
             // A zero tariff for a paid court is undefined, not free.

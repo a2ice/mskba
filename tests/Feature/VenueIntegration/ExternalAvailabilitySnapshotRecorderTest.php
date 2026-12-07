@@ -758,13 +758,28 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         config()->set('venue_integrations.findsport_preview_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
+            'family' => \App\Modules\Contract\Domain\Enums\ContractFamilyEnum::MEMBERSHIP,
+            'name' => 'Integration schedule manager',
+            'status' => \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE,
+            'assigner' => \App\Modules\Identity\Domain\Enums\UserParticipationRoleAssignerEnum::OTHER->value,
+            'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id, 'user_id' => $actor->id,
+            'access_level' => \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->value,
+        ]);
+        $contract->permissions()->createMany(array_map(fn ($permission) => ['permission' => $permission->value],
+            \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->defaultPermissions()));
+
         $source = $this->source($actor, $venue);
         $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
         $court = $venue->courts()->firstOrFail();
         app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
         $url = route('account.venues.schedule-studio.read', ['venue' => $venue->id, 'court_id' => $court->id,
             'from' => '2026-11-13', 'to' => '2026-11-20']);
-        $this->actingAs($actor)->getJson($url)->assertOk()
+        $read = $this->actingAs($actor)->getJson($url)->assertOk()
             ->assertJsonPath('integration.provider', 'FindSport')
             ->assertJsonPath('integration.last_date', '2026-11-19')
             ->assertJsonPath('days.0.slots.14.external_status', 'available')
@@ -772,6 +787,15 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             ->assertJsonPath('days.0.slots.16.protected', true)
             ->assertJsonPath('days.7.slots.14.status', 'unknown')
             ->assertJsonPath('days.7.slots.14.protected', true);
+        $read->assertJsonPath('permissions.hours', true)->assertJsonPath('permissions.occupancy', false)
+            ->assertJsonPath('days.0.slots.14.occupancy_editable', false)
+            ->assertJsonPath('days.7.slots.14.occupancy_editable', false);
+        $this->postJson(route('account.venues.schedule-studio.occupancy', $venue->id), [
+            'court_id' => $court->id, 'from' => '2026-11-13', 'to' => '2026-11-20',
+            'version' => $read->json('version'), 'operation' => 'available',
+            'slots' => [['date' => '2026-11-20', 'start' => 420]],
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('venue_manual_occupancy', 0);
         $this->travel(20)->minutes();
         $this->getJson($url)->assertOk()
             ->assertJsonPath('integration.stale', true)

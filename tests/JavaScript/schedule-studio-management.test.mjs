@@ -27,3 +27,19 @@ test('mass selection calculates selected, protected and eligible within exact ra
     assert.equal(plan.selected.length,20);assert.equal(plan.eligible.length,19);assert.equal(plan.protected.length,1);
     assert.equal(planManagementSelection(model,{from:'09:00',to:'22:00'},selection,'column','week').selected.length,26);
 });
+
+test('occupancy planning respects independent permission, booking protection and actual hours',()=>{
+    const payload=raw();payload.permissions.occupancy=true;
+    const slots=payload.days[0].slots;
+    for(const slot of slots){slot.occupancy_editable=!slot.protected;slot.occupancy_free_allowed=true;}
+    slots[21].occupancy_free_allowed=false;
+    slots[22].occupancy_status='unknown';slots[22].occupancy_source='manual';slots[22].occupancy_observed_at='2026-12-07T08:00:00Z';
+    const selection={day:expected.from,fromDay:expected.from,toDay:expected.from,start:600,end:690};
+    const plan=(model,operation)=>planManagementSelection(model,{from:'09:00',to:'22:00'},selection,'slot','week','occupancy',operation);
+    const model=projectManagement(payload,expected);
+    assert.deepEqual(plan(model,'available').eligible.map(s=>s.start),[660]);
+    assert.deepEqual(plan(model,'unknown').eligible.map(s=>s.start),[630,660]);
+    assert.equal(model.days.get(expected.from).slots.get(660).occupancySource,'manual');
+    payload.permissions.occupancy=false;
+    assert.equal(plan(projectManagement(payload,expected),'unknown').eligible.length,0);
+});

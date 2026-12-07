@@ -53,7 +53,7 @@ const cells = computed(() => rows.value.map(row => ({...row, cells:dates.value.m
     const title = props.mode==='edit' && props.managementField==='hours' && slot ? (slot.hoursOpen===null?'Не задан':slot.hoursOpen?'Открыт':'Закрыт') : props.mode==='edit' && props.showPrices && amount!=null ? money.value.format(amount/10**props.currencyExponent) : event && first ? event.title
         : ['free','request'].includes(category) && props.showPrices && slot?.priceMinor != null ? money.value.format(slot.priceMinor/100)
         : slot?.groupKey && !first ? '' : labels[category];
-    return {date,row,slot,category,first,joinable,title,inherited:props.mode==='edit' && slot?.courtContext && (props.managementField==='hours' ? slot?.hoursLevel==='venue' : slot?.tariffs?.[props.priceScope]?.level==='venue'),protected:props.mode==='edit'&&slot?.protected,hidden:props.mode==='view'&&!matchesVisibility(slot,filter.value)};
+    return {date,row,slot,category,first,joinable,title,inherited:props.mode==='edit' && props.managementField!=='occupancy' && slot?.courtContext && (props.managementField==='hours' ? slot?.hoursLevel==='venue' : slot?.tariffs?.[props.priceScope]?.level==='venue'),protected:props.mode==='edit'&&slot?.protected,hidden:props.mode==='view'&&!matchesVisibility(slot,filter.value)};
 })})));
 const empty = computed(() => !props.loading && cells.value.every(row=>row.cells.every(cell=>cell.hidden)));
 function activate(cell,event) {

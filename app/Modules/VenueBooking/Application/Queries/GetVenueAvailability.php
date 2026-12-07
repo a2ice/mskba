@@ -4,6 +4,7 @@ namespace App\Modules\VenueBooking\Application\Queries;
 
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Application\Services\ManualCourtOccupancy;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
@@ -12,7 +13,7 @@ use InvalidArgumentException;
 
 final class GetVenueAvailability
 {
-    public function __construct(private readonly AppliedImportedCourtAvailability $importedAvailability) {}
+    public function __construct(private readonly AppliedImportedCourtAvailability $importedAvailability, private readonly ManualCourtOccupancy $occupancy) {}
 
     /** @return array<string, mixed> */
     public function handle(
@@ -61,6 +62,22 @@ final class GetVenueAvailability
                 'source' => 'findsport',
                 'status' => $blocked->status,
             ];
+        }
+
+        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        for ($day = $from->setTimezone($timezone)->startOfDay(); $day->lt($to); $day = $day->addDay()) {
+            foreach ($this->occupancy->rows($court, $day->toDateString()) as $fact) {
+                if (! in_array($fact->status, ['booked', 'unknown'], true)) {
+                    continue;
+                }
+                $start = $day->addMinutes((int) $fact->start_minute);
+                $end = $day->addMinutes((int) $fact->end_minute);
+                if ($start->gte($to) || $end->lte($from)) {
+                    continue;
+                }
+                $busyRows[] = ['scope' => 'whole', 'starts_at' => $start->utc()->toIso8601String(),
+                    'ends_at' => $end->utc()->toIso8601String(), 'source' => 'manual', 'status' => $fact->status];
+            }
         }
 
         $bookingVersion = $busy->max('updated_at');

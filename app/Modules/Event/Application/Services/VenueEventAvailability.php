@@ -8,6 +8,7 @@ use App\Modules\Event\Domain\Models\VenueBooking;
 use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use App\Modules\Venue\Application\Services\EffectiveVenueHours;
 use App\Modules\Venue\Application\Services\ManualVenueHours;
+use App\Modules\Venue\Application\Services\ManualCourtOccupancy;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
@@ -21,6 +22,7 @@ final class VenueEventAvailability
         private readonly EffectiveVenueHours $hours,
         private readonly AppliedImportedCourtAvailability $importedAvailability,
         private readonly ManualVenueHours $manualHours,
+        private readonly ManualCourtOccupancy $occupancy,
     ) {}
 
     public function resolveEndsAt(
@@ -241,6 +243,7 @@ final class VenueEventAvailability
         }
 
         if ($court !== null) {
+            $this->occupancy->assertNotBlocked($court, $localStart, $localEnd, $inquiryOnly);
             if ($inquiryOnly) {
                 $this->importedAvailability->assertInquiryNotBlocked($court, $startsAt, $endsAt);
             } else {

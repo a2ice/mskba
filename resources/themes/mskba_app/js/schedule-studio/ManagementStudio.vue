@@ -5,14 +5,14 @@ import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,requestsEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
 const courtId=ref(props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
 const selection=ref(null),anchor=ref(null),scope=ref('slot'),effect=ref('week'),priceScope=ref('whole');
 const active=ref(null),timeRange={from:'00:00',to:'24:00'};
 const panel=ref(null),gridShell=ref(null);
-const draftAction=ref('price'),draftPrice=ref(''),draftAvailability=ref('closed'),priceOperation=ref('set');
+const draftAction=ref('price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
 const drawerTab=ref('parameters'),requestsLocked=ref(false);
 const blocked=computed(()=>applying.value||requestsLocked.value);
@@ -24,7 +24,7 @@ const requestInterval=computed(()=>active.value?{
 const requestKey=computed(()=>JSON.stringify(requestInterval.value));
 let drawerScroll=null;
 const target=computed(()=>props.targets.find(item=>String(item.id)===String(courtId.value)));
-const plan=computed(()=>planManagementSelection(model.value,timeRange,selection.value,scope.value,effect.value,draftAction.value,draftAvailability.value));
+const plan=computed(()=>planManagementSelection(model.value,timeRange,selection.value,scope.value,effect.value,draftAction.value,draftAction.value==='occupancy'?draftOccupancy.value:draftAvailability.value));
 const selectedStarts=computed(()=>plan.value.selected.map(slotKey));
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 const levelLabel={venue:'Площадка',court:'Зал',mixed:'Зал + ограничения площадки'};
@@ -33,6 +33,13 @@ const ruleLabel={manual_date:'Ручная цена на дату',manual_weekly
 const protectionLabel={booking:'Действующая аренда или заявка',external:'Внешние данные недоступны или защищены'};
 const externalLabel={available:'Свободно по снимку',booked:'Занято по снимку',unavailable:'Недоступно',unknown:'Неизвестно'};
 const scopeOptions=[['slot','Выбранные ячейки'],['column','Весь день'],['weekday','Такой день недели'],['workday','Будни'],['weekend','Выходные'],['week','Вся неделя']];
+const occupancyLabels={available:'Свободно',booked:'Занято',unknown:'Не определено'};
+const occupancySources={manual:'Ручной ввод',integration:'Интеграция',unknown:'Не подтверждено'};
+const actionOptions=computed(()=>[
+    ...(model.value?.permissions.prices?[['price','Стоимость']]:[]),
+    ...(model.value?.permissions.hours?[['hours','График работы']]:[]),
+    ...(model.value?.permissions.occupancy&&props.occupancyEndpoint?[['occupancy','Занятость']]:[]),
+]);
 const activeTariff=computed(()=>active.value?.tariffs?.[priceScope.value]??null);
 const formatMinor=minor=>model.value?.currency&&minor!=null?new Intl.NumberFormat('ru-RU',{style:'currency',currency:model.value.currency,maximumFractionDigits:model.value.exponent}).format(minor/10**model.value.exponent):'—';
 let controller=null;
@@ -63,7 +70,7 @@ async function load({keepNotice=false,keepSelection=false}={}){
                 active.value=result.days.get(active.value.date)?.slots.get(active.value.start)||null;
                 confirming.value=false;
             }else if(keepSelection){resetSelection();}
-            model.value=result;if(!keepSelection || (draftAction.value==='price'&&!result.permissions.prices) || (draftAction.value==='hours'&&!result.permissions.hours))draftAction.value=result.permissions.prices?'price':'hours';
+            model.value=result;if(!keepSelection||!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'hours';
         }
     }catch(e){if(!request.signal.aborted){model.value=null;resetSelection();error.value=e instanceof RangeError?'Выберите корректный период до 31 дня.':e.message;}}
     finally{if(!request.signal.aborted)loading.value=false;}
@@ -87,19 +94,19 @@ async function selectSlot(slot,{extend=false}={}){
 function setScope(value){scope.value=value;confirming.value=false;}
 async function closeSelection(){if(blocked.value)return;const saved=drawerScroll;resetSelection();await nextTick();const sc=gridShell.value?.querySelector('.schedule-studio__scroll');if(sc&&saved){sc.scrollLeft=saved.left;sc.scrollTop=saved.top;}}
 const canApply=computed(()=>plan.value.eligible.length>0 && plan.value.selected.length<=2000 &&
-    (draftAction.value==='hours' ? model.value?.permissions.hours : model.value?.permissions.prices &&
+    (draftAction.value==='occupancy'?model.value?.permissions.occupancy&&!!props.occupancyEndpoint:draftAction.value==='hours' ? model.value?.permissions.hours : model.value?.permissions.prices &&
         (priceOperation.value==='clear'||/^\d+(?:[.,]\d{1,3})?$/.test(draftPrice.value.trim()))));
 async function applyChanges(){
     if(!canApply.value||blocked.value||!confirming.value)return;
     const current=model.value, slots=plan.value.selected.map(({date,start})=>({date,start}));
     applying.value=true;error.value='';notice.value='';
     try{
-        const hours=draftAction.value==='hours';
-        const url=new URL(hours?props.hoursEndpoint:props.tariffEndpoint,location.href);if(url.origin!==location.origin)throw new Error('Некорректный адрес сохранения');
+        const hours=draftAction.value==='hours',occupancy=draftAction.value==='occupancy';
+        const url=new URL(occupancy?props.occupancyEndpoint:hours?props.hoursEndpoint:props.tariffEndpoint,location.href);if(url.origin!==location.origin)throw new Error('Некорректный адрес сохранения');
         const response=await fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
             headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':props.csrf},
             body:JSON.stringify({court_id:courtId.value||null,from:current.dates[0],to:current.dates.at(-1),version:current.version,slots,
-                ...(hours?{operation:draftAvailability.value}:{scope:priceScope.value,operation:priceOperation.value,amount:priceOperation.value==='clear'?null:draftPrice.value.trim()})})});
+                ...(occupancy?{operation:draftOccupancy.value}:hours?{operation:draftAvailability.value}:{scope:priceScope.value,operation:priceOperation.value,amount:priceOperation.value==='clear'?null:draftPrice.value.trim()})})});
         const data=await response.json();
         if(!response.ok)throw new Error(Object.values(data.errors||{}).flat()[0]||data.message||'Не удалось сохранить параметры');
         notice.value='Сохранено: '+data.changed+' · защищённых пропущено: '+data.skipped;
@@ -128,7 +135,7 @@ onBeforeUnmount(()=>controller?.abort());
                 <span>Шаг: {{ model.step }} мин</span><span>{{ model.timezone }}</span>
                 <span v-if="model.minimum">Минимум {{ model.minimum }} мин</span>
                 <span v-if="model.maximum">Максимум {{ model.maximum }} мин</span>
-                <label v-if="model.permissions.prices&&model.permissions.hours">Параметр<select v-model="draftAction" :disabled="blocked" @change="confirming=false"><option value="price">Стоимость</option><option value="hours">График работы</option></select></label>
+                <label v-if="actionOptions.length>1">Параметр<select v-model="draftAction" :disabled="blocked" @change="confirming=false"><option v-for="[key,label] in actionOptions" :key="key" :value="key">{{ label }}</option></select></label>
                 <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="confirming=false"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
             </div>
             <p class="muted" v-if="!courtId">Уровень площадки: общие правила, а не доступность каждого зала. Заявки любого зала защищены.</p>
@@ -148,6 +155,9 @@ onBeforeUnmount(()=>controller?.abort());
                     <dl>
                         <dt>График работы</dt><dd>{{ active.hoursOpen===null?'Не задан':active.hoursOpen?'Открыт':'Закрыт' }} · {{ levelLabel[active.hoursLevel]||'—' }}</dd>
                         <dt>Источник графика</dt><dd>{{ sourceLabel[active.hoursSource] }}</dd>
+                        <template v-if="courtId"><dt>Фактическая занятость</dt><dd>{{ occupancyLabels[active.occupancyStatus]||(active.occupancySource==='integration'?(externalLabel[active.externalStatus]||'Не определено'):'Нет ручного подтверждения') }}</dd>
+                        <dt>Канал данных</dt><dd>{{ occupancySources[active.occupancySource] }}</dd>
+                        <template v-if="active.occupancyObservedAt"><dt>Определено</dt><dd>{{ new Date(active.occupancyObservedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}</dd></template></template>
                         <template v-if="active.hoursOverride"><dt>Ручное исключение на дату</dt><dd>{{ {open:'Открыт',closed:'Закрыт',mixed:'Частично'}[active.hoursOverride] }}</dd></template>
                         <template v-if="!active.hoursEditable&&model.permissions.hours"><dt>График защищён</dt><dd>Настройте исходный график или выберите зал.</dd></template>
                         <template v-if="activeTariff">
@@ -172,6 +182,10 @@ onBeforeUnmount(()=>controller?.abort());
                             <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="blocked" @change="confirming=false"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>
                             <label v-if="priceOperation==='set'" class="management-studio__field">Новая цена за шаг<input v-model="draftPrice" :disabled="blocked" @input="confirming=false" inputmode="decimal" placeholder="Например, 3500"></label>
                             <p class="muted">Только выбранный тариф и даты. Недельные правила, другой тариф и импорт не изменяются.</p>
+                        </template>
+                        <template v-else-if="draftAction==='occupancy'">
+                            <label class="management-studio__field">Фактическая занятость<select v-model="draftOccupancy" :disabled="blocked" @change="confirming=false"><option value="available">Свободно</option><option value="booked">Занято</option><option value="unknown">Не определено</option><option value="clear">Сбросить ручное определение</option></select></label>
+                            <p class="muted">Ручное подтверждение для выбранного зала. Не меняет график, цену и существующие аренды. Не определено — только уточнение. Сброс возвращает прежнее правило.</p>
                         </template>
                         <template v-else>
                             <label class="management-studio__field">График<select v-model="draftAvailability" :disabled="blocked" @change="confirming=false"><option value="closed">Закрыть</option><option value="open">Открыть</option><option value="clear">Сбросить ручное исключение</option></select></label>

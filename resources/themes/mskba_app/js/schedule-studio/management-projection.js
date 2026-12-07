@@ -13,7 +13,7 @@ export function projectManagement(payload, expected) {
         !/^[a-f0-9]{64}$/.test(payload.version??'')) throw new Error('Некорректный ответ расписания');
     const dates=scheduleDates(expected,31), rows=scheduleRows(payload.step);
     const days=new Map();
-    const permissions={hours:payload.permissions?.hours===true,prices:payload.permissions?.prices===true};
+    const permissions={hours:payload.permissions?.hours===true,prices:payload.permissions?.prices===true,occupancy:payload.permissions?.occupancy===true};
     const exponent=payload.currency_exponent;
     const currency=permissions.prices && /^[A-Z]{3}$/.test(payload.currency??'') &&
         Number.isInteger(exponent) && exponent>=0 && exponent<=3 ? payload.currency : null;
@@ -42,6 +42,11 @@ export function projectManagement(payload, expected) {
                 hoursEditable:raw.hours_editable===true,
                 hoursOpenAllowed:raw.hours_open_allowed===true,
                 externalStatus:statuses.has(raw.external_status)?raw.external_status:null,
+                occupancyStatus:['available','booked','unknown'].includes(raw.occupancy_status)?raw.occupancy_status:null,
+                occupancySource:['manual','integration'].includes(raw.occupancy_source)?raw.occupancy_source:'unknown',
+                occupancyObservedAt:typeof raw.occupancy_observed_at==='string'&&Number.isFinite(Date.parse(raw.occupancy_observed_at))?raw.occupancy_observed_at:null,
+                occupancyEditable:raw.occupancy_editable===true,
+                occupancyFreeAllowed:raw.occupancy_free_allowed===true,
                 protected:raw.protected!==false,
                 protection:raw.protection==='booking'?'booking':raw.protection==='external'?'external':null,
             });
@@ -62,6 +67,6 @@ export function planManagementSelection(model,timeRange,selection,scope,effect,a
     if(!model||!selection)return {selected:[],eligible:[],protected:[]};
     const selected=selectionSlots(model.dates,scheduleRows(model.step,timeRange),selection,scope,effect)
         .map(row=>model.days.get(row.date)?.slots.get(row.start)).filter(Boolean);
-    const eligible=slot=>!slot.protected && (action!=='hours'||(slot.hoursEditable&&(operation!=='open'||slot.hoursOpenAllowed)));
+    const eligible=slot=>action==='occupancy'?model.permissions.occupancy&&slot.occupancyEditable&&(operation!=='available'||slot.occupancyFreeAllowed):!slot.protected && (action!=='hours'||(slot.hoursEditable&&(operation!=='open'||slot.hoursOpenAllowed)));
     return {selected,eligible:selected.filter(eligible),protected:selected.filter(slot=>!eligible(slot))};
 }

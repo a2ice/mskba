@@ -30,6 +30,7 @@ final readonly class ManagementScheduleProjection
         private AppliedImportedCourtAvailability $imports,
         private MinorAmountParser $amounts,
         private ManualVenueHours $manual,
+        private ManualCourtOccupancy $occupancy,
     ) {}
 
     public function read(Venue $venue, ?VenueCourt $court, string $from, string $to, bool $canEditHours, bool $canEditPrices): array
@@ -71,6 +72,9 @@ final readonly class ManagementScheduleProjection
             ->where('venue_id', $venue->id)->exists();
         $import = $court === null ? null : $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        // Do not contradict imported occupancy, even while integration is disabled.
+        $occupancyEditable = $court !== null && $canEditHours && ! VenueCourtExternalScheduleImport::query()
+            ->where('venue_court_id', $court->id)->exists();
         $stale = $snapshot !== null && ($snapshot->isStale()
             || (config('venue_integrations.public_schedule_refresh_enabled', false)
                 && $snapshot->observed_at->addSeconds(FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS)->lessThan(now())));
@@ -93,6 +97,7 @@ final readonly class ManagementScheduleProjection
             $baseOpenings = $this->hours->intervals($venue, $court, $date, true, false);
             $parentOpenings = $court === null ? null : $this->hours->intervals($venue, null, $date);
             $ownManual = $this->manual->rows($venue, $court, $dateKey);
+            $occupancyRows = $court === null ? collect() : $this->occupancy->rows($court, $dateKey);
             $parentManual = $court === null ? collect() : $this->manual->rows($venue, null, $dateKey);
 
             $parentException = $venue->schedule?->exceptions->contains(fn ($row) => $row->date->toDateString() === $dateKey) ?? false;
@@ -121,13 +126,15 @@ final readonly class ManagementScheduleProjection
                     substr((string) $row->starts_at, 0, 5) <= $startClock
                     && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
                 $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $stale);
+                $fact = $this->occupancy->project($occupancyRows, $minute, $minute + $step);
                 $status = match (true) {
-                    $occupied || $externalState === 'booked' => 'booked',
+                    $occupied || $externalState === 'booked' || $fact['status'] === 'booked' => 'booked',
                     $requested => 'requestable',
                     ! $operational => 'unavailable',
                     $snapshot !== null && $externalState === 'unknown' => 'unknown',
                     $externalState === 'unavailable' || $hoursOpen === false => 'unavailable',
-                    $hoursOpen === null => 'unknown',
+                    $fact['status'] === 'unknown' => 'unknown',
+                    $hoursOpen === null && $fact['status'] !== 'available' => 'unknown',
                     $court !== null && (bool) ($venue->occupancy_requires_confirmation ?? false) => 'requestable',
                     default => 'available',
                 };
@@ -160,6 +167,13 @@ final readonly class ManagementScheduleProjection
                     'hours_rules' => $ownRules,
                     'parent_hours_rules' => $parentRules,
                     'external_status' => $externalState,
+                    'occupancy_status' => $fact['status'],
+                    'occupancy_source' => $fact['facts'] !== [] ? 'manual' : ($snapshot !== null ? 'integration' : 'unknown'),
+                    'occupancy_observed_at' => $fact['observed_at'] ?? $snapshot?->observed_at?->toIso8601String(),
+                    'occupancy_facts' => $fact['facts'],
+                    'occupancy_editable' => $occupancyEditable && $overlaps->isEmpty(),
+                    'occupancy_free_allowed' => $operational && $hoursOpen !== false,
+
                     'protected' => $overlaps->isNotEmpty() || ($snapshot !== null && $externalState !== 'available'),
                     'protection' => $overlaps->isNotEmpty() ? 'booking' : ($snapshot !== null && $externalState !== 'available' ? 'external' : null),
                     'tariffs' => $tariffs,
@@ -174,7 +188,7 @@ final readonly class ManagementScheduleProjection
             'currency_exponent' => $canEditPrices && $policy ? $this->amounts->exponent($policy->currency) : null,
             'minimum_minutes' => $effective['minimum_duration_minutes'] ?? $policy?->minimum_duration_minutes,
             'maximum_minutes' => $effective['maximum_duration_minutes'] ?? $policy?->maximum_duration_minutes,
-            'permissions' => ['hours' => $canEditHours, 'prices' => $canEditPrices && $policy !== null],
+            'permissions' => ['hours' => $canEditHours, 'prices' => $canEditPrices && $policy !== null, 'occupancy' => $occupancyEditable],
             'shared_hours_protected' => $sharedHoursProtected,
             'integration' => $snapshot === null ? null : [
                 'provider' => $snapshot->provider, 'first_date' => $import->first_date->toDateString(),

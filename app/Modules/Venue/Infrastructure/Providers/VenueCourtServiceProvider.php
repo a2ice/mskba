@@ -30,6 +30,8 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.tariffs');
                 Route::post('/account/venues/{venue}/schedule-studio/hours', [ManagementScheduleController::class, 'applyHours'])
                     ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.hours');
+                Route::post('/account/venues/{venue}/schedule-studio/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])
+                    ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.occupancy');
                 Route::get('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'edit'])
                     ->whereNumber('venue')->name('account.venues.tariff-grid.edit');
                 Route::post('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'store'])
