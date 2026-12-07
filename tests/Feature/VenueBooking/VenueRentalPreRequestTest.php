@@ -117,6 +117,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
         $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Уточнение аренды']);
         $pre = VenueRentalPreRequest::query()->sole();
+        $this->confirmFreeForOffer($pre, $representative);
         try {
             app(VenueRentalPreRequests::class)->offer($pre, $representative);
             $this->fail('A request must not weaken the ordinary quote price check.');
@@ -201,6 +202,9 @@ final class VenueRentalPreRequestTest extends TestCase
         [, $representative, $venue] = $this->venue();
         [$customer, $actor] = $this->person();
         $venue->update(['occupancy_requires_confirmation' => true]);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write(
+            $venue->primaryCourt()->firstOrFail(),
+            [['date' => '2026-11-18', 'start' => 1080, 'end' => 1140]], 'available', $representative->user->id);
         $quote = app(\App\Modules\VenueBooking\Application\UseCases\QuoteVenueBookingHandler::class)->handle(
             $venue->refresh(), CarbonImmutable::parse('2026-11-18 18:00', 'Europe/Moscow'), 60,
             VenueBookingScopeEnum::WHOLE, $customer, $venue->primaryCourt()->firstOrFail(),
@@ -217,6 +221,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
         $this->assertDatabaseCount('events', 0);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $booking = $service->offer($pre, $representative);
         $this->assertNull($booking->hold_expires_at);
         $this->assertSame(VenueBookingStatusEnum::REQUESTED, $booking->status);
@@ -234,6 +239,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $attention = app(NeedsAttentionProvider::class);
         $this->assertSame(0, $attention->getData($customer, [])->total);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $booking = $service->offer($pre, $representative);
         $this->assertSame($booking->id, $service->offer($pre, $representative)->id);
         $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
@@ -286,6 +292,7 @@ final class VenueRentalPreRequestTest extends TestCase
         [, $actor] = $this->person();
         $pre = $this->pre($venue, $actor);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $first = $service->offer($pre, $representative);
         $service->respond($pre, $actor, $first->id, false);
         $this->assertSame(VenueBookingStatusEnum::CANCELLED, $first->refresh()->status);
@@ -312,6 +319,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $policy = $this->policyData(true);
         $publisher->handle($venue, $owner, $policy);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $booking = $service->offer($pre, $representative);
         $this->assertSame($customer->id, $booking->quote->quoted_for_user_id);
         $snapshot = $booking->quote_snapshot;
@@ -338,6 +346,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->grant($agent, $venue, [VenuePermissionEnum::PROPOSE_EVENT_BOOKING]);
         $pre = $this->pre($venue, $customer);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $booking = $service->offer($pre, $representative);
         $this->assertHttpFailure(403, fn () => $service->respond($pre, $outsider, $booking->id, true));
         $this->assertHttpFailure(404, fn () => $service->respond($pre, $customer, $booking->id + 1000, true));
@@ -374,6 +383,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertHttpFailure(403, fn () => $service->offer($pre, $writerActor));
         $message = $service->send($pre, $writerActor, (string) Str::uuid(), 'Ответ площадки');
         $this->assertNotNull($message->id);
+        $this->confirmFreeForOffer($pre, $agentActor);
         $booking = $service->offer($pre, $agentActor);
         $this->assertSame($agentActor->id, $booking->created_by_representative_id);
         $superadmin = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN]);
@@ -557,6 +567,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertArrayNotHasKey('requester_user_id', $data->items[0]);
         $this->assertArrayNotHasKey('quote_snapshot', $data->items[0]);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $offer = $service->offer($pre, $representative);
         $this->assertSame(1, $provider->getData($agent, [])->total);
         $service->respond($pre, $actor, $offer->id, true);
@@ -578,6 +589,7 @@ final class VenueRentalPreRequestTest extends TestCase
         [, $actor] = $this->person();
         $pre = $this->pre($venue, $actor);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($pre, $representative);
         $booking = $service->offer($pre, $representative);
         Carbon::setTestNow($booking->proposal_expires_at);
         $this->assertHttpFailure(409, fn () => $service->respond($pre, $actor, $booking->id, true));
@@ -599,6 +611,7 @@ final class VenueRentalPreRequestTest extends TestCase
         $first = $this->pre($venue, $firstActor);
         $second = $this->pre($venue, $secondActor);
         $service = app(VenueRentalPreRequests::class);
+        $this->confirmFreeForOffer($first, $representative);
         $one = $service->offer($first, $representative);
         $two = $service->offer($second, $representative);
         $service->respond($first, $firstActor, $one->id, true);
@@ -876,6 +889,18 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_rental_pre_requests', 2);
     }
 
+    /** Test fixture represents an explicit manager observation, not an open-hours assumption. */
+    private function confirmFreeForOffer(VenueRentalPreRequest $pre, Actor $representative): void
+    {
+        $timezone = $pre->venue->schedule()->value('timezone') ?: config('app.timezone');
+        $start = $pre->starts_at->setTimezone($timezone);
+        $end = $pre->ends_at->setTimezone($timezone);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($pre->court,
+            [['date' => $start->toDateString(), 'start' => $start->hour * 60 + $start->minute,
+                'end' => $end->isSameDay($start) ? $end->hour * 60 + $end->minute : 1440]],
+            'available', $representative->user->id);
+    }
+
     private function pre(Venue $venue, Actor $actor, ?string $key = null): VenueRentalPreRequest
     {
         return app(VenueRentalPreRequests::class)->create($actor, $venue, $venue->primaryCourt()->firstOrFail(),
@@ -892,8 +917,6 @@ final class VenueRentalPreRequestTest extends TestCase
     {
         [$owner, $actor] = $this->person();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED, 'operational_status' => VenueOperationalStatusEnum::ACTIVE]);
-        // Existing inquiry/offer fixtures exercise a pre-migration calendar.
-        $venue->primaryCourt()->firstOrFail()->forceFill(['occupancy_evidence_required' => false])->save();
         $venue->characteristics()->create(['hoops_count' => 2]);
         $venue->primaryCourt()->firstOrFail()->update(['hoops_count' => 2, 'supports_halves' => true, 'allows_whole' => true, 'allows_halves' => true]);
         $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
