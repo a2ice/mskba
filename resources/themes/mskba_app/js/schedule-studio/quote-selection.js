@@ -1,5 +1,3 @@
-import {clockMinutes} from './calendar.js';
-
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 const confirmed=slot=>slot?.status==='available'&&slot.selectable===true&&slot.stale===false;
 export const quoteSlotAllowed=slot=>confirmed(slot)||!!slot&&['available','requestable','unknown'].includes(slot.status)&&slot.inquiryAllowed===true;
@@ -21,11 +19,11 @@ export function toggleQuoteSlot(day, selected, minute) {
 export function quoteSelection(day, selected) {
     if(!day?.bookingEnabled||!Number.isInteger(day.step)||day.step<1||!Number.isInteger(day.minimum)||!Number.isInteger(day.maximum)||day.minimum<1||day.maximum<day.minimum||!selected.length)return null;
     const starts=[...selected].sort((a,b)=>a-b);
+    if(starts.some(start=>!Number.isInteger(start)||start<0||start+day.step>1440))return null;
     if(starts.length*day.step<day.minimum||starts.length*day.step>day.maximum)return null;
     const slots=starts.map(start=>day.slots.get(start));
     if(slots.some((slot,i)=>!quoteSlotAllowed(slot)||slot.date!==day.date||slot.start!==starts[i]||slot.end-slot.start!==day.step||(i>0&&slots[i-1].end!==slot.start)))return null;
     const inquiry=slots.some(slot=>!confirmed(slot));
     const start=clock(starts[0]);
-    if(clockMinutes(start)>=1440)return null;
     return {courtId:String(day.courtId),date:day.date,startsAt:day.date+'T'+start,duration:starts.length*day.step,inquiry};
 }
