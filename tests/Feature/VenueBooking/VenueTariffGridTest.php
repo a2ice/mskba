@@ -923,6 +923,14 @@ final class VenueTariffGridTest extends TestCase
         $this->actingAs($owner)->getJson($account)->assertOk()->assertJsonPath('days.0.slots.20.tariffs.whole.minor', 180000);
         $this->actingAs($staff);
         $fresh = $this->getJson($read)->assertOk()->json();
+        $this->postJson($hours, [...$command, 'version' => $fresh['version'], 'operation' => 'closed',
+            'slots' => [['date' => $date, 'start' => 630]]])->assertOk()->assertJsonPath('changed', 1);
+        $fresh = $this->getJson($read)->assertOk()->assertJsonPath('days.0.slots.21.hours_open', false)->json();
+        $foreign = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED])->primaryCourt()->firstOrFail();
+        $this->getJson(route('backoffice.venues.schedule-studio.read', [...$range, 'court_id' => $foreign->id]))->assertNotFound();
+        $this->postJson($occupancy, [...$command, 'court_id' => $foreign->id, 'version' => $fresh['version'],
+            'operation' => 'available'])->assertNotFound();
+        $this->assertDatabaseHas('audit_logs', ['event' => 'schedule_studio_hours_changed', 'auditable_id' => $court->id]);
         $staff->operationalPermissions()->where('permission',
             \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE->value)
             ->update(['is_allowed' => false]);
