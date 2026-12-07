@@ -939,6 +939,42 @@ final class VenueTariffGridTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_schedule_context_link_preserves_interval_and_requires_editor_access(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(ThemeResolver::class);
+        [$owner, $venue] = $this->ownedVenue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
+        $record = new \App\Modules\VenueBooking\Domain\Models\VenueBooking;
+        $record->forceFill(['venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'starts_at' => CarbonImmutable::parse('2026-12-14 21:00:00', 'UTC'),
+            'ends_at' => CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC')]);
+        $record->setRelation('venue', $venue);
+        $record->setRelation('court', $court);
+        $links = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class);
+        $this->actingAs($owner);
+        $url = $links->forRecord($owner, $record);
+        $this->assertNotNull($url);
+        parse_str(parse_url($url, PHP_URL_QUERY), $params);
+        $this->assertSame('schedule', $params['tab']);
+        $this->assertSame((string) $court->id, $params['court']);
+        $this->assertSame('2026-12-15', $params['focus_date']);
+        $this->assertSame('0', $params['focus_start']);
+        $this->assertSame('60', $params['focus_end']);
+        $this->assertSame('schedule-studio', parse_url($url, PHP_URL_FRAGMENT));
+        $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->assertNull($links->forRecord($outsider, $record));
+        $this->assertNull($links->forRecord($owner, $record, backoffice: true));
+        $record->ends_at = CarbonImmutable::parse('2026-12-15 22:00:00', 'UTC');
+        $this->assertNull($links->forRecord($owner, $record));
+        $record->ends_at = CarbonImmutable::parse('2026-12-14 22:00:00', 'UTC');
+        $foreign = Venue::factory()->create()->primaryCourt()->firstOrFail();
+        $record->venue_court_id = $foreign->id;
+        $record->setRelation('court', $foreign);
+        $this->assertNull($links->forRecord($owner, $record));
+    }
+
     private function ownedVenue(): array
     {
         $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
