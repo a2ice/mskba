@@ -15,7 +15,13 @@
         <label class="field-group form-label d-block">Комментарий<textarea class="form-control" name="comment" rows="3" maxlength="2000">{{ old('comment') }}</textarea></label>
         <fieldset>
             <legend>Альтернативы при занятости или неопределённости</legend>
-            <p>До трёх вариантов того же зала и той же длительности. Время в часовом поясе {{ $timezone }}. Оставьте пустыми, если вариантов нет.</p>
+            <p>До трёх вариантов той же длительности, в этом или другом зале площадки. Время в часовом поясе {{ $timezone }}. Оставьте пустыми, если вариантов нет.</p>
+            @php($alternativeCourts = $pre->venue->courts()->published()->get()->filter(function ($target) use ($pre) {
+                $candidate = clone $pre;
+                $candidate->forceFill(['venue_court_id' => $target->id])->setRelation('court', $target);
+                $access = app(\App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests::class);
+                return $access->can(auth()->user(), $candidate, 'offer') && $access->can(auth()->user(), $candidate, 'write');
+            }))
             @for($i = 0; $i < 3; $i++)
                 <label class="field-group form-label d-block">Начало варианта {{ $i + 1 }}
                     <input class="form-control" type="datetime-local" name="alternatives[]" value="{{ old('alternatives.'.$i) }}">
