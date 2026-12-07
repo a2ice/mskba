@@ -45,6 +45,19 @@ final class ManagementScheduleController extends Controller
         $data['integration_preview_allowed'] = ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null && $data['integration'] !== null
             && config('venue_integrations.findsport_preview_enabled', false)
             && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
+        $counts = $actor === null ? null : app(\App\Modules\VenueBooking\Application\Queries\GetScheduleStudioRequests::class)
+            ->inquiryCounts($venue, $court, $actor, $data);
+        // Keep private viewer-specific counts outside the shared version hash.
+        $data['inquiry_counts_available'] = $counts !== null;
+        if ($counts !== null) {
+            foreach ($data['days'] as &$day) {
+                foreach ($day['slots'] as &$slot) {
+                    $slot['inquiry_count'] = $counts[$day['date']][$slot['start']] ?? 0;
+                }
+                unset($slot);
+            }
+            unset($day);
+        }
         return response()->json($data)
             ->header('Cache-Control', 'private, no-store');
     }
