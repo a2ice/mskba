@@ -388,6 +388,7 @@ final readonly class PublicVenueDaySchedule
                     'organizer_name' => null,
                     'organizer_user_id' => null,
                     'participation' => null,
+                    'discussion' => null,
                 ];
                 if ($isPublicEvent) {
                     $organizer = $event->organizerActor?->user;
@@ -429,8 +430,14 @@ final readonly class PublicVenueDaySchedule
                             ? route('events.join', $event->routeIdentifier())
                             : route('events.participation', $event->routeIdentifier()))
                         : null;
+                    $wall = app(\App\Modules\Social\Application\Services\SocialWallService::class);
+                    $discussion = $isOpen && ($event->discussion_enabled ?? true) && $wall->canViewEvent($event, $viewer)
+                        ? ['url' => route('events.show', $event->routeIdentifier()).'#event-discussion',
+                            'can_post' => $wall->canCommentOnEvent($event, $viewer)]
+                        : null;
                     $details = [
                         ...$details,
+                        'discussion' => $discussion,
                         'description' => Str::limit(trim(strip_tags((string) $event->description)), 500),
                         'url' => route('events.show', $event->routeIdentifier()),
                         'confirmed_count' => $counts['confirmed'],
