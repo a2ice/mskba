@@ -67,7 +67,7 @@ final class GetVenueAvailability
         }
 
         $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
-        $policy = $court->occupancy_evidence_required
+        $policy = $court->requiresOccupancyEvidence()
             ? VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first() : null;
         $evidence = app(RentalOccupancyEvidence::class);
         $evidenceRequired = $evidence->required($court, $policy, $applied !== null);
