@@ -81,7 +81,6 @@ import './quick-event-venue-selector.js';
 import './event-draft-editor.js';
 import './venue-favorite-main.js';
 import './venue-rental-review.js';
-if(document.querySelector('[data-rental-reschedule]'))void import('./rental-reschedule.js');
 import './venue-editor.js';
 if(document.querySelector('[data-management-schedule-studio]'))void import('./schedule-studio/management-mount.js');
 import './group-offer-copy.js';
