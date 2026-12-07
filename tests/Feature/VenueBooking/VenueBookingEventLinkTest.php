@@ -433,6 +433,48 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertNull($event->fresh()->booking_id);
     }
 
+    public function test_external_renter_can_link_own_exact_event_without_creating_commercial_request(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        [$other, $otherActor] = $this->userAndActor();
+        $venue = $this->venue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $start = CarbonImmutable::now()->addDay();
+        $booking = VenueBooking::query()->create([
+            'flow' => 'external', 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $otherActor->id, 'status' => VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE, 'starts_at' => $start, 'ends_at' => $start->addHour(),
+            'payment_state' => VenueBookingPaymentState::NOT_REQUIRED, 'optimistic_version' => 1,
+        ]);
+        \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->create([
+            'venue_booking_id' => $booking->id, 'record_key' => (string) Str::uuid(),
+            'creation_hash' => str_repeat('a', 64), 'renter_kind' => 'user', 'renter_user_id' => $user->id,
+            'internal_note' => 'Private operator note', 'agreed_amount_minor' => 700000, 'currency' => 'RUB',
+        ]);
+        $event = $this->preparation($actor, 'External rental event');
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+            'venue_court_id' => $court->id, 'starts_at' => $start->addHour(), 'ends_at' => $start->addHours(2),
+            'planned_booking_scope' => VenueBookingScopeEnum::WHOLE])->save();
+        $url = route('events.booking.attach', $event->routeIdentifier());
+        $this->actingAs($user)->postJson($url, ['booking_id' => $booking->id, 'adopt_schedule' => true])->assertNotFound();
+        $event->forceFill(['starts_at' => $start, 'ends_at' => $start->addHour()])->save();
+        $this->actingAs($other)->postJson($url, ['booking_id' => $booking->id])->assertNotFound();
+        $this->actingAs($user)->postJson($url, ['booking_id' => $booking->id])->assertOk();
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+        $this->assertSame($event->id, $booking->fresh()->event_id);
+        $this->assertSame(2, $booking->fresh()->optimistic_version);
+        $this->assertTrue($event->fresh()->booking_snapshot['external_record']);
+        $this->assertNull($event->fresh()->booking_snapshot['pricing']);
+        $this->assertNull($booking->fresh()->public_id);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->postJson($url, ['booking_id' => $booking->id])->assertOk();
+        $this->assertSame(2, $booking->fresh()->optimistic_version);
+        app(CancelEventHandler::class)->handle($event->routeIdentifier(), $actor, 'Мероприятие отменено организатором.');
+        $this->assertSame(EventStatusEnum::CANCELLED, $event->fresh()->status);
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+    }
+
     private function preparation(Actor $actor, string $title): \App\Modules\Event\Domain\Models\Event
     {
         return app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
