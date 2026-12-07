@@ -43,10 +43,17 @@ final readonly class VenueRentalInformation
         $this->requests->assertCan($actor, $reference, 'write');
         abort_if($actor->user?->canonical()->id === $reference->requester_user_id, 403);
         $comment = trim((string) $comment);
-        $starts = array_map(fn ($value) => CarbonImmutable::parse($value,
-            $reference->venue->schedule()->value('timezone') ?: config('app.timezone'))->utc()->toIso8601String(), $alternatives);
-        abort_unless(count(array_unique($starts)) === count($starts), 422, 'Альтернативы повторяются.');
-        $hash = hash('sha256', json_encode([$outcome, $comment, $starts], JSON_THROW_ON_ERROR));
+        $timezone = $reference->venue->schedule()->value('timezone') ?: config('app.timezone');
+        $starts = array_map(function ($value) use ($reference, $timezone): array {
+            $courtId = is_array($value) ? (int) ($value['court_id'] ?? $reference->venue_court_id) : (int) $reference->venue_court_id;
+            $date = is_array($value) ? $value['starts_at'] : $value;
+            return ['court_id' => $courtId, 'starts_at' => CarbonImmutable::parse($date, $timezone)->utc()->toIso8601String()];
+        }, $alternatives);
+        $keys = array_map(fn ($row) => $row['court_id'].'|'.$row['starts_at'], $starts);
+        abort_unless(count(array_unique($keys)) === count($keys), 422, 'Альтернативы повторяются.');
+        // Keep the existing idempotency hash for historical same-court replies.
+        $hashRows = array_map(fn ($row) => $row['court_id'] === (int) $reference->venue_court_id ? $row['starts_at'] : $row, $starts);
+        $hash = hash('sha256', json_encode([$outcome, $comment, $hashRows], JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($reference, $actor, $key, $outcome, $comment, $starts, $hash) {
             $venue = Venue::query()->lockForUpdate()->findOrFail($reference->venue_id);
@@ -74,10 +81,17 @@ final readonly class VenueRentalInformation
             }
             $options = [];
             foreach ($starts as $start) {
-                $date = CarbonImmutable::parse($start);
-                abort_if($date->lt($pre->ends_at) && $date->addMinutes($duration)->gt($pre->starts_at), 422,
+                $target = (int) $court->id === $start['court_id'] ? $court
+                    : $venue->courts()->published()->whereKey($start['court_id'])->lockForUpdate()->firstOrFail();
+                $targetPre = clone $pre;
+                $targetPre->forceFill(['venue_court_id' => $target->id])->setRelation('court', $target);
+                $this->requests->assertCan($actor, $targetPre, 'offer');
+                $this->requests->assertCan($actor, $targetPre, 'write');
+                $date = CarbonImmutable::parse($start['starts_at']);
+                abort_if((int) $target->id === (int) $court->id
+                    && $date->lt($pre->ends_at) && $date->addMinutes($duration)->gt($pre->starts_at), 422,
                     'Альтернатива пересекается с исходным временем.');
-                $options[] = $this->available($pre, $date, $duration, $timezone);
+                $options[] = $this->available($targetPre, $date, $duration, $timezone);
             }
             $information = [
                 'version' => 1, 'request_hash' => $hash, 'outcome' => $outcome,
@@ -113,11 +127,14 @@ final readonly class VenueRentalInformation
             $timezone = $info['timezone'];
             $start = CarbonImmutable::parse($row['starts_at'])->setTimezone($timezone);
             $end = CarbonImmutable::parse($row['ends_at'])->setTimezone($timezone);
+            $ask = $choice === 'original' && $info['outcome'] === 'unknown';
             return ['interval' => $start->format('d.m.Y H:i').' — '.$end->format('d.m.Y H:i'),
+                'court_name' => $row['court_name'] ?? $info['court_name'],
                 'price' => $row['amount_minor'] === null ? null : app(MinorAmountParser::class)->format($row['amount_minor'], $row['currency']).' '.$row['currency'],
-                'action_url' => $canAct && $row['amount_minor'] !== null && $start->isFuture()
-                    ? route('account.venue-pre-requests.information.review', [$pre, $message, $choice], false) : null,
-                'action_label' => $pre->venue->occupancy_requires_confirmation ? 'Согласовать аренду' : 'Арендовать'];
+                'action_url' => $canAct && $start->isFuture()
+                    ? ($ask ? route('account.venue-pre-requests.show', $pre, false).'#pre-request-compose'
+                        : ($row['amount_minor'] !== null ? route('account.venue-pre-requests.information.review', [$pre, $message, $choice], false) : null)) : null,
+                'action_label' => $ask ? 'Задать вопрос' : ($pre->venue->occupancy_requires_confirmation ? 'Согласовать аренду' : 'Арендовать')];
         };
         $alternatives = [];
         foreach ($info['alternatives'] as $index => $row) {
@@ -141,16 +158,20 @@ final readonly class VenueRentalInformation
         $row = $choice === 'original' ? ($info['outcome'] === 'available' ? $info['original'] : null)
             : (preg_match('/^[0-2]$/D', $choice) ? ($info['alternatives'][(int) $choice] ?? null) : null);
         abort_unless($row !== null && $row['amount_minor'] !== null, 404);
-        $fresh = $this->available($pre, CarbonImmutable::parse($row['starts_at']), $row['duration_minutes'],
+        $target = $pre->venue->courts()->published()->findOrFail((int) ($row['court_id'] ?? $pre->venue_court_id));
+        $targetPre = clone $pre;
+        $targetPre->forceFill(['venue_court_id' => $target->id])->setRelation('court', $target);
+        $fresh = $this->available($targetPre, CarbonImmutable::parse($row['starts_at']), $row['duration_minutes'],
             $pre->venue->schedule()->value('timezone') ?: config('app.timezone'));
-        return ['historical' => $row, 'current' => $fresh, 'submitted' => ['venue_court_id' => $pre->venue_court_id,
+        return ['historical' => $row, 'current' => $fresh, 'submitted' => ['venue_court_id' => $target->id,
             'starts_at' => $fresh['starts_at'], 'duration_minutes' => $row['duration_minutes'], 'scope' => $pre->scope->value]];
     }
 
     private function interval(VenueRentalPreRequest $pre, CarbonImmutable $start, int $duration, string $timezone): array
     {
         return ['starts_at' => $start->utc()->toIso8601String(), 'ends_at' => $start->addMinutes($duration)->utc()->toIso8601String(),
-            'duration_minutes' => $duration, 'amount_minor' => null, 'currency' => null];
+            'duration_minutes' => $duration, 'amount_minor' => null, 'currency' => null,
+            'court_id' => $pre->venue_court_id, 'court_name' => $pre->court->publicName()];
     }
 
     private function available(VenueRentalPreRequest $pre, CarbonImmutable $start, int $duration, string $timezone): array
