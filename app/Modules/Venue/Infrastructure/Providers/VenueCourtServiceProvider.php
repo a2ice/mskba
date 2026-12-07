@@ -32,6 +32,10 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.hours');
                 Route::post('/account/venues/{venue}/schedule-studio/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])
                     ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.occupancy');
+                Route::get('/account/venues/{venue}/schedule-studio/occupancy-audit', [ManagementScheduleController::class, 'auditLegacyOccupancy'])
+                    ->middleware('throttle:10,1')->whereNumber('venue')->name('account.venues.schedule-studio.occupancy-audit');
+                Route::post('/account/venues/{venue}/schedule-studio/occupancy-activate', [ManagementScheduleController::class, 'activateOccupancyEvidence'])
+                    ->middleware('throttle:5,1')->whereNumber('venue')->name('account.venues.schedule-studio.occupancy-activate');
                 Route::post('/account/venues/{venue}/schedule-studio/integration-preview', [ManagementScheduleController::class, 'previewIntegration'])
                     ->middleware('throttle:10,1')->whereNumber('venue')->name('account.venues.schedule-studio.integration-preview');
                 Route::post('/account/venues/{venue}/schedule-studio/integration-apply', [ManagementScheduleController::class, 'applyIntegration'])
