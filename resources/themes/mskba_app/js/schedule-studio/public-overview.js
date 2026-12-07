@@ -1,7 +1,7 @@
 import { createApp, h, shallowReactive } from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import { loadPublicDays } from './public-projection.js';
-import { scheduleDates } from './calendar.js';
+import { scheduleDates,calendarWindow } from './calendar.js';
 
 const clock = minute => String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 const mounts = new Map();
@@ -14,8 +14,12 @@ function bindOverview(root) {
     const dialog = document.querySelector('[data-venue-day-dialog]:not([data-event-rental-price-preview])');
     if (!button || !host || !fallback || !dialog) return;
     const range = {from:root.dataset.from,to:root.dataset.to};
-    try { scheduleDates(range,9); } catch { return; }
-    const state = shallowReactive({days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'}});
+    const dateField=root.querySelector('[data-schedule-overview-date]');
+    const navigation=root.querySelector('[data-schedule-overview-dates]');
+    const maxDate=root.dataset.maxDate||range.to;
+    try { scheduleDates(range,9);calendarWindow(range.from,maxDate,range.from); } catch { return; }
+    if(dateField)dateField.value=range.from;
+    const state = shallowReactive({range,days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'}});
     let controller=null,app=null,expanded=false;
     function openSlot(slot,intent) {
         if(!expanded || state.loading)return;
@@ -26,15 +30,16 @@ function bindOverview(root) {
     function close(){
         expanded=false;controller?.abort();controller=null;
         if(app){app.unmount();app=null;}
-        host.hidden=true;fallback.hidden=false;
+        host.hidden=true;fallback.hidden=false;if(navigation)navigation.hidden=true;
         button.textContent='Расписание и цены';button.setAttribute('aria-expanded','false');
     }
     async function load(){
         controller?.abort();
         const active=new AbortController();controller=active;state.loading=true;
+        const requestedRange=state.range;
         state.days=new Map();state.errors=new Map();
         try{
-            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId:root.dataset.courtId,dateRange:range,signal:active.signal});
+            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId:root.dataset.courtId,dateRange:requestedRange,signal:active.signal});
             if(active.signal.aborted||!expanded||!root.isConnected)return;
             const days=[...result.days.values()];
             const step=days[0]?.step||30;
@@ -46,17 +51,17 @@ function bindOverview(root) {
             if(slots.length)state.timeRange={from:clock(Math.min(...slots.map(s=>s.start))),to:clock(Math.max(...slots.map(s=>s.end)))};
         }catch(error){
             if(active.signal.aborted||!expanded)return;
-            state.errors=new Map(scheduleDates(range,9).map(date=>[date,'Не удалось загрузить расписание']));
+            state.errors=new Map(scheduleDates(requestedRange,9).map(date=>[date,'Не удалось загрузить расписание']));
         }finally{if(!active.signal.aborted&&expanded)state.loading=false;}
     }
     function toggle(){
         if(expanded){close();return;}
-        expanded=true;host.hidden=false;fallback.hidden=true;
+        expanded=true;host.hidden=false;fallback.hidden=true;if(navigation)navigation.hidden=false;
         button.textContent='Свернуть расписание';button.setAttribute('aria-expanded','true');
         state.loading=true;
         try{
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
-                dateRange:range,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
+                dateRange:state.range,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
                 loading:state.loading,layout:'embedded',showHeader:false,openOccupied:true,openInquiry:true,
                 onSelectSlot:slot=>openSlot(slot,slot.inquiryAllowed&&!slot.selectable?'inquiry':'select'),onOpenEvent:slot=>openSlot(slot,'occupied'),onRetry:load,
             });}});
@@ -64,8 +69,15 @@ function bindOverview(root) {
             app.mount(host);void load();
         }catch{close();}
     }
+    function changeDate(){
+        if(!expanded||!dateField)return;
+        try{state.range=calendarWindow(range.from,maxDate,dateField.value);}
+        catch{dateField.value=state.range.from;return;}
+        void load();
+    }
+    dateField?.addEventListener('change',changeDate);
     button.addEventListener('click',toggle);
-    mounts.set(root,{dispose(){close();button.removeEventListener('click',toggle);}});
+    mounts.set(root,{dispose(){close();button.removeEventListener('click',toggle);dateField?.removeEventListener('change',changeDate);}});
 }
 function refresh(){
     for(const [root,mount] of mounts)if(!root.isConnected){mount.dispose();mounts.delete(root);}

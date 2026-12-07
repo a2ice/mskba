@@ -27,6 +27,20 @@ export function scheduleDates({ from, to }, maxDays = 93) {
     return Array.from({ length }, (_, i) => addDays(from, i));
 }
 
+// The browse horizon is separate from the number of columns/request.
+export function calendarBounds(from, to) {
+    scheduleDates({from,to},366);
+    return {from,to};
+}
+
+export function calendarWindow(from, to, wanted, size = 9) {
+    const bounds = calendarBounds(from,to);
+    if (!isScheduleDate(wanted) || wanted < bounds.from || wanted > bounds.to ||
+        !Number.isInteger(size) || size < 1 || size > 9) throw new RangeError('Invalid calendar window');
+    const end = addDays(wanted,size-1);
+    return {from:wanted,to:end < to ? end : to};
+}
+
 export function weekColumns(dates) {
     const groups = [];
     for (const date of dates) {

@@ -40,8 +40,16 @@
                                     data-court-id="{{ $scheduleGroup['id'] }}"
                                     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
                                     data-from="{{ $scheduleGroup['days'][array_key_first($scheduleGroup['days'])]['date'] }}"
-                                    data-to="{{ $scheduleGroup['days'][array_key_last($scheduleGroup['days'])]['date'] }}">
+                                    data-to="{{ $scheduleGroup['days'][array_key_last($scheduleGroup['days'])]['date'] }}"
+                                    data-max-date="{{ $scheduleGroup['calendarMaxDate'] }}">
                                     <button type="button" class="button secondary" data-schedule-overview-toggle aria-expanded="false">Расписание и цены</button>
+                                    <div data-schedule-overview-dates hidden>
+                                        <label class="field-group">Начало периода
+                                            <input type="date" data-schedule-overview-date
+                                                min="{{ $scheduleGroup['days'][array_key_first($scheduleGroup['days'])]['date'] }}"
+                                                max="{{ $scheduleGroup['calendarMaxDate'] }}">
+                                        </label>
+                                    </div>
                                     <div data-schedule-overview-host hidden></div>
                                 </div>
                             @endif

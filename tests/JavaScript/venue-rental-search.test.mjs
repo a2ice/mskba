@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Run the venue description UI contract alongside the standard venue rental suite.
 import './venue-description-lightbox.test.mjs';
 import {readFileSync} from 'node:fs';
-import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
+import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots, searchHorizon, searchCourtRange} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
 const date = '2026-11-20';
 const slot = (starts_at, ends_at, status='available', selectable=status==='available') => ({starts_at,ends_at,status,selectable});
 const day = (slots, overrides={}) => ({date,slots,step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,stale:false,...overrides});
@@ -73,7 +73,7 @@ test('venue availability stays read-only and draft uses shared price calendar',(
     assert.match(quick,/starts_at:starts.value\|\|null/);
     assert.match(editor,/new Option\('Любой зал',''\)/);
     assert.match(editor,/mountVenueDayBooking\(dayDialog,\{previewOnly:true\}\)/);
-    assert.match(rental,/readOnly, courts:results/);
+    assert.match(rental,/readOnly, courts:relevant/);
     assert.match(detail,/!rentalSearch\?\.readOnly && \(priceOnly \? !!response\?\.price_preview_enabled : !!response\?\.booking_enabled\)/);
     assert.match(detail,/bookingButton.hidden = !!rentalSearch.readOnly/);
 });
@@ -139,4 +139,16 @@ test('mixed freshness permits a contiguous confirmed run but not its stale neigh
     const data=day(slots,{stale:true,freshness_mode:'interval'});
     assert.deepEqual(eligibleRuns(data,range),slots.slice(0,2));
     assert.match(summarizeRental([data],range),/часть расписания/);
+});
+
+
+test('search dates follow court horizon and never query outside the selected hall',()=>{
+    const fallback='2026-11-28';
+    const courts=[{id:1,calendarMaxDate:'2026-12-07'},{id:2,calendarMaxDate:'2027-01-20'}];
+    assert.equal(searchHorizon(courts,fallback),'2027-01-20');
+    const criteria={from:'2026-12-05',to:'2026-12-12',fromTime:'12:00',toTime:'18:00'};
+    assert.deepEqual(searchCourtRange(courts[0],criteria,fallback),{...criteria,to:'2026-12-07',toTime:'23:59'});
+    assert.deepEqual(searchCourtRange(courts[1],criteria,fallback),criteria);
+    assert.equal(searchCourtRange(courts[0],{...criteria,from:'2026-12-08'},fallback),null);
+    assert.equal(searchCourtRange({id:3},criteria,fallback),null);
 });

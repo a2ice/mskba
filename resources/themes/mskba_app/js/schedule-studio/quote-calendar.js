@@ -1,7 +1,7 @@
 import {createApp,h,shallowReactive} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import {loadPublicDays} from './public-projection.js';
-import {scheduleDates} from './calendar.js';
+import {calendarBounds,isScheduleDate} from './calendar.js';
 import {toggleQuoteSlot,quoteSelection,fixedQuoteRange} from './quote-selection.js';
 
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
@@ -13,9 +13,10 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
     const status=root.querySelector('[data-quote-calendar-status]');
     const retry=root.querySelector('[data-quote-calendar-retry]');
     if(!host||!date||!apply||!status||!retry||root.dataset.timezone!=='Europe/Moscow')return null;
-    let dates;
-    try{dates=scheduleDates({from:root.dataset.from,to:root.dataset.to},9);}catch{return null;}
-    const state=shallowReactive({dateRange:{from:dates[0],to:dates[0]},days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'},selected:[]});
+    const bounds=()=>calendarBounds(root.dataset.from,court.selectedOptions[0]?.dataset.calendarMaxDate||root.dataset.to);
+    const allowed=value=>{try{const {from,to}=bounds();return isScheduleDate(value)&&value>=from&&value<=to;}catch{return false;}};
+    try{bounds();}catch{return null;}
+    const state=shallowReactive({dateRange:{from:root.dataset.from,to:root.dataset.from},days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'},selected:[]});
     let app=null,controller=null,expanded=false,failed=false,loadedCourt='';
     const currentDay=()=>state.days.get(state.dateRange.from);
     function currentSelection(){
@@ -45,7 +46,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         root.hidden=true;date.disabled=true;apply.disabled=true;
     }
     async function load(){
-        if(!expanded)return;
+        if(!expanded||!allowed(date.value))return;
         controller?.abort();
         const active=new AbortController();controller=active;
         const chosen=date.value, courtId=court.value;
@@ -74,9 +75,11 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
     function open(){
         if(failed||scope.value!=='whole'||!court.value)return false;
         if(expanded){close();return true;}
+        let limits;try{limits=bounds();}catch{return false;}
         expanded=true;root.hidden=false;date.disabled=false;
+        date.min=limits.from;date.max=limits.to;
         const wanted=start.value.slice(0,10);
-        date.value=dates.includes(wanted)?wanted:dates[0];
+        date.value=allowed(wanted)?wanted:limits.from;
         state.dateRange={from:date.value,to:date.value};state.loading=true;
         try{
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
@@ -88,7 +91,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
             app.mount(host);void load();return true;
         }catch{failed=true;close();return false;}
     }
-    date.addEventListener('change',()=>{if(dates.includes(date.value))void load();else close();});
+    date.addEventListener('change',()=>{if(allowed(date.value))void load();else close();});
     retry.addEventListener('click',()=>void load());
     apply.addEventListener('click',()=>{
         const selection=currentSelection();

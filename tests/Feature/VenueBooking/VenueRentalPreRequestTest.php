@@ -140,6 +140,23 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertSame('unknown', $cell['status']);
         $this->assertFalse($cell['selectable']);
         $this->assertTrue($cell['inquiry_allowed']);
+        $search = ['venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => $later,
+            'search_until' => $later, 'search_from_time' => '12:00', 'search_to_time' => '13:00'];
+        $this->getJson(route('venues.schedule.day', $search))->assertOk()
+            ->assertJsonPath('days.0.date', $later)
+            ->assertJsonPath('days.0.slots.0.status', 'unknown')
+            ->assertJsonPath('days.0.slots.0.selectable', false)
+            ->assertJsonPath('days.0.slots.0.inquiry_allowed', true)
+            ->assertJsonMissingPath('days.0.slots.0.booking_group');
+        $this->getJson(route('venues.schedule.day', [...$search, 'search_until' => $today->addDays(24)->toDateString()]))->assertUnprocessable();
+        $this->getJson(route('venues.schedule.day', [...$search, 'date' => $today->addDays(91)->toDateString(),
+            'search_until' => $today->addDays(91)->toDateString()]))->assertUnprocessable();
+        config(['themes.active' => 'mskba_app']);
+        $this->app->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::getFinder()->replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->get(route('venues.rental.show', $venue->id))->assertOk()
+            ->assertSee('data-calendar-max-date="'.$today->addDays(90)->toDateString().'"', false)
+            ->assertSee('data-to="'.$today->addDays(90)->toDateString().'"', false);
         $this->expectException(\InvalidArgumentException::class);
         $service->forDate($venue, $court, $today->addDays(91)->toDateString());
     }

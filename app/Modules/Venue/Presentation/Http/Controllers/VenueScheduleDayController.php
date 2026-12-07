@@ -74,11 +74,11 @@ final class VenueScheduleDayController extends Controller
                     $slots = [];
                     foreach ($dayResult['slots'] as $slot) {
                         if ($slot['starts_at'] >= $lower && $slot['ends_at'] <= $upper) {
-                            $slots[] = array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable']));
+                            $slots[] = array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable', 'stale', 'inquiry_allowed']));
                         }
                     }
                     $searchDays[] = array_intersect_key($dayResult, array_flip(['date', 'step_minutes',
-                        'minimum_minutes', 'maximum_minutes', 'booking_enabled', 'price_preview_enabled', 'stale', 'refresh_state', 'occupancy_requires_confirmation']))
+                        'minimum_minutes', 'maximum_minutes', 'booking_enabled', 'price_preview_enabled', 'stale', 'freshness_mode', 'refresh_state', 'occupancy_requires_confirmation']))
                         + ['slots' => $slots];
                 }
 

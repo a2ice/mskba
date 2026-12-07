@@ -60,3 +60,14 @@ test('weekend/weekday scope follows active column', () => {
     assert.equal(selectionDates(dates,saturday,'weekend','period').length,8);
     assert.deepEqual(selectionDates(dates,saturday,'workday','period'),[]);
 });
+
+
+test('browse horizon supports later dates without enlarging a request beyond nine days',async()=>{
+    const {calendarBounds,calendarWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
+    assert.deepEqual(calendarWindow('2026-12-07','2027-03-07','2027-02-01'),{from:'2027-02-01',to:'2027-02-09'});
+    assert.deepEqual(calendarWindow('2026-12-07','2027-03-07','2027-03-06'),{from:'2027-03-06',to:'2027-03-07'});
+    assert.throws(()=>calendarWindow('2026-12-07','2027-03-07','2027-03-08'));
+    assert.throws(()=>calendarWindow('2026-12-07','2027-03-07','2027-02-30'));
+    assert.throws(()=>calendarBounds('2026-12-07','2028-12-07'));
+    assert.throws(()=>calendarWindow('2026-12-07','2027-03-07','2027-02-01',10));
+});

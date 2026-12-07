@@ -3,6 +3,10 @@
     $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
     $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+    $publicCalendar = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
+    $calendarMaxDates = $courts->mapWithKeys(fn ($option) => [$option->id => $publicCalendar->maximumDisplayDate($venue, $option, $policy)->toDateString()]);
+    $calendarMaxDate = $calendarMaxDates->get($court->id) ?? $publicCalendar->maximumDisplayDate($venue, $court, $policy)->toDateString();
+    $calendarMaxDatePayload = (object) $calendarMaxDates->all();
     $quoteStartsLocal = $quote?->startsAt->setTimezone($timezone);
     $quoteEndsLocal = $quote?->endsAt->setTimezone($timezone);
     $quoteDuration = $quote ? (int) $quote->startsAt->diffInMinutes($quote->endsAt) : null;
@@ -68,6 +72,7 @@
                                     data-min="{{ $option->minimum_duration_minutes ?? $policy?->minimum_duration_minutes ?? 60 }}"
                                     data-max="{{ $option->maximum_duration_minutes ?? $policy?->maximum_duration_minutes ?? 480 }}"
                                     data-step="{{ $option->time_step_minutes ?? $policy?->time_step_minutes ?? 30 }}"
+                                    data-calendar-max-date="{{ $calendarMaxDates->get($option->id) }}"
                                     data-whole="{{ $option->allows_whole ? 1 : 0 }}"
                                     data-halves="{{ $option->supports_halves && $option->allows_halves ? 1 : 0 }}">
                                     {{ $option->publicName() }}
@@ -108,11 +113,11 @@
                 data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
                 data-timezone="{{ $timezone }}"
                 data-from="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
-                data-to="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
+                data-to="{{ $calendarMaxDate }}">
                 <label class="field-group">Дата расписания
                     <input type="date" data-quote-calendar-date disabled
                         min="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
-                        max="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
+                        max="{{ $calendarMaxDate }}">
                 </label>
                 <div data-quote-calendar-host></div>
                 <p data-quote-calendar-status role="status" aria-live="polite"></p>
@@ -191,6 +196,7 @@
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
     data-court-id="{{ $court->id }}"
     data-initial-calendar-court="{{ $court->id }}"
+    data-calendar-max-dates='@json($calendarMaxDatePayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     aria-labelledby="app-venue-day-dialog-title">
     <div class="app-venue-overlay__header">
         <h2 id="app-venue-day-dialog-title" data-venue-day-title>{{ $venue->name }}</h2>
@@ -199,6 +205,7 @@
         </button>
     </div>
     @include('theme::pages.venues.partials.day-calendar')
+    <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
     <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>

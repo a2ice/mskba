@@ -349,6 +349,8 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const visibleDates = () => dateValues;
     const extraDate = dayBookingDialog.querySelector('[data-venue-extra-date]');
     const extraDateLabel = dayBookingDialog.querySelector('[data-venue-extra-date-label]');
+    let calendarMaxDates={};
+    try{calendarMaxDates=JSON.parse(dayBookingDialog.dataset.calendarMaxDates||'{}');}catch{}
     function allowedDate(date) {
         if (dateValues.includes(date)) return true;
         if (!extraDate || extraDateLabel?.hidden || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -1161,14 +1163,14 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     // common venue hours or the primary court's percentage for every hall.
     function syncCourtDates(courtId) {
         const group = document.querySelector('[data-venue-schedule-court="' + courtId + '"]');
-        if (previewOnly) return;
         if (extraDate && extraDateLabel) {
-            const max = group?.dataset.calendarMaxDate;
+            const max = group?.dataset.calendarMaxDate || calendarMaxDates[String(courtId)];
             extraDateLabel.hidden = !max || !/^\d{4}-\d{2}-\d{2}$/.test(max) || max <= dateValues.at(-1);
             extraDate.min = dateValues[0] || '';
             extraDate.max = extraDateLabel.hidden ? '' : max;
             extraDate.value = activeDate && allowedDate(activeDate) ? activeDate : dateValues[0] || '';
         }
+        if (previewOnly) return;
         if (group) dayBookingDialog.dataset.courtName = group.dataset.courtName || '';
         if (!group && [dayBookingDialog.dataset.eventCalendarCourt, dayBookingDialog.dataset.initialCalendarCourt].includes(String(courtId))) return;
         dateButtons.forEach(button => {
@@ -1233,7 +1235,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             dayBookingDialog.dataset.courtName = court.name;
             searchCourts.querySelectorAll('button').forEach(button =>
                 button.setAttribute('aria-pressed', String(button.dataset.courtId === String(court.id))));
-            void showDay(date);
+            void showDay(allowedDate(date)?date:(allowedDate(rentalSearch.criteria.from)?rentalSearch.criteria.from:dateValues[0]));
         };
         searchCourts.hidden = rentalSearch.courts.length <= 1;
         for (const court of rentalSearch.courts) {
@@ -1260,9 +1262,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 clearScheduleGrid();
                 grid.replaceChildren();
                 dayBookingDialog.dataset.courtId = String(nextCourt);
-                syncCourtDates(nextCourt);
             }
         }
+        if (dayBookingDialog.dataset.courtId) syncCourtDates(dayBookingDialog.dataset.courtId);
         const preferredDate = event.detail?.date;
         const overviewIntent = ['select','occupied','inquiry'].includes(event.detail?.intent)
             && allowedDate(preferredDate) && typeof event.detail.startsAt === 'string'

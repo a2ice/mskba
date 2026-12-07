@@ -16,6 +16,17 @@ export function rentalDefaults(now = Date.now(), lead = 0, step = 30) {
     const date = crossesDay ? addDays(today, 1) : today;
     return {today, date, time: crossesDay ? '00:00' : clockOf(earliest), maxDate: addDays(today, 8)};
 }
+// The whole horizon can be browsed in bounded, explicit nine-day requests.
+export function searchHorizon(courts, fallback) {
+    return courts.reduce((max,court)=>typeof court.calendarMaxDate==='string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(court.calendarMaxDate)
+        && court.calendarMaxDate>max ? court.calendarMaxDate : max, fallback);
+}
+export function searchCourtRange(court, criteria, fallback) {
+    const max=court.calendarMaxDate||fallback;
+    if(criteria.from>max)return null;
+    return criteria.to>max ? {...criteria,to:max,toTime:'23:59'} : criteria;
+}
 const minute = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const endMinute = time => time === '00:00' ? 1440 : minute(time);
 const upperMinute = time => time === '23:59' ? 1440 : minute(time);

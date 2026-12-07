@@ -1,10 +1,12 @@
 @php
     $rentalPricePreview = $rentalPricePreview ?? false;
+    $calendarMaxDatePayload = (object) collect($venue->courtSchedules)->pluck('calendarMaxDate', 'id')->all();
     $dayDialogTitleId = $rentalPricePreview ? 'event-price-day-dialog-title' : 'app-venue-day-dialog-title';
 @endphp
 <dialog class="app-venue-overlay app-venue-day-dialog" data-venue-day-dialog @if($rentalPricePreview) data-event-rental-price-preview @endif
     data-venue-name="{{ $rentalPricePreview ? '' : $venue->name }}"
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
+    data-calendar-max-dates='@json($calendarMaxDatePayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-court-id="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['id'] : '' }}"
     data-court-name="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['name'] : '' }}"
     aria-labelledby="{{ $dayDialogTitleId }}">
@@ -20,9 +22,7 @@
         <div class="app-rental-search__tabs mskba-scroll" data-rental-result-courts role="group" aria-label="Залы"></div>
     </div>
     @include($rentalPricePreview ? 'rental-preview::day-calendar' : 'theme::pages.venues.partials.day-calendar')
-    @unless($rentalPricePreview)
-        <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
-    @endunless
+    <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
     <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots data-schedule-studio="1" aria-label="{{ $rentalPricePreview ? 'Интервалы для расчёта стоимости' : 'Интервалы бронирования' }}"></div>
