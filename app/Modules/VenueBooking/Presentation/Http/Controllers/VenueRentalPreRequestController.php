@@ -29,6 +29,11 @@ final class VenueRentalPreRequestController extends Controller
 
     public function store(Request $request, Venue $venue): JsonResponse|RedirectResponse
     {
+        if ($request->boolean('inline_inquiry')) {
+            abort_unless($request->user() !== null
+                && app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($request->user()), 403,
+                'Подтвердите аккаунт и контакт перед отправкой вопроса.');
+        }
         $data = $request->validate([
             'venue_court_id' => ['required', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', $venue->id)->whereNull('deleted_at')],
             'starts_at' => ['required', 'date'], 'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
