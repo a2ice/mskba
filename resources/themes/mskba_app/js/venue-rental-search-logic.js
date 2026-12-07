@@ -42,6 +42,27 @@ export function eligibleRuns(data, range) {
     flush();
     return groups;
 }
+// A question may span confirmed free and explicitly inquiry-eligible
+// cells. Never infer inquiry permission from missing or closed slots.
+export function eligibleInquiryRuns(data, range) {
+    if (!data.booking_enabled || data.price_preview_only || data.maximum_minutes < data.minimum_minutes) return [];
+    const result=[];
+    let run=[];
+    const fresh=slot=>data.freshness_mode==='interval' ? slot.stale===false : !data.stale&&!['failed','updating'].includes(data.refresh_state);
+    const ordinary=slot=>slot.selectable===true&&fresh(slot)&&['available','requestable'].includes(slot.status);
+    const inquiry=slot=>slot.inquiry_allowed===true&&['unknown','available','requestable'].includes(slot.status);
+    const flush=()=>{
+        if(run.length*data.step_minutes>=data.minimum_minutes && run.some(slot=>inquiry(slot)&&(!ordinary(slot)||slot.status==='requestable')))result.push(...run);
+        run=[];
+    };
+    for(const slot of rangeSlots(data,range)){
+        if(!ordinary(slot)&&!inquiry(slot)){flush();continue;}
+        if(run.length&&run.at(-1).ends_at!==slot.starts_at)flush();
+        run.push(slot);
+    }
+    flush();
+    return result;
+}
 function prime(date, slot) {
     const weekend = [0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay());
     const from = weekend ? 600 : 1080, to = weekend ? 1260 : 1320;
