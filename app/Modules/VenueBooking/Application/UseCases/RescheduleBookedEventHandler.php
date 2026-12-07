@@ -70,6 +70,7 @@ final readonly class RescheduleBookedEventHandler
                 || (int) $booking->venue_id !== (int) $bookingReference->venue_id) {
                 throw new VenueBookingTransitionException('Связанная бронь уже изменилась.', 'BOOKING_VERSION_CONFLICT');
             }
+            $actor->load('user');
             $this->eventAccess->assertAllows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT);
             $isRequester = $actor->user_id === $booking->requester_user_id;
             $isSuperadmin = $actor->user?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
@@ -106,7 +107,7 @@ final readonly class RescheduleBookedEventHandler
                     $startsAt, $durationMinutes, $scope, $expectedVersion);
             }
             $endsAt = $startsAt->addMinutes($durationMinutes);
-            $candidate = $bookingReference->replicate();
+            $candidate = $booking->replicate();
             $candidate->id = $bookingReference->id;
             $candidate->forceFill([
                 'venue_id' => $venueId,
