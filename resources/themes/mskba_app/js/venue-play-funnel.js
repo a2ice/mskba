@@ -199,7 +199,7 @@ function mountVenuePopup(dialog,authNotice){
     authNotice.querySelectorAll('[data-venue-play-auth-close]').forEach(button=>
         button.addEventListener('click',()=>authNotice.close()));
     authNotice.querySelector('[data-venue-play-auth-login]')?.addEventListener('click',()=>{
-        authNotice.close();
+        saveResume();authNotice.close();
         window.dispatchEvent(new CustomEvent('mskba:auth:open',{detail:{mode:'login',stayOnPage:true}}));
         const legacy=document.querySelector('[data-venue-booking-auth], [data-modal-target="auth-entry-classic"]');
         if(legacy&&!document.querySelector('[data-app-auth-root]'))legacy.click();
