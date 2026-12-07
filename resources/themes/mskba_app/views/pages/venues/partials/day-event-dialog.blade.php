@@ -10,6 +10,11 @@
         <p class="app-venue-day-event-dialog__time" data-venue-day-event-time></p>
         <p class="app-venue-day-event-dialog__access" data-venue-day-event-access></p>
         <p data-venue-day-event-description hidden></p>
+        <div data-event-location-links hidden>
+            <button type="button" class="button secondary" data-event-location="venue"></button>
+            <button type="button" class="button secondary" data-event-location="court"></button>
+        </div>
+        <div data-event-location-card hidden></div>
         <dl>
             <div class="app-venue-day-event-dialog__type-row"><dt>Тип:</dt><dd data-venue-day-event-type></dd></div>
             <div data-venue-day-event-status-row hidden>
