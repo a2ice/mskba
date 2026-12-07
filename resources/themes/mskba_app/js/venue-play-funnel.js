@@ -1,6 +1,6 @@
 // Page and venue-popup adapters: navigation, auth, and host-specific counters only.
 import {mountEventDiscussion,bindBackdropDismiss} from '../../../js/event-social-wall.js';
-import {resolveEventPane} from './schedule-studio/event-context.js';
+import {resolveEventPane,consumeEventPreviewIntent} from './schedule-studio/event-context.js';
 
 const deleteDialog=document.querySelector('[data-venue-play-delete-dialog]');
 const login=()=>{
