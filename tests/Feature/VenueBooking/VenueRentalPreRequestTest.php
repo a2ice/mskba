@@ -734,6 +734,51 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_schedule_studio_inline_inquiry_prepares_and_stages_without_creating_a_booking(): void
+    {
+        [, , $venue] = $this->venue();
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole'];
+        $prepare = route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$params]);
+        $stage = route('venues.pre-requests.stage', $venue->id);
+        $this->getJson($prepare)->assertOk()->assertJsonPath('mode', 'guest')
+            ->assertJsonPath('public_manager', null);
+        $payload = [...$params, 'viewer' => 'guest', 'next' => 'register',
+            'note' => 'Вопрос из календаря', 'idempotency_key' => (string) Str::uuid()];
+        $first = $this->postJson($stage, $payload)->assertOk()->json('url');
+        $token = session('rental.inquiry_intent.token');
+        $this->assertSame(route('venues.pre-requests.registration', [$venue->id, $token]), $first);
+        $this->postJson($stage, $payload)->assertOk()->assertJsonPath('url', $first);
+        $this->postJson($stage, [...$payload, 'note' => 'Другой вопрос'])->assertConflict();
+        $this->assertSame('Вопрос из календаря', session('rental.inquiry_intent.payload.note'));
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+
+        $unverified = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $this->actingAs($unverified)->getJson($prepare)->assertOk()->assertJsonPath('mode', 'verify');
+        $this->postJson($stage, $payload)->assertConflict();
+        $verify = [...$params, 'viewer' => 'verify', 'note' => 'Вопрос до подтверждения',
+            'idempotency_key' => (string) Str::uuid()];
+        $this->postJson($stage, $verify)->assertOk();
+        $draft = session('rental.inquiry_intent');
+        $this->assertSame($unverified->id, $draft['user_id']);
+        $this->assertSame($verify['note'], $draft['payload']['note']);
+        $this->post(route('venues.pre-requests.complete', [$venue->id, $draft['token']]))->assertForbidden();
+        $this->postJson(route('venues.pre-requests.store', $venue->id),
+            [...$verify, 'inline_inquiry' => true])->assertForbidden();
+
+        [$customer] = $this->person();
+        $this->actingAs($customer)->getJson(route('venues.pre-requests.resume', [$venue->id, $draft['token']]))->assertForbidden();
+        $this->getJson($prepare)->assertOk()->assertJsonPath('mode', 'ready');
+        $send = [...$params, 'inline_inquiry' => true, 'note' => 'Готовый вопрос',
+            'idempotency_key' => (string) Str::uuid()];
+        $store = route('venues.pre-requests.store', $venue->id);
+        $id = $this->postJson($store, $send)->assertCreated()->json('pre_request_id');
+        $this->postJson($store, $send)->assertCreated()->assertJsonPath('pre_request_id', $id);
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
     public function test_schedule_studio_guest_question_survives_auth_and_requires_verified_post(): void
     {
         [, , $venue] = $this->venue();
@@ -783,6 +828,10 @@ final class VenueRentalPreRequestTest extends TestCase
             'duration_minutes' => 60, 'scope' => 'whole'];
         $this->get(route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$params]))
             ->assertOk()->assertSee('Закреплённый менеджер MSKBA')->assertSee('mailto:public-manager@example.com')
+            ->assertDontSee('secret-manager@example.com');
+        $this->getJson(route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$params]))
+            ->assertOk()->assertJsonPath('mode', 'guest')
+            ->assertJsonPath('public_manager.contacts.0.value', 'public-manager@example.com')
             ->assertDontSee('secret-manager@example.com');
         $customer = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED,
             'username' => 'rental_guest_resume', 'password' => \Illuminate\Support\Facades\Hash::make('Password123!'), 'is_temporary_password' => false]);
