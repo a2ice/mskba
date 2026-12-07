@@ -5,6 +5,7 @@ namespace App\Filament\Backoffice\Resources\Venues;
 use App\Filament\Backoffice\Resources\Venues\Pages\CreateVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueTariffs;
+use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueScheduleStudio;
 use App\Filament\Backoffice\Resources\Venues\Pages\ListVenues;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueRentalPolicyEditor;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueTariffModal;
@@ -586,6 +587,13 @@ final class VenueResource extends Resource
                     ]),
                 ]),
                 Tab::make('Расписание')->schema([
+                    SchemaActions::make([\Filament\Actions\Action::make('scheduleStudio')
+                        ->label('Расписание по датам')->icon('heroicon-o-calendar-days')
+                        ->visible(fn (?Venue $record): bool => $record !== null && auth('web')->user() instanceof User
+                            && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $record))
+                        ->url(fn (Venue $record): string => self::getUrl('schedule-studio', ['record' => $record->id]))
+                        ->openUrlInNewTab()]),
+
                     Section::make('На всю неделю')->schema([
                         TextInput::make('schedule_timezone')->label('Часовой пояс')
                             ->default('Europe/Moscow')->maxLength(64),
@@ -780,6 +788,7 @@ final class VenueResource extends Resource
             'create' => CreateVenue::route('/create'),
             'edit' => EditVenue::route('/{record}/edit'),
             'tariffs' => EditVenueTariffs::route('/{record}/tariffs'),
+            'schedule-studio' => EditVenueScheduleStudio::route('/{record}/schedule-studio'),
         ];
     }
 }
