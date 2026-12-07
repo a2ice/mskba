@@ -183,6 +183,10 @@
                 data-event-status="{{ $currentParticipant?->confirmation_version === $event->participation_confirmation_version ? $currentParticipant?->status?->value : 'left' }}"
                 data-event-organizer="{{ $owner ? '1' : '0' }}"
                 data-event-page-url="{{ $shareUrl }}"
+                @if($event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC && $event->status === EventStatusEnum::PUBLISHED && !$event->hasEnded())
+                data-contextual-action-url="{{ route('contextual.event.stage', $event->routeIdentifier()) }}"
+                data-contextual-contact-required="{{ !auth()->check() || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready(auth()->user()) ? '1' : '0' }}"
+                @endif
                 data-event-participation-url="{{ route('events.participation', $event->routeIdentifier()) }}"
                 data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">

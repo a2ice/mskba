@@ -33,7 +33,8 @@ final class EventSocialWallController extends Controller
         $before = isset($data['before_id']) ? (int) $data['before_id'] : null;
         $report = $request->boolean('report');
         abort_if($report && ! $item->hasEnded(), 404);
-        $canPost = $wall->canCommentOnEvent($item, $request->user(), $report);
+        $canPost = $wall->canCommentOnEvent($item, $request->user(), $report)
+            && ($report || ($request->user() !== null && app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user())));
         // Fetch one extra visible entry to determine whether an older page exists.
         // Preserve the existing forward cursor contract for the legacy poller.
         $entries = $wall->latestForEvent($item, $after === null ? 11 : 50, $after, $before, $report);
@@ -48,6 +49,9 @@ final class EventSocialWallController extends Controller
                 ->map(fn ($entry) => $this->present($entry, $item, $request, $wall, $canPost))->values(),
             'counts' => $wall->eventCounts($item),
             'can_post' => $canPost,
+            'can_ask_question' => ! $report && $wall->canAskQuestion($item),
+            'requires_contextual_identity' => $request->user() === null
+                || ! app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($request->user()),
             'can_post_reason' => $report
                 ? (! ($item->report_comments_enabled ?? true) ? 'Комментарии закрыты.' : 'Оценивать и комментировать могут только участники мероприятия.')
                 : ($item->hasEnded() ? 'Мероприятие завершено. Обсуждение закрыто.' : (! ($item->discussion_enabled ?? true) ? 'Обсуждение закрыто.' : null)),
@@ -61,13 +65,19 @@ final class EventSocialWallController extends Controller
         $data = $request->validate([
             'body' => ['required', 'string', 'max:200'],
             'client_request_id' => ['required', 'uuid'],
+            'question' => ['sometimes', 'boolean'],
         ]);
         $item = $this->event($event);
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
+        abort_unless($request->boolean('report') || app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($user), 403, 'Подтвердите контакт, чтобы отправить сообщение.');
+
         try {
-            $entry = $wall->postEventComment($item, $user, $data['body'], $data['client_request_id'], $request->boolean('report'));
+            abort_if($request->boolean('question') && $request->boolean('report'), 422);
+            $entry = $request->boolean('question')
+                ? $wall->postEventQuestion($item, $user, $data['body'], $data['client_request_id'])
+                : $wall->postEventComment($item, $user, $data['body'], $data['client_request_id'], $request->boolean('report'));
         } catch (SocialActionRateLimitException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),
@@ -154,7 +164,9 @@ final class EventSocialWallController extends Controller
         $viewer = $request->user()?->canonical();
         $report = $entry->scope_type === 'event_report';
         $canPost ??= $wall->canCommentOnEvent($event, $viewer, $report);
-        $canDelete = $canPost && $viewer !== null
+        $canWriteEntry = $canPost || ($viewer !== null && ! $report
+            && data_get($entry->metadata, 'contextual_question') === true && $wall->canAskQuestion($event, $viewer));
+        $canDelete = $canWriteEntry && $viewer !== null
             && $payload['system'] === false
             && $payload['deleted'] === false
             && $entry->actor_user_id === $viewer->id;
@@ -162,8 +174,7 @@ final class EventSocialWallController extends Controller
         $payload['delete_url'] = $canDelete
             ? route('events.wall.delete', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : [])) : null;
 
-        $canEdit = $canDelete && ! $payload['hidden']
-            && $canPost;
+        $canEdit = $canDelete && ! $payload['hidden'];
         $payload['can_edit'] = $canEdit;
         $payload['edit_url'] = $canEdit
             ? route('events.wall.update', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : [])) : null;

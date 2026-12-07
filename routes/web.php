@@ -270,6 +270,21 @@ Route::post('/site-summary/heartbeat', SiteSummaryController::class)
     ->middleware('throttle:30,1')
     ->name('site-summary.heartbeat');
 
+Route::post('/events/{event}/contextual-action', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class, 'stageEvent'])
+    ->middleware('throttle:10,1')->block(10, 10)->name('contextual.event.stage');
+Route::prefix('contextual-action/{intent}')->whereUuid('intent')->group(function (): void {
+    $controller = \App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class;
+    Route::get('/', [$controller, 'show'])->middleware('throttle:60,1')->name('contextual.show');
+    Route::post('/contact', [$controller, 'start'])->middleware('throttle:5,1')->block(10, 10)->name('contextual.contact.start');
+    Route::post('/verify', [$controller, 'verify'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.contact.verify');
+    Route::post('/complete', [$controller, 'complete'])->middleware(['auth', 'throttle:10,1'])->block(10, 10)->name('contextual.complete');
+    Route::post('/cancel', [$controller, 'cancel'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.cancel');
+});
+Route::get('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'show'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:10,1'])->name('contextual.password.show');
+Route::post('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'store'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:5,1'])->name('contextual.password.store');
+
 Route::get('/login', function () use ($themeResolver) {
     return $themeResolver->page('auth.login');
 })->name('login');

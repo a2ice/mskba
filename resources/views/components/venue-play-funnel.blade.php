@@ -71,6 +71,10 @@
                 data-event-status="{{ $currentStatus ?? '' }}"
                 data-event-organizer="{{ $isMyEvent ? '1' : '0' }}"
                 data-event-page-url="{{ route('events.show', $upcoming->routeIdentifier()) }}"
+                @if($isAppTheme && $upcoming->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC && $upcoming->status === \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED && !$upcoming->hasEnded())
+                data-contextual-action-url="{{ route('contextual.event.stage', $upcoming->routeIdentifier()) }}"
+                data-contextual-contact-required="{{ !auth()->check() || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready(auth()->user()) ? '1' : '0' }}"
+                @endif
                 data-event-participation-url="{{ route('events.participation', $upcoming->routeIdentifier()) }}"
                 data-event-wall-url="{{ route('events.wall.index', $upcoming->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $upcoming->routeIdentifier()) }}"

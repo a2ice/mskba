@@ -26,7 +26,7 @@ final class RegisterUserHandler
 
     public function handle(
         string $username,
-        string $password,
+        ?string $password,
         ?UserParticipationRoleEnum $participantRole = null,
         ?ProfileDTO $profile = null,
         ?PrivacyConsentDTO $privacyConsent = null,

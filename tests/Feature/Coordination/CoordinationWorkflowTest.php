@@ -494,7 +494,7 @@ final class CoordinationWorkflowTest extends TestCase
     public function test_accepted_event_change_moves_booking_and_requires_participant_reconfirmation(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $participant = User::factory()->create();
+        $participant = User::factory()->withVerifiedContact()->create();
         [$sourceVenue, $startsAt] = $this->availableVenue();
         [$targetVenue] = $this->availableVenue();
 

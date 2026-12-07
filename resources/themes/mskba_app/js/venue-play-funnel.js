@@ -1,5 +1,6 @@
 // Page and venue-popup adapters: navigation, auth, and host-specific counters only.
 import {mountEventDiscussion,bindBackdropDismiss} from '../../../js/event-social-wall.js';
+import {stageContextualAction} from './contextual-action.js';
 import {resolveEventPane,consumeEventPreviewIntent} from './schedule-studio/event-context.js';
 
 const deleteDialog=document.querySelector('[data-venue-play-delete-dialog]');
@@ -42,6 +43,7 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         deleteDialog,
         authenticated:page.dataset.authenticated==='1',
         guestResponse:native?guestNative:login,
+        contextualAction:native?stageContextualAction:null,
         toast,
         onRosterUpdate:(_pane,roster,counts)=>{
             if(native){paintAudience(roster);syncCTA();}
@@ -131,6 +133,7 @@ function mountVenuePopup(dialog,authNotice){
         deleteDialog,
         authenticated:dialog.dataset.authenticated==='1',
         guestResponse,
+        contextualAction:stageContextualAction,
         toast:(message,failed)=>toast(message,failed,dialog),
         onRosterUpdate:(pane,_roster,counts)=>{
             const card=dialog.querySelector('[data-venue-play-preview="'+Number(pane.dataset.venuePlayPane)+'"] [data-venue-play-card-count]');
