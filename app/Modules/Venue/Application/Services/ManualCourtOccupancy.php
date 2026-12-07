@@ -24,6 +24,9 @@ final class ManualCourtOccupancy
     /** A partial or contradictory fact is not a confirmation of the whole slot. */
     public function project(Collection $rows, int $from, int $to): array
     {
+        if ($from < 0 || $to > 1440 || $from >= $to) {
+            return ['status' => 'unknown', 'facts' => [], 'observed_at' => null];
+        }
         $facts = $rows->filter(fn ($row) => $row->start_minute < $to && $row->end_minute > $from)
             ->map(fn ($row) => [
                 'start' => max($from, (int) $row->start_minute),
