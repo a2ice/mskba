@@ -13,7 +13,7 @@ final class RentalOccupancyEvidence
 {
     public function required(VenueCourt $court, ?VenueBookingPolicy $policy, bool $hasActiveImport): bool
     {
-        return $court->occupancy_evidence_required
+        return $court->requiresOccupancyEvidence()
             && $court->rental_enabled !== false
             && $policy?->is_enabled === true
             && ! $hasActiveImport;
