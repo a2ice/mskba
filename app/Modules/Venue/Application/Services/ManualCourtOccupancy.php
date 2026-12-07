@@ -31,12 +31,12 @@ final class ManualCourtOccupancy
                 'status' => $row->status,
                 'observed_at' => CarbonImmutable::parse($row->observed_at, config('app.timezone'))->utc()->toIso8601String(),
             ])->values()->all();
-        $covered = array_sum(array_map(fn ($fact) => $fact['end'] - $fact['start'], $facts));
+        $gaps = app(RentalOccupancyEvidence::class)->gaps($rows, $from, $to);
         $statuses = array_unique(array_column($facts, 'status'));
         $state = match (true) {
             in_array('booked', $statuses, true) => 'booked',
             in_array('unknown', $statuses, true) => 'unknown',
-            $covered === $to - $from && $statuses === ['available'] => 'available',
+            $gaps === [] && $statuses === ['available'] => 'available',
             default => null,
         };
         return ['status' => $state, 'facts' => $facts,
