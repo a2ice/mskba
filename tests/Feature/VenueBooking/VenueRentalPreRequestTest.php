@@ -751,6 +751,40 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_information_alternative_can_use_another_published_court_only_with_its_permissions(): void
+    {
+        [$owner, $representative, $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        [$agent, $agentActor] = $this->person();
+        $pre = $this->pre($venue, $actor);
+        $target = $venue->courts()->create([
+            'name' => 'Зал 2', 'alias' => 'hall-2', 'sort_order' => 2,
+            'is_primary' => false, 'is_published' => true,
+            'operational_status' => VenueOperationalStatusEnum::ACTIVE,
+            'hoops_count' => 2, 'supports_halves' => true, 'allows_whole' => true, 'allows_halves' => true,
+        ]);
+        $this->grant($agent, $venue, [VenuePermissionEnum::VIEW_BOOKING_REQUESTS, VenuePermissionEnum::PROPOSE_EVENT_BOOKING], court: true);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)
+            ->write($target, [['date' => '2026-11-18', 'start' => 720, 'end' => 780]], 'available', $owner->id);
+        $url = route('account.venue-pre-requests.information', $pre);
+        $data = ['client_id' => (string) Str::uuid(), 'outcome' => 'unknown',
+            'alternatives' => ['2026-11-18T12:00:00+03:00'], 'alternative_court_ids' => [$target->id]];
+        $this->actingAs($agent)->postJson($url, $data)->assertForbidden();
+        $result = $this->actingAs($owner)->postJson($url, $data)->assertCreated();
+        $message = $pre->conversation->messages()->where('public_id', $result->json('message_id'))->firstOrFail();
+        $this->assertSame($target->id, $message->rental_information['alternatives'][0]['court_id']);
+        $service = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class);
+        $card = $service->card($message, $pre, $actor);
+        $this->assertSame('Задать вопрос', $card['original']['action_label']);
+        $this->assertStringEndsWith('#pre-request-compose', $card['original']['action_url']);
+        $this->assertSame($target->publicName(), $card['alternatives'][0]['court_name']);
+        $review = $service->review($pre, $message, $actor, '0');
+        $this->assertSame($target->id, $review['submitted']['venue_court_id']);
+        $this->assertNotSame($target->id, $pre->fresh()->venue_court_id);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     public function test_schedule_studio_inline_inquiry_prepares_and_stages_without_creating_a_booking(): void
     {
         [, , $venue] = $this->venue();
