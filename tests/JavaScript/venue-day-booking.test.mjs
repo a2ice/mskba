@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { displayClock } from '../../resources/themes/mskba_app/js/venue-time-label.js';
 import { groupDayBookingSlots } from '../../resources/themes/mskba_app/js/venue-day-booking-groups.js';
+import { inquiryPayload, sameOriginUrl } from '../../resources/themes/mskba_app/js/schedule-studio/inquiry-selection.js';
 import { nearbyVenueBounds, NEARBY_ZOOM_MARGIN_PX } from '../../resources/themes/mskba_app/js/quick-event-venue-map-geo.js';
 
 const source = readFileSync(
@@ -184,7 +185,8 @@ function mountDayBooking({
     }
     runInNewContext(dayBookingModule + (pricePreview ? '\nmountVenueDayBooking(dayBookingDialog, {previewOnly:true});' : ''), {
         document, window, CustomEvent,
-        AbortController, URL, fetch, displayClock, groupDayBookingSlots,
+        AbortController, URL, fetch, displayClock, groupDayBookingSlots, inquiryPayload, sameOriginUrl,
+        mountInquiryDrawer:()=>null,
     }, { filename: 'venue-detail.js' });
     return {
         dialog, form, eventDialog, eventFields, opener, grid, bookingButton, summary, minimum, inputs, requests, previous, next, dates,
@@ -1118,8 +1120,8 @@ test('event rental uses shared calendar and explicit planned-time choices', () =
 
 test('price-only calendar applies the server total without booking or auth and rejects unpriced selections', async () => {
     const page = mountDayBooking({pricePreview:true, requiresConfirmation:true, viewerAuthenticated:false, customSlots:[
-        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
-        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
     ]});
     const applied = [];
     const detail={criteria:{from:'2026-11-15',to:'2026-11-15'},courts:[{id:13,name:'Зал 1'}],
@@ -1148,15 +1150,19 @@ test('price-only calendar applies the server total without booking or auth and r
 
 test('unknown occupancy inquiry keeps its own CTA and does not request a price-only quote', async () => {
     const preRequestUrl = 'https://dev.mskba.ru/venues/26/pre-requests';
-    const page = mountDayBooking({requiresConfirmation:true, preRequestUrl, customSlots:[
-        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
-        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+    const page = mountDayBooking({requiresConfirmation:true, preRequestUrl, preRequestPrepareUrl:preRequestUrl+'/prepare', customSlots:[
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
     ]});
     await page.open();
     page.clickSlot(0);page.clickSlot(1);
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(page.bookingButton.textContent,'Уточнить аренду');
-    assert.equal(page.bookingButton.attributes.formaction,preRequestUrl);
+    assert.equal(page.bookingButton.attributes.formaction,undefined);
+    let prevented=false;
+    page.form.listeners.submit({preventDefault(){prevented=true;}});
+    assert(prevented);
+    assert.equal(new URL(page.window.assigned).pathname,'/venues/26/pre-requests/prepare');
     assert.equal(page.bookingButton.disabled,false);
     assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
     assert.ok(page.requests.every(url=>!url.searchParams.has('price_preview_only') && !url.searchParams.has('preview_start')));
