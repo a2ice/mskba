@@ -151,6 +151,7 @@ final readonly class PublicVenueDaySchedule
 
         $intervals = $this->hours->intervals($venue, $court, $day);
         $occupancyService = app(ManualCourtOccupancy::class);
+        $evidenceRequired = app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
         $occupancyTimezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
         $occupancyDays = [];
         for ($localDay = $rangeStart->setTimezone($occupancyTimezone)->startOfDay();
@@ -280,6 +281,13 @@ final readonly class PublicVenueDaySchedule
                 $midnight = $local->startOfDay()->addDay();
                 $boundary = $end->lt($midnight) ? $end : $midnight;
                 $localEnd = $boundary->setTimezone($occupancyTimezone);
+                $normalDay = $local->startOfDay()->addDay()->getTimestamp() - $local->startOfDay()->getTimestamp() === 86400;
+                $localFrom = $local->hour * 60 + $local->minute;
+                $localTo = $localEnd->isSameDay($local) ? $localEnd->hour * 60 + $localEnd->minute : 1440;
+                if ($evidenceRequired && (! $normalDay || $localTo <= $localFrom)) {
+                    $factStates[] = 'unknown';
+                    continue;
+                }
                 $factStates[] = $occupancyService->project($occupancyDays[$local->toDateString()] ?? collect(),
                     $local->hour * 60 + $local->minute,
                     $localEnd->isSameDay($local) ? $localEnd->hour * 60 + $localEnd->minute : 1440)['status'];
@@ -291,7 +299,7 @@ final readonly class PublicVenueDaySchedule
                 $status = 'booked';
                 $isBusy = true;
             } elseif (! $isBusy && $effective['is_open'] && $status !== 'unavailable') {
-                if ($fact['status'] === 'unknown') {
+                if ($fact['status'] === 'unknown' || ($evidenceRequired && $fact['status'] !== 'available')) {
                     $status = 'unknown';
                 } elseif ($fact['status'] === 'available' && $snapshot === null && ($inHours || $intervals === null)) {
                     $status = 'available';
@@ -562,6 +570,7 @@ final readonly class PublicVenueDaySchedule
             'booking_enabled' => $rentalEnabled,
             'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
+            'occupancy_evidence_required' => $evidenceRequired,
             'last_updated_at' => $snapshot?->observed_at?->setTimezone('Europe/Moscow')->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
             'refresh_state' => $refresh['state'],
