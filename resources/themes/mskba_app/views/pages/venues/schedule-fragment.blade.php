@@ -21,7 +21,7 @@
                     @endphp
                     <div class="app-venue-schedule__court" data-venue-schedule-court="{{ $scheduleGroup['id'] }}"
                         data-venue-refresh-scope="{{ $scheduleGroup['id'] }}"
-                        data-court-name="{{ $scheduleGroup['name'] }}">
+                        data-court-name="{{ $scheduleGroup['name'] }}" data-calendar-max-date="{{ $scheduleGroup['calendarMaxDate'] ?? '' }}">
                         @if(!$venue->isCourtPage || $refreshState)
                             <div class="app-venue-schedule__court-header">
                                 <div class="venue-schedule-refresh-heading">
