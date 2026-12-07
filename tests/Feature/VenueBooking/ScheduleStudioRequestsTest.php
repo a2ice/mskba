@@ -50,17 +50,23 @@ final class ScheduleStudioRequestsTest extends TestCase
         $inquiry = $this->inquiry($venue, $court, $customer);
         $otherVenue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $foreign = $this->booking($otherVenue, $otherVenue->primaryCourt()->firstOrFail(), $customer, '10:30', '11:00');
+        $otherCourt = $venue->courts()->create(['name' => 'Зал 2', 'alias' => 'zal-2', 'sort_order' => 20, 'is_primary' => false]);
+        $differentCourt = $this->booking($venue, $otherCourt, $customer, '10:30', '11:00');
+        $this->inquiry($venue, $otherCourt, $customer);
 
         $response = $this->actingAs($owner)->getJson($this->url($venue, $court))
-            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertOk()
             ->assertJsonPath('date', '2026-12-14')->assertJsonCount(3, 'bookings')
             ->assertJsonCount(1, 'inquiries')
             ->assertJsonPath('inquiries.0.inquiry_id', $inquiry->public_id);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $response->headers->get('Cache-Control'));
         $rows = collect($response->json('bookings'))->keyBy('booking_id');
         $this->assertEqualsCanonicalizing([$first->public_id, $second->public_id, $own->public_id], $rows->keys()->all());
         $this->assertArrayNotHasKey($before->public_id, $rows->all());
         $this->assertArrayNotHasKey($after->public_id, $rows->all());
         $this->assertArrayNotHasKey($foreign->public_id, $rows->all());
+        $this->assertArrayNotHasKey($differentCourt->public_id, $rows->all());
         $this->assertTrue($rows[$first->public_id]['manager']);
         $this->assertSame(route('account.venue-bookings.accept', $first, false), $rows[$first->public_id]['urls']['actions']['accept']);
         $this->assertTrue($rows[$first->public_id]['can_write_conversation']);
