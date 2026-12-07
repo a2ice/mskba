@@ -720,10 +720,16 @@ final class VenueTariffGridTest extends TestCase
         $foreign = Venue::factory()->create()->primaryCourt()->firstOrFail();
         $this->postJson($url, [...$update, 'court_id' => $foreign->id])->assertNotFound();
 
-        $this->postJson($url, [
+        $cancel = [
             'operation' => 'cancel', 'court_id' => $court->id, 'record_key' => $command['record_key'],
             'record_version' => 2, 'reason' => 'Отменено вне платформы',
-        ])->assertOk()->assertJsonPath('status', 'cancelled')->assertJsonPath('version', 3);
+        ];
+        $this->postJson($url, $cancel)->assertUnprocessable()->assertJsonValidationErrors('cancel_confirmed');
+        $this->postJson($url, [...$cancel, 'cancel_confirmed' => false])->assertUnprocessable()->assertJsonValidationErrors('cancel_confirmed');
+        $this->assertSame('confirmed', $booking->fresh()->status->value);
+        $this->assertSame(2, $booking->fresh()->optimistic_version);
+        $this->postJson($url, [...$cancel, 'cancel_confirmed' => true])
+            ->assertOk()->assertJsonPath('status', 'cancelled')->assertJsonPath('version', 3);
         $this->getJson($list)->assertOk()->assertJsonCount(0, 'records');
         $this->assertSame('unknown', $read()['days'][0]['slots'][20]['status']);
         $this->assertDatabaseCount('venue_bookings', 1);
