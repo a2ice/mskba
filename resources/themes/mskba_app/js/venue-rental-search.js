@@ -1,4 +1,4 @@
-import { addDays, rentalDefaults, summarizeRental, rangeSlots, eligibleRuns, groupRentalSlots } from './venue-rental-search-logic.js';
+import { addDays, rentalDefaults, summarizeRental, rangeSlots, eligibleRuns, eligibleInquiryRuns, groupRentalSlots } from './venue-rental-search-logic.js';
 
 function criteriaForDay(date, criteria) {
     return date >= criteria.from && date <= criteria.to ? criteria
@@ -145,12 +145,13 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
             result.dispatchEvent(new CustomEvent('mskba:rental-search', {detail:{
                 criteria, readOnly, courts:results, courtId:first.id,
                 applyPrice:allowApply ? onApplyPrice : null,
-                date:first.days.find(day => eligibleRuns(day,criteria).length)?.date || criteria.from,
+                date:first.days.find(day => eligibleRuns(day,criteria).length)?.date || (!onApplyPrice&&!readOnly?first.days.find(day=>eligibleInquiryRuns(day,criteria).length)?.date:null) || criteria.from,
                 note:onApplyPrice ? (allowApply ? 'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.' : 'Просмотр расписания и цен. Изменение связанной аренды недоступно.') : readOnly ? 'Занятость по выбранным датам. Просмотр расписания не создаёт бронь.' : summarizeRental(days,criteria,results.some(court => court.failed)),
                 // Outside the original dates, browse the entire day without
                 // changing the remembered request or its summary.
                 filterSlots:data => rangeSlots(data, criteriaForDay(data.date, criteria)),
                 eligibleSlots:data => eligibleRuns(data, criteriaForDay(data.date, criteria)),
+                inquirySlots:data => !onApplyPrice&&!readOnly ? eligibleInquiryRuns(data,criteriaForDay(data.date,criteria)) : [],
                 groupSlots:groupRentalSlots,
                 back:() => open(false),
             }}));
