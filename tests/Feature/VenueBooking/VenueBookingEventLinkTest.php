@@ -154,35 +154,93 @@ final class VenueBookingEventLinkTest extends TestCase
     {
         [$user, $actor] = $this->userAndActor();
         $venue = $this->venue();
-        $booking = $this->booking($venue, $user, $actor);
-        $event = app(CreateEventFromConfirmedVenueBookingHandler::class)->handle($booking->id, $actor, ['title' => 'Игра', 'type' => 'game_training', 'visibility' => 'public']);
-        $newStart = CarbonImmutable::now()->addDay()->addHours(3);
+        $venue->forceFill(['is_published' => true, 'requires_payment' => false, 'requires_booking' => true,
+            'requires_booking_approval' => false, 'occupancy_requires_confirmation' => false])->save();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->forceFill(['is_published' => true, 'rental_enabled' => true, 'requires_payment' => false,
+            'requires_booking_approval' => false, 'requires_booking' => true])->save();
+        $policy = \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true, 'active_marker' => true,
+            'allows_whole' => true, 'allows_halves' => false, 'time_step_minutes' => 30,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'minimum_lead_time_minutes' => 0, 'maximum_advance_days' => 90,
+            'currency' => 'RUB', 'whole_price_per_step_minor' => 0, 'requires_payment' => false,
+            'external_hold_required' => false, 'hold_duration_minutes' => 30, 'quote_validity_minutes' => 15,
+            'cancellation_before_minutes' => 60, 'published_by_user_id' => $user->id, 'published_at' => now(),
+        ]);
+        $oldStart = CarbonImmutable::parse('2026-08-27 10:00', 'Europe/Moscow');
+        $newStart = $oldStart->addHours(3);
+        $busyStart = $oldStart->addDay();
+        $facts = app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class);
+        $facts->write($court, [
+            ['date' => $oldStart->toDateString(), 'start' => 600, 'end' => 660],
+            ['date' => $busyStart->toDateString(), 'start' => 600, 'end' => 660],
+        ], 'available', $user->id);
+        $quoteDto = app(\App\Modules\VenueBooking\Application\UseCases\QuoteVenueBookingHandler::class)
+            ->handle($venue->fresh(), $oldStart, 60, VenueBookingScopeEnum::WHOLE, $user, $court);
+        $quote = \App\Modules\VenueBooking\Domain\Models\VenueBookingQuote::query()->where('public_id', $quoteDto->publicId)->sole();
+        $booking = $this->booking($venue, $user, $actor, startsAt: $oldStart);
+        $booking->forceFill(['venue_court_id' => $court->id, 'policy_version_id' => $policy->id,
+            'quote_id' => $quote->id, 'quote_snapshot' => $quote->snapshot])->save();
+        $event = app(CreateEventFromConfirmedVenueBookingHandler::class)->handle($booking->id, $actor,
+            ['title' => 'Игра', 'type' => 'game_training', 'visibility' => 'public']);
+        $booking->refresh();
 
         try {
             app(UpdateEventHandler::class)->handle($event->routeIdentifier(), $actor, [
                 'venue_id' => $venue->id, 'title' => $event->title, 'type' => $event->type->value,
                 'visibility' => $event->visibility->value, 'starts_at' => $newStart->toIso8601String(),
-                'duration_minutes' => 90, 'booking_scope' => 'whole',
+                'duration_minutes' => 60, 'booking_scope' => 'whole',
             ]);
             $this->fail('Linked event interval must not be changed directly.');
         } catch (InvalidArgumentException $exception) {
             $this->assertStringContainsString('через перенос брони', $exception->getMessage());
         }
 
-        app(RescheduleBookedEventHandler::class)->handle($booking->id, $event->id, $actor, $venue->id, $newStart, 90, VenueBookingScopeEnum::WHOLE);
-        app(RescheduleBookedEventHandler::class)->handle($booking->id, $event->id, $actor, $venue->id, $newStart, 90, VenueBookingScopeEnum::WHOLE);
+        $handler = app(RescheduleBookedEventHandler::class);
+        $guard = app(\App\Modules\VenueBooking\Application\Services\CalendarRentalReschedule::class);
+        $this->assertTrue($guard->allows($booking, $event, $actor));
+        $move = fn (CarbonImmutable $start, int $duration = 60, ?int $version = 1) => $handler->handle(
+            $booking->id, $event->id, $actor, $venue->id, $start, $duration, VenueBookingScopeEnum::WHOLE,
+            venueCourtId: $court->id, expectedVersion: $version,
+        );
+
+        $this->expectCode('BOOKING_VERSION_CONFLICT', fn () => $move($newStart, version: null));
+        $this->expectCode('BOOKING_VERSION_CONFLICT', fn () => $move($newStart, version: 2));
+        $this->expectCode('RESCHEDULE_REQUIRES_AGREEMENT', fn () => $move($newStart, 90));
+        $this->expectCode('RESCHEDULE_TARGET_UNAVAILABLE', fn () => $move($newStart));
+        $this->assertTrue($booking->refresh()->starts_at->equalTo($oldStart));
+        $this->assertTrue($event->refresh()->starts_at->equalTo($oldStart));
+
+        $facts->write($court, [['date' => $newStart->toDateString(), 'start' => 780, 'end' => 840]], 'available', $user->id);
+        $url = route('account.venue-bookings.event.reschedule', [$booking, $event]);
+        $params = ['venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'starts_at' => $newStart->toIso8601String(), 'duration_minutes' => 60,
+            'scope' => 'whole', 'version' => 1];
+        $this->actingAs($user)->postJson($url, $params)->assertUnprocessable();
+        $this->postJson($url, [...$params, 'confirmed' => true, 'version' => 2])->assertConflict();
+        $this->postJson($url, [...$params, 'confirmed' => true])->assertOk();
         $this->assertTrue($booking->refresh()->starts_at->equalTo($newStart));
         $this->assertTrue($event->refresh()->starts_at->equalTo($newStart));
         $this->assertSame(2, $booking->optimistic_version);
+        $this->assertTrue(CarbonImmutable::parse($event->booking_snapshot['starts_at'])->equalTo($newStart));
+        $this->assertSame($quote->snapshot, $booking->quote_snapshot);
+        $this->assertDatabaseCount('venue_booking_quotes', 1);
+        $this->postJson($url, [...$params, 'confirmed' => true])->assertConflict();
 
-        $this->booking($venue, $user, $actor, startsAt: CarbonImmutable::now()->addDays(2));
-        $before = $booking->starts_at;
-        $this->expectCode('BOOKING_CONFLICT', fn () => app(RescheduleBookedEventHandler::class)->handle(
-            $booking->id, $event->id, $actor, $venue->id, CarbonImmutable::now()->addDays(2), 60, VenueBookingScopeEnum::WHOLE,
-        ));
-        $this->assertTrue($booking->refresh()->starts_at->equalTo($before));
-        $this->assertTrue($event->refresh()->starts_at->equalTo($before));
+        $other = $this->booking($venue, $user, $actor, startsAt: $busyStart);
+        $other->forceFill(['venue_court_id' => $court->id])->save();
+        $this->expectCode('RESCHEDULE_TARGET_UNAVAILABLE', fn () => $move($busyStart, version: 2));
+
+        $booking->forceFill(['quote_snapshot' => array_replace($quote->snapshot,
+            ['pricing' => [...$quote->snapshot['pricing'], 'amount_minor' => 100000]])])->save();
+        $this->assertFalse($guard->allows($booking->fresh(), $event->fresh(), $actor));
+        $this->expectCode('RESCHEDULE_REQUIRES_AGREEMENT', fn () => $move($oldStart, version: 2));
+        $this->assertTrue($booking->refresh()->starts_at->equalTo($newStart));
+        $this->assertTrue($event->refresh()->starts_at->equalTo($newStart));
+        $this->assertSame(2, $booking->optimistic_version);
     }
+
 
     public function test_cancelling_confirmed_booking_cancels_linked_event(): void
     {
