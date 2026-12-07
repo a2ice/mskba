@@ -254,7 +254,7 @@ final class VenueEventAvailability
 
                 // Do not change public/free-access event creation on courts
                 // without a configured rental policy, or grandfathered courts.
-                if ($court->occupancy_evidence_required) {
+                if ($court->requiresOccupancyEvidence()) {
                     $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
                         ->where('active_marker', true)->first();
                     $evidence = app(RentalOccupancyEvidence::class);
