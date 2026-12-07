@@ -906,6 +906,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
         Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
+        Route::post('/{event}/booking/detach-external', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach-external');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])
             ->middleware('throttle:20,1')->name('events.booking.quote');
         Route::post('/{event}/booking', [EventVenueBookingController::class, 'store'])
