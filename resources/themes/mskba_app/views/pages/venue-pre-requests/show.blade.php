@@ -78,7 +78,7 @@
             @if($canWrite && config('features.venue_rental.conversations'))
                 <form method="POST" enctype="multipart/form-data" class="app-rental-pricing__form" action="{{ route('account.venue-pre-requests.send', $pre) }}">@csrf
                     <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                    <label class="field-group">Сообщение<textarea name="body" maxlength="4000" rows="4"></textarea></label>
+                    <label class="field-group">Сообщение<textarea id="pre-request-compose" name="body" maxlength="4000" rows="4"></textarea></label>
                     <label class="field-group">Файл (JPG, PNG, PDF, TXT, до 10 МБ)<input type="file" name="attachment" accept=".jpg,.jpeg,.png,.pdf,.txt"></label>
                     <button class="button primary" type="submit">Отправить</button>
                 </form>
