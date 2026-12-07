@@ -251,19 +251,6 @@ final class VenueEventAvailability
             } else {
                 $this->importedAvailability->assertNotBlockedWithinCoverage($court, $startsAt, $endsAt);
                 $this->importedAvailability->assertAvailable($court, $startsAt, $endsAt);
-
-                // Do not change public/free-access event creation on courts
-                // without a configured rental policy, or grandfathered courts.
-                if ($court->requiresOccupancyEvidence()) {
-                    $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
-                        ->where('active_marker', true)->first();
-                    $evidence = app(RentalOccupancyEvidence::class);
-                    if ($evidence->required($court, $policy, $this->importedAvailability->activeFor($court) !== null)) {
-                        $evidence->assertConfirmedFree(
-                            $this->occupancy->rows($court, $localStart->toDateString()), $localStart, $localEnd,
-                        );
-                    }
-                }
             }
         }
 
@@ -286,6 +273,19 @@ final class VenueEventAvailability
 
         if ($hasOverlap) {
             throw new InvalidArgumentException('Выбранное время уже занято другим мероприятием.');
+        }
+
+        // A real conflicting booking takes precedence over missing evidence.
+        // Free-access courts without a rental policy retain their old event flow.
+        if (! $inquiryOnly && $court !== null && $court->requiresOccupancyEvidence()) {
+            $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
+                ->where('active_marker', true)->first();
+            $evidence = app(RentalOccupancyEvidence::class);
+            if ($evidence->required($court, $policy, $this->importedAvailability->activeFor($court) !== null)) {
+                $evidence->assertConfirmedFree(
+                    $this->occupancy->rows($court, $localStart->toDateString()), $localStart, $localEnd,
+                );
+            }
         }
     }
 
