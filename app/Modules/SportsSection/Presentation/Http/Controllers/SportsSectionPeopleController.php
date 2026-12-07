@@ -63,6 +63,23 @@ final class SportsSectionPeopleController extends Controller
         return $this->execute(fn () => $handler->activate($sportsSection, User::findOrFail($data['user_id']), $request->user(), $data['notes'] ?? null), 'Тренируемый добавлен.');
     }
 
+    public function inviteTrainee(Request $request, SportsSection $sportsSection,
+        \App\Modules\Invitation\Application\Services\SectionTraineeInvitationService $invitations,
+        \App\Modules\Identity\Application\Services\SearchDiscoverableUsers $search): RedirectResponse
+    {
+        abort_unless($invitations->enabled(), 404);
+        abort_unless($invitations->canIssue($sportsSection, $request->user()), 403);
+        $data = $request->validate(['user_id' => ['required', 'integer', 'min:1'], 'days' => ['required', 'integer', 'between:1,30']]);
+        $target = $search->findVisibleById($request->user(), (int) $data['user_id'],
+            \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::GROUP_INVITATIONS,
+            \App\Modules\Identity\Domain\Enums\UserStatusEnum::CONFIRMED);
+        abort_unless($target !== null, 403);
+        $record = $invitations->issue($sportsSection, $request->user(), $target, (int) $data['days']);
+
+        return redirect()->route('account.invitations.show', $record->public_id)
+            ->with('status', 'Приглашение игроку отправлено. Он будет зачислен только после принятия.');
+    }
+
     public function deactivateTrainee(Request $request, SportsSection $sportsSection, SectionTraineeMembership $membership, ManageSectionTraineeHandler $handler): RedirectResponse
     {
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);

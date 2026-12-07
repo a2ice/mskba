@@ -903,6 +903,18 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('entry')->name('events.wall.update');
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
+        Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.participation-invitations.index');
+        Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.participation-invitations.store');
+        Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.attendance-invitations.index');
+        Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
+            ->middleware('throttle:20,1')->name('events.attendance-invitations.store');
+        Route::post('/{event}/attendance-invitations/{invitation}/rotate', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'rotate'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.rotate');
+        Route::post('/{event}/attendance-invitations/{invitation}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'revoke'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.revoke');
         Route::get('/{event}/participants/candidates', [EventController::class, 'participantCandidates'])
             ->middleware('throttle:60,1')
             ->name('events.participants.candidates');
@@ -941,6 +953,12 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::patch('/{event}/games/{game}/cancel', [NestedGameController::class, 'cancel'])->whereNumber('game')->name('events.games.cancel');
         Route::patch('/{event}/games/{game}/roster', [NestedGameController::class, 'roster'])->whereNumber('game')->name('events.games.roster');
         Route::patch('/{event}/games/{game}/score', [NestedGameController::class, 'score'])->whereNumber('game')->name('events.games.score');
+        Route::get('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'index'])
+            ->whereNumber('game')->middleware('throttle:60,1')->name('events.games.historical-corrections.index');
+        Route::post('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'store'])
+            ->whereNumber('game')->middleware('throttle:20,1')->name('events.games.historical-corrections.store');
+        Route::post('/{event}/games/{game}/historical-corrections/{correction}/decision', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'decide'])
+            ->whereNumber('game')->whereNumber('correction')->middleware('throttle:20,1')->name('events.games.historical-corrections.decide');
         Route::patch('/{event}/games/{game}/statistics', [NestedGameController::class, 'statistics'])->whereNumber('game')->name('events.games.statistics');
         Route::patch('/{event}/games/{game}/statistics/complete', [NestedGameController::class, 'completeStatistics'])->whereNumber('game')->name('events.games.statistics.complete');
         Route::post('/{event}/games/{game}/statistics/confirm', [NestedGameController::class, 'confirmStatistics'])->whereNumber('game')->name('events.games.statistics.confirm');
@@ -1360,6 +1378,20 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.accept');
         Route::post('/contracts/agent-agreements/{agreement}/decline', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'decline'])
             ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
+        Route::get('/connections', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.connections')->defaults('breadcrumb', 'Мои связи');
+        Route::delete('/connections/{peer}', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'remove'])
+            ->whereNumber('peer')->middleware('throttle:10,1')->name('account.connections.remove');
+        Route::get('/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.invitations')->defaults('breadcrumb', 'Мои приглашения');
+        Route::post('/invitations/friends', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'issueFriend'])
+            ->middleware('throttle:10,1')->name('account.invitations.friends.store');
+        Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
+            ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show');
+        Route::post('/invitations/{invitation}/messages', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'sendMessage'])
+            ->whereUuid('invitation')->middleware('throttle:15,1')->name('account.invitations.messages.store');
+        Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
+            ->whereUuid('invitation')->middleware('throttle:10,1')->name('account.invitations.respond');
         Route::get('/contracts', [AccountContractsWorkspaceController::class, 'index'])
             ->name('account.contracts')->defaults('breadcrumb', 'Мои контракты');
         // Must precede /contracts/{number}; this is the canonical venue collection.
@@ -1408,6 +1440,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             Route::patch('/{sportsSection}/coaches/{membership}/head-coach', [SportsSectionPeopleController::class, 'headCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.head-coach');
             Route::delete('/{sportsSection}/coaches/{membership}', [SportsSectionPeopleController::class, 'removeCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.destroy');
             Route::post('/{sportsSection}/trainees', [SportsSectionPeopleController::class, 'addTrainee'])->name('account.sports-sections.trainees.store');
+            Route::post('/{sportsSection}/trainee-invitations', [SportsSectionPeopleController::class, 'inviteTrainee'])->middleware('throttle:10,1')->name('account.sports-sections.trainees.invite');
             Route::patch('/{sportsSection}/trainees/{membership}/deactivate', [SportsSectionPeopleController::class, 'deactivateTrainee'])->whereNumber('membership')->name('account.sports-sections.trainees.deactivate');
 
             Route::post('/{sportsSection}/plans', [SportsSectionResourceController::class, 'addPlan'])->name('account.sports-sections.plans.store');
@@ -1670,6 +1703,24 @@ Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Ht
 Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// An addressed invitation link redirects to its authenticated account detail.
+Route::get('/event-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'entry'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:60,1')->name('event-invitations.show');
+
+// Individual attendance links use the same token-free session/intent boundary.
+Route::get('/attendance-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'show'])
+    ->middleware('throttle:60,1')->name('attendance-invitations.continue');
+Route::get('/attendance-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'entry'])
+    ->middleware('throttle:60,1')->where('token', '[a-f0-9]{64}')->name('attendance-invitations.show');
+Route::post('/attendance-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'begin'])
+    ->middleware('throttle:10,1')->name('attendance-invitations.begin');
+Route::post('/attendance-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'register'])
+    ->middleware('throttle:5,1')->name('attendance-invitations.register');
+Route::post('/attendance-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'confirmation'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.confirmation');
+Route::post('/attendance-invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'accept'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.accept');
 
 Route::post('/backoffice/portal-contacts/save', \App\Http\Controllers\Backoffice\PortalContactSettingsController::class)
     ->middleware(['auth:web', 'throttle:10,1'])->name('backoffice.portal-contacts.save');

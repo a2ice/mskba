@@ -30,6 +30,8 @@ final class EnsureActiveMobileApiUser
                     $request->routeIs('api.v1.me.password.update') => 'password:write',
                     $request->routeIs('api.v1.me.avatars.index') => 'avatars:read',
                     $request->routeIs('api.v1.me.avatars.*') => 'avatars:write',
+                    $request->routeIs('api.v1.me.invitations.respond') => 'invitations:write',
+                    $request->routeIs('api.v1.me.invitations.*') => 'invitations:read',
                     default => 'profile:read',
                 },
             );

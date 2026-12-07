@@ -31,7 +31,7 @@ final class InvitationRecipientAccess
                 && $user->identityContactsQuery()->where('type', ContactTypeEnum::EMAIL->value)
                     ->where('value', $recipient->contactValue)->whereNotNull('verified_at')->exists(),
             // An unrestricted link is never recipient/contact proof.
-            InvitationRecipientModeEnum::OPEN_LINK => false,
+            InvitationRecipientModeEnum::OPEN_LINK, InvitationRecipientModeEnum::SINGLE_USE_LINK => false,
         };
     }
 }

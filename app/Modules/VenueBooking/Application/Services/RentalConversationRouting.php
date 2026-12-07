@@ -119,6 +119,6 @@ final readonly class RentalConversationRouting
     private function eligible(User $user): bool
     {
         return $user->canonical_user_id === null && $user->isConfirmed()
-            && ! $user->isBlocked() && ! $user->trashed();
+            && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized();
     }
 }

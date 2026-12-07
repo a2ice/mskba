@@ -190,3 +190,7 @@ REST operations use Laravel Sanctum: `POST /api/v1/auth/login`,
 [mobile-auth-v1.md](mobile-auth-v1.md). The versioned OpenAPI contract
 [openapi-v1.json](openapi-v1.json) is exposed through the permission-gated
 Swagger UI in Filament on DEV.
+
+## Authenticated invitation subset (staged, default off)
+
+GET /api/v1/me/invitations (invitations:read; direction incoming/outgoing, type, status, limit 1–50, opaque cursor), GET /api/v1/me/invitations/{uuid} (invitations:read), POST /api/v1/me/invitations/{uuid}/respond (invitations:write; decision accept/decline/interested/revoke; explicit friend_acknowledged or trust_acknowledged when required). Same scoped canonical workspace query and native domain handlers as web. New login/registration tokens carry these abilities; existing tokens require reauthentication, no fallback to profile scope. Read is not acceptance. Minimal projection excludes contact, raw bearer, internal scope IDs, other users and message bodies. Returns data and cursor metadata; state changes use domain response and current permissions. Unsupported context/flag and unrelated UUID return 404, missing auth 401, missing ability/authority 403, validation 422, stale/domain conflict as native handler. This subset does not expose issue, anonymous QR claim, legacy group contracts, conversations, friends directory or rental API. Telegram signed initData can resolve invitation_{uuid} to existing authenticated web card only for a scoped participant; no Telegram token minting or GET acceptance.

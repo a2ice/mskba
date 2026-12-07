@@ -78,6 +78,113 @@ final class SportsSectionDomainTest extends TestCase
         $handler->remove($section, $membership, $owner);
     }
 
+    public function test_section_coach_offer_is_visible_in_common_account_workspace(): void
+    {
+        config()->set('features.invitations.group_membership_workspace', true);
+        config()->set('features.sports_sections.enabled', true);
+        [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$coach] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$outsider] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        $section = app(CreateSportsSectionHandler::class)->handle($actor, $this->sectionData());
+        $membership = app(ManageSectionCoachHandler::class)->add($section, $coach, $owner,
+            [SportsSectionPermissionEnum::MANAGE_SESSIONS]);
+        $name = $membership->contract->name;
+        $incoming = route('account.invitations', ['type' => 'section', 'status' => 'pending']);
+        $outgoing = route('account.invitations', ['direction' => 'outgoing', 'type' => 'section']);
+        $this->actingAs($owner)->get($outgoing)->assertOk()->assertSee($name);
+        $this->actingAs($outsider)->get($incoming)->assertOk()->assertDontSee($name);
+        $this->actingAs($coach)->get($incoming)->assertOk()->assertSee($name)
+            ->assertSee(route('account.contracts.show', $membership->contract_id));
+        $this->assertFalse(app(SportsSectionAccess::class)->allows($coach, $section, SportsSectionPermissionEnum::MANAGE_SESSIONS));
+        app(EntityContractManager::class)->respond($membership, $coach, true);
+        $this->get($incoming)->assertOk()->assertDontSee($name);
+        $this->assertTrue(app(SportsSectionAccess::class)->allows($coach, $section, SportsSectionPermissionEnum::MANAGE_SESSIONS));
+    }
+
+    public function test_trainee_invitation_requires_explicit_acceptance_and_preserves_membership_provenance(): void
+    {
+        config()->set('features.sports_sections.enabled', true);
+        config()->set('features.invitations.section_trainee', true);
+        [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$player] = $this->roleUser(UserParticipationRoleEnum::PLAYER);
+        [$outsider] = $this->roleUser(UserParticipationRoleEnum::PLAYER);
+        $section = app(CreateSportsSectionHandler::class)->handle($actor, $this->sectionData());
+        $section->update(['status' => 'active', 'trainee_capacity' => 1]);
+        $service = app(\App\Modules\Invitation\Application\Services\SectionTraineeInvitationService::class);
+        $this->assertTrue($service->canIssue($section, $owner));
+        $this->assertFalse($service->canIssue($section, $outsider));
+
+        $record = $service->issue($section, $owner, $player);
+        $this->assertSame('sent', $record->progress);
+        $this->assertTrue($record->isSectionTrainee());
+        $this->assertSame(0, $section->traineeMemberships()->count());
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $notice = \App\Modules\Notification\Domain\Models\UserNotification::query()
+            ->where('user_id', $player->id)->where('payload->source', 'section.trainee.invitation.created')->sole();
+        $url = route('account.invitations.show', $record->public_id);
+        $this->assertSame(route('account.invitations.show', $record->public_id, absolute: false), $notice->action_url);
+        $respond = route('account.invitations.respond', $record->public_id);
+
+        $this->actingAs($outsider)->get($url)->assertNotFound();
+        $this->post($respond, ['decision' => 'accept'])->assertNotFound();
+        $this->actingAs($player)->get($url)->assertOk()->assertSee($section->name);
+        $this->post($respond, ['decision' => 'interested'])->assertRedirect($url);
+        $this->assertSame(0, $section->traineeMemberships()->count());
+
+        $this->post($respond, ['decision' => 'accept'])->assertRedirect($url);
+        $this->assertSame('completed', $record->fresh()->status);
+        $membership = $section->traineeMemberships()->sole();
+        $this->assertSame($player->id, $membership->user_id);
+        $this->assertSame('active', $membership->status->value);
+        $this->assertSame($membership->id, $record->events()->where('event', 'accepted')->sole()->details['section_trainee_membership_id']);
+        $this->post($respond, ['decision' => 'accept'])->assertRedirect($url);
+        $this->assertSame(1, $section->traineeMemberships()->count());
+        $this->assertSame(1, $record->events()->where('event', 'accepted')->count());
+        $this->assertSame(0, $section->trainingSessions()->count());
+        $this->assertDatabaseCount('user_trust_connections', 0);
+
+        // A later withdrawal must not be undone by reopening an old receipt.
+        app(ManageSectionTraineeHandler::class)->deactivate($section, $membership, $owner, 'Пауза');
+        $this->post($respond, ['decision' => 'accept'])->assertRedirect($url);
+        $this->assertSame('inactive', $membership->fresh()->status->value);
+        $this->get(route('account.invitations', ['type' => 'group_membership', 'status' => 'accepted']))
+            ->assertOk()->assertSee($url);
+    }
+
+    public function test_trainee_invitation_rechecks_capacity_expiry_revocation_and_section_status(): void
+    {
+        config()->set('features.sports_sections.enabled', true);
+        config()->set('features.invitations.section_trainee', true);
+        [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);
+        [$first] = $this->roleUser(UserParticipationRoleEnum::PLAYER);
+        [$second] = $this->roleUser(UserParticipationRoleEnum::PLAYER);
+        $section = app(CreateSportsSectionHandler::class)->handle($actor, $this->sectionData());
+        $section->update(['status' => 'active', 'trainee_capacity' => 1]);
+        $service = app(\App\Modules\Invitation\Application\Services\SectionTraineeInvitationService::class);
+        $record = $service->issue($section, $owner, $second);
+        $this->actingAs($owner)->post(route('account.sports-sections.trainees.invite', $section), [
+            'user_id' => $second->id, 'days' => 7,
+        ])->assertStatus(409);
+        app(ManageSectionTraineeHandler::class)->activate($section, $first, $owner);
+        $url = route('account.invitations.respond', $record->public_id);
+
+        $this->actingAs($second)->post($url, ['decision' => 'accept'])->assertStatus(409);
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $section->update(['trainee_capacity' => 2, 'status' => 'paused']);
+        $this->post($url, ['decision' => 'accept'])->assertForbidden();
+        $section->update(['status' => 'active']);
+        $service->revoke($record, $owner);
+        $this->post($url, ['decision' => 'accept'])->assertStatus(410);
+
+        $expired = $service->issue($section, $owner, $second, 1);
+        $this->travel(2)->days();
+        $this->post(route('account.invitations.respond', $expired->public_id), ['decision' => 'accept'])->assertStatus(410);
+        $this->assertSame(1, $section->traineeMemberships()->count());
+        $this->assertNull($expired->fresh()->accepted_user_id);
+        config()->set('features.invitations.section_trainee', false);
+        $this->post(route('account.invitations.respond', $expired->public_id), ['decision' => 'accept'])->assertNotFound();
+    }
+
     public function test_trainee_membership_is_deactivated_without_destroying_history(): void
     {
         [$owner, $actor] = $this->roleUser(UserParticipationRoleEnum::COACH);

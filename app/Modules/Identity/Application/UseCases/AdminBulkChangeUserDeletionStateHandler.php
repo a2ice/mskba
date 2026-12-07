@@ -52,6 +52,8 @@ final class AdminBulkChangeUserDeletionStateHandler
 
             app(UserDeletionObligationGuard::class)->assertMayDelete($userIds);
             $release->releaseLocked($userIds, $snapshot);
+            app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class)
+                ->suppressLocked($users->modelKeys(), $actor);
 
             $users->each(function (User $user) use ($actor, $reason): void {
                 // Administrative deletion never grants self-service restoration.
@@ -88,6 +90,9 @@ final class AdminBulkChangeUserDeletionStateHandler
                 }
             }
 
+            // Legacy deleted accounts may predate social suppression.
+            app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class)
+                ->suppressLocked($users->modelKeys(), $actor);
             $users->each(function (User $user) use ($actor, $reason): void {
                 $user->forceFill([
                     'self_deleted_at' => null,

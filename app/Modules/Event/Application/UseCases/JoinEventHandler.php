@@ -24,7 +24,7 @@ final class JoinEventHandler
         private readonly SocialWallService $wall,
     ) {}
 
-    public function handle(string $identifier, User $user): Event
+    public function handle(string $identifier, User $user, bool $deferEventChanged = false): Event
     {
         $user = $user->canonical();
 
@@ -103,7 +103,11 @@ final class JoinEventHandler
         });
 
         if ($changed) {
-            event(new EventChanged($event->id));
+            if ($deferEventChanged && DB::transactionLevel() > 0) {
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+            } else {
+                event(new EventChanged($event->id));
+            }
         }
 
         return $event;

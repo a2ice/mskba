@@ -91,6 +91,10 @@ class AccountInvitation extends Model
                 && $this->contact_type === null && $this->contact_value === null
                 ? InvitationRecipient::openLink()
                 : throw new InvalidArgumentException('Malformed open-link recipient.'),
+            InvitationRecipientModeEnum::SINGLE_USE_LINK => $this->recipient_user_id === null
+                && $this->contact_type === null && $this->contact_value === null
+                ? InvitationRecipient::singleUseLink()
+                : throw new InvalidArgumentException('Malformed single-use link recipient.'),
         };
 
         return new InvitationDescriptor(
@@ -102,6 +106,73 @@ class AccountInvitation extends Model
             ),
             $recipient,
         );
+    }
+
+    public function scopeEventParticipation(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'event_participation')
+            ->where('scope_type', 'event')->whereNotNull('scope_id')
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isEventParticipation(): bool
+    {
+        return $this->category === 'user' && $this->scope_type === 'event'
+            && $this->purpose === 'event_participation' && (int) $this->scope_id > 0
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
+    public function scopePersonalFriend(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'personal_connection')
+            ->where('scope_type', 'personal')->whereNull('scope_id')
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isPersonalFriend(): bool
+    {
+        return $this->category === 'user' && $this->purpose === 'personal_connection'
+            && $this->scope_type === 'personal' && $this->scope_id === null
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
+    public function scopeSectionTrainee(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'group_membership')
+            ->where('scope_type', 'section')->where('scope_id', '>', 0)
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isSectionTrainee(): bool
+    {
+        return $this->category === 'user' && $this->purpose === 'group_membership'
+            && $this->scope_type === 'section' && (int) $this->scope_id > 0
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
+    public function isEventAttendance(): bool
+    {
+        return $this->category === InvitationCategoryEnum::USER->value
+            && $this->scope_type === InvitationContextKindEnum::EVENT->value
+            && $this->purpose === InvitationPurposeEnum::EVENT_ATTENDANCE->value
+            && (int) $this->scope_id > 0
+            && $this->role === null
+            && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null
+            && (($this->recipient_mode === InvitationRecipientModeEnum::CANONICAL_USER->value && $this->recipient_user_id !== null)
+                || ($this->recipient_mode === InvitationRecipientModeEnum::SINGLE_USE_LINK->value && $this->recipient_user_id === null));
     }
 
     public function grantedMembership(): BelongsTo

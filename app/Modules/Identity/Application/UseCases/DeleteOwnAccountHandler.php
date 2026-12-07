@@ -37,6 +37,8 @@ final class DeleteOwnAccountHandler
 
             app(UserDeletionObligationGuard::class)->assertMayDelete($identityIds);
             $release->releaseLocked($identityIds, $snapshot);
+            app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class)
+                ->suppressLocked([$canonicalId], $lockedCanonical);
 
             $users->each(function (User $account) use ($canonicalId): void {
                 // Preserve origin of the deletion, not a public restoration right.
