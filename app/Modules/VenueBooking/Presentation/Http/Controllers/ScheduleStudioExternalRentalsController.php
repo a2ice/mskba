@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Modules\VenueBooking\Presentation\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Identity\Application\Services\CurrentActorResolver;
+use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+final class ScheduleStudioExternalRentalsController extends Controller
+{
+    public function index(Request $request, Venue $venue, CurrentActorResolver $actors,
+        VenueExternalRentalRecords $records): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['required', 'integer', 'min:1'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'start' => ['required', 'integer', 'between:0,1439'],
+            'end' => ['required', 'integer', 'between:1,1440', 'gt:start'],
+        ]);
+        $actor = $actors->resolveForRequest($request);
+        abort_unless($request->user() !== null && $actor !== null, 403);
+        return response()->json($records->list($venue, (int) $input['court_id'], $actor,
+            $input['date'], (int) $input['start'], (int) $input['end']))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function store(Request $request, Venue $venue, CurrentActorResolver $actors,
+        VenueExternalRentalRecords $records): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['required', 'integer', 'min:1'],
+            'operation' => ['required', Rule::in(['record', 'update', 'cancel'])],
+            'record_key' => ['required', 'uuid'],
+            'record_version' => ['required_unless:operation,record', 'nullable', 'integer', 'min:1'],
+            'reason' => ['required_if:operation,cancel', 'nullable', 'string', 'max:2000'],
+        ]);
+        $actor = $actors->resolveForRequest($request);
+        abort_unless($request->user() !== null && $actor !== null, 403);
+        $courtId = (int) $input['court_id'];
+        $key = $input['record_key'];
+        $result = match ($input['operation']) {
+            'record' => $records->record($venue, $courtId, $actor, $request->all()),
+            'update' => $records->update($venue, $courtId, $actor, $key, (int) $input['record_version'], $request->all()),
+            'cancel' => $records->cancel($venue, $courtId, $actor, $key, (int) $input['record_version'], $input['reason']),
+        };
+        return response()->json($result)->header('Cache-Control', 'private, no-store');
+    }
+}
