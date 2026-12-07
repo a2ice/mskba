@@ -20,14 +20,18 @@ final readonly class ManagementScheduleOccupancyCommand
         private ManualCourtOccupancy $occupancy,
     ) {}
 
-    public function apply(Venue $venue, int $courtId, User $user, ?Actor $actor, array $input): array
+    public function apply(Venue $venue, int $courtId, User $user, ?Actor $actor, array $input, bool $backoffice = false): array
     {
-        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input) {
+        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input, $backoffice) {
             $court = VenueCourt::query()->where('venue_id', $venue->id)->whereKey($courtId)->lockForUpdate()->firstOrFail();
             $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
+            if ($backoffice) {
+                $user = $user->fresh();
+                abort_unless($user !== null && app(BackofficeScheduleAccess::class)->allows($user, $lockedVenue), 403);
+            }
             $court->setRelation('venue', $lockedVenue);
-            abort_unless($this->access->canEditCourtSchedule($user, $court, $actor), 403);
-            $canPrice = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+            abort_unless($backoffice || $this->access->canEditCourtSchedule($user, $court, $actor), 403);
+            $canPrice = $backoffice || $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
             $current = $this->projection->read($lockedVenue, $court, $input['from'], $input['to'], true, $canPrice);
             abort_unless(hash_equals($current['version'], $input['version']), 409, 'Расписание изменилось. Обновите данные и повторите выбор.');
             $cells = [];
@@ -64,7 +68,7 @@ final readonly class ManagementScheduleOccupancyCommand
                     'event' => 'schedule_studio_occupancy_changed',
                     'old_values' => ['version' => $current['version'], 'facts' => $oldFacts],
                     'new_values' => ['operation' => $input['operation'], 'slots' => $eligible],
-                    'metadata' => ['venue_id' => $lockedVenue->id, 'court_id' => $court->id, 'changed' => $count, 'skipped' => $skipped],
+                    'metadata' => ['context' => $backoffice ? 'backoffice' : 'account', 'venue_id' => $lockedVenue->id, 'court_id' => $court->id, 'changed' => $count, 'skipped' => $skipped],
                 ]);
             }
             return ['changed' => $count, 'skipped' => $skipped];
