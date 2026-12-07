@@ -35,6 +35,7 @@ export function projectManagement(payload, expected) {
             slots.set(row.start,{date,...row,status:raw.status,stale:false,
                 priceMinor:tariffs.whole?.minor??null,tariffs,selectable:true,event:null,
                 groupKey:expected.courtId!=null&&raw.status==='booked'&&raw.protected===true&&raw.protection==='booking'&&typeof raw.booking_group_key==='string'&&/^[a-f0-9]{24}$/.test(raw.booking_group_key)?date+':'+raw.booking_group_key:null,
+                inquiryCount:payload.inquiry_counts_available===true&&Number.isSafeInteger(raw.inquiry_count)&&raw.inquiry_count>=0&&raw.inquiry_count<=2000?raw.inquiry_count:null,
                 courtContext:expected.courtId!=null,
                 hoursOpen:typeof raw.hours_open==='boolean'?raw.hours_open:null,
                 hoursLevel:levels.has(raw.hours_level)?raw.hours_level:null,
