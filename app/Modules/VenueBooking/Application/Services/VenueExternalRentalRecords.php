@@ -1,0 +1,329 @@
+<?php
+
+namespace App\Modules\VenueBooking\Application\Services;
+
+use App\Modules\Audit\Domain\Models\AuditLog;
+use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
+use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Domain\Models\Actor;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Venue\Application\Services\EffectiveCourtPolicy;
+use App\Modules\Venue\Application\Services\ManagementScheduleProjection;
+use App\Modules\Venue\Application\Services\VenueAccessResolver;
+use App\Modules\Venue\Application\Services\VenueCommercialAccess;
+use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
+use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Domain\Models\VenueCourt;
+use App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState;
+use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingConflictException;
+use App\Modules\VenueBooking\Domain\Models\VenueBooking;
+use App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord;
+use App\Modules\VenueBooking\Domain\Services\VenueBookingLifecycle;
+use App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * An operator records an already agreed external rental. Occupancy belongs to
+ * VenueBooking; private descriptive metadata is not an MSKBA customer request.
+ */
+final readonly class VenueExternalRentalRecords
+{
+    public const FLOW = 'external';
+
+    public function __construct(
+        private ManagementScheduleProjection $projection,
+        private VenueAccessResolver $access,
+        private VenueCommercialAccess $commercial,
+        private EffectiveCourtPolicy $policies,
+        private VenueBookingConflictService $conflicts,
+        private VenueBookingLifecycle $lifecycle,
+    ) {}
+
+    public function record(Venue $venue, int $courtId, Actor $actor, array $input): array
+    {
+        $data = Validator::make($input, [
+            ...$this->metadataRules(),
+            'record_key' => ['required', 'uuid'],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:from', 'before_or_equal:to'],
+            'start' => ['required', 'integer', 'between:0,1439'],
+            'end' => ['required', 'integer', 'between:1,1440', 'gt:start'],
+            'scope' => ['required', Rule::enum(VenueBookingScopeEnum::class)],
+            'version' => ['required', 'regex:/^[a-f0-9]{64}$/'],
+        ])->validate();
+
+        try {
+            return DB::transaction(function () use ($venue, $courtId, $actor, $data) {
+                // Same initial venue lock as the ordinary booking lifecycle.
+                [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
+                $user = $this->viewer($actor, $court);
+                $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+                $financial = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS);
+                $metadata = $this->metadata($data, $financial);
+                $scope = VenueBookingScopeEnum::from($data['scope']);
+                $key = strtolower($data['record_key']);
+                $hash = hash_hmac('sha256', json_encode([
+                    $lockedVenue->id, $court->id, $user->id, $data['date'],
+                    (int) $data['start'], (int) $data['end'], $scope->value, $metadata,
+                ], JSON_THROW_ON_ERROR), (string) config('app.key'));
+
+                $existing = VenueExternalRentalRecord::query()->where('record_key', $key)->lockForUpdate()->first();
+                if ($existing !== null) {
+                    $booking = $existing->booking()->lockForUpdate()->firstOrFail();
+                    abort_unless($booking->flow === self::FLOW && (int) $booking->venue_id === (int) $lockedVenue->id
+                        && (int) $booking->venue_court_id === (int) $court->id
+                        && hash_equals($existing->creation_hash, $hash), 409, 'Идентификатор записи уже использован.');
+                    return $this->describe($existing, $booking, $financial);
+                }
+
+                abort_unless($court->allowsScope($scope === VenueBookingScopeEnum::WHOLE)
+                    && $this->policies->resolve($lockedVenue, $court)['is_open'], 422, 'Зал или вариант аренды недоступен.');
+                // Do not infer identity between an imported occupied slot and a
+                // manually recorded external rental. Reconciliation is separate.
+                abort_if(VenueCourtExternalScheduleImport::query()->where('venue_court_id', $court->id)->exists(),
+                    422, 'Для интегрированного зала сначала требуется сверка с источником.');
+
+                $prices = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+                $current = $this->projection->read($lockedVenue, $court, $data['from'], $data['to'], true, $prices);
+                abort_unless(hash_equals($current['version'], $data['version']), 409, 'Расписание изменилось. Обновите данные.');
+                $start = (int) $data['start'];
+                $end = (int) $data['end'];
+                $step = $current['step'];
+                abort_if($start % $step !== 0 || $end % $step !== 0, 422, 'Интервал не совпадает с шагом расписания.');
+                $day = collect($current['days'])->firstWhere('date', $data['date']);
+                abort_unless($day !== null, 422);
+                foreach ($day['slots'] as $cell) {
+                    if ($cell['start'] < $end && $cell['end'] > $start && $cell['hours_open'] === false) {
+                        throw ValidationException::withMessages(['start' => 'Интервал включает закрытые часы.']);
+                    }
+                }
+                // Unknown occupancy is permitted: this operation itself records
+                // a fact, rather than requesting or quoting a free interval.
+                $local = CarbonImmutable::createFromFormat('!Y-m-d', $data['date'], $current['timezone']);
+                $storage = config('app.timezone', 'UTC');
+                $startsAt = $local->addMinutes($start)->setTimezone($storage);
+                $endsAt = $local->addMinutes($end)->setTimezone($storage);
+                $booking = new VenueBooking([
+                    'flow' => self::FLOW, 'venue_id' => $lockedVenue->id, 'venue_court_id' => $court->id,
+                    'created_by_actor_id' => $actor->id, 'status' => VenueBookingStatusEnum::CONFIRMED,
+                    'scope' => $scope, 'starts_at' => $startsAt, 'ends_at' => $endsAt,
+                    'payment_state' => VenueBookingPaymentState::NOT_REQUIRED,
+                    'optimistic_version' => 1, 'confirmed_at' => now(),
+                    // No public rental route, requester, policy or quote.
+                    'public_id' => null, 'requester_user_id' => null,
+                ]);
+                try {
+                    $this->conflicts->lockAndAssertAvailable($lockedVenue, $booking);
+                } catch (VenueBookingConflictException) {
+                    abort(409, 'Выбранный интервал уже занят.');
+                }
+                $requested = VenueBooking::query()->where('venue_id', $lockedVenue->id)
+                    ->where(fn ($q) => $q->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id))
+                    ->where('status', VenueBookingStatusEnum::REQUESTED->value)
+                    ->where('starts_at', '<', $endsAt)->where('ends_at', '>', $startsAt)
+                    ->where(fn ($q) => $q->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
+                    ->orderBy('id')->lockForUpdate()->first(['id']);
+                abort_if($requested !== null, 409, 'В интервале есть действующая заявка. Сначала рассмотрите её.');
+
+                $booking->save();
+                $this->lifecycle->recordExternalConfirmation($booking, $actor);
+                $record = VenueExternalRentalRecord::query()->create([
+                    ...$metadata, 'venue_booking_id' => $booking->id,
+                    'record_key' => $key, 'creation_hash' => $hash,
+                ]);
+                $this->audit($actor, $booking, 'external_rental_recorded');
+                return $this->describe($record, $booking, $financial);
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            abort(409, 'Конфликт идентификатора записи. Обновите данные.');
+        }
+    }
+
+    public function list(Venue $venue, int $courtId, Actor $actor, string $date, int $start, int $end): array
+    {
+        Validator::make(compact('date', 'start', 'end'), [
+            'date' => ['required', 'date_format:Y-m-d'],
+            'start' => ['integer', 'between:0,1439'],
+            'end' => ['integer', 'between:1,1440', 'gt:start'],
+        ])->validate();
+        $court = $venue->courts()->findOrFail($courtId);
+        $user = $this->viewer($actor, $court);
+        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $timezone);
+        abort_unless($day->addDay()->getTimestamp() - $day->getTimestamp() === 86400, 422);
+        $storage = config('app.timezone', 'UTC');
+        $from = $day->addMinutes($start)->setTimezone($storage);
+        $until = $day->addMinutes($end)->setTimezone($storage);
+        $financial = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS);
+        $rows = VenueExternalRentalRecord::query()->whereHas('booking', fn ($q) => $q
+            ->where('flow', self::FLOW)->where('venue_id', $venue->id)->where('venue_court_id', $court->id)
+            ->where('status', VenueBookingStatusEnum::CONFIRMED->value)
+            ->where('starts_at', '<', $until)->where('ends_at', '>', $from))
+            ->with(['booking', 'renter'])->orderBy('id')->limit(101)->get();
+        abort_if($rows->count() > 100, 422, 'Сократите выбранный интервал.');
+        $editable = $this->access->canEditCourtSchedule($user, $court, $actor);
+        $manage = $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+        return [
+            'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $financial))->values()->all(),
+            'can_create' => $manage && $this->policies->resolve($venue, $court)['is_open']
+                && ! VenueCourtExternalScheduleImport::query()->where('venue_court_id', $courtId)->exists(),
+            'can_edit' => $manage,
+            'can_cancel' => $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::REJECT_BOOKING_REQUESTS),
+            'can_view_payments' => $financial,
+        ];
+    }
+
+    public function update(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, array $input): array
+    {
+        $data = Validator::make($input, $this->metadataRules())->validate();
+        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $data) {
+            [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
+            $user = $this->viewer($actor, $court);
+            $this->assertManage($user, $court, $actor, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
+            [$record, $booking] = $this->lockedRecord($lockedVenue, $court, $recordKey, $version);
+            $financial = $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS);
+            $metadata = $this->metadata($data, $financial);
+            if (! array_key_exists('agreed_amount_minor', $data) && ! array_key_exists('currency', $data)) {
+                unset($metadata['agreed_amount_minor'], $metadata['currency']);
+            }
+            $record->fill($metadata);
+            if ($record->isDirty()) {
+                $changed = array_keys($record->getDirty());
+                $record->save();
+                $booking->forceFill(['optimistic_version' => $booking->optimistic_version + 1])->save();
+                // Do not copy private notes or financial amounts into shared audit payloads.
+                $this->audit($actor, $booking, 'external_rental_metadata_updated', ['changed_fields' => $changed]);
+            }
+            return $this->describe($record, $booking, $financial);
+        }, 3);
+    }
+
+    public function cancel(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, string $reason): array
+    {
+        $reason = trim($reason);
+        Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:2000']])->validate();
+        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $reason) {
+            [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
+            $user = $this->viewer($actor, $court);
+            $this->assertManage($user, $court, $actor, VenuePermissionEnum::REJECT_BOOKING_REQUESTS);
+            [$record, $booking] = $this->lockedRecord($lockedVenue, $court, $recordKey, $version);
+            abort_if($booking->event_id !== null || Event::withTrashed()->where('booking_id', $booking->id)->exists()
+                || $booking->quote_id !== null || $booking->quote_snapshot !== null
+                || $booking->paymentAttempt()->exists() || $booking->invoices()->exists()
+                || $booking->externalHold()->exists() || $booking->contributionCommitments()->exists(),
+                409, 'Связанную аренду необходимо отменить в соответствующем процессе.');
+            $this->lifecycle->recordExternalCancellation($booking, $actor, CarbonImmutable::now(), $reason, $version);
+            $this->audit($actor, $booking, 'external_rental_cancellation_recorded');
+            return $this->describe($record, $booking,
+                $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS));
+        }, 3);
+    }
+
+    private function lockTarget(Venue $venue, int $courtId): array
+    {
+        $locked = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
+        $court = $locked->courts()->whereKey($courtId)->lockForUpdate()->firstOrFail();
+        $court->setRelation('venue', $locked);
+        return [$locked, $court];
+    }
+
+    private function viewer(Actor $actor, VenueCourt $court): User
+    {
+        $user = $actor->user_id === null ? null : User::query()->find($actor->user_id)?->canonical();
+        abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked()
+            && ! $user->trashed() && ! $user->isAnonymized()
+            && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_BOOKING_REQUESTS), 403);
+        return $user;
+    }
+
+    private function assertManage(User $user, VenueCourt $court, Actor $actor, VenuePermissionEnum $permission): void
+    {
+        abort_unless($this->access->canEditCourtSchedule($user, $court, $actor)
+            && $this->commercial->allowsForCourt($user, $court, $permission), 403);
+    }
+
+    private function lockedRecord(Venue $venue, VenueCourt $court, string $key, int $version): array
+    {
+        Validator::make(['key' => $key, 'version' => $version], [
+            'key' => ['required', 'uuid'], 'version' => ['integer', 'min:1'],
+        ])->validate();
+        $record = VenueExternalRentalRecord::query()->where('record_key', strtolower($key))
+            ->whereHas('booking', fn ($q) => $q->where('flow', self::FLOW)
+                ->where('venue_id', $venue->id)->where('venue_court_id', $court->id))
+            ->lockForUpdate()->firstOrFail();
+        $booking = $record->booking()->lockForUpdate()->firstOrFail();
+        abort_unless($booking->optimistic_version === $version && $booking->status === VenueBookingStatusEnum::CONFIRMED,
+            409, 'Запись изменилась или отменена. Обновите данные.');
+        return [$record, $booking];
+    }
+
+    private function metadataRules(): array
+    {
+        return [
+            'renter_kind' => ['required', Rule::in(['user', 'label', 'unknown'])],
+            'renter_user_id' => ['required_if:renter_kind,user', 'prohibited_unless:renter_kind,user', 'nullable', 'integer', 'min:1'],
+            'renter_label' => ['required_if:renter_kind,label', 'prohibited_unless:renter_kind,label', 'nullable', 'string', 'max:150'],
+            'internal_note' => ['nullable', 'string', 'max:2000'],
+            'agreed_amount_minor' => ['nullable', 'integer', 'between:0,999999999999'],
+            'currency' => ['nullable', 'regex:/^[A-Z]{3}$/'],
+        ];
+    }
+
+    private function metadata(array $data, bool $financial): array
+    {
+        $renter = null;
+        if ($data['renter_kind'] === 'user') {
+            $renter = User::query()->find($data['renter_user_id'])?->canonical();
+            if ($renter === null || ! $renter->isConfirmed() || $renter->isBlocked() || $renter->trashed() || $renter->isAnonymized()) {
+                throw ValidationException::withMessages(['renter_user_id' => 'Пользователь недоступен.']);
+            }
+        }
+        $label = $data['renter_kind'] === 'label' ? trim($data['renter_label']) : null;
+        if ($label === '') {
+            throw ValidationException::withMessages(['renter_label' => 'Укажите обозначение арендатора.']);
+        }
+        $amount = isset($data['agreed_amount_minor']) ? (int) $data['agreed_amount_minor'] : null;
+        $currency = $data['currency'] ?? null;
+        abort_if(! $financial && (array_key_exists('agreed_amount_minor', $data) || array_key_exists('currency', $data)), 403);
+        if (($amount === null) !== ($currency === null)) {
+            throw ValidationException::withMessages(['currency' => 'Сумму и валюту нужно указать вместе.']);
+        }
+        return [
+            'renter_kind' => $data['renter_kind'], 'renter_user_id' => $renter?->id, 'renter_label' => $label,
+            'internal_note' => $data['internal_note'] ?? null,
+            'agreed_amount_minor' => $amount, 'currency' => $currency,
+        ];
+    }
+
+    private function describe(VenueExternalRentalRecord $record, VenueBooking $booking, bool $financial): array
+    {
+        $renter = $record->renter?->canonical();
+        $valid = $renter !== null && $renter->isConfirmed() && ! $renter->isBlocked() && ! $renter->trashed() && ! $renter->isAnonymized();
+        return [
+            'record_key' => $record->record_key, 'version' => $booking->optimistic_version,
+            'status' => $booking->status->value, 'channel' => 'external', 'source' => 'manual',
+            'court_id' => $booking->venue_court_id, 'scope' => $booking->scope->value,
+            'starts_at' => $booking->starts_at->utc()->toIso8601String(), 'ends_at' => $booking->ends_at->utc()->toIso8601String(),
+            'renter_kind' => $record->renter_kind === 'user' && ! $valid ? 'unknown' : $record->renter_kind,
+            'renter_user_id' => $valid ? $renter->id : null, 'renter_label' => $record->renter_label,
+            'renter_username' => $valid ? $renter->username : null, 'internal_note' => $record->internal_note,
+            'financial' => $financial ? ['agreed_amount_minor' => $record->agreed_amount_minor, 'currency' => $record->currency] : null,
+        ];
+    }
+
+    private function audit(Actor $actor, VenueBooking $booking, string $event, array $metadata = []): void
+    {
+        AuditLog::query()->create([
+            'actor_id' => $actor->id, 'auditable_type' => VenueBooking::class, 'auditable_id' => $booking->id,
+            'event' => $event, 'old_values' => [], 'new_values' => ['version' => $booking->optimistic_version],
+            'metadata' => [...$metadata, 'venue_id' => $booking->venue_id, 'court_id' => $booking->venue_court_id],
+        ]);
+    }
+}
