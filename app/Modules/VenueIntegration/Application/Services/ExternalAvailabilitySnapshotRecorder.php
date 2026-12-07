@@ -45,12 +45,22 @@ final class ExternalAvailabilitySnapshotRecorder
         return $this->store($source, null, $report);
     }
 
+    /** Validate exactly as a saved snapshot, but do not create an importable record. */
+    public function inspect(VenueIntegrationSource $source, User $actor, array $report): array
+    {
+        app(VenueIntegrationManager::class)->requirePermission(
+            $actor, Permission::BACKOFFICE_VENUE_INTEGRATIONS_EXECUTE,
+        );
+        return $this->store($source, $actor, $report, false);
+    }
+
     /** @param array<string, mixed> $report */
     private function store(
         VenueIntegrationSource $source,
         ?User $actor,
         array $report,
-    ): ExternalAvailabilitySnapshot {
+        bool $persist = true,
+    ): ExternalAvailabilitySnapshot|array {
         if ($source->integration?->mode !== 'test' || $source->adapter_key !== 'api') {
             throw new RuntimeException('Снимок пилота можно сохранить только для API-источника в тестовом режиме.');
         }
@@ -211,6 +221,12 @@ final class ExternalAvailabilitySnapshotRecorder
         if ($coverageStart === null || $coverageEnd === null
             || count($rows) !== 7 * $expectedSlotsPerDay) {
             throw new RuntimeException('Снимок не покрывает ожидаемую недельную сетку.');
+        }
+
+        if (! $persist) {
+            return ['rows' => $rows, 'complete' => $allComplete, 'observed_at' => $observed,
+                'first_date' => $days[0]['date'], 'last_date' => $days[6]['date'],
+                'step_minutes' => $step, 'minimum_minutes' => (int) $report['minimum_minutes']];
         }
 
         $checksum = hash('sha256', json_encode($days, JSON_THROW_ON_ERROR));

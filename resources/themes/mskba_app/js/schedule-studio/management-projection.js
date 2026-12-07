@@ -55,7 +55,7 @@ export function projectManagement(payload, expected) {
     }
     const integration=payload.integration&&typeof payload.integration.provider==='string'?{
         provider:payload.integration.provider,from:payload.integration.first_date,to:payload.integration.last_date,
-        observedAt:payload.integration.observed_at,stale:payload.integration.stale===true,
+        observedAt:payload.integration.observed_at,stale:payload.integration.stale===true,previewAllowed:payload.integration_preview_allowed===true,
     }:null;
     return {days,dates,step:payload.step,version:payload.version,permissions,currency,
         exponent:currency?exponent:2,timezone:payload.timezone,integration,

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {projectIntegrationPreview} from '../../resources/themes/mskba_app/js/schedule-studio/integration-preview.js';
+const expected={venueId:'1',courtId:'2',date:'2026-11-13',start:420,step:30,scope:'cell'};
+const value=(status,price_minor)=>({status,price_minor});
+const fixture=()=>({venue_id:1,court_id:2,scope:'cell',step:30,provider:'FindSport',currency:'RUB',current_currency:'RUB',
+    from:expected.date,to:expected.date,start:420,end:450,coverage_from:expected.date,coverage_to:'2026-11-19',
+    observed_at:'2026-11-13T10:00:00Z',previous_observed_at:'2026-11-13T09:00:00Z',complete:true,apply_supported:false,
+    rows:[{date:expected.date,start:420,end:450,current:value('available',162500),previous_source:value('available',162500),
+        incoming:value('booked',175000),changed:true,protected:true,protection:'booking'}]});
+test('preview distinguishes current effective state and source evidence without issuing an apply capability',()=>{
+    const result=projectIntegrationPreview(fixture(),expected);
+    assert.equal(result.rows[0].current.price,162500);
+    assert.equal(result.rows[0].incoming.status,'booked');
+    assert.equal(result.rows[0].protected,true);
+    assert.equal(result.rows[0].changed,true);
+});
+test('preview rejects wrong court, range, geometry, prices and unexpected mutation capability',()=>{
+    for(const mutate of [
+        f=>f.court_id=3,f=>f.rows[0].start=450,f=>f.rows[0].incoming.price_minor=-1,
+        f=>f.rows.push({...f.rows[0]}),f=>f.from='2026-11-14',f=>f.apply_supported=true
+    ]){
+        const f=fixture();mutate(f);assert.throws(()=>projectIntegrationPreview(f,expected));
+    }
+});
+test('unknown outside coverage remains unknown rather than free',()=>{
+    const f=fixture();f.rows[0].incoming=value('unknown',null);f.complete=false;
+    const result=projectIntegrationPreview(f,expected);
+    assert.equal(result.rows[0].incoming.status,'unknown');assert.equal(result.rows[0].incoming.price,null);
+});

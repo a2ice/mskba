@@ -34,7 +34,26 @@ final class ManagementScheduleController extends Controller
         $prices = $court === null ? $commercial->allows($user, $venue, VenuePermissionEnum::MANAGE_BOOKING_POLICY)
             : $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
         abort_unless($hours || $prices, 403);
-        return response()->json($projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices))
+        $data = $projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices);
+        $data['integration_preview_allowed'] = $court !== null && $data['integration'] !== null
+            && config('venue_integrations.findsport_preview_enabled', false)
+            && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
+        return response()->json($data)
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function previewIntegration(Request $request, Venue $venue, CurrentActorResolver $actors,
+        \App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview $preview): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['required','integer','min:1'],
+            'scope' => ['required',Rule::in(['cell','day','coverage'])],
+            'date' => ['required_unless:scope,coverage','nullable','date_format:Y-m-d'],
+            'start' => ['required_if:scope,cell','nullable','integer','between:0,1439'],
+        ]);
+        abort_unless($request->user() !== null, 403);
+        $court = $venue->courts()->findOrFail($input['court_id']);
+        return response()->json($preview->read($venue, $court, $request->user(), $actors->resolveForRequest($request), $input))
             ->header('Cache-Control', 'private, no-store');
     }
 
