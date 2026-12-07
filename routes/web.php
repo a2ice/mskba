@@ -683,6 +683,10 @@ Route::middleware(['venue-rental-feature:rental_flow', 'throttle:20,1'])->group(
         ->whereNumber('venue')->name('venues.pre-requests.prepare');
     Route::post('/venues/{venue}/pre-requests/stage', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'stageInquiry'])
         ->whereNumber('venue')->name('venues.pre-requests.stage');
+    Route::get('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'show'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.registration');
+    Route::post('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'register'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.store');
 });
 
 Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
@@ -691,6 +695,10 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
         ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.resume');
     Route::post('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'completeInquiry'])
         ->whereNumber('venue')->whereUuid('token')->middleware('throttle:20,1')->name('venues.pre-requests.complete');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/code', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'sendCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.code');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/verify', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'confirmCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:10,1')->name('venues.pre-requests.registration.verify');
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
     Route::get('/account/venues/{venue}/schedule-studio/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)
         ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.requests');
