@@ -31,6 +31,9 @@ const props = defineProps({
 const emit = defineEmits(['select-slot','open-event','retry']);
 const filters = computed(()=>[{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'},...(props.openInquiry?[{id:'clarify',label:'Уточнить'}]:[])]);
 const filter = ref('all');
+const hoveredGroup = ref(null);
+const focusedGroup = ref(null);
+watch([filter, () => props.days, () => props.loading], () => { hoveredGroup.value = null; focusedGroup.value = null; });
 watch(() => props.showVisibilityFilter, shown => {if (!shown) filter.value = 'all';});
 const dates = computed(() => scheduleDates(props.dateRange, props.mode==='edit'?31:9));
 const weeks = computed(() => weekColumns(dates.value));
@@ -64,6 +67,13 @@ function activate(cell,event) {
     if(cell.slot.event || (props.openOccupied && cell.category==='busy'))emit('open-event',cell.slot);
     else if(cell.slot.selectable||(props.openInquiry&&cell.slot.inquiryAllowed))emit('select-slot',cell.slot);
 }
+// Only highlight a server-provided group, never infer a booking from adjacent cells.
+function groupOf(cell) { return !props.loading && !cell.hidden && cell.category === 'busy' ? cell.slot?.groupKey || null : null; }
+function hoverGroup(cell, event) { if (event.pointerType !== 'touch') hoveredGroup.value = groupOf(cell); }
+function leaveGroup() { hoveredGroup.value = null; }
+function focusGroup(cell) { focusedGroup.value = groupOf(cell); }
+function blurGroup() { focusedGroup.value = null; }
+function groupHighlighted(cell) { const key = groupOf(cell); return key !== null && (key === hoveredGroup.value || key === focusedGroup.value); }
 function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
 function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
 </script>
@@ -90,7 +100,7 @@ function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'�
                 <tbody>
                     <tr v-for="row in cells" :key="row.start">
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
-                        <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined">
+                        <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-group-highlighted':groupHighlighted(cell),'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined" @pointerenter="hoverGroup(cell,$event)" @pointerleave="leaveGroup" @focusin="focusGroup(cell)" @focusout="blurGroup">
                             <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span>{{ cell.title }}</span><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
                             <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)">{{ cell.title }}<small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
                         </td>
@@ -133,6 +143,7 @@ function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'�
 .schedule-studio td.is-joinable{animation:scheduleStudioJoin 3.6s ease-in-out infinite}
 @keyframes scheduleStudioJoin{0%,100%{background-color:var(--ss-join-low)}50%{background-color:var(--ss-join-high)}}
 .schedule-studio td.is-hidden{visibility:hidden;pointer-events:none;animation:none}
+.schedule-studio td.is-group-highlighted:not(.is-selected){box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent,#e86b20) 65%,transparent)}
 .schedule-studio__cell{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;height:100%;min-height:var(--ss-row);max-width:var(--ss-day);padding:2px 4px;line-height:1.15;background:none;border:0;color:inherit;font:inherit;overflow:hidden}
 .schedule-studio__cell span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.schedule-studio__cell{cursor:pointer}
