@@ -586,6 +586,40 @@ final class VenueTariffGridTest extends TestCase
         $this->actingAs(User::factory()->create(['status' => UserStatusEnum::CONFIRMED]))->postJson($url, $command)->assertForbidden();
     }
 
+    public function test_schedule_studio_groups_only_one_fully_covering_booking_without_identity(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $date = '2026-12-14';
+        $start = CarbonImmutable::parse($date.' 10:00', 'Europe/Moscow')->setTimezone(config('app.timezone'));
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $make = fn ($from, $to) => \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->create([
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id, 'created_by_actor_id' => $actor->id,
+            'status' => \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE, 'starts_at' => $start->addMinutes($from), 'ends_at' => $start->addMinutes($to),
+        ]);
+        $make(0, 60);
+        $make(60, 90);
+        $make(105, 120);
+        $this->actingAs($owner);
+        $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $read = fn ($p) => $this->getJson(route('account.venues.schedule-studio.read', $p))->assertOk()->json('days.0.slots');
+        $slots = $read($params);
+        $key = $slots[20]['booking_group_key'];
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{24}$/', $key);
+        $this->assertSame($key, $slots[21]['booking_group_key']);
+        $this->assertNotNull($slots[22]['booking_group_key']);
+        $this->assertNotSame($key, $slots[22]['booking_group_key']);
+        $this->assertNull($slots[23]['booking_group_key']);
+        $this->assertArrayNotHasKey('booking_id', $slots[20]);
+        $this->assertArrayNotHasKey('requester_user_id', $slots[20]);
+        $this->assertNull($read([...$params, 'court_id' => null])[20]['booking_group_key']);
+    }
+
     public function test_schedule_studio_hours_inherit_live_parent_and_clear_only_selected_minutes(): void
     {
         [$owner, $venue] = $this->ownedVenue();
