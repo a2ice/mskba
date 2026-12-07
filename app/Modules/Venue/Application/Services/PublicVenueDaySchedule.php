@@ -476,7 +476,8 @@ final readonly class PublicVenueDaySchedule
             $bookingUrl = null;
             $requesterLogin = null;
             $requesterIsViewer = false;
-            if ($booking !== null && $booking->status === VenueBookingStatusEnum::CONFIRMED
+            if ($booking !== null && $booking->public_id !== null && $booking->flow !== 'external'
+                && $booking->status === VenueBookingStatusEnum::CONFIRMED
                 && $viewer !== null && $viewerActor !== null) {
                 $isRequester = in_array((int) $booking->requester_user_id, $viewerIdentityIds, true);
                 $confirmedByUserId = $booking->transitions->last()?->actor?->user_id;
