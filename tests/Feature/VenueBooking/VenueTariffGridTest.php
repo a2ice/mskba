@@ -549,7 +549,9 @@ final class VenueTariffGridTest extends TestCase
         $this->assertSame($after['days'][0]['slots'][21]['occupancy_observed_at'], $free['days'][0]['slots'][21]['occupancy_observed_at']);
         $this->postJson($url, [...$command, 'version' => $free['version'], 'operation' => 'clear',
             'slots' => [['date' => $date, 'start' => 630]]])->assertOk();
-        $availability->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+        $assertBlocked(false, 'уточнения');
+        $this->assertSame('unknown', $day()['10:30']['status']);
+        $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
         $this->assertDatabaseCount('venue_manual_occupancy', 1);
     }
 
@@ -636,6 +638,9 @@ final class VenueTariffGridTest extends TestCase
         $this->assertTrue($cleared['days'][0]['slots'][20]['hours_open']);
         $this->assertNull($cleared['days'][0]['slots'][20]['hours_override']);
         $this->assertFalse($cleared['days'][0]['slots'][21]['hours_open']);
+        // Reopening the hours does not independently confirm occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => $date, 'start' => 600, 'end' => 630]], 'available', $owner->id);
         $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
         $this->assertDatabaseHas('venue_manual_hours_overrides', ['venue_court_id' => $court->id,
             'start_minute' => 630, 'end_minute' => 660, 'is_open' => false]);
@@ -802,12 +807,11 @@ final class VenueTariffGridTest extends TestCase
     }
 
     /** @return array{User, Venue} */
-    public function test_schedule_studio_new_rental_court_requires_complete_occupancy_evidence(): void
+    public function test_schedule_studio_every_rental_court_requires_complete_occupancy_evidence(): void
     {
-        [$owner, $venue] = $this->ownedVenue(strictOccupancy: true);
+        [$owner, $venue] = $this->ownedVenue();
         $this->policy($venue, $owner);
         $court = $venue->primaryCourt()->firstOrFail();
-        $this->assertTrue($court->requiresOccupancyEvidence());
         $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
             'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
         ]);
@@ -870,15 +874,10 @@ final class VenueTariffGridTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 0);
     }
 
-    private function ownedVenue(bool $strictOccupancy = false): array
+    private function ownedVenue(): array
     {
         $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
-        // Historical regression fixtures represent grandfathered courts.
-        // The new-court test keeps the actual database/model default.
-        if (! $strictOccupancy) {
-            $venue->primaryCourt()->firstOrFail()->forceFill(['occupancy_evidence_required' => false])->save();
-        }
         $contract = Contract::query()->create([
             'family' => ContractFamilyEnum::MEMBERSHIP,
             'name' => 'Test owner', 'status' => ContractStatusEnum::ACTIVE,
