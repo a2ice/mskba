@@ -892,6 +892,8 @@ final class VenueRentalPreRequestTest extends TestCase
     {
         [$owner, $actor] = $this->person();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED, 'operational_status' => VenueOperationalStatusEnum::ACTIVE]);
+        // Existing inquiry/offer fixtures exercise a pre-migration calendar.
+        $venue->primaryCourt()->firstOrFail()->forceFill(['occupancy_evidence_required' => false])->save();
         $venue->characteristics()->create(['hoops_count' => 2]);
         $venue->primaryCourt()->firstOrFail()->update(['hoops_count' => 2, 'supports_halves' => true, 'allows_whole' => true, 'allows_halves' => true]);
         $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
