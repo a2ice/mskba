@@ -7,7 +7,8 @@ export function inquiryPayload(day,indexes){
     if(!day?.booking_enabled||day.price_preview_only||!Array.isArray(day.slots)||!Array.isArray(indexes)||!indexes.length
         ||!Number.isInteger(day.step_minutes)||day.step_minutes<1||1440%day.step_minutes||
         !Number.isInteger(day.minimum_minutes)||!Number.isInteger(day.maximum_minutes)||
-        !/^\d{4}-\d{2}-\d{2}$/.test(day.date)||!Number.isSafeInteger(Number(day.venue_court_id))||Number(day.venue_court_id)<1)return null;
+        day.minimum_minutes<1||day.maximum_minutes>1440||day.maximum_minutes<day.minimum_minutes
+        ||!isScheduleDate(day.date)||!Number.isSafeInteger(Number(day.venue_court_id))||Number(day.venue_court_id)<1)return null;
     const duration=indexes.length*day.step_minutes;
     if(duration<day.minimum_minutes||duration>day.maximum_minutes)return null;
     let previousEnd=null,first=null,requiresInquiry=false;
