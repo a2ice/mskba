@@ -127,6 +127,11 @@ final readonly class ManagementScheduleProjection
                     && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
                 $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $stale);
                 $fact = $this->occupancy->project($occupancyRows, $minute, $minute + $step);
+                $sourceObservations = $snapshot === null ? collect() : $dayExternal
+                    ->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start))
+                    ->map(fn ($row) => $snapshot->diagnostic['scoped_observations'][$row->starts_at->utc()->toIso8601String()]
+                        ?? $snapshot->observed_at->utc()->toIso8601String());
+
                 $status = match (true) {
                     $occupied || $externalState === 'booked' || $fact['status'] === 'booked' => 'booked',
                     $requested => 'requestable',
@@ -169,7 +174,7 @@ final readonly class ManagementScheduleProjection
                     'external_status' => $externalState,
                     'occupancy_status' => $fact['status'],
                     'occupancy_source' => $fact['facts'] !== [] ? 'manual' : ($snapshot !== null ? 'integration' : 'unknown'),
-                    'occupancy_observed_at' => $fact['observed_at'] ?? $snapshot?->observed_at?->toIso8601String(),
+                    'occupancy_observed_at' => $fact['observed_at'] ?? $sourceObservations->min(),
                     'occupancy_facts' => $fact['facts'],
                     'occupancy_editable' => $occupancyEditable && $overlaps->isEmpty(),
                     'occupancy_free_allowed' => $operational && $hoursOpen !== false,

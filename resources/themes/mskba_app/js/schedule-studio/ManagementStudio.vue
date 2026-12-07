@@ -6,7 +6,7 @@ import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
 const courtId=ref(props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
@@ -156,8 +156,8 @@ onBeforeUnmount(()=>controller?.abort());
                         :endpoint="requestsEndpoint" :context="requestInterval" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <IntegrationPreviewPanel v-else-if="drawerTab==='integration'&&integrationEnabled"
                         :key="courtId+'|'+active.date+'|'+active.start+'|'+model.version"
-                        :endpoint="integrationEndpoint" :venue-id="venueId" :court-id="String(courtId)"
-                        :date="active.date" :start="active.start" :step="model.step" :csrf="csrf"/>
+                        :endpoint="integrationEndpoint" :apply-endpoint="integrationApplyEndpoint" :venue-id="venueId" :court-id="String(courtId)"
+                        :date="active.date" :start="active.start" :step="model.step" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <template v-else>
                     <p>{{ active.date }} · {{ clock(active.start) }}–{{ clock(active.end) }}</p>
                     <dl>

@@ -12,9 +12,13 @@ use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport;
+use App\Modules\VenueIntegration\Domain\Models\VenueIntegration;
+use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
 use App\Modules\VenueIntegration\Infrastructure\Adapters\FindSportReadOnlyAdapter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /** Bounded, read-only comparison. Never calls the native importer. */
@@ -28,6 +32,7 @@ final readonly class ScheduleStudioIntegrationPreview
         private VenueAccessResolver $access,
         private VenueCommercialAccess $commercial,
         private VenueIntegrationManager $integrations,
+        private ScopedFindSportReconciliation $reconciliation,
     ) {}
 
     public function can(User $user, VenueCourt $court, ?Actor $actor): bool
@@ -60,6 +65,7 @@ final readonly class ScheduleStudioIntegrationPreview
         $current = $this->source($court);
         $source = $current->source;
         $version = $source->version;
+        $configurationVersion = $source->integration->version;
         $snapshotId = $current->external_availability_snapshot_id;
         $lock = Cache::lock("venue-integration:findsport:refresh-lock:{$source->id}", 45);
         abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос позже.');
@@ -79,6 +85,7 @@ final readonly class ScheduleStudioIntegrationPreview
             $latest = $this->source($court);
             abort_unless((int) $latest->venue_integration_source_id === (int) $source->id
                 && $latest->source->version === $version
+                && $latest->source->integration->version === $configurationVersion
                 && (int) $latest->external_availability_snapshot_id === (int) $snapshotId, 409,
                 'Источник или сохранённый снимок изменился. Повторите проверку.');
             $venue = $venue->fresh();
@@ -118,15 +125,76 @@ final readonly class ScheduleStudioIntegrationPreview
                         'protection' => $slot['protection'] === 'booking' ? 'booking' : ($protected ? 'manual' : null)];
                 }
             }
+            $plan = $this->reconciliation->plan($latest, $court, $candidate, $model, $rows);
+            $eligible = array_fill_keys(array_map(fn ($cell) => $cell['date'].'|'.$cell['start'], $plan), true);
+            foreach ($rows as &$row) {
+                $row['eligible'] = isset($eligible[$row['date'].'|'.$row['start']]);
+            }
+            unset($row);
+            $token = null;
+            if ($plan !== []) {
+                $token = (string) Str::uuid();
+                $candidate['observed_at'] = $candidate['observed_at']->utc()->toIso8601String();
+                Cache::put('schedule-studio:integration-preview:'.$token, [
+                    'user_id' => $user->id, 'venue_id' => $venue->id, 'court_id' => $court->id,
+                    'source_id' => $source->id, 'source_version' => $version, 'snapshot_id' => $snapshotId,
+                    'integration_id' => $source->venue_integration_id, 'integration_version' => $configurationVersion,
+                    'from' => $from, 'to' => $to, 'version' => $model['version'], 'candidate' => $candidate,
+                    'rows' => $rows, 'plan' => $plan,
+                ], now()->addMinutes(2));
+            }
             return ['venue_id' => $venue->id, 'court_id' => $court->id, 'scope' => $scope,
                 'from' => $from, 'to' => $to, 'start' => $start, 'end' => $end, 'step' => $step,
                 'currency' => 'RUB', 'current_currency' => $model['currency'],
                 'provider' => 'FindSport', 'previous_observed_at' => $latest->snapshot->observed_at->toIso8601String(),
-                'observed_at' => $candidate['observed_at']->toIso8601String(), 'complete' => $candidate['complete'],
+                'observed_at' => CarbonImmutable::parse($candidate['observed_at'])->toIso8601String(), 'complete' => $candidate['complete'],
                 'coverage_from' => $candidate['first_date'], 'coverage_to' => $candidate['last_date'],
-                'rows' => $rows, 'apply_supported' => false];
+                'rows' => $rows, 'apply_supported' => $token !== null, 'preview_token' => $token, 'eligible_count' => count($plan)];
         } finally {
             $lock->release();
         }
     }
+
+    public function apply(Venue $venue, VenueCourt $court, User $user, ?Actor $actor, string $token): array
+    {
+        abort_unless((int) $court->venue_id === (int) $venue->id && $this->can($user, $court, $actor), 403);
+        $key = 'schedule-studio:integration-preview:'.$token;
+        $preview = Cache::get($key);
+        abort_unless(is_array($preview), 409, 'Предпросмотр истёк. Запросите данные заново.');
+        abort_unless((int) $preview['user_id'] === (int) $user->id && (int) $preview['venue_id'] === (int) $venue->id
+            && (int) $preview['court_id'] === (int) $court->id, 403);
+        $lock = Cache::lock('venue-integration:findsport:refresh-lock:'.$preview['source_id'], 45);
+        abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос.');
+        try {
+            $result = DB::transaction(function () use ($venue, $court, $user, $actor, $preview, $key) {
+                abort_unless(Cache::has($key), 409, 'Предпросмотр истёк.');
+                $court = $venue->courts()->whereKey($court->id)->lockForUpdate()->firstOrFail();
+                $venue = Venue::query()->lockForUpdate()->findOrFail($venue->id);
+                $user = $user->fresh();
+                abort_unless($user !== null && $this->can($user, $court, $actor), 403);
+                $import = VenueCourtExternalScheduleImport::query()->where('venue_court_id', $court->id)->lockForUpdate()->firstOrFail();
+                // Match configuration -> source lock order used by saveSource.
+                $config = VenueIntegration::query()->lockForUpdate()->findOrFail($preview['integration_id']);
+                $lockedSource = VenueIntegrationSource::query()->lockForUpdate()->findOrFail($preview['source_id']);
+                abort_unless($config->version === $preview['integration_version']
+                    && (int) $lockedSource->venue_integration_id === (int) $config->id
+                    && $lockedSource->version === $preview['source_version'], 409, 'Настройки источника изменились.');
+                $current = $this->source($court);
+                abort_unless((int) $import->external_availability_snapshot_id === (int) $preview['snapshot_id']
+                    && (int) $current->venue_integration_source_id === (int) $preview['source_id']
+                    && $current->source->version === $preview['source_version'], 409, 'Источник изменился. Запросите данные заново.');
+                $model = $this->projection->read($venue, $court, $preview['from'], $preview['to'], true, true);
+                abort_unless(hash_equals($preview['version'], $model['version']), 409, 'Расписание изменилось. Запросите данные заново.');
+                $plan = $this->reconciliation->plan($current, $court, $preview['candidate'], $model, $preview['rows']);
+                abort_unless($plan !== [] && $plan === $preview['plan'], 409, 'Условия применения изменились. Запросите данные заново.');
+                $snapshot = $this->reconciliation->apply($import, $court, $user, $preview['candidate'], $plan);
+                return ['changed' => count($plan), 'snapshot_id' => $snapshot->id];
+            }, 3);
+            Cache::forget($key);
+            return $result;
+        } finally {
+            $lock->release();
+        }
+    }
+
 }

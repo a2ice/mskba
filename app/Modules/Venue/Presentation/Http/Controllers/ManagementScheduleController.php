@@ -57,6 +57,16 @@ final class ManagementScheduleController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
+    public function applyIntegration(Request $request, Venue $venue, CurrentActorResolver $actors,
+        \App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview $preview): JsonResponse
+    {
+        $input = $request->validate(['court_id' => ['required','integer','min:1'], 'preview_token' => ['required','uuid']]);
+        abort_unless($request->user() !== null, 403);
+        $court = $venue->courts()->findOrFail($input['court_id']);
+        return response()->json($preview->apply($venue, $court, $request->user(), $actors->resolveForRequest($request), $input['preview_token']))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function applyHours(Request $request, Venue $venue, CurrentActorResolver $actors,
         ManagementScheduleHoursCommand $command): JsonResponse
     {

@@ -86,6 +86,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             throw new RuntimeException('Снимок неполный либо не соответствует источнику, залу или формату FindSport.');
         }
 
+        if ($snapshot->parser_version === ScopedFindSportReconciliation::PARSER) {
+            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
+        }
         $days = $this->validatedDays($snapshot);
         $dates = array_keys($days);
         $firstDate = $dates[0];
@@ -129,6 +132,10 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
             $previous = VenueCourtExternalScheduleImport::query()
                 ->where('venue_court_id', $court->id)->lockForUpdate()->first();
+            if ($previous?->snapshot?->parser_version === ScopedFindSportReconciliation::PARSER
+                && $snapshot->observed_at->lt(CarbonImmutable::parse(data_get($previous->snapshot->diagnostic, 'latest_observed_at')))) {
+                throw new RuntimeException('Полный снимок старше точечного обновления.');
+            }
             if ($previous !== null
                 && (int) $previous->external_availability_snapshot_id === (int) $snapshot->id) {
                 return $previous;

@@ -28,3 +28,13 @@ test('unknown outside coverage remains unknown rather than free',()=>{
     const result=projectIntegrationPreview(f,expected);
     assert.equal(result.rows[0].incoming.status,'unknown');assert.equal(result.rows[0].incoming.price,null);
 });
+
+test('only an exact server-issued eligible plan grants a one-time apply token',()=>{
+    const f=fixture();
+    f.rows[0].protected=false;f.rows[0].eligible=true;f.apply_supported=true;f.eligible_count=1;
+    f.preview_token='01234567-89ab-4def-8123-456789abcdef';
+    const result=projectIntegrationPreview(f,expected);
+    assert.equal(result.eligibleCount,1);assert.equal(result.previewToken,f.preview_token);
+    f.rows[0].protected=true;assert.throws(()=>projectIntegrationPreview(f,expected));
+    f.rows[0].protected=false;f.preview_token='not-a-token';assert.throws(()=>projectIntegrationPreview(f,expected));
+});

@@ -24,6 +24,7 @@
         data-occupancy-endpoint="{{ route('account.venues.schedule-studio.occupancy', $venue->id) }}"
         data-requests-endpoint="{{ route('account.venues.schedule-studio.requests', $venue->id) }}"
         data-integration-endpoint="{{ route('account.venues.schedule-studio.integration-preview', $venue->id) }}"
+        data-integration-apply-endpoint="{{ route('account.venues.schedule-studio.integration-apply', $venue->id) }}"
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
         data-targets="{{ json_encode($studioTargets, JSON_THROW_ON_ERROR) }}"
         data-today="{{ now($venue->schedule?->timezone ?: config('app.timezone'))->toDateString() }}"></div>
