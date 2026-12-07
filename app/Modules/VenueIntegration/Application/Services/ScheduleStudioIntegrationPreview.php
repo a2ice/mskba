@@ -121,6 +121,7 @@ final readonly class ScheduleStudioIntegrationPreview
                         'current' => ['status' => $slot['status'], 'price_minor' => $slot['tariffs']['whole']['minor'] ?? null],
                         'previous_source' => $previous, 'incoming' => $incoming,
                         'changed' => $previous !== $incoming,
+                        'refresh_needed' => $slot['external_stale'] && $incoming['status'] !== 'unknown',
                         'protected' => $protected,
                         'protection' => $slot['protection'] === 'booking' ? 'booking' : ($protected ? 'manual' : null)];
                 }

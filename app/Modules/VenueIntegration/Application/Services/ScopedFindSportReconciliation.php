@@ -50,7 +50,7 @@ final class ScopedFindSportReconciliation
         $observed = CarbonImmutable::parse($candidate['observed_at']);
         $lastObserved = CarbonImmutable::parse(data_get($base->diagnostic, 'latest_observed_at', $base->observed_at));
         $freshness = min($base->freshness_ttl_seconds, config('venue_integrations.public_schedule_refresh_enabled', false) ? FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS : PHP_INT_MAX);
-        if (! $base->complete || ! $candidate['complete'] || $base->observed_at->addSeconds($freshness)->lt(now())
+        if (! $base->complete || ! $candidate['complete']
             || $observed->addSeconds($freshness)->lt(now()) || $observed->lt($lastObserved)
             || $candidate['step_minutes'] !== $base->step_minutes || $candidate['minimum_minutes'] !== $base->minimum_minutes
             || $model['step'] % $base->step_minutes !== 0 || $model['currency'] !== 'RUB') {
@@ -70,7 +70,7 @@ final class ScopedFindSportReconciliation
         $validDates = [];
         $plan = [];
         foreach ($rows as $row) {
-            if (! $row['changed'] || $row['protected'] || ! in_array($row['incoming']['status'], ['available','booked','unavailable'], true)
+            if ((! $row['changed'] && ! ($row['refresh_needed'] ?? false)) || $row['protected'] || ! in_array($row['incoming']['status'], ['available','booked','unavailable'], true)
                 || $row['incoming']['price_minor'] === null || $row['previous_source']['price_minor'] === null) {
                 continue;
             }

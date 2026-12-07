@@ -239,6 +239,8 @@ final readonly class PublicVenueDaySchedule
                 }
             });
 
+            $sourceParts = $sourceSlots->filter(fn ($row) => $row->starts_at->lt($end) && $row->ends_at->gt($start));
+            $cellStale = $snapshot !== null && ($sourceParts->isEmpty() || $sourceParts->contains(fn ($row) => $snapshot->slotIsStale($row)));
             $priceMinor = 0;
             $status = $inHours ? 'available' : 'unavailable';
             if ($snapshot !== null) {
@@ -301,7 +303,7 @@ final readonly class PublicVenueDaySchedule
                 $priceMinor = null;
             }
             $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now('Europe/Moscow')->addMinutes($leadTime));
-            $selectable = $canSelect && ! $stale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
+            $selectable = $canSelect && ! $cellStale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $status === 'available' && $priceMinor !== null;
 
             if ($venue->occupancy_requires_confirmation && $status === 'available') {
@@ -323,7 +325,7 @@ final readonly class PublicVenueDaySchedule
             $inquiryAllowed = ! $pricePreviewOnly && $rentalEnabled && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $inquiryWithinHours && ! $manualClosed && ! $isBusy && ! $sourceBlocked
                 && in_array($status, ['unknown', 'requestable', 'available'], true)
-                && ($status !== 'available' || $stale || $priceMinor === null || $refresh['state'] === 'failed');
+                && ($status !== 'available' || $cellStale || $priceMinor === null || $refresh['state'] === 'failed');
 
             // Source tariffs remain untouched; public prices include the
             // effective commission and tariffs for one individual interval.
@@ -495,6 +497,8 @@ final readonly class PublicVenueDaySchedule
                 'ends_at' => $endTime,
                 'status' => $status,
                 'selectable' => $selectable,
+                'stale' => $cellStale,
+                'observed_at' => $snapshot === null ? null : $sourceParts->map(fn ($row) => $snapshot->slotObservedAt($row)->utc()->toIso8601String())->min(),
                 'inquiry_allowed' => $inquiryAllowed,
                 'base_price_minor' => $basePriceMinor,
                 'price_minor' => $priceMinor,
@@ -563,6 +567,7 @@ final readonly class PublicVenueDaySchedule
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,
+            'freshness_mode' => $snapshot?->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER ? 'interval' : 'snapshot',
             'slots' => $slots,
         ];
     }

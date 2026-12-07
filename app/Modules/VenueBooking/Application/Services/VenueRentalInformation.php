@@ -189,8 +189,8 @@ final readonly class VenueRentalInformation
             return true;
         }
         $import = $this->imports->activeFor($pre->court);
-        return $import !== null && ! $import->snapshot->isStale()
-            && $this->imports->blockingSlots($import, $pre->starts_at, $pre->ends_at)->contains('status', 'booked');
+        return $import !== null && $this->imports->blockingSlots($import, $pre->starts_at, $pre->ends_at)
+            ->contains(fn ($slot) => $slot->status === 'booked' && ! $import->snapshot->slotIsStale($slot));
     }
 
     private function assertCustomerAllowed(VenueRentalPreRequest $pre): void

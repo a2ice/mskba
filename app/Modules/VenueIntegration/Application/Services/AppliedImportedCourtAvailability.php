@@ -88,7 +88,7 @@ final class AppliedImportedCourtAvailability
             return;
         }
 
-        $this->assertFresh($import, now());
+        $this->assertFreshSlots($import, $slots, now());
 
         throw new InvalidArgumentException($booked
             ? ($allBooked ? 'Выбранное время уже занято.' : 'Выбранное время уже занято частично.')
@@ -110,14 +110,12 @@ final class AppliedImportedCourtAvailability
         }
     }
 
-    private function assertFresh(VenueCourtExternalScheduleImport $import, CarbonInterface $reference): void
+    private function assertFreshSlots(VenueCourtExternalScheduleImport $import, Collection $slots, CarbonInterface $reference): void
     {
-        $snapshot = $import->snapshot;
-        if ($snapshot->isStale($reference)
-            || (config('venue_integrations.public_schedule_refresh_enabled', false)
-                && $snapshot->observed_at->addSeconds(FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS)
-                    ->lessThan($reference))) {
-            throw new InvalidArgumentException('Требуется обновление расписания');
+        foreach ($slots as $slot) {
+            if ($import->snapshot->slotIsStale($slot, $reference)) {
+                throw new InvalidArgumentException('Требуется обновление расписания');
+            }
         }
     }
 
@@ -133,7 +131,7 @@ final class AppliedImportedCourtAvailability
         }
 
         $snapshot = $import->snapshot;
-        $this->assertFresh($import, $asOf ?? now());
+
 
         $cursor = $startsAt->utc();
         $end = $endsAt->utc();
@@ -142,6 +140,12 @@ final class AppliedImportedCourtAvailability
             ->where('ends_at', '>', $cursor->toIso8601String())
             ->orderBy('starts_at')
             ->get();
+
+        $this->assertFreshSlots($import, $slots, $asOf ?? now());
+        // Preserve the historic error for a wholly missing stale selection.
+        if ($slots->isEmpty() && $snapshot->isStale($asOf ?? now())) {
+            throw new InvalidArgumentException('Требуется обновление расписания');
+        }
 
         foreach ($slots as $slot) {
             $from = $slot->starts_at->utc();

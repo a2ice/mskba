@@ -125,12 +125,13 @@ final readonly class ManagementScheduleProjection
                 $parentAllowsOpen = $court === null || $parentOpenings === null || $parentOpenings->contains(fn ($row) =>
                     substr((string) $row->starts_at, 0, 5) <= $startClock
                     && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
-                $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $stale);
+                $sourceParts = $dayExternal->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start));
+                $cellStale = $snapshot !== null && ($sourceParts->isEmpty() || $sourceParts->contains(fn ($row) => $snapshot->slotIsStale($row)));
+                $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $cellStale);
                 $fact = $this->occupancy->project($occupancyRows, $minute, $minute + $step);
                 $sourceObservations = $snapshot === null ? collect() : $dayExternal
                     ->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start))
-                    ->map(fn ($row) => $snapshot->diagnostic['scoped_observations'][$row->starts_at->utc()->toIso8601String()]
-                        ?? $snapshot->observed_at->utc()->toIso8601String());
+                    ->map(fn ($row) => $snapshot->slotObservedAt($row)->utc()->toIso8601String());
 
                 $status = match (true) {
                     $occupied || $externalState === 'booked' || $fact['status'] === 'booked' => 'booked',
@@ -172,6 +173,7 @@ final readonly class ManagementScheduleProjection
                     'hours_rules' => $ownRules,
                     'parent_hours_rules' => $parentRules,
                     'external_status' => $externalState,
+                    'external_stale' => $cellStale,
                     'occupancy_status' => $fact['status'],
                     'occupancy_source' => $fact['facts'] !== [] ? 'manual' : ($snapshot !== null ? 'integration' : 'unknown'),
                     'occupancy_observed_at' => $fact['observed_at'] ?? $sourceObservations->min(),

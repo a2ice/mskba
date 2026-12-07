@@ -86,3 +86,19 @@ test('inquiry capability is independent of booking and never inferred for missin
     assert(!matchesVisibility(result.slots.get(1200),'clarify'));
     assert(!matchesVisibility(null,'clarify'));
 });
+
+test('composite snapshot exposes only explicitly fresh source cells for booking',()=>{
+    const result=projectPublicDay(payload([
+        raw('18:00','18:30','available',{stale:false}),
+        raw('18:30','19:00','available',{stale:true,inquiry_allowed:true}),
+        raw('19:00','19:30','available'),
+        raw('19:30','20:00','booked',{stale:true}),
+    ],{stale:true,freshness_mode:'interval',refresh_state:'failed'}),date,court);
+    assert(result.slots.get(1080).selectable);
+    assert(matchesVisibility(result.slots.get(1080),'free'));
+    assert(!result.slots.get(1110).selectable);
+    assert(matchesVisibility(result.slots.get(1110),'clarify'));
+    assert(!matchesVisibility(result.slots.get(1140),'free'));
+    assert(!result.slots.get(1140).selectable);
+    assert(matchesVisibility(result.slots.get(1170),'busy'));
+});

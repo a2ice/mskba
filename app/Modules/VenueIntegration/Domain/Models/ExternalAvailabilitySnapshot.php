@@ -5,6 +5,7 @@ namespace App\Modules\VenueIntegration\Domain\Models;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,6 +60,21 @@ final class ExternalAvailabilitySnapshot extends Model
     {
         return $this->observed_at->addSeconds($this->freshness_ttl_seconds)
             ->lessThan($asOf ?? now());
+    }
+
+    /** Global isStale remains the full-refresh clock. Booking decisions use
+     * the oldest observation of every raw interval in the selection. */
+    public function slotObservedAt(ExternalAvailabilitySlot $slot): CarbonImmutable
+    {
+        $key = $slot->starts_at->utc()->toIso8601String();
+        return CarbonImmutable::parse($this->diagnostic['scoped_observations'][$key] ?? $this->observed_at);
+    }
+
+    public function slotIsStale(ExternalAvailabilitySlot $slot, ?CarbonInterface $asOf = null): bool
+    {
+        $ttl = min($this->freshness_ttl_seconds, config('venue_integrations.public_schedule_refresh_enabled', false)
+            ? \App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS : PHP_INT_MAX);
+        return $this->slotObservedAt($slot)->addSeconds($ttl)->lt($asOf ?? now());
     }
 
     protected function casts(): array

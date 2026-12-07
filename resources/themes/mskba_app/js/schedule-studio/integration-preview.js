@@ -20,10 +20,10 @@ export function projectIntegrationPreview(data,expected){
     for(const date of dates)for(let minute=start;minute<end;minute+=expected.step){
         const row=data.rows[index++];
         if(row.date!==date||row.start!==minute||row.end!==minute+expected.step)throw new Error('Некорректная геометрия сравнения');
-        rows.push({date,start:minute,end:row.end,current:projectValue(row.current),previous:projectValue(row.previous_source),incoming:projectValue(row.incoming),changed:row.changed===true,protected:row.protected===true,protection:row.protection,eligible:row.eligible===true});
+        rows.push({date,start:minute,end:row.end,current:projectValue(row.current),previous:projectValue(row.previous_source),incoming:projectValue(row.incoming),changed:row.changed===true,refreshNeeded:row.refresh_needed===true,protected:row.protected===true,protection:row.protection,eligible:row.eligible===true});
     }
     const eligible=rows.filter(row=>row.eligible);
-    if(eligible.some(row=>!row.changed||row.protected||row.incoming.status==='unknown'||row.incoming.price==null)
+    if(eligible.some(row=>(!row.changed&&!row.refreshNeeded)||row.protected||row.incoming.status==='unknown'||row.incoming.price==null)
         || data.apply_supported!==(eligible.length>0)
         || (data.eligible_count??0)!==eligible.length
         || (data.apply_supported&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(data.preview_token??'')))throw new Error('Некорректный план применения');

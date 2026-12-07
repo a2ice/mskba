@@ -30,12 +30,12 @@ export function eligibleRuns(data, range) {
     const groups = [];
     let run = [];
     const flush = () => {
-        if ((data.booking_enabled || data.price_preview_enabled) && !data.stale && run.length * data.step_minutes >= data.minimum_minutes
+        if ((data.booking_enabled || data.price_preview_enabled) && (data.freshness_mode==='interval'||!data.stale) && run.length * data.step_minutes >= data.minimum_minutes
             && data.maximum_minutes >= data.minimum_minutes) groups.push(...run);
         run = [];
     };
     for (const slot of slots) {
-        if (!slot.selectable || !['available','requestable'].includes(slot.status)) { flush(); continue; }
+        if (!slot.selectable || (data.freshness_mode==='interval'&&slot.stale!==false) || !['available','requestable'].includes(slot.status)) { flush(); continue; }
         if (run.length && run.at(-1).ends_at !== slot.starts_at) flush();
         run.push(slot);
     }
@@ -58,7 +58,7 @@ export function summarizeRental(days, range, incomplete = false) {
         const eligible = new Set(eligibleRuns(day, range));
         unknown ||= Boolean(day.stale || day.refresh_state === 'failed');
         for (const slot of rangeSlots(day, range)) {
-            if (slot.status === 'unknown') { unknown = true; continue; }
+            if (slot.status === 'unknown' || (day.freshness_mode==='interval'&&slot.stale!==false&&slot.status!=='booked')) { unknown = true; continue; }
             if (!['available', 'booked'].includes(slot.status)) continue;
             const minutes = day.step_minutes;
             const isPrime = prime(day.date, slot);

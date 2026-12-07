@@ -42,6 +42,7 @@ export function projectManagement(payload, expected) {
                 hoursEditable:raw.hours_editable===true,
                 hoursOpenAllowed:raw.hours_open_allowed===true,
                 externalStatus:statuses.has(raw.external_status)?raw.external_status:null,
+                externalStale:raw.external_stale===true,
                 occupancyStatus:['available','booked','unknown'].includes(raw.occupancy_status)?raw.occupancy_status:null,
                 occupancySource:['manual','integration'].includes(raw.occupancy_source)?raw.occupancy_source:'unknown',
                 occupancyObservedAt:typeof raw.occupancy_observed_at==='string'&&Number.isFinite(Date.parse(raw.occupancy_observed_at))?raw.occupancy_observed_at:null,

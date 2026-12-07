@@ -132,3 +132,11 @@ test('planning can select known intervals without booking permission; standard s
     assert.match(read('resources/themes/mskba_app/js/venue-rental-search.js'),/if \(onApplyPrice\) url.searchParams.set\('price_preview_only','1'\)/);
     assert.match(read('resources/themes/mskba_app/js/venue-detail.js'),/if \(previewOnly\) url.searchParams.set\('price_preview_only','1'\)/);
 });
+
+test('mixed freshness permits a contiguous confirmed run but not its stale neighbors',()=>{
+    const slots=[{...slot('10:00','10:30'),stale:false},{...slot('10:30','11:00'),stale:false},
+        {...slot('11:00','11:30'),stale:true},slot('11:30','12:00')];
+    const data=day(slots,{stale:true,freshness_mode:'interval'});
+    assert.deepEqual(eligibleRuns(data,range),slots.slice(0,2));
+    assert.match(summarizeRental([data],range),/часть расписания/);
+});

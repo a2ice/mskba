@@ -413,10 +413,12 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         i === 0 || (index === selection[i - 1] + 1
             && response?.slots[selection[i - 1]]?.ends_at === response?.slots[index]?.starts_at));
     const directInquiryEnabled = () => !previewOnly && !rentalSearch && !eventFreeRental && !!form.dataset.preRequestPrepareUrl && !!form.dataset.preRequestUrl;
-    const canChooseSlot = slot => !!slot?.selectable || (directInquiryEnabled() && slot?.inquiry_allowed === true
+    const slotUnverified = (data,slot) => data?.freshness_mode==='interval'
+        ? slot?.stale!==false : !!data?.stale || ['failed','updating'].includes(data?.refresh_state);
+    const canChooseSlot = slot => (!!slot?.selectable && !slotUnverified(response,slot)) || (directInquiryEnabled() && slot?.inquiry_allowed === true
         && ['available','requestable','unknown'].includes(slot.status));
     const explicitInquiry = () => directInquiryEnabled() && selection.some(index =>
-        response?.slots[index]?.inquiry_allowed === true && (!response.slots[index].selectable || response.stale || ['failed','updating'].includes(response.refresh_state)));
+        response?.slots[index]?.inquiry_allowed === true && (!response.slots[index].selectable || slotUnverified(response,response.slots[index])));
     function redrawSelection() {
         previewMinor = null;
         const priceOnly = previewOnly && typeof rentalSearch?.applyPrice === 'function';
@@ -573,9 +575,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     function renderSlots(data) {
         if (rentalSearch) {
             const eligible = new Set(rentalSearch.eligibleSlots(data));
-            const unverified = data.stale || data.refresh_state === 'failed';
+
             data = {...data,slots:rentalSearch.filterSlots(data).map(slot => {
-                if (slot.status === 'unknown' || (unverified && ['available','requestable'].includes(slot.status))) {
+                if (slot.status === 'unknown' || (slotUnverified(data,slot) && ['available','requestable'].includes(slot.status))) {
                     return {...slot,status:'unknown',selectable:false,price_minor:null};
                 }
                 if (slot.status === 'unavailable') return {...slot,selectable:false,price_minor:null};
@@ -583,10 +585,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             })};
         }
         if (eventFreeRental) {
-            const fresh = !data.stale && !['failed','updating'].includes(data.refresh_state);
+            const fresh = data.freshness_mode==='interval' ? data.slots.some(slot=>!slotUnverified(data,slot)) : !data.stale && !['failed','updating'].includes(data.refresh_state);
             data = {...data, booking_enabled: fresh, slots:data.slots.map(slot => ({
                 ...slot,
-                selectable: fresh && slot.status === 'available' && Date.parse(data.date+'T'+slot.starts_at+':00+03:00') >= Date.now(),
+                selectable: fresh && !slotUnverified(data,slot) && slot.status === 'available' && Date.parse(data.date+'T'+slot.starts_at+':00+03:00') >= Date.now(),
                 price_minor: slot.status === 'available' ? 0 : slot.price_minor,
             }))};
         }
@@ -823,7 +825,8 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             : '';
         // An unavailable freshness check must never look like a clickable
         // free slot. Keep the reason visible instead of a silent disabled CTA.
-        const warning = data.stale
+        const warning = data.freshness_mode==='interval' && data.stale
+            ? 'Часть расписания устарела. Доступны только подтверждённые интервалы.' : data.stale
             ? (data.refresh_message || 'Расписание устарело. Выбор времени временно недоступен.')
             : (data.refresh_state === 'failed' ? data.refresh_message : null);
         status.textContent = warning || '';
@@ -1017,7 +1020,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 // the fresh slot before selecting or opening its booking.
                 const index = response.slots.findIndex(slot => slot.starts_at === resumeBooking.startsAt);
                 const fresh = response.slots[index];
-                if (resumeBooking.intent === 'select' && fresh?.selectable && !response.stale && !['failed','updating'].includes(response.refresh_state)) toggleSlot(index);
+                if (resumeBooking.intent === 'select' && fresh?.selectable && !slotUnverified(response,fresh)) toggleSlot(index);
                 else if (resumeBooking.intent === 'inquiry' && fresh?.inquiry_allowed === true && directInquiryEnabled()) toggleSlot(index);
                 else if (resumeBooking.intent === 'occupied' && fresh?.status === 'booked' && (!resumeBooking.bookingKey || fresh.booking_group?.key === resumeBooking.bookingKey)) {
                     const group = groupDayBookingSlots(response.slots).find(item =>

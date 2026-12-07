@@ -38,3 +38,11 @@ test('only an exact server-issued eligible plan grants a one-time apply token',(
     f.rows[0].protected=true;assert.throws(()=>projectIntegrationPreview(f,expected));
     f.rows[0].protected=false;f.preview_token='not-a-token';assert.throws(()=>projectIntegrationPreview(f,expected));
 });
+
+test('unchanged but expired source observation is eligible for explicit reconfirmation',()=>{
+    const f=fixture();
+    f.rows[0].protected=false;f.rows[0].eligible=true;f.rows[0].changed=false;f.rows[0].refresh_needed=true;
+    f.apply_supported=true;f.eligible_count=1;f.preview_token='01234567-89ab-4def-8123-456789abcdef';
+    assert.equal(projectIntegrationPreview(f,expected).rows[0].refreshNeeded,true);
+    f.rows[0].refresh_needed=false;assert.throws(()=>projectIntegrationPreview(f,expected));
+});

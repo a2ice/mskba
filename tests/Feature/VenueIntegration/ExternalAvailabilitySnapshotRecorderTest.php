@@ -809,6 +809,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
@@ -914,8 +915,44 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $report = $this->report($source);
         $report['days'][1]['slots'][0]['price_minor'] = 185000;
         Cache::put($cacheKey, $report, now()->addMinute());
-        $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', false);
-        $this->assertDatabaseCount('external_availability_snapshots', 3);
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)
+            ->assertJsonPath('rows.0.refresh_needed', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk();
+        $dayData = $day();
+        $this->assertFalse($dayData['07:00']['stale']);
+        $this->assertTrue($dayData['07:00']['selectable']);
+        $this->assertTrue($dayData['07:30']['stale']);
+        $this->assertFalse($dayData['07:30']['selectable']);
+        $this->assertTrue($dayData['07:30']['inquiry_allowed']);
+        $availability = app(VenueEventAvailability::class);
+        $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
+        try {
+            $availability->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+            $this->fail('A fresh cell cannot refresh its neighbor.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('обновление', $exception->getMessage());
+        }
+        $quotes = app(\App\Modules\VenueBooking\Application\UseCases\QuoteVenueBookingHandler::class);
+        $scope = \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::WHOLE;
+        try {
+            $quotes->preview($venue->fresh(), $start, 60, $scope, court: $court->fresh());
+            $this->fail('A quote must not accept a partly stale range.');
+        } catch (\App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException $exception) {
+            $this->assertStringContainsString('обновление', $exception->getMessage());
+        }
+        // Confirm unchanged neighboring source value independently.
+        $payload['start'] = 450;
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('rows.0.changed', false)
+            ->assertJsonPath('rows.0.refresh_needed', true)->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk();
+        $availability->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+        $this->assertTrue($day()['08:00']['stale']);
+        $this->assertFalse($day()['07:30']['stale']);
+        $this->assertDatabaseCount('external_availability_snapshots', 5);
+        $price = $quotes->preview($venue->fresh(), $start, 60, $scope, court: $court->fresh());
+        $this->assertSame(347500, $price['amount_minor']);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+
 
     }
 

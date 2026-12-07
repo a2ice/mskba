@@ -33,12 +33,13 @@ export function projectPublicDay(payload, expectedDate, expectedCourtId) {
         const end = raw.ends_at === '00:00' && start > 0 ? 1440 : clockMinutes(raw.ends_at);
         if (start % step !== 0 || end - start !== step || slots.has(start)) throw new Error('Invalid slot geometry');
         const status = statuses.has(raw.status) ? raw.status : 'unknown';
+        const cellStale = payload.freshness_mode==='interval' ? raw.stale!==false : stale;
         const event = status === 'booked' ? publicEvent(raw.booking_group?.event) : null;
         const key = status === 'booked' ? text(raw.booking_group?.key) : '';
         const price = finiteInteger(raw.price_minor) ? raw.price_minor : null;
         slots.set(start, {
-            date: expectedDate, start, end, status, stale, priceMinor: price,
-            selectable: !stale && raw.selectable === true && ['available', 'requestable'].includes(status),
+            date: expectedDate, start, end, status, stale:cellStale, priceMinor: price,
+            selectable: !cellStale && raw.selectable === true && ['available', 'requestable'].includes(status),
             inquiryAllowed: raw.inquiry_allowed === true && ['available','requestable','unknown'].includes(raw.status),
             groupKey: key ? expectedDate + ':' + key : null, event,
         });

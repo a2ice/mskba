@@ -143,7 +143,7 @@ onBeforeUnmount(()=>controller?.abort());
             </div>
             <p class="muted" v-if="!courtId">Уровень площадки: общие правила, а не доступность каждого зала. Заявки любого зала защищены.</p>
             <p class="muted" v-if="model.sharedHoursProtected">Общие часы площадки защищены: один или несколько залов используют внешний источник. Выберите конкретный зал.</p>
-            <p class="muted" v-if="model.integration">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · данные устарели</span></p>
+            <p class="muted" v-if="model.integration">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · исходный снимок устарел</span></p>
             <div class="management-studio__workspace" :class="{'has-selection':active}">
                 <aside v-if="active" ref="panel" class="management-studio__drawer">
                     <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" :disabled="blocked" @click="closeSelection">×</button></div>
@@ -164,7 +164,7 @@ onBeforeUnmount(()=>controller?.abort());
                         <dt>График работы</dt><dd>{{ active.hoursOpen===null?'Не задан':active.hoursOpen?'Открыт':'Закрыт' }} · {{ levelLabel[active.hoursLevel]||'—' }}</dd>
                         <dt>Источник графика</dt><dd>{{ sourceLabel[active.hoursSource] }}</dd>
                         <template v-if="courtId"><dt>Фактическая занятость</dt><dd>{{ occupancyLabels[active.occupancyStatus]||(active.occupancySource==='integration'?(externalLabel[active.externalStatus]||'Не определено'):'Нет ручного подтверждения') }}</dd>
-                        <dt>Канал данных</dt><dd>{{ occupancySources[active.occupancySource] }}</dd>
+                        <dt>Канал данных</dt><dd>{{ occupancySources[active.occupancySource] }}<span v-if="active.externalStale"> · требуется обновление</span></dd>
                         <template v-if="active.occupancyObservedAt"><dt>Определено</dt><dd>{{ new Date(active.occupancyObservedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}</dd></template></template>
                         <template v-if="active.hoursOverride"><dt>Ручное исключение на дату</dt><dd>{{ {open:'Открыт',closed:'Закрыт',mixed:'Частично'}[active.hoursOverride] }}</dd></template>
                         <template v-if="!active.hoursEditable&&model.permissions.hours"><dt>График защищён</dt><dd>Настройте исходный график или выберите зал.</dd></template>

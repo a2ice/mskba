@@ -8,8 +8,8 @@ let controller=null;
 const clock=value=>String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
 const labels={available:'Свободно',booked:'Занято',unavailable:'Недоступно',unknown:'Не определено',requestable:'Уточнить'};
 const money=(price,currency='RUB')=>price==null?'—':currency==='RUB'?new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(price/100):'—';
-const rows=computed(()=>result.value?.rows.filter(row=>scope.value==='cell'||!changedOnly.value||row.changed)||[]);
-const changes=computed(()=>result.value?.rows.filter(row=>row.changed).length||0);
+const rows=computed(()=>result.value?.rows.filter(row=>scope.value==='cell'||!changedOnly.value||row.changed||row.refreshNeeded)||[]);
+const changes=computed(()=>result.value?.rows.filter(row=>row.changed||row.refreshNeeded).length||0);
 function reset(){if(applying.value)return;controller?.abort();result.value=null;loading.value=false;confirming.value=false;error.value='';}
 async function preview(){
     reset();const read=new AbortController();controller=read;loading.value=true;
@@ -60,8 +60,8 @@ onBeforeUnmount(()=>{controller?.abort();emit('lock',false);});
         <template v-if="result">
             <p>Покрытие: {{ result.from }} — {{ result.to }}. Получено {{ new Date(result.observedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}) }}.</p>
             <p v-if="!result.complete" role="status">Источник вернул неполные данные. Неизвестные интервалы не считаются свободными.</p>
-            <p>Изменений источника: {{ changes }} из {{ result.rows.length }}.</p>
-            <label v-if="scope!=='cell'"><input type="checkbox" v-model="changedOnly"> Только изменения</label>
+            <p>Изменений или повторных подтверждений: {{ changes }} из {{ result.rows.length }}.</p>
+            <label v-if="scope!=='cell'"><input type="checkbox" v-model="changedOnly"> Только изменения и устаревшие</label>
             <p v-if="!rows.length">Изменений в выбранном диапазоне нет.</p>
             <article v-for="row in rows" :key="row.date+'|'+row.start" class="integration-preview__row">
                 <strong>{{ row.date }} · {{ clock(row.start) }}–{{ clock(row.end) }}</strong>
@@ -69,7 +69,7 @@ onBeforeUnmount(()=>{controller?.abort();emit('lock',false);});
                 <span>Сохранённый источник: {{ labels[row.previous.status] }} · {{ money(row.previous.price) }}</span>
                 <span>Новые данные: {{ labels[row.incoming.status] }} · {{ money(row.incoming.price) }}</span>
                 <small v-if="row.protected">Защищено: {{ row.protection==='booking'?'аренда или заявка':'ручная корректировка' }}</small>
-                <small v-else-if="row.eligible">Доступно для применения</small><small v-else-if="row.changed">Применение не поддерживается для этого интервала</small>
+                <small v-else-if="row.eligible">{{ row.refreshNeeded&&!row.changed?'Повторно подтвердить актуальность':'Доступно для применения' }}</small><small v-else-if="row.changed||row.refreshNeeded">Применение не поддерживается для этого интервала</small>
             </article>
             <p class="muted">Предпросмотр. Ничего не изменено. Свежесть остальных интервалов не обновляется.</p>
             <template v-if="result.previewToken&&applyEndpoint">
