@@ -69,8 +69,9 @@ function prime(date, slot) {
     return minute(slot.starts_at) < to && endMinute(slot.ends_at) > from;
 }
 export function summarizeRental(days, range, incomplete = false) {
+    const canClarify=days.some(day=>eligibleInquiryRuns(day,range).length>0);
     if (days.some(day => day.occupancy_requires_confirmation)) {
-        return days.some(day => eligibleRuns(day, range).length)
+        return (canClarify || days.some(day => eligibleRuns(day, range).length))
             ? 'Можно отправить запрос на подходящее время. Занятость уточняется, время не резервируется.'
             : 'На выбранное время пока нет подходящих интервалов для запроса.';
     }
@@ -93,6 +94,7 @@ export function summarizeRental(days, range, incomplete = false) {
         }
     }
     if (!available) {
+        if (canClarify) return 'Занятость пока не определена. Можно выбрать время и уточнить аренду у площадки.';
         if (unknown || incomplete) return 'Не удалось подтвердить свободное время. Попробуй изменить условия или повторить поиск.';
         if (!known) return 'На это время нет доступного расписания. Попробуй другие даты.';
         if (booked === known) return 'Ой, похоже, всё занято. Давай попробуем другое время?';
