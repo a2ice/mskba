@@ -12,6 +12,9 @@
                 <h2>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</h2>
                 <p>{{ $pre->status->label() }} · {{ $pre->starts_at->setTimezone($pre->venue->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i') }} · {{ $pre->requester->username }}</p>
                 <a class="button primary" href="{{ route('account.venue-pre-requests.show', $pre) }}">Переписка и предложения</a>
+                @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $pre, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
+                    <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
+                @endif
             </article>
         @empty
             <p>Запросов на аренду пока нет.</p>
