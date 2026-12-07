@@ -7,6 +7,8 @@ use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests;
+use App\Modules\VenueBooking\Application\Services\VenueRentalInformation;
+use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingMessage;
@@ -100,6 +102,7 @@ final class VenueRentalPreRequestController extends Controller
             'canWrite' => $this->service->can($request->user(), $preRequest, 'write'),
             'canOffer' => $this->service->can($request->user(), $preRequest, 'offer'),
             'isCustomer' => $actor->user?->canonical()->id === $preRequest->requester_user_id,
+            'actor' => $actor,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -122,6 +125,63 @@ final class VenueRentalPreRequestController extends Controller
     {
         $this->service->withdraw($preRequest, $this->actors->resolveForRequest($request));
         return redirect()->route('account.venue-pre-requests.show', $preRequest);
+    }
+
+    public function information(Request $request, VenueRentalPreRequest $preRequest, VenueRentalInformation $information): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'client_id' => ['required', 'uuid'], 'outcome' => ['required', Rule::in(['available', 'booked', 'unknown'])],
+            'comment' => ['nullable', 'string', 'max:2000'], 'alternatives' => ['nullable', 'array', 'max:3'],
+            'alternatives.*' => ['nullable', 'date'],
+        ]);
+        try {
+            $message = $information->send($preRequest, $this->actors->resolveForRequest($request), $data['client_id'],
+                $data['outcome'], $data['comment'] ?? null, array_values(array_filter($data['alternatives'] ?? [], fn ($value) => $value !== null && $value !== '')));
+        } catch (VenueBookingPolicyException $exception) {
+            return $this->error($request, $exception);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if (! $request->expectsJson() && in_array($exception->getStatusCode(), [409, 422], true)) {
+                return back()->withInput()->with('error', $exception->getMessage());
+            }
+            throw $exception;
+        }
+        return $request->expectsJson() ? response()->json(['message_id' => $message->public_id], 201)
+            : redirect()->route('account.venue-pre-requests.show', $preRequest);
+    }
+
+    public function reviewInformation(Request $request, VenueRentalPreRequest $preRequest, VenueBookingMessage $message,
+        string $choice, VenueRentalInformation $information): Response|RedirectResponse
+    {
+        try {
+            $result = $information->review($preRequest, $message, $this->actors->resolveForRequest($request), $choice);
+        } catch (VenueBookingPolicyException $exception) {
+            return redirect()->route('account.venue-pre-requests.show', $preRequest)->with('error', $exception->getMessage());
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if (in_array($exception->getStatusCode(), [409, 422], true)) {
+                return redirect()->route('account.venue-pre-requests.show', $preRequest)->with('error', $exception->getMessage());
+            }
+            throw $exception;
+        }
+        $venue = $preRequest->venue;
+        if ($venue->occupancy_requires_confirmation) {
+            if ($choice === 'original') {
+                return redirect()->route('account.venue-pre-requests.show', $preRequest)
+                    ->with('status', 'Время проверено. Продолжите согласование в этой переписке.');
+            }
+            return redirect()->route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$result['submitted']]);
+        }
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->firstOrFail();
+        return ThemeResolver::page('venues.rental-quote', [
+            'venue' => $venue, 'policy' => $policy, 'court' => $preRequest->court,
+            'courts' => $venue->courts()->published()->get(), 'quote' => null,
+            'submitted' => $result['submitted'], 'rentalInformationPreview' => $result,
+            'breadcrumbs' => [
+                ['label' => 'Аккаунт', 'url' => route('account')],
+                ['label' => 'Запросы на аренду', 'url' => route('account.venue-pre-requests.index')],
+                ['label' => 'Уточнение аренды', 'url' => route('account.venue-pre-requests.show', $preRequest)],
+                ['label' => 'Актуальные условия аренды', 'url' => null],
+            ],
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request, VenueRentalPreRequest $preRequest): RedirectResponse

@@ -633,6 +633,94 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertHttpFailure(403, fn () => $this->pre($venue, $actor));
     }
 
+    public function test_schedule_studio_information_is_immutable_non_occupying_and_rechecks_price_and_availability(): void
+    {
+        [$owner, $representative, $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $pre = $this->pre($venue, $actor);
+        $court = $pre->court;
+        $occupancy = app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class);
+        $url = route('account.venue-pre-requests.information', $pre);
+        $data = ['client_id' => (string) Str::uuid(), 'outcome' => 'available', 'comment' => 'Связался с залом.'];
+        $this->actingAs($owner)->postJson($url, $data)->assertConflict();
+        $occupancy->write($court, [['date' => '2026-11-18', 'start' => 720, 'end' => 780]], 'available', $owner->id);
+        $response = $this->postJson($url, $data)->assertCreated();
+        $id = $response->json('message_id');
+        $this->postJson($url, $data)->assertCreated()->assertJsonPath('message_id', $id);
+        $this->postJson($url, [...$data, 'comment' => 'Другой ответ'])->assertConflict();
+        $message = $pre->conversation->messages()->where('public_id', $id)->firstOrFail();
+        $this->assertSame('rental_info', $message->type);
+        $this->assertSame('available', $message->rental_information['outcome']);
+        $this->assertSame(0, $message->rental_information['original']['amount_minor']);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $customer->id, 'title' => 'Результат уточнения аренды']);
+        $this->assertDatabaseCount('venue_booking_conversations', 1);
+        $this->assertSame(2, $pre->conversation->messages()->count());
+        $review = route('account.venue-pre-requests.information.review', [$pre, $message, 'original']);
+        $this->get($review)->assertForbidden();
+        $this->actingAs($customer)->postJson($url, [...$data, 'client_id' => (string) Str::uuid()])->assertForbidden();
+        $this->get(route('account.venue-pre-requests.show', $pre))->assertOk()->assertSee('Время свободно')->assertSee('Арендовать');
+        $this->getJson(route('account.notifications.threads.pre-request.messages', $pre))
+            ->assertOk()->assertJsonPath('messages.1.rental_information.outcome', 'available')
+            ->assertJsonPath('messages.1.rental_information.original.action_url', route('account.venue-pre-requests.information.review', [$pre, $message, 'original'], false))
+            ->assertJsonMissingPath('messages.1.rental_information.request_hash');
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->get(route('account.notifications.threads.pre-request', $pre))->assertOk()->assertSee('Время свободно')->assertSee('Арендовать');
+
+        $this->get($review)->assertOk()->assertSee('Актуальные условия аренды');
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        // Price is refreshed before offering the ordinary quote flow.
+        app(PublishVenueBookingPolicyHandler::class)->handle($venue, $owner, $this->policyData(true));
+        $this->get($review)->assertOk()->assertSee('Стоимость изменилась');
+        $this->assertSame(0, $message->fresh()->rental_information['original']['amount_minor']);
+        $occupancy->write($court, [['date' => '2026-11-18', 'start' => 720, 'end' => 780]], 'booked', $owner->id);
+        $this->get($review)->assertRedirect(route('account.venue-pre-requests.show', $pre))->assertSessionHas('error');
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
+    public function test_schedule_studio_information_booked_with_validated_alternatives_and_scoped_actions(): void
+    {
+        [$owner, $representative, $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        [$outsider, $outsiderActor] = $this->person();
+        $pre = $this->pre($venue, $actor);
+        $other = $this->pre($venue, $actor);
+        $court = $pre->court;
+        $url = route('account.venue-pre-requests.information', $pre);
+        $data = ['client_id' => (string) Str::uuid(), 'outcome' => 'booked',
+            'alternatives' => ['2026-11-18T14:00:00+03:00', '2026-11-18T16:00:00+03:00']];
+        $this->actingAs($outsider)->postJson($url, $data)->assertForbidden();
+        $this->actingAs($owner)->postJson($url, $data)->assertConflict();
+        $occupancy = app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class);
+        $occupancy->write($court, [['date' => '2026-11-18', 'start' => 720, 'end' => 780]], 'booked', $owner->id);
+        $occupancy->write($court, [['date' => '2026-11-18', 'start' => 840, 'end' => 900]], 'available', $owner->id);
+        $this->postJson($url, $data)->assertConflict(); // second alternative unconfirmed
+        $occupancy->write($court, [['date' => '2026-11-18', 'start' => 960, 'end' => 1020]], 'available', $owner->id);
+        $this->postJson($url, [...$data, 'alternatives' => ['2026-11-18T12:30:00+03:00']])->assertUnprocessable();
+        $result = $this->postJson($url, $data)->assertCreated();
+        $message = $pre->conversation->messages()->where('public_id', $result->json('message_id'))->firstOrFail();
+        $this->assertCount(2, $message->rental_information['alternatives']);
+        $this->assertNull($message->rental_information['original']['amount_minor']);
+        $this->assertSame('2026-11-18T09:00:00+00:00', $pre->fresh()->starts_at->utc()->toIso8601String());
+        $service = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class);
+        $customerCard = $service->card($message, $pre, $actor);
+        $this->assertNull($customerCard['original']['action_url']);
+        $this->assertNotNull($customerCard['alternatives'][0]['action_url']);
+        $this->assertNull($service->card($message, $pre, $representative)['alternatives'][0]['action_url']);
+        $this->assertNull($service->card($message, $pre, $outsiderActor));
+        $this->actingAs($customer)->get($customerCard['alternatives'][0]['action_url'])->assertOk()->assertSee('Актуальные условия аренды');
+        $this->get(route('account.venue-pre-requests.information.review', [$pre, $message, 'original']))->assertNotFound();
+        $this->get(route('account.venue-pre-requests.information.review', [$pre, $message, '2']))->assertNotFound();
+        $this->get(route('account.venue-pre-requests.information.review', [$other, $message, '0']))->assertNotFound();
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     private function pre(Venue $venue, Actor $actor, ?string $key = null): VenueRentalPreRequest
     {
         return app(VenueRentalPreRequests::class)->create($actor, $venue, $venue->primaryCourt()->firstOrFail(),

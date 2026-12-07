@@ -163,6 +163,7 @@ final class AccountBookingConversationsController extends Controller
                 'message_id' => $message->public_id,
                 'body' => $message->body,
                 'type' => $message->type,
+                'rental_information' => app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class)->card($message, $preRequest, $actor),
                 'invoice' => app(\App\Modules\VenueBooking\Application\Services\VenueRentalInvoiceCard::class)
                     ->forMessage($message, $actor),
                 'author' => $message->authorActor?->user?->username,

@@ -301,7 +301,10 @@ final readonly class VenueRentalPreRequests
                     if (! $inserted) { return; }
                     app(CreateUserNotificationHandler::class)->handle(new CreateUserNotificationDTO(
                         userId: $user->id, type: UserNotificationTypeEnum::MESSAGE,
-                        title: 'Уточнение аренды', body: 'Обновление переписки по площадке «'.$pre->venue->name.'».',
+                        title: $message->type === 'rental_info' && $user->id === $pre->requester_user_id
+                            ? 'Результат уточнения аренды' : 'Уточнение аренды',
+                        body: $message->type === 'rental_info' ? 'Поступила информация по аренде площадки «'.$pre->venue->name.'».'
+                            : 'Обновление переписки по площадке «'.$pre->venue->name.'».',
                         actionUrl: route('account.notifications.threads.pre-request', $pre, false), actionText: 'Переписка',
                         payload: ['source' => 'venue.rental.pre-request', 'delivery_category' => 'request', 'pre_request_id' => $pre->id, 'venue_id' => $pre->venue_id],
                     ));

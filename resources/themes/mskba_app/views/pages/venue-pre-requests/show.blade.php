@@ -13,6 +13,7 @@
             <p>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</p>
         </header>
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
+        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         <section class="panel app-rental-pricing__panel">
             <h2>{{ $pre->status->label() }}</h2>
@@ -57,11 +58,16 @@
         <section class="panel app-rental-pricing__panel" aria-labelledby="pre-request-messages">
             <h2 id="pre-request-messages">Переписка</h2>
             <p><a href="{{ request()->fullUrl() }}">Обновить сообщения</a></p>
+            @include('partials.venues.rental-information-compose')
             @foreach($messages->getCollection()->reverse() as $message)
                 <article>
                     <p><strong>{{ $message->authorActor?->user?->username ?? 'Система' }}</strong>
                         <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->setTimezone($timezone)->format('d.m.Y H:i') }}</time></p>
                     <p>{{ $message->body }}</p>
+                    @if($message->type === 'rental_info')
+                        @php($informationCard = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class)->card($message, $pre, $actor))
+                        @include('partials.venues.rental-information-card')
+                    @endif
                     @if($message->attachment_path)<a href="{{ route('account.venue-pre-requests.download', [$pre, $message]) }}">{{ $message->attachment_name }}</a>@endif
                 </article>
             @endforeach

@@ -28,6 +28,21 @@
         <p>{{ $venue->name }}</p>
     </header>
 
+    @if(isset($rentalInformationPreview))
+        @php
+            $historical = $rentalInformationPreview['historical'];
+            $current = $rentalInformationPreview['current'];
+            $moneyFormatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
+        @endphp
+        <section class="panel card card-body mb-3">
+            <h2>Актуальные условия аренды</h2>
+            <p>Текущая стоимость: <strong>{{ $moneyFormatter->format($current['amount_minor'], $current['currency']) }} {{ $current['currency'] }}</strong></p>
+            @if($historical['amount_minor'] !== $current['amount_minor'] || $historical['currency'] !== $current['currency'])
+                <p role="status">Стоимость изменилась: ранее {{ $moneyFormatter->format($historical['amount_minor'], $historical['currency']) }} {{ $historical['currency'] }}. Проверьте новые условия.</p>
+            @endif
+            <p>Интервал не зарезервирован. Продолжите обычный расчёт и подтвердите актуальные условия перед арендой.</p>
+        </section>
+    @endif
     @if(isset($error))
         <p class="app-rental-pricing__error" role="alert">{{ $error['message'] }}</p>
     @endif

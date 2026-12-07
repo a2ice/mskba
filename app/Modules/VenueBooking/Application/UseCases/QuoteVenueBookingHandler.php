@@ -39,6 +39,21 @@ final readonly class QuoteVenueBookingHandler
         ?VenueCourt $court = null,
         ?string $couponCode = null,
     ): VenueBookingQuoteDTO {
+        return $this->calculate($venue, $startsAt, $durationMinutes, $scope, $user, $court, $couponCode, true);
+    }
+
+    /** Same current price and availability, without issuing a usable quote. */
+    public function preview(Venue $venue, CarbonImmutable $startsAt, int $durationMinutes,
+        VenueBookingScopeEnum $scope, ?User $user = null, ?VenueCourt $court = null): array
+    {
+        $result = $this->calculate($venue, $startsAt, $durationMinutes, $scope, $user, $court, null, false);
+        return ['amount_minor' => $result->amountMinor, 'currency' => $result->currency,
+            'starts_at' => $result->startsAt->toIso8601String(), 'ends_at' => $result->endsAt->toIso8601String()];
+    }
+
+    private function calculate(Venue $venue, CarbonImmutable $startsAt, int $durationMinutes,
+        VenueBookingScopeEnum $scope, ?User $user, ?VenueCourt $court, ?string $couponCode, bool $persist): VenueBookingQuoteDTO
+    {
         ['court' => $court, 'policy' => $policy, 'effective' => $effective,
             'venueStep' => $venueStep, 'courtStep' => $courtStep,
             'minimumDuration' => $minimumDuration, 'maximumDuration' => $maximumDuration,
@@ -167,23 +182,25 @@ final readonly class QuoteVenueBookingHandler
             'valid_until' => $validUntil->toIso8601String(),
         ];
 
-        VenueBookingQuote::query()->create([
-            'public_id' => $publicId,
-            'venue_id' => $venue->id,
-            'venue_court_id' => $court->id,
-            'policy_version_id' => $policy->id,
-            'quoted_for_user_id' => $user?->canonical()->id,
-            'scope' => $scope,
-            'starts_at' => $normalizedStart->setTimezone($databaseTimezone),
-            'ends_at' => $endsAt->setTimezone($databaseTimezone),
-            'amount_minor' => $amountMinor,
-            'currency' => $policy->currency,
-            'hold_duration_minutes' => $policy->hold_duration_minutes,
-            'payment_window_minutes' => $paymentWindow,
-            'requires_payment' => $effective['requires_payment'],
-            'snapshot' => $snapshot,
-            'valid_until' => $validUntil->setTimezone($databaseTimezone),
-        ]);
+        if ($persist) {
+            VenueBookingQuote::query()->create([
+                'public_id' => $publicId,
+                'venue_id' => $venue->id,
+                'venue_court_id' => $court->id,
+                'policy_version_id' => $policy->id,
+                'quoted_for_user_id' => $user?->canonical()->id,
+                'scope' => $scope,
+                'starts_at' => $normalizedStart->setTimezone($databaseTimezone),
+                'ends_at' => $endsAt->setTimezone($databaseTimezone),
+                'amount_minor' => $amountMinor,
+                'currency' => $policy->currency,
+                'hold_duration_minutes' => $policy->hold_duration_minutes,
+                'payment_window_minutes' => $paymentWindow,
+                'requires_payment' => $effective['requires_payment'],
+                'snapshot' => $snapshot,
+                'valid_until' => $validUntil->setTimezone($databaseTimezone),
+            ]);
+        }
 
         return new VenueBookingQuoteDTO(
             publicId: $publicId,

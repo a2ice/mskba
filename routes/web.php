@@ -692,6 +692,8 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
     Route::post('/account/venue-pre-requests/{preRequest}/withdraw', [$controller, 'withdraw'])->name('account.venue-pre-requests.withdraw');
     Route::middleware('venue-rental-feature:conversations')->group(function () use ($controller): void {
         Route::post('/account/venue-pre-requests/{preRequest}/messages', [$controller, 'send'])->middleware('throttle:20,1')->name('account.venue-pre-requests.send');
+        Route::post('/account/venue-pre-requests/{preRequest}/information', [$controller, 'information'])->middleware('throttle:20,1')->name('account.venue-pre-requests.information');
+        Route::get('/account/venue-pre-requests/{preRequest}/information/{message}/{choice}', [$controller, 'reviewInformation'])->middleware('throttle:30,1')->name('account.venue-pre-requests.information.review');
         Route::get('/account/venue-pre-requests/{preRequest}/files/{message}', [$controller, 'download'])->name('account.venue-pre-requests.download');
     });
 });
