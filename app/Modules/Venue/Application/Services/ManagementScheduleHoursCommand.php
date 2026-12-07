@@ -20,21 +20,25 @@ final readonly class ManagementScheduleHoursCommand
         private ManualVenueHours $manual,
     ) {}
 
-    public function apply(Venue $venue, ?int $courtId, User $user, ?Actor $actor, array $input): array
+    public function apply(Venue $venue, ?int $courtId, User $user, ?Actor $actor, array $input, bool $backoffice = false): array
     {
-        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input) {
+        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input, $backoffice) {
             $court = $courtId === null ? null : VenueCourt::query()->where('venue_id', $venue->id)
                 ->whereKey($courtId)->lockForUpdate()->firstOrFail();
             $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
+            if ($backoffice) {
+                $user = $user->fresh();
+                abort_unless($user !== null && app(BackofficeScheduleAccess::class)->allows($user, $lockedVenue), 403);
+            }
             if ($court !== null) {
                 $court->setRelation('venue', $lockedVenue);
             }
-            $canHours = $court === null ? $this->access->canEditSchedule($user, $lockedVenue, $actor)
-                : $this->access->canEditCourtSchedule($user, $court, $actor);
+            $canHours = $backoffice || ($court === null ? $this->access->canEditSchedule($user, $lockedVenue, $actor)
+                : $this->access->canEditCourtSchedule($user, $court, $actor));
             abort_unless($canHours, 403);
             $permission = VenuePermissionEnum::MANAGE_BOOKING_POLICY;
-            $canPrice = $court === null ? $this->commercial->allows($user, $lockedVenue, $permission)
-                : $this->commercial->allowsForCourt($user, $court, $permission);
+            $canPrice = $backoffice || ($court === null ? $this->commercial->allows($user, $lockedVenue, $permission)
+                : $this->commercial->allowsForCourt($user, $court, $permission));
             $current = $this->projection->read($lockedVenue, $court, $input['from'], $input['to'], true, $canPrice);
             abort_unless(hash_equals($current['version'], $input['version']), 409, 'Расписание изменилось. Обновите данные и повторите выбор.');
             $cells = [];
@@ -72,7 +76,7 @@ final readonly class ManagementScheduleHoursCommand
                     'event' => 'schedule_studio_hours_changed',
                     'old_values' => ['version' => $current['version']],
                     'new_values' => ['operation' => $input['operation'], 'slots' => $eligible],
-                    'metadata' => ['venue_id' => $lockedVenue->id, 'court_id' => $court?->id,
+                    'metadata' => ['context' => $backoffice ? 'backoffice' : 'account', 'venue_id' => $lockedVenue->id, 'court_id' => $court?->id,
                         'changed' => $count, 'skipped' => $skipped],
                 ]);
             }
