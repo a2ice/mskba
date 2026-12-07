@@ -31,7 +31,8 @@
         ? app(\App\Modules\VenueBooking\Application\Queries\GetRentalReviewTimeline::class)->handle($event->sourceBooking, auth()->user()) : [];
     $rentalPayment = app(\App\Modules\VenueBooking\Application\Services\EventRentalPaymentSummary::class)
         ->forViewer($event->sourceBooking, auth()->user());
-    $rentalCreator = $booking?->creatorActor?->user?->canonical();
+    $externalRental = $event->sourceBooking?->flow === 'external';
+    $rentalCreator = $externalRental ? null : $booking?->creatorActor?->user?->canonical();
     $rentalCreatorName = $rentalCreator && app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class)->allows($rentalCreator, auth()->user()?->canonical(), \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE)
         ? ($rentalCreator->nickname ?: $rentalCreator->username ?: 'Организатор') : 'Организатор';
     $venueUrl = route('venues.show', $venue->routeIdentifier());
@@ -239,13 +240,13 @@
 @endif
 @if($booking)
 <dialog class="mskba-modal app-event-dialog" id="event-booking" aria-labelledby="event-booking-title">
-    <header class="mskba-modal__header"><h2 id="event-booking-title">Бронирование №{{ $booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
+    <header class="mskba-modal__header"><h2 id="event-booking-title">{{ $externalRental ? 'Внешняя аренда' : 'Бронирование №'.$booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
     <div class="mskba-modal__body mskba-scroll app-event-panel"><p><strong>Бронирование:</strong> <span class="badge">{{ $rentalStatusLabel }}</span></p>
         @if($rentalPayment)
             <p data-event-rental-payment="{{ $rentalPayment['state'] }}"><strong>Оплата:</strong> {{ $rentalPayment['label'] }}</p>
             @if($rentalPayment['due_at'])<p class="muted">Оплатить до {{ $rentalPayment['due_at']->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
         @endif
-        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p><p>Организатор аренды: {{ $rentalCreatorName }}</p>
+        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p>@unless($externalRental)<p>Организатор аренды: {{ $rentalCreatorName }}</p>@endunless
         <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
