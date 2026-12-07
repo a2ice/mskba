@@ -92,6 +92,9 @@ final class CancelEventHandler
                 if ((int) $rental->event_id !== (int) $event->id || (int) $rental->venue_id !== (int) $event->venue_id) {
                     throw new VenueBookingTransitionException('Связь или площадка аренды изменилась.', 'EVENT_BOOKING_LINK_CHANGED');
                 }
+                if ($rental->flow === 'external') {
+                    throw new VenueBookingTransitionException('Внешняя аренда отменяется отдельно.', 'EXTERNAL_RENTAL_CANCELLATION_REQUIRED');
+                }
                 // All writes and outbox messages stay inside the outer transaction.
                 app(CancelVenueBookingHandler::class)->handle(
                     $rental->id, $actor, $rentalWithdrawal['reason'], $rentalWithdrawal['version'], withdrawOnly: true,
