@@ -277,7 +277,7 @@ final class VenueEventAvailability
 
         // A real conflicting booking takes precedence over missing evidence.
         // Free-access courts without a rental policy retain their old event flow.
-        if (! $inquiryOnly && $court !== null && $court->requiresOccupancyEvidence()) {
+        if (! $inquiryOnly && $court !== null) {
             $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
                 ->where('active_marker', true)->first();
             $evidence = app(RentalOccupancyEvidence::class);
