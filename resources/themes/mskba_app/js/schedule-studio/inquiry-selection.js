@@ -1,4 +1,4 @@
-import {clockMinutes} from './calendar.js';
+import {clockMinutes,isScheduleDate} from './calendar.js';
 
 const fresh=(day,slot)=>day.freshness_mode==='interval'?slot.stale===false:!day.stale&&!['failed','updating'].includes(day.refresh_state);
 
@@ -23,7 +23,7 @@ export function inquiryPayload(day,indexes){
             start=clockMinutes(slot.starts_at);
             end=slot.ends_at==='00:00'&&start>0?1440:clockMinutes(slot.ends_at);
         }catch{return null;}
-        if(start%day.step_minutes||end-start!==day.step_minutes||(previousEnd!==null&&start!==previousEnd))return null;
+        if(start>=1440||end>1440||start%day.step_minutes||end-start!==day.step_minutes||(previousEnd!==null&&start!==previousEnd))return null;
         if(first===null)first=slot.starts_at;
         previousEnd=end;
     }
