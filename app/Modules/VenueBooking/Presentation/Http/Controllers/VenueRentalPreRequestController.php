@@ -124,10 +124,13 @@ final class VenueRentalPreRequestController extends Controller
                     ->whereHas('court', fn ($c) => $c->whereNull('deleted_at'))
                     ->where(fn ($q) => $q->whereIn('venue_id', $venues)->orWhereIn('venue_court_id', $courts))));
         }
+        if (! $user->isConfirmed()) {
+            $query->where('requester_user_id', $user->id);
+        }
         if ($request->filled('venue_id')) { $query->where('venue_id', $request->integer('venue_id')); }
         $preRequests = $query->paginate(20);
         // Blocked/unconfirmed accounts cannot inspect historical venue records.
-        abort_unless($user->isConfirmed() && ! $user->isBlocked(), 403);
+        abort_unless(app(\App\Modules\VenueBooking\Application\Services\RentalInquiryCustomerAccess::class)->allows($user), 403);
         return ThemeResolver::page('venue-pre-requests.index', compact('preRequests'));
     }
 
