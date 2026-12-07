@@ -23,6 +23,8 @@
         data-hours-endpoint="{{ route('account.venues.schedule-studio.hours', $venue->id) }}"
         data-occupancy-endpoint="{{ route('account.venues.schedule-studio.occupancy', $venue->id) }}"
         data-requests-endpoint="{{ route('account.venues.schedule-studio.requests', $venue->id) }}"
+        data-external-rentals-endpoint="{{ route('account.venues.schedule-studio.external-rentals', $venue->id) }}"
+        data-renter-search-endpoint="{{ route('account.settings.privacy.users') }}"
         data-integration-endpoint="{{ route('account.venues.schedule-studio.integration-preview', $venue->id) }}"
         data-integration-apply-endpoint="{{ route('account.venues.schedule-studio.integration-apply', $venue->id) }}"
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
