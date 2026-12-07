@@ -1,19 +1,19 @@
 <script setup>
-import {computed,ref,shallowRef,onBeforeUnmount,nextTick} from 'vue';
+import {computed,ref,shallowRef,onMounted,onBeforeUnmount,nextTick} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean});
 const courtId=ref(props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
 const selection=ref(null),anchor=ref(null),scope=ref('slot'),effect=ref('week'),priceScope=ref('whole');
 const active=ref(null),timeRange={from:'00:00',to:'24:00'};
 const panel=ref(null),gridShell=ref(null);
-const draftAction=ref('price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
+const draftAction=ref(['hours','price','occupancy'].includes(props.initialField)?props.initialField:'price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
 const drawerTab=ref('parameters'),requestsLocked=ref(false);
 const integrationEnabled=computed(()=>!!props.integrationEndpoint&&model.value?.integration?.previewAllowed===true);
@@ -72,7 +72,7 @@ async function load({keepNotice=false,keepSelection=false}={}){
                 active.value=result.days.get(active.value.date)?.slots.get(active.value.start)||null;
                 confirming.value=false;
             }else if(keepSelection){resetSelection();}
-            model.value=result;if(!keepSelection||!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'hours';
+            model.value=result;if(!actionOptions.value.some(([key])=>key===draftAction.value))draftAction.value=actionOptions.value[0]?.[0]||'hours';
         }
     }catch(e){if(!request.signal.aborted){model.value=null;resetSelection();error.value=e instanceof RangeError?'Выберите корректный период до 31 дня.':e.message;}}
     finally{if(!request.signal.aborted)loading.value=false;}
@@ -118,6 +118,7 @@ async function applyChanges(){
     finally{applying.value=false;}
 }
 function refreshAfterBooking(){void load({keepNotice:true,keepSelection:true});}
+onMounted(()=>{if(props.autoLoad)void load();});
 onBeforeUnmount(()=>controller?.abort());
 </script>
 
