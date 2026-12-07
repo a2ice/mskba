@@ -13,7 +13,7 @@
         <p><strong>Другие варианты</strong></p>
         @foreach($informationCard['alternatives'] as $alternative)
             <div class="rental-information-card__alternative">
-                <p>{{ $alternative['interval'] }} · {{ $alternative['price'] }}</p>
+                <p>{{ $alternative['court_name'] ?? $informationCard['court_name'] }} · {{ $alternative['interval'] }} · {{ $alternative['price'] }}</p>
                 @if($alternative['action_url'])
                     <a class="button secondary btn btn--secondary btn--sm" href="{{ $alternative['action_url'] }}">{{ $alternative['action_label'] }}</a>
                 @endif
