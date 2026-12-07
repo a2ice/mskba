@@ -5,6 +5,7 @@ namespace App\Modules\Venue\Presentation\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Venue\Application\Services\ManagementScheduleProjection;
+use App\Modules\Venue\Application\Services\LegacyRentalOccupancyMigration;
 use App\Modules\Venue\Application\Services\ManagementScheduleHoursCommand;
 use App\Modules\Venue\Application\Services\ManagementScheduleOccupancyCommand;
 use App\Modules\Venue\Application\Services\ManagementScheduleTariffCommand;
@@ -38,7 +39,34 @@ final class ManagementScheduleController extends Controller
         $data['integration_preview_allowed'] = $court !== null && $data['integration'] !== null
             && config('venue_integrations.findsport_preview_enabled', false)
             && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
+        $data['legacy_occupancy_audit_allowed'] = $court !== null && ! $court->requiresOccupancyEvidence()
+            && app(LegacyRentalOccupancyMigration::class)->can($user, $court, $actor);
         return response()->json($data)
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function auditLegacyOccupancy(Request $request, Venue $venue, CurrentActorResolver $actors,
+        LegacyRentalOccupancyMigration $migration): JsonResponse
+    {
+        $input = $request->validate(['court_id' => ['required','integer','min:1']]);
+        abort_unless($request->user() !== null, 403);
+        $court = $venue->courts()->findOrFail($input['court_id']);
+        return response()->json($migration->inspect($venue, $court, $request->user(), $actors->resolveForRequest($request)))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function activateOccupancyEvidence(Request $request, Venue $venue, CurrentActorResolver $actors,
+        LegacyRentalOccupancyMigration $migration): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['required','integer','min:1'],
+            'version' => ['required','regex:/^[a-f0-9]{64}$/'],
+            'reason' => ['required','string','max:1000'],
+            'confirmed' => ['accepted'],
+        ]);
+        abort_unless($request->user() !== null, 403);
+        return response()->json($migration->activate($venue, (int) $input['court_id'], $request->user(),
+            $actors->resolveForRequest($request), $input['version'], $input['reason']))
             ->header('Cache-Control', 'private, no-store');
     }
 
