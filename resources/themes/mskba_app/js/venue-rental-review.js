@@ -1,4 +1,5 @@
 import { subscribePublic } from '../../../js/realtime.js';
+import { mountQuoteCalendar } from './schedule-studio/quote-calendar.js';
 
 const review = document.querySelector('[data-rental-quote-page]');
 
@@ -13,6 +14,13 @@ if (review) {
     const timePicker = form?.querySelector('[data-rental-open-calendar]');
     const monitor = review.querySelector('[data-rental-quote-monitor]');
     const chosenCourt = review.dataset.rentalCurrentCourt || '';
+    const calendarRoot = form?.querySelector('[data-rental-inline-calendar]');
+    const calendarNote = form?.querySelector('[data-rental-calendar-note]');
+    const inquiryButton = form?.querySelector('[data-rental-inquiry], [data-rental-guest-inquiry]');
+    const note = message => {if(calendarNote){calendarNote.textContent=message;calendarNote.hidden=!message;}};
+    const parameters = () => [court?.value,start?.value,duration?.value,scope?.value,form?.querySelector('[name=coupon_code]')?.value||''].join('|');
+    const quotedParameters = parameters();
+    const invalidateQuote = () => {if(monitor)monitor.hidden=parameters()!==quotedParameters;};
 
     const syncFields = () => {
         if (!court || !duration || !scope || !start || !calculate) return;
@@ -39,7 +47,16 @@ if (review) {
         calculate.disabled = !Array.from(scope.options).some(item => !item.disabled);
     };
 
+    const inline = calendarRoot&&court&&start&&duration&&scope ? mountQuoteCalendar(calendarRoot,{court,start,duration,scope,onApply(selection){
+        invalidateQuote();
+        note(selection.inquiry?'Время выбрано для уточнения. Отправьте вопрос о доступности — бронь не создаётся.':'Время выбрано. Рассчитайте стоимость с учётом условий аренды.');
+        (selection.inquiry?inquiryButton:calculate)?.focus();
+    }}) : null;
     const openCalendar = (targetCourt = court?.value) => {
+        if(scope?.value!=='whole'||calendarRoot?.dataset.timezone!=='Europe/Moscow'){
+            inline?.close();note('Для выбранной области аренды или часового пояса укажите начало и длительность вручную. Доступность проверит сервер.');start?.focus();return;
+        }
+        if(inline?.open())return;
         if (!calendar) return;
         calendar.dispatchEvent(new CustomEvent('mskba:choose-court', {
             detail: {
@@ -51,7 +68,20 @@ if (review) {
 
     court?.addEventListener('change', () => {
         syncFields();
-        openCalendar(court.value);
+        note('');
+        invalidateQuote();
+    });
+    scope?.addEventListener('change',()=>{note('');invalidateQuote();});
+    form?.addEventListener('input',()=>{note('');invalidateQuote();});
+    form?.addEventListener('change',invalidateQuote);
+    form?.querySelector('[data-rental-guest-inquiry]')?.addEventListener('click',event=>{
+        event.preventDefault();
+        if(!form.reportValidity()||!court||!start||!duration||!scope)return;
+        const url=new URL(event.currentTarget.dataset.prepareUrl,location.href);
+        if(url.origin!==location.origin)return;
+        url.searchParams.set('venue_court_id',court.value);url.searchParams.set('starts_at',start.value);
+        url.searchParams.set('duration_minutes',duration.value);url.searchParams.set('scope',scope.value);
+        location.assign(url.href);
     });
     timePicker?.addEventListener('click', () => openCalendar(court?.value));
 
@@ -140,6 +170,7 @@ if (review) {
         }
 
         const handleAttempt = event => {
+            if (monitor.hidden) {event.preventDefault();return;}
             if (state === 'available') return;
             event.preventDefault();
             if (state === 'unknown') void checkAvailability();
