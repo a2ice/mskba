@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 
 const script = readFileSync(
     new URL('../../resources/themes/mskba_app/js/venue-rental-review.js', import.meta.url), 'utf8',
-).replace(/^import\s*\{[^}]+\}\s*from\s*['"][^'"]+['"];\s*/m, '');
+).replace(/^import\s*\{[^}]+\}\s*from\s*['"][^'"]+['"];\s*/gm, '');
 
 function element() {
     return {
@@ -22,7 +22,7 @@ function element() {
 
 async function mount({responses = [{available: true}, {available: false, reason: 'unavailable'}]} = {}) {
     const root = element();
-    root.dataset = {rentalVenueId: '26', rentalCurrentCourt: '13', rentalOriginalDate: '2026-11-15'};
+    root.dataset = {rentalVenueId: '26', rentalCurrentCourt: '13', rentalOriginalDate: '2026-11-15', rentalTimezone: 'Europe/Moscow'};
     const form = element();
     const court = element();
     court.value = '13';
@@ -112,7 +112,7 @@ async function mount({responses = [{available: true}, {available: false, reason:
     class CustomEvent {constructor(type, options) {this.type = type;this.detail = options.detail;}}
     runInNewContext(script, {document, window, fetch, URL, Date, CustomEvent, subscribePublic});
     await new Promise(resolve => setImmediate(resolve));
-    return {root, form, court, send, sendForm, message, calendar, conflict, conflictText,
+    return {root, form, court, choose, monitor, send, sendForm, message, calendar, conflict, conflictText,
         conflictChoose, socketHandler, requests, window};
 }
 
@@ -137,10 +137,14 @@ test('Court selector uses the same calendar, and cancelling restores the origina
     const page = await mount({responses: [{available: true}]});
     page.court.value = '99';
     page.court.listeners.change();
+    assert.equal(page.monitor.hidden, true);
+    assert.equal(page.calendar.lastSelection, undefined);
+    page.choose.listeners.click();
     assert.equal(page.calendar.lastSelection.courtId, 99);
     assert.equal(page.calendar.lastSelection.date, '2026-11-15');
     page.calendar.listeners.close();
     assert.equal(page.court.value, '13');
+    assert.equal(page.monitor.hidden, false);
 });
 
 test('Quote status requests contain a capability ID, not an applicant or payment record', async () => {

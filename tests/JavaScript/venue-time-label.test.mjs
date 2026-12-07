@@ -15,7 +15,7 @@ test('all displayed calendar and slot clock labels go through displayClock', () 
     const source = readFileSync(
         new URL('../../resources/themes/mskba_app/js/venue-detail.js', import.meta.url), 'utf8',
     );
-    assert.match(source, /times\.textContent = displayClock\(slot\.starts_at\) \+ '–' \+ displayClock\(slot\.ends_at\)/);
+    assert.match(source, /times\.textContent = displayClock\(slot\.starts_at\) \+ '–' \+ displayClock\(group\.last\.ends_at\)/);
     assert.match(source, /summary\.textContent = \[displayClock\(start\.starts_at\), '–', displayClock\(end\.ends_at\)/);
     assert.match(source, /displayClock\(response\.slots\[selection\.at\(-1\)\]\.ends_at\)/);
     assert.match(source, /hours\.textContent = displayClock\(data\.slots\[0\]\.starts_at\)/);
@@ -52,7 +52,8 @@ test('legacy venue schedule normalizes displayed end-of-day while keeping raw in
         new URL('../../resources/themes/mskba_dark/js/features/venue-show.js', import.meta.url), 'utf8',
     );
     assert.equal((legacy.match(/in_array\(\$timelineItem\['endsAt'\], \['23:59', '24:00'\]/g) || []).length, 2);
-    assert.match(legacy, /in_array\(\$interval\['endsAt'\], \['23:59', '24:00'\]/);
+    const legacySchedule = readFileSync(new URL('../../resources/themes/mskba_dark/views/pages/venues/schedule-fragment.blade.php', import.meta.url), 'utf8');
+    assert.match(legacySchedule, /in_array\(\$interval\['endsAt'\], \['23:59', '24:00'\]/);
     assert.match(legacy, /data-end="{{ \$timelineItem\['endsAt'\] }}"/);
     assert.match(legacyJs, /\['23:59', '24:00'\]\.includes\(interval\.endsAt\)/);
 });

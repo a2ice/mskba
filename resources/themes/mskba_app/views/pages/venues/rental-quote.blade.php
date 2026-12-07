@@ -20,7 +20,7 @@
 
 @section('content')
 <section class="container app-rental-pricing app-rental-pricing__public" data-rental-quote-page
-    data-rental-venue-id="{{ $venue->id }}" data-rental-current-court="{{ $court->id }}"
+    data-rental-venue-id="{{ $venue->id }}" data-rental-current-court="{{ $court->id }}" data-rental-timezone="{{ $timezone }}"
     data-rental-original-date="{{ $quoteStartsLocal?->toDateString() ?? '' }}"
     aria-labelledby="rental-quote-heading">
     <header class="app-account-overview__intro">

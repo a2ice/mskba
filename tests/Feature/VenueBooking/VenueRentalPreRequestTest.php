@@ -413,7 +413,7 @@ final class VenueRentalPreRequestTest extends TestCase
     {
         config()->set('mail.default', 'smtp');
         \Illuminate\Support\Facades\Mail::fake();
-        [, , $venue] = $this->venue();
+        [, $representative, $venue] = $this->venue();
         [, , $otherVenue] = $this->venue();
         [$customer, $actor] = $this->person();
         $pre = $this->pre($venue, $actor);
@@ -461,6 +461,10 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->actingAs($operator)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
         $this->get(route('account.venue-pre-requests.show', $otherPre))->assertForbidden();
         $this->post(route('account.venue-pre-requests.offer', $otherPre))->assertForbidden();
+        // The operator may offer a rental but cannot invent confirmed free time.
+        $this->post(route('account.venue-pre-requests.offer', $pre))->assertRedirect()->assertSessionHas('error');
+        $this->assertFalse(VenueBooking::query()->where('pre_request_id', $pre->id)->exists());
+        $this->confirmFreeForOffer($pre, $representative);
         $this->post(route('account.venue-pre-requests.offer', $pre))->assertRedirect();
         $booking = VenueBooking::query()->where('pre_request_id', $pre->id)->sole();
         $this->assertSame(VenueBookingStatusEnum::REQUESTED, $booking->status);

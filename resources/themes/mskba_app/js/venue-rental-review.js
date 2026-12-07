@@ -53,7 +53,7 @@ if (review) {
         (selection.inquiry?inquiryButton:calculate)?.focus();
     },onUnavailable(){note('Не удалось открыть встроенное расписание. Повторите выбор времени или заполните поля вручную.');}}) : null;
     const openCalendar = (targetCourt = court?.value) => {
-        if(scope?.value!=='whole'||calendarRoot?.dataset.timezone!=='Europe/Moscow'){
+        if(scope?.value!=='whole'||(calendarRoot?.dataset.timezone||review.dataset.rentalTimezone)!=='Europe/Moscow'){
             inline?.close();note('Для выбранной области аренды или часового пояса укажите начало и длительность вручную. Доступность проверит сервер.');start?.focus();return;
         }
         if(inline?.open())return;
@@ -91,6 +91,7 @@ if (review) {
         if (court && chosenCourt && court.value !== chosenCourt) {
             court.value = chosenCourt;
             syncFields();
+            invalidateQuote();
         }
     });
 

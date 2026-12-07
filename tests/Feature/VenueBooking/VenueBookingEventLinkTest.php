@@ -163,6 +163,16 @@ final class VenueBookingEventLinkTest extends TestCase
         $version = $booking->optimistic_version;
         $newStart = $oldStart->addHours(3);
 
+        // A different offset representing the original minute is not a move.
+        // Inputs use minute granularity, including the datetime-local form.
+        app(UpdateEventHandler::class)->handle($event->routeIdentifier(), $actor, [
+            'venue_id' => $venue->id, 'title' => $event->title, 'type' => $event->type->value,
+            'visibility' => $event->visibility->value, 'starts_at' => $oldStart->utc()->startOfMinute()->toIso8601String(),
+            'duration_minutes' => 60, 'booking_scope' => 'whole',
+        ]);
+        $this->assertTrue($event->fresh()->starts_at->equalTo($oldStart));
+        $this->assertTrue($booking->fresh()->starts_at->equalTo($oldStart));
+
         try {
             app(UpdateEventHandler::class)->handle($event->routeIdentifier(), $actor, [
                 'venue_id' => $venue->id, 'title' => $event->title, 'type' => $event->type->value,
