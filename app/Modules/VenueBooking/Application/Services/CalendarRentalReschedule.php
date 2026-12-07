@@ -45,6 +45,7 @@ final readonly class CalendarRentalReschedule
             || data_get($booking->quote_snapshot, 'policy.requires_booking_approval') !== false
             || data_get($booking->quote_snapshot, 'policy.external_hold_required') !== false
             || $booking->pre_request_id !== null || $booking->event_venue_interest_id !== null
+            || $booking->quote_id === null || $booking->policy_version_id === null
             || $booking->venue_court_id === null || ! $this->events->allows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT)) {
             return false;
         }
@@ -60,7 +61,7 @@ final readonly class CalendarRentalReschedule
             return false;
         }
         $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
-        if ($policy === null || $policy->external_hold_required) {
+        if ($policy === null || (int) $policy->id !== (int) $booking->policy_version_id || $policy->external_hold_required) {
             return false;
         }
         $effective = $this->policies->resolve($venue, $court, $policy);
