@@ -686,6 +686,35 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                         ? (eventInfo.type || 'Не указан')
                         : (slot.booking_group ? 'Бронирование' : 'Занятый интервал');
 
+                    const locationLinks = info('[data-event-location-links]');
+                    const locationCard = info('[data-event-location-card]');
+                    if (locationLinks && locationCard) {
+                        locationLinks.hidden = true;
+                        locationCard.hidden = true;
+                        locationCard.replaceChildren();
+                        for (const kind of ['venue','court']) {
+                            const button = locationLinks.querySelector('[data-event-location="'+kind+'"]');
+                            const card = isPublic ? eventInfo.location_cards?.[kind] : null;
+                            const valid = card && typeof card.name === 'string' && card.name.trim()
+                                && sameOriginUrl(card.url,window.location.href);
+                            if (!button) continue;
+                            button.hidden = !valid;
+                            button.onclick = null;
+                            if (!valid) continue;
+                            locationLinks.hidden = false;
+                            button.textContent = card.name;
+                            button.onclick = () => {
+                                locationCard.hidden = false;
+                                locationCard.replaceChildren(renderVenueMapInfoCard(card,{
+                                    compact:true,showBadge:false,onClose:()=>{
+                                        locationCard.hidden = true;locationCard.replaceChildren();
+                                        button.focus({preventScroll:true});
+                                    },
+                                }));
+                                locationCard.querySelector('button')?.focus({preventScroll:true});
+                            };
+                        }
+                    }
                     const description = info('[data-venue-day-event-description]');
                     description.textContent = isPublic ? (eventInfo.description || '') : '';
                     description.hidden = !isPublic || !eventInfo?.description;
