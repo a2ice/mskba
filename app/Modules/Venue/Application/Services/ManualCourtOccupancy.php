@@ -27,14 +27,14 @@ final class ManualCourtOccupancy
         if ($from < 0 || $to > 1440 || $from >= $to) {
             return ['status' => 'unknown', 'facts' => [], 'observed_at' => null];
         }
-        $facts = $rows->filter(fn ($row) => $row->start_minute < $to && $row->end_minute > $from)
-            ->map(fn ($row) => [
+        $overlap = $rows->filter(fn ($row) => $row->start_minute < $to && $row->end_minute > $from);
+        $facts = $overlap->map(fn ($row) => [
                 'start' => max($from, (int) $row->start_minute),
                 'end' => min($to, (int) $row->end_minute),
                 'status' => $row->status,
                 'observed_at' => CarbonImmutable::parse($row->observed_at, config('app.timezone'))->utc()->toIso8601String(),
             ])->values()->all();
-        $gaps = app(RentalOccupancyEvidence::class)->gaps($rows, $from, $to);
+        $gaps = app(RentalOccupancyEvidence::class)->gaps($overlap, $from, $to);
         $statuses = array_unique(array_column($facts, 'status'));
         $state = match (true) {
             in_array('booked', $statuses, true) => 'booked',
