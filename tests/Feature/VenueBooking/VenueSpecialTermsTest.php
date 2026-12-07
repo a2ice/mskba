@@ -91,6 +91,9 @@ final class VenueSpecialTermsTest extends TestCase
             'scope_id' => $venue->id, 'user_id' => $admin->id, 'access_level' => 'owner',
         ]);
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-08-26', 'start' => 0, 'end' => 1440]], 'available', $admin->id);
         return [$admin, $venue, $court];
     }
 

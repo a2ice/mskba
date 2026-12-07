@@ -1403,6 +1403,9 @@ final class VenueBookingLifecycleTest extends TestCase
             VenueMembershipAccessLevelEnum::OWNER->defaultPermissions(),
         ));
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($venue->primaryCourt()->firstOrFail(),
+            [['date' => '2026-08-26', 'start' => 0, 'end' => 1440]], 'available', $owner->id);
         return [$owner, $actor, $venue];
     }
 

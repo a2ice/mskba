@@ -29,7 +29,7 @@ final readonly class ListOwnerBookingInbox
             abort(403);
         }
 
-        $paginator = VenueBooking::query()->with(['venue', 'requester', 'event', 'paymentAttempt', 'extensionRequests', 'latestTransition'])->where('flow', 'rental')
+        $paginator = VenueBooking::query()->with(['venue' => fn ($query) => $query->withAggregate('schedule', 'timezone'), 'requester', 'event', 'paymentAttempt', 'extensionRequests', 'latestTransition'])->where('flow', 'rental')
             ->when($venueIds !== null, fn ($query) => $query->where(
                 fn ($query) => $query->whereIn('venue_id', $venueIds)
                     ->orWhereIn('venue_court_id', $courtIds)
@@ -44,6 +44,7 @@ final readonly class ListOwnerBookingInbox
             $actions = $this->actions->for($booking, $actor);
 
             return $this->details->serialize($booking, $actions, $this->actions->primary($actions, false), $canViewPayment) + [
+                'venue_timezone' => $booking->venue->schedule_timezone ?: config('app.timezone'),
                 'schedule_url' => $actor->user === null ? null : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)
                     ->forRecord($actor->user, $booking, actor: $actor),
             ];
