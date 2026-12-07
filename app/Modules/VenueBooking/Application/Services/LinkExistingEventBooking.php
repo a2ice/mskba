@@ -10,6 +10,8 @@ use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
+use App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord;
+use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -31,6 +33,30 @@ final class LinkExistingEventBooking
             ->whereDoesntHave('eventIntent');
     }
 
+    // External records are offered only from the organizer's own event, never
+    // through the customer booking inbox or ordinary rental command routes.
+    public function bookingsForEvent(User $user, Event $event): Builder
+    {
+        $user = $user->canonical();
+        $ordinary = $this->bookings($user)->select('id');
+        $external = VenueBooking::query()->where('flow', VenueExternalRentalRecords::FLOW)
+            ->where('status', VenueBookingStatusEnum::CONFIRMED->value)->where('starts_at', '>', now())
+            ->whereNull('public_id')->whereNull('requester_user_id')
+            ->whereIn('id', VenueExternalRentalRecord::query()->where('renter_kind', 'user')
+                ->whereIn('renter_user_id', $user->identityIds())->select('venue_booking_id'))
+            ->where('venue_id', $event->venue_id)->where('venue_court_id', $event->venue_court_id)
+            ->where('starts_at', $event->starts_at)->where('ends_at', $event->ends_at)
+            ->where('scope', ($event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE)->value);
+        if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
+            || $event->venue_court_id === null || $event->starts_at === null || $event->ends_at === null
+            || ! $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists()) {
+            $external->whereRaw('1 = 0');
+        }
+
+        return VenueBooking::query()->where(fn ($query) => $query
+            ->whereIn('id', $ordinary)->orWhereIn('id', $external->select('id')));
+    }
+
     public function matches(Event $event, VenueBooking $booking): bool
     {
         return (int) $event->venue_id === (int) $booking->venue_id
@@ -44,13 +70,27 @@ final class LinkExistingEventBooking
     {
         $user = $user->canonical();
         abort_if($user->isBlocked() || $user->trashed(), 403);
-        $reference = $this->bookings($user)->findOrFail($bookingId);
+        $referenceEvent = $this->events($user)->findOrFail($eventId);
+        $reference = $this->bookingsForEvent($user, $referenceEvent)->findOrFail($bookingId);
 
         return DB::transaction(function () use ($user, $eventId, $bookingId, $reference, $adoptSchedule): Event {
             // Same venue lock as the rental lifecycle. A draft can have no venue yet.
             Venue::query()->whereKey($reference->venue_id)->lockForUpdate()->firstOrFail();
             $event = $this->events($user)->lockForUpdate()->findOrFail($eventId);
-            $booking = $this->bookings($user)->lockForUpdate()->findOrFail($bookingId);
+            $booking = $this->bookingsForEvent($user, $event)->lockForUpdate()->findOrFail($bookingId);
+            $external = $booking->flow === VenueExternalRentalRecords::FLOW;
+            if ($external) {
+                // Venue lock serializes metadata updates and cancellation. Recheck
+                // the renter association and exact interval, never adopt a schedule.
+                $record = VenueExternalRentalRecord::query()->where('venue_booking_id', $booking->id)->lockForUpdate()->firstOrFail();
+                abort_unless($record->renter_kind === 'user' && $user->isConfirmed() && ! $user->isAnonymized()
+                    && in_array((int) $record->renter_user_id, $user->identityIds(), true), 403);
+                if (! $this->matches($event, $booking)
+                    || ($event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE) !== $booking->scope
+                    || $booking->venue_court_id === null) {
+                    throw ValidationException::withMessages(['link' => 'Параметры внешней аренды и мероприятия должны совпадать.']);
+                }
+            }
             abort_unless($booking->venue_id === $reference->venue_id, 409);
             if ((int) $event->booking_id === $bookingId && (int) $booking->event_id === $eventId) {
                 return $event;
@@ -96,9 +136,12 @@ final class LinkExistingEventBooking
                     'pricing' => data_get($booking->quote_snapshot, 'pricing'),
                     'policy_version' => data_get($booking->quote_snapshot, 'policy.version'),
                     'independent_link' => true,
+                    ...($external ? ['external_record' => true] : []),
                 ],
             ])->save();
-            $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null])->save();
+            $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null,
+                ...($external ? ['optimistic_version' => $booking->optimistic_version + 1] : []),
+            ])->save();
             app(EventVenueInterestService::class)->withdraw($event);
             if (! $event->isPreparationDraft()) {
                 DB::afterCommit(static fn () => event(new EventChanged($event->id)));
