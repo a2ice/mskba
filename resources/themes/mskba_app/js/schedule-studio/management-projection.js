@@ -38,6 +38,9 @@ export function projectManagement(payload, expected) {
                 hoursOpen:typeof raw.hours_open==='boolean'?raw.hours_open:null,
                 hoursLevel:levels.has(raw.hours_level)?raw.hours_level:null,
                 hoursSource:sources.has(raw.hours_source)?raw.hours_source:'unknown',
+                hoursOverride:['open','closed','mixed'].includes(raw.hours_override)?raw.hours_override:null,
+                hoursEditable:raw.hours_editable===true,
+                hoursOpenAllowed:raw.hours_open_allowed===true,
                 externalStatus:statuses.has(raw.external_status)?raw.external_status:null,
                 protected:raw.protected!==false,
                 protection:raw.protection==='booking'?'booking':raw.protection==='external'?'external':null,
@@ -51,13 +54,14 @@ export function projectManagement(payload, expected) {
     }:null;
     return {days,dates,step:payload.step,version:payload.version,permissions,currency,
         exponent:currency?exponent:2,timezone:payload.timezone,integration,
-        minimum:payload.minimum_minutes,maximum:payload.maximum_minutes};
+        minimum:payload.minimum_minutes,maximum:payload.maximum_minutes,sharedHoursProtected:payload.shared_hours_protected===true};
 }
 
 // Only a draft plan; the backend must recompute scope/protection and version.
-export function planManagementSelection(model,timeRange,selection,scope,effect){
+export function planManagementSelection(model,timeRange,selection,scope,effect,action="price",operation="closed"){
     if(!model||!selection)return {selected:[],eligible:[],protected:[]};
     const selected=selectionSlots(model.dates,scheduleRows(model.step,timeRange),selection,scope,effect)
         .map(row=>model.days.get(row.date)?.slots.get(row.start)).filter(Boolean);
-    return {selected,eligible:selected.filter(slot=>!slot.protected),protected:selected.filter(slot=>slot.protected)};
+    const eligible=slot=>!slot.protected && (action!=='hours'||(slot.hoursEditable&&(operation!=='open'||slot.hoursOpenAllowed)));
+    return {selected,eligible:selected.filter(eligible),protected:selected.filter(slot=>!eligible(slot))};
 }

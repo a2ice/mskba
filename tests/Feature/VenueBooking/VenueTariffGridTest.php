@@ -480,6 +480,116 @@ final class VenueTariffGridTest extends TestCase
         $this->assertSame(0, DB::table('venue_court_manual_slot_prices')->count());
     }
 
+    public function test_schedule_studio_hours_inherit_live_parent_and_clear_only_selected_minutes(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $schedule = $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
+        $monday = $schedule->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        $this->actingAs($owner);
+        $date = '2026-12-14';
+        $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $read = fn () => $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $url = route('account.venues.schedule-studio.hours', $venue->id);
+        $before = $read();
+        $this->assertSame('venue', $before['days'][0]['slots'][20]['hours_level']);
+        $this->assertTrue($before['days'][0]['slots'][20]['hours_open']);
+        $command = [
+            'court_id' => $court->id, 'from' => $date, 'to' => $date, 'version' => $before['version'],
+            'operation' => 'closed', 'slots' => [['date' => $date, 'start' => 600], ['date' => $date, 'start' => 630]],
+        ];
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 2, 'skipped' => 0]);
+        $this->postJson($url, $command)->assertConflict();
+        $this->assertDatabaseHas('venue_manual_hours_overrides', [
+            'venue_court_id' => $court->id, 'date' => $date, 'start_minute' => 600, 'end_minute' => 660, 'is_open' => false,
+        ]);
+        $this->assertNull($court->schedule()->first());
+        $after = $read();
+        $this->assertFalse($after['days'][0]['slots'][20]['hours_open']);
+        $this->assertSame('manual', $after['days'][0]['slots'][20]['hours_source']);
+        $this->assertTrue($after['days'][0]['slots'][22]['hours_open']);
+        $this->assertSame('venue', $after['days'][0]['slots'][22]['hours_level']);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'schedule_studio_hours_changed']);
+        $start = CarbonImmutable::parse($date.' 10:00', 'Europe/Moscow');
+        $availability = app(\App\Modules\Event\Application\Services\VenueEventAvailability::class);
+        try {
+            $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
+            $this->fail('A manually closed interval must reject booking.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('часы работы', $exception->getMessage());
+        }
+        // Later parent changes remain live outside the precise exception.
+        $monday->update(['ends_at' => '23:00']);
+        $updated = $read();
+        $this->assertTrue($updated['days'][0]['slots'][45]['hours_open']);
+        $this->postJson($url, [...$command, 'version' => $updated['version'], 'operation' => 'clear',
+            'slots' => [['date' => $date, 'start' => 600]]])->assertOk()->assertJson(['changed' => 1]);
+        $cleared = $read();
+        $this->assertTrue($cleared['days'][0]['slots'][20]['hours_open']);
+        $this->assertNull($cleared['days'][0]['slots'][20]['hours_override']);
+        $this->assertFalse($cleared['days'][0]['slots'][21]['hours_open']);
+        $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
+        $this->assertDatabaseHas('venue_manual_hours_overrides', ['venue_court_id' => $court->id,
+            'start_minute' => 630, 'end_minute' => 660, 'is_open' => false]);
+    }
+
+    public function test_schedule_studio_parent_closure_wins_and_booking_protects_shared_hours(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $schedule = $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
+        $schedule->intervals()->create(['day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0]);
+        $court->schedule()->create(['weekly_intervals' => [
+            ['day_of_week' => 1, 'starts_at' => '08:00', 'ends_at' => '23:00'],
+        ], 'exceptions' => []]);
+        $date = '2026-12-14';
+        $start = CarbonImmutable::parse($date.' 10:30', 'Europe/Moscow');
+        \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->create([
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null)->id,
+            'status' => \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE,
+            'starts_at' => $start->setTimezone(config('app.timezone')), 'ends_at' => $start->addMinutes(30)->setTimezone(config('app.timezone')),
+        ]);
+        $this->actingAs($owner);
+        $params = ['venue' => $venue->id, 'from' => $date, 'to' => $date];
+        $url = route('account.venues.schedule-studio.hours', $venue->id);
+        $initial = $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $command = ['from' => $date, 'to' => $date, 'version' => $initial['version'], 'operation' => 'closed',
+            'slots' => [['date' => $date, 'start' => 600], ['date' => $date, 'start' => 630]]];
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 1, 'skipped' => 1]);
+        $courtRead = $this->getJson(route('account.venues.schedule-studio.read', [...$params, 'court_id' => $court->id]))->assertOk()->json();
+        $this->assertFalse($courtRead['days'][0]['slots'][20]['hours_open']);
+        $this->assertTrue($courtRead['days'][0]['slots'][21]['hours_open']);
+        $this->assertFalse($courtRead['days'][0]['slots'][20]['hours_open_allowed']);
+        $this->postJson($url, [...$command, 'court_id' => $court->id, 'version' => $courtRead['version'],
+            'operation' => 'open', 'slots' => [['date' => $date, 'start' => 600]]])->assertUnprocessable();
+        $this->assertSame(1, DB::table('venue_manual_hours_overrides')->count());
+        $this->actingAs(User::factory()->create(['status' => UserStatusEnum::CONFIRMED]))
+            ->postJson($url, $command)->assertForbidden();
+    }
+
+    public function test_schedule_studio_does_not_invent_hours_on_unknown_native_day(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->actingAs($owner);
+        $date = '2026-12-14';
+        $params = ['venue' => $venue->id, 'from' => $date, 'to' => $date];
+        $data = $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $this->assertNull($data['days'][0]['slots'][20]['hours_open']);
+        $this->assertFalse($data['days'][0]['slots'][20]['hours_editable']);
+        $this->postJson(route('account.venues.schedule-studio.hours', $venue->id), [
+            'from' => $date, 'to' => $date, 'version' => $data['version'], 'operation' => 'closed',
+            'slots' => [['date' => $date, 'start' => 600]],
+        ])->assertUnprocessable();
+        $this->assertSame(0, DB::table('venue_manual_hours_overrides')->count());
+    }
+
     public function test_schedule_studio_schedule_only_access_does_not_grant_tariff_access(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);

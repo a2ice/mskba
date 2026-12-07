@@ -5,6 +5,7 @@ namespace App\Modules\Venue\Presentation\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Venue\Application\Services\ManagementScheduleProjection;
+use App\Modules\Venue\Application\Services\ManagementScheduleHoursCommand;
 use App\Modules\Venue\Application\Services\ManagementScheduleTariffCommand;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\Venue\Application\Services\VenueCommercialAccess;
@@ -33,6 +34,26 @@ final class ManagementScheduleController extends Controller
             : $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
         abort_unless($hours || $prices, 403);
         return response()->json($projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function applyHours(Request $request, Venue $venue, CurrentActorResolver $actors,
+        ManagementScheduleHoursCommand $command): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['nullable','integer','min:1'],
+            'from' => ['required','date_format:Y-m-d'],
+            'to' => ['required','date_format:Y-m-d','after_or_equal:from'],
+            'version' => ['required','regex:/^[a-f0-9]{64}$/'],
+            'operation' => ['required',Rule::in(['open','closed','clear'])],
+            'slots' => ['required','array','min:1','max:2000'],
+            'slots.*' => ['required','array:date,start'],
+            'slots.*.date' => ['required','date_format:Y-m-d'],
+            'slots.*.start' => ['required','integer','between:0,1439'],
+        ]);
+        abort_unless($request->user() !== null, 403);
+        return response()->json($command->apply($venue, isset($input['court_id']) ? (int) $input['court_id'] : null,
+            $request->user(), $actors->resolveForRequest($request), $input))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -13,8 +13,10 @@ use Illuminate\Support\Collection;
  */
 final class EffectiveVenueHours
 {
+    public function __construct(private readonly ManualVenueHours $manual) {}
+
     /** @return Collection<int, object>|null Null means opening hours are unrestricted/unknown. */
-    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true): ?Collection
+    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true, bool $includeManual = true): ?Collection
     {
         $parent = $venue->relationLoaded('schedule') ? $venue->schedule
             : $venue->schedule()->with(['intervals', 'exceptions.intervals'])->first();
@@ -24,9 +26,6 @@ final class EffectiveVenueHours
         ) : null;
         $parentHasHours = $parent?->intervals->isNotEmpty() ?? false;
         $parentControlsDate = $parentHasHours || $parentException !== null;
-        if ($parentException?->is_closed) {
-            return collect();
-        }
         $parentIntervals = $parentException !== null
             ? $parentException->intervals->values()
             : $parent?->intervals->where('day_of_week', $date->dayOfWeekIso)->values();
@@ -34,6 +33,17 @@ final class EffectiveVenueHours
         // Project 24:00 for availability and intersection calculations, never
         // as the database value or a value in an HTML time picker.
         $parentIntervals = $parentIntervals === null ? collect() : $this->intervalObjects($parentIntervals);
+        if ($parentException?->is_closed) {
+            $parentIntervals = collect();
+        }
+        $baseParentClosed = $parentControlsDate && $parentIntervals->isEmpty();
+        $parentManual = $includeExceptions && $includeManual
+            ? $this->manual->rows($venue, null, $date->toDateString()) : collect();
+        if ($parentManual->isNotEmpty()) {
+            $parentIntervals = $this->manual->compose($parentControlsDate ? $parentIntervals : null, $parentManual);
+            $parentControlsDate = true;
+        }
+
 
         // A day when the complex itself is closed cannot be reopened by a court.
         if ($parentControlsDate && $parentIntervals->isEmpty()) {
@@ -43,8 +53,11 @@ final class EffectiveVenueHours
         $courtSchedule = $court === null ? null : ($court->relationLoaded('schedule')
             ? $court->schedule : $court->schedule()->first());
 
+        $courtManual = $court !== null && $includeExceptions && $includeManual
+            ? $this->manual->rows($venue, $court, $date->toDateString()) : collect();
         if ($courtSchedule === null) {
-            return $parentControlsDate ? $parentIntervals : null;
+            $base = $parentControlsDate ? $parentIntervals : null;
+            return $this->manual->compose($base, $courtManual, $base);
         }
 
         $dateString = $date->toDateString();
@@ -52,15 +65,17 @@ final class EffectiveVenueHours
             ->filter(fn ($row): bool => ($row['date'] ?? null) === $dateString);
         if ($exceptionRows->isNotEmpty()
             && $exceptionRows->contains(fn ($row): bool => (bool) ($row['is_closed'] ?? false))) {
-            return collect();
+            $exceptionRows = collect();
+            $ownClosed = true;
         }
 
         $weekly = collect($courtSchedule->weekly_intervals ?? [])
             ->filter(fn ($row): bool => (int) ($row['day_of_week'] ?? 0) === $date->dayOfWeekIso);
-        $ownIntervals = $this->intervalObjects($exceptionRows->isNotEmpty() ? $exceptionRows : $weekly);
+        $ownIntervals = isset($ownClosed) ? collect() : $this->intervalObjects($exceptionRows->isNotEmpty() ? $exceptionRows : $weekly);
+        $ownIntervals = $this->manual->compose($ownIntervals, $courtManual, $parentControlsDate ? $parentIntervals : null);
 
         // A shortened parent-wide exception also restricts court-specific hours.
-        if ($parentException !== null) {
+        if ($parentException !== null || $baseParentClosed) {
             $intersection = collect();
             foreach ($ownIntervals as $ownInterval) {
                 foreach ($parentIntervals as $parentInterval) {
@@ -74,10 +89,11 @@ final class EffectiveVenueHours
                 }
             }
 
-            return $intersection->sortBy('starts_at')->values();
+            $ownIntervals = $intersection->sortBy('starts_at')->values();
         }
 
-        return $ownIntervals;
+        // A venue-level manual closure restricts even legacy independent court hours.
+        return $this->manual->compose($ownIntervals, $parentManual->filter(fn ($row) => ! (bool) $row->is_open));
     }
 
     public function isException(Venue $venue, ?VenueCourt $court, CarbonInterface $date): bool
@@ -86,7 +102,9 @@ final class EffectiveVenueHours
             : $venue->schedule()->with('exceptions')->first();
         $dateString = $date->toDateString();
 
-        return ($parent?->exceptions->contains(
+        return $this->manual->rows($venue, null, $dateString)->isNotEmpty()
+            || ($court !== null && $this->manual->rows($venue, $court, $dateString)->isNotEmpty())
+            || ($parent?->exceptions->contains(
             fn ($item): bool => $item->date->toDateString() === $dateString
         ) ?? false) || ($court !== null && collect(($court->schedule?->exceptions ?? []))
             ->contains(fn ($row): bool => ($row['date'] ?? null) === $dateString));

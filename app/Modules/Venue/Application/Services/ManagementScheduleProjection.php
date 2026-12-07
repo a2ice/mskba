@@ -13,6 +13,7 @@ use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
 use App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh;
+use App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +29,7 @@ final readonly class ManagementScheduleProjection
         private VenueSlotPricing $pricing,
         private AppliedImportedCourtAvailability $imports,
         private MinorAmountParser $amounts,
+        private ManualVenueHours $manual,
     ) {}
 
     public function read(Venue $venue, ?VenueCourt $court, string $from, string $to, bool $canEditHours, bool $canEditPrices): array
@@ -62,6 +64,11 @@ final readonly class ManagementScheduleProjection
         if ($bookings->count() > 2000) {
             throw ValidationException::withMessages(['to' => 'Слишком много заявок. Сократите период.']);
         }
+        // Venue-level hours affect every court. Until cross-court source
+        // reconciliation is implemented, don't edit that shared layer where
+        // a native external import exists (even if temporarily disabled).
+        $sharedHoursProtected = $court === null && VenueCourtExternalScheduleImport::query()
+            ->where('venue_id', $venue->id)->exists();
         $import = $court === null ? null : $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
         $stale = $snapshot !== null && ($snapshot->isStale()
@@ -83,6 +90,11 @@ final readonly class ManagementScheduleProjection
         for ($date = $first; $date->lte($last); $date = $date->addDay()) {
             $dateKey = $date->toDateString();
             $openings = $this->hours->intervals($venue, $court, $date);
+            $baseOpenings = $this->hours->intervals($venue, $court, $date, true, false);
+            $parentOpenings = $court === null ? null : $this->hours->intervals($venue, null, $date);
+            $ownManual = $this->manual->rows($venue, $court, $dateKey);
+            $parentManual = $court === null ? collect() : $this->manual->rows($venue, null, $dateKey);
+
             $parentException = $venue->schedule?->exceptions->contains(fn ($row) => $row->date->toDateString() === $dateKey) ?? false;
             $ownSchedule = $court?->schedule !== null;
             $dayBookings = $bookings->filter(fn ($row) => $row->starts_at->lt($date->addDay()) && $row->ends_at->gt($date));
@@ -98,6 +110,14 @@ final readonly class ManagementScheduleProjection
                 $requested = $overlaps->contains(fn ($row) => $row->status === VenueBookingStatusEnum::REQUESTED);
                 $operational = $court === null ? $venue->operational_status === VenueOperationalStatusEnum::ACTIVE : $effective['is_open'];
                 $hoursOpen = $openings === null ? null : $openings->contains(fn ($row) =>
+                    substr((string) $row->starts_at, 0, 5) <= $startClock
+                    && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
+                $ownRules = self::overridesFor($ownManual, $minute, $minute + $step);
+                $parentRules = self::overridesFor($parentManual, $minute, $minute + $step);
+                $hoursOverride = self::overrideState($ownRules, $minute, $minute + $step);
+                $manualSource = $ownRules !== [] || ($parentRules !== [] && (! $ownSchedule
+                    || collect($parentRules)->contains(fn ($row) => ! $row['is_open'])));
+                $parentAllowsOpen = $court === null || $parentOpenings === null || $parentOpenings->contains(fn ($row) =>
                     substr((string) $row->starts_at, 0, 5) <= $startClock
                     && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
                 $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $stale);
@@ -130,8 +150,15 @@ final readonly class ManagementScheduleProjection
                 $slots[] = [
                     'start' => $minute, 'end' => $minute + $step, 'status' => $status,
                     'hours_open' => $hoursOpen,
-                    'hours_level' => $court === null || ! $ownSchedule ? 'venue' : ($parentException ? 'mixed' : 'court'),
-                    'hours_source' => $snapshot !== null || $openings === null ? 'unknown' : 'configured',
+                    'hours_level' => $court === null ? 'venue' : ($ownRules !== [] ? ($parentAllowsOpen ? 'court' : 'mixed') : (! $ownSchedule ? 'venue' : ($parentException || $parentRules !== [] ? 'mixed' : 'court'))),
+                    'hours_source' => $manualSource ? 'manual' : ($snapshot !== null || $openings === null ? 'unknown' : 'configured'),
+                    'hours_override' => $hoursOverride,
+                    'hours_editable' => $canEditHours && ! $sharedHoursProtected && $baseOpenings !== null,
+                    'hours_open_allowed' => $parentAllowsOpen,
+                    // Include exact slices in the optimistic version, even if
+                    // two differently authored overrides look equally open.
+                    'hours_rules' => $ownRules,
+                    'parent_hours_rules' => $parentRules,
                     'external_status' => $externalState,
                     'protected' => $overlaps->isNotEmpty() || ($snapshot !== null && $externalState !== 'available'),
                     'protection' => $overlaps->isNotEmpty() ? 'booking' : ($snapshot !== null && $externalState !== 'available' ? 'external' : null),
@@ -148,6 +175,7 @@ final readonly class ManagementScheduleProjection
             'minimum_minutes' => $effective['minimum_duration_minutes'] ?? $policy?->minimum_duration_minutes,
             'maximum_minutes' => $effective['maximum_duration_minutes'] ?? $policy?->maximum_duration_minutes,
             'permissions' => ['hours' => $canEditHours, 'prices' => $canEditPrices && $policy !== null],
+            'shared_hours_protected' => $sharedHoursProtected,
             'integration' => $snapshot === null ? null : [
                 'provider' => $snapshot->provider, 'first_date' => $import->first_date->toDateString(),
                 'last_date' => $import->last_date->toDateString(),
@@ -156,6 +184,25 @@ final readonly class ManagementScheduleProjection
             'days' => $days,
         ];
         return $result + ['version' => hash('sha256', json_encode($result, JSON_THROW_ON_ERROR))];
+    }
+
+    private static function overridesFor(Collection $rows, int $from, int $to): array
+    {
+        return $rows->filter(fn ($row) => $row->start_minute < $to && $row->end_minute > $from)
+            ->map(fn ($row) => ['start' => max($from, (int) $row->start_minute),
+                'end' => min($to, (int) $row->end_minute), 'is_open' => (bool) $row->is_open])
+            ->values()->all();
+    }
+
+    private static function overrideState(array $rules, int $from, int $to): ?string
+    {
+        if ($rules === []) {
+            return null;
+        }
+        $covered = array_sum(array_map(fn ($row) => $row['end'] - $row['start'], $rules));
+        $states = array_unique(array_column($rules, 'is_open'), SORT_REGULAR);
+        return $covered === $to - $from && count($states) === 1
+            ? ($rules[0]['is_open'] ? 'open' : 'closed') : 'mixed';
     }
 
     private static function clock(int $minute): string
