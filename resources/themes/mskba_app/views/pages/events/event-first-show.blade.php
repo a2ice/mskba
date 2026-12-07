@@ -3,7 +3,7 @@
     use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
     use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum as Permission;
     use App\Modules\Event\Domain\Enums\EventStatusEnum;
-    $timezone = $event->venue->schedule?->timezone ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $venue = $event->venue;
     $address = $venue->location?->address?->full_address ?: $venue->raw_address;
     $booking = $event->sourceBooking ?? $event->booking;

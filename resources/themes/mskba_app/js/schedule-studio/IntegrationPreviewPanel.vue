@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,shallowRef,onBeforeUnmount} from 'vue';
 import {projectIntegrationPreview} from './integration-preview.js';
-const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,csrf:String});
+const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,timezone:String,csrf:String});
 const emit=defineEmits(['changed','lock']);
 const scope=ref('cell'),result=shallowRef(null),loading=ref(false),applying=ref(false),confirming=ref(false),error=ref(''),changedOnly=ref(true);
 let controller=null;
@@ -58,7 +58,7 @@ onBeforeUnmount(()=>{controller?.abort();emit('lock',false);});
         <button type="button" class="button secondary" :disabled="loading||applying" @click="preview">{{ loading?'Получение данных…':error?'Повторить запрос':'Запросить данные' }}</button>
         <p v-if="error" role="alert" class="management-studio__error">{{ error }}</p>
         <template v-if="result">
-            <p>Покрытие: {{ result.from }} — {{ result.to }}. Получено {{ new Date(result.observedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}) }}.</p>
+            <p>Покрытие: {{ result.from }} — {{ result.to }}. Получено {{ new Date(result.observedAt).toLocaleString('ru-RU',{timeZone:props.timezone}) }}.</p>
             <p v-if="!result.complete" role="status">Источник вернул неполные данные. Неизвестные интервалы не считаются свободными.</p>
             <p>Изменений или повторных подтверждений: {{ changes }} из {{ result.rows.length }}.</p>
             <label v-if="scope!=='cell'"><input type="checkbox" v-model="changedOnly"> Только изменения и устаревшие</label>

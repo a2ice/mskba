@@ -89,7 +89,7 @@ final readonly class ScheduleStudioIntegrationPreview
                 && (int) $latest->external_availability_snapshot_id === (int) $snapshotId, 409,
                 'Источник или сохранённый снимок изменился. Повторите проверку.');
             $venue = $venue->fresh();
-            abort_unless(($venue->schedule?->timezone ?: config('app.timezone')) === 'Europe/Moscow', 409, 'Часовой пояс зала не совпадает с источником.');
+            abort_unless((config('app.timezone')) === 'Europe/Moscow', 409, 'Часовой пояс портала не совпадает с источником.');
             $scope = $input['scope'];
             $from = $scope === 'coverage' ? $candidate['first_date'] : $input['date'];
             $to = $scope === 'coverage' ? $candidate['last_date'] : $from;

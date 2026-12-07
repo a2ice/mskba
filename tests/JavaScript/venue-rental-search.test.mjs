@@ -9,11 +9,11 @@ const slot = (starts_at, ends_at, status='available', selectable=status==='avail
 const day = (slots, overrides={}) => ({date,slots,step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,stale:false,...overrides});
 const range = {from:date,to:date,fromTime:'00:00',toTime:'23:59'};
 test('rental defaults are Moscow wall time, lead plus ten minutes and midnight rollover',()=>{
-    assert.deepEqual(rentalDefaults(Date.parse('2026-11-20T10:00:00Z'),120,30),{today:date,date,time:'15:10',maxDate:'2026-11-28'});
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30).date,'2026-11-21');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30).time,'00:00');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T20:40:00Z'),0,30).date,'2026-11-21');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T10:00:30Z'),120,30).time,'15:11');
+    assert.deepEqual(rentalDefaults(Date.parse('2026-11-20T10:00:00Z'),120,30,'Europe/Moscow'),{today:date,date,time:'15:10',maxDate:'2026-11-28'});
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30,'Europe/Moscow').date,'2026-11-21');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30,'Europe/Moscow').time,'00:00');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T20:40:00Z'),0,30,'Europe/Moscow').date,'2026-11-21');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T10:00:30Z'),120,30,'Europe/Moscow').time,'15:11');
 });
 test('last slot up to midnight remains included; an explicit midnight end means start of day',()=>{
     const data=day([slot('23:00','23:30'),slot('23:30','24:00')]);
@@ -151,4 +151,12 @@ test('search dates follow court horizon and never query outside the selected hal
     assert.deepEqual(searchCourtRange(courts[1],criteria,fallback),criteria);
     assert.equal(searchCourtRange(courts[0],{...criteria,from:'2026-12-08'},fallback),null);
     assert.equal(searchCourtRange({id:3},criteria,fallback),null);
+});
+
+test('portal timezone comes from server, not browser or a fixed UTC+3 offset',()=>{
+    const now=Date.parse('2026-11-20T21:00:00Z');
+    assert.equal(rentalDefaults(now,0,30,'Europe/Moscow').today,'2026-11-21');
+    assert.equal(rentalDefaults(now,0,30,'UTC').today,'2026-11-20');
+    assert.equal(rentalDefaults(now,0,30,'UTC').time,'21:10');
+    assert.throws(()=>rentalDefaults(now,0,30));
 });

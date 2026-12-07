@@ -33,7 +33,7 @@ final class VenueTariffGridController extends Controller
             ->where('venue_court_id', $court->id)->first();
         $mode = $input['mode'] ?? ($import === null ? 'weekly' : 'date');
         $date = $input['date'] ?? ($import?->first_date?->format('Y-m-d')
-            ?? CarbonImmutable::now($venue->schedule?->timezone ?: 'Europe/Moscow')->toDateString());
+            ?? CarbonImmutable::now(config('app.timezone'))->toDateString());
 
         return ThemeResolver::page('venues.tariff-grid', [
             'venue' => $venue,
@@ -92,7 +92,7 @@ final class VenueTariffGridController extends Controller
         $count = $replace || isset($input['ranges'])
             ? $grid->applyMany(
                 $venue, $policy, $court,
-                $input['mode'], $input['date'] ?? now('Europe/Moscow')->toDateString(),
+                $input['mode'], $input['date'] ?? now(config('app.timezone'))->toDateString(),
                 array_values($input['ranges'] ?? []), $request->user()?->id,
                 $replace,
             )

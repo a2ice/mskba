@@ -1,7 +1,7 @@
 <section class="container app-rental-pricing">
     <h1>Уточнение аренды</h1>
     <p>{{ $venue->name }} · {{ $court->publicName() }}</p>
-    <p>{{ \Carbon\CarbonImmutable::parse($payload['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i') }} · {{ $payload['duration_minutes'] }} мин.</p>
+    <p>{{ \Carbon\CarbonImmutable::parse($payload['starts_at'], config('app.timezone'))->format('d.m.Y H:i') }} · {{ $payload['duration_minutes'] }} мин.</p>
     @if($payload['note'])<p><strong>Ваш вопрос:</strong> {{ $payload['note'] }}</p>@endif
     @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif

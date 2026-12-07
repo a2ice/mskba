@@ -340,7 +340,7 @@ final class CourtsRelationManager extends RelationManager
                 ->requiresConfirmation()
                 ->schema($this->syncFormSchema())
                 ->fillForm(function (VenueCourt $record): array {
-                    $zone = $this->getOwnerRecord()->schedule?->timezone ?: 'Europe/Moscow';
+                    $zone = config('app.timezone');
                     $today = CarbonImmutable::now($zone)->startOfDay();
                     $period = max(1, min(90, (int) ($record->sync_period_days ?: 7)));
                     return [
@@ -488,7 +488,7 @@ final class CourtsRelationManager extends RelationManager
     /** @return array<int, mixed> */
     private function syncFormSchema(): array
     {
-        $zone = $this->getOwnerRecord()->schedule?->timezone ?: 'Europe/Moscow';
+        $zone = config('app.timezone');
         $today = CarbonImmutable::now($zone)->startOfDay();
 
         return [

@@ -43,7 +43,7 @@ final readonly class VenueRentalInformation
         $this->requests->assertCan($actor, $reference, 'write');
         abort_if($actor->user?->canonical()->id === $reference->requester_user_id, 403);
         $comment = trim((string) $comment);
-        $timezone = $reference->venue->schedule()->value('timezone') ?: config('app.timezone');
+        $timezone = config('app.timezone');
         $starts = array_map(function ($value) use ($reference, $timezone): array {
             $courtId = is_array($value) ? (int) ($value['court_id'] ?? $reference->venue_court_id) : (int) $reference->venue_court_id;
             $date = is_array($value) ? $value['starts_at'] : $value;
@@ -72,7 +72,7 @@ final readonly class VenueRentalInformation
             abort_unless($pre->status === VenueRentalPreRequestStatus::ACTIVE, 409, 'Уточнение аренды закрыто.');
             abort_unless($venue->isPubliclyVisible() && $court->isPublished(), 409, 'Зал больше недоступен.');
             $duration = (int) $pre->starts_at->diffInMinutes($pre->ends_at);
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone');
+            $timezone = config('app.timezone');
             $original = $this->interval($pre, $pre->starts_at, $duration, $timezone);
             if ($outcome === 'available') {
                 $original = $this->available($pre, $pre->starts_at, $duration, $timezone);
@@ -162,7 +162,7 @@ final readonly class VenueRentalInformation
         $targetPre = clone $pre;
         $targetPre->forceFill(['venue_court_id' => $target->id])->setRelation('court', $target);
         $fresh = $this->available($targetPre, CarbonImmutable::parse($row['starts_at']), $row['duration_minutes'],
-            $pre->venue->schedule()->value('timezone') ?: config('app.timezone'));
+            config('app.timezone'));
         return ['historical' => $row, 'current' => $fresh, 'submitted' => ['venue_court_id' => $target->id,
             'starts_at' => $fresh['starts_at'], 'duration_minutes' => $row['duration_minutes'], 'scope' => $pre->scope->value]];
     }
@@ -194,7 +194,7 @@ final readonly class VenueRentalInformation
 
     private function knownBooked(VenueRentalPreRequest $pre): bool
     {
-        $timezone = $pre->venue->schedule()->value('timezone') ?: config('app.timezone');
+        $timezone = config('app.timezone');
         $local = $pre->starts_at->setTimezone($timezone);
         $end = $pre->ends_at->setTimezone($timezone);
         $from = $local->hour * 60 + $local->minute;

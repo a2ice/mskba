@@ -43,8 +43,8 @@ final class GetVenueAvailability
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
             ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
-            ->where('starts_at', '<', $to)
-            ->where('ends_at', '>', $from)
+            ->where('starts_at', '<', $to->setTimezone(config('app.timezone')))
+            ->where('ends_at', '>', $from->setTimezone(config('app.timezone')))
             ->orderBy('starts_at')
             ->limit(500)
             ->get(['public_id', 'venue_court_id', 'scope', 'starts_at', 'ends_at', 'optimistic_version', 'updated_at']);
@@ -69,7 +69,7 @@ final class GetVenueAvailability
             ];
         }
 
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
         $evidence = app(RentalOccupancyEvidence::class);
         $evidenceRequired = $evidence->required($court, $policy, $applied !== null);

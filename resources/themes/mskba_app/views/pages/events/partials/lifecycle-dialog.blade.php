@@ -2,7 +2,7 @@
     $lifecycleTitle = $restoring ? 'Восстановить мероприятие' : 'Удалить мероприятие';
     $linkedBooking = $event->sourceBooking ?? $event->booking;
     $hasBooking = !$restoring && $linkedBooking && !$linkedBooking->status->isTerminal();
-    $bookingTimezone = $linkedBooking?->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+    $bookingTimezone = config('app.timezone');
 @endphp
 <dialog class="mskba-modal event-lifecycle-dialog" id="event-lifecycle-dialog" aria-labelledby="event-lifecycle-title">
     <header class="mskba-modal__header">

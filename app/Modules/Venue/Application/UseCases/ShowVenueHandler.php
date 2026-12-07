@@ -192,7 +192,7 @@ final class ShowVenueHandler
             $venue,
             $scheduleContextCourt,
             $scheduleDays,
-            (string) ($venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow')),
+            (string) (config('app.timezone')),
         );
         foreach ($scheduleDays as &$day) {
             $day['occupancyPercent'] = $percentages[$day['date']] ?? null;
@@ -213,7 +213,7 @@ final class ShowVenueHandler
             if ($courtIdentifier === null && $courtDays !== []) {
                 $courtPercentages = $this->scheduleOccupancy->forDays(
                     $venue, $court, $courtDays,
-                    (string) ($venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow')),
+                    (string) (config('app.timezone')),
                 );
                 foreach ($courtDays as &$courtDay) {
                     $courtDay['occupancyPercent'] = $courtPercentages[$courtDay['date']] ?? null;
@@ -226,7 +226,7 @@ final class ShowVenueHandler
             // are listed separately and never redefine the weekly template.
             $weeklyHours = [];
             $weekStart = CarbonImmutable::now(
-                (string) ($venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow'))
+                (string) (config('app.timezone'))
             )->startOfWeek(CarbonInterface::MONDAY);
             for ($weekdayOffset = 0; $weekdayOffset < 7; $weekdayOffset++) {
                 $weekday = $weekStart->addDays($weekdayOffset);
@@ -254,7 +254,7 @@ final class ShowVenueHandler
             ];
         }
         $openingState = $this->openingState($venue, $scheduleContextCourt);
-        $timezone = (string) ($venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow'));
+        $timezone = (string) (config('app.timezone'));
         $rentalPolicy = VenueBookingPolicy::query()
             ->where('venue_id', $venue->id)
             ->where('active_marker', true)
@@ -811,7 +811,7 @@ final class ShowVenueHandler
             return [];
         }
 
-        $today = CarbonImmutable::now($schedule?->timezone ?: config('app.timezone', 'UTC'))->startOfDay();
+        $today = CarbonImmutable::now(config('app.timezone'))->startOfDay();
         $days = [];
 
         for ($offset = 0; $offset < 14; $offset++) {
@@ -852,7 +852,7 @@ final class ShowVenueHandler
             ];
         }
 
-        $now = CarbonImmutable::now($schedule?->timezone ?: config('app.timezone', 'UTC'));
+        $now = CarbonImmutable::now(config('app.timezone'));
         $todayIntervals = $this->hours->intervals($venue, $court, $now) ?? collect();
 
         if ($todayIntervals->isEmpty()) {

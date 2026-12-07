@@ -79,7 +79,7 @@ final readonly class PublicVenueDaySchedule
         // policies. Slot selection separately checks the exact policy lead time.
         $days = $policy?->is_enabled ? max(8, (int) ($effective['maximum_advance_days'] ?? 8)) : 8;
 
-        return CarbonImmutable::now('Europe/Moscow')->startOfDay()->addDays(min(365, $days));
+        return CarbonImmutable::now(config('app.timezone'))->startOfDay()->addDays(min(365, $days));
     }
 
     /** @return array<string, mixed> */
@@ -95,21 +95,27 @@ final readonly class PublicVenueDaySchedule
         if ($court->venue_id !== $venue->id || $court->trashed()) {
             throw new InvalidArgumentException('Указанный зал не принадлежит площадке.');
         }
-        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Europe/Moscow');
+        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, config('app.timezone'));
         if ($day === false || $day->format('Y-m-d') !== $date) {
             throw new InvalidArgumentException('Некорректная дата.');
         }
 
-        $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
+        $today = CarbonImmutable::now(config('app.timezone'))->startOfDay();
         $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
             ->where('active_marker', true)->first();
         if ($day->lessThan($today) || $day->greaterThan($this->maximumDisplayDate($venue, $court, $policy))) {
             throw new InvalidArgumentException('Дата за пределами доступного периода просмотра.');
         }
 
+        if ($day->addDay()->getTimestamp() - $day->getTimestamp() !== 86400) {
+            throw new InvalidArgumentException('Календарная дата включает перевод часов. Выберите другой день.');
+        }
         $refresh = $this->refresher->forCourt($court);
         $import = $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        if ($snapshot !== null && $snapshot->timezone !== config('app.timezone')) {
+            throw new InvalidArgumentException('Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.');
+        }
         $stale = $snapshot !== null && ($snapshot->isStale()
             || (config('venue_integrations.public_schedule_refresh_enabled', false)
                 && $snapshot->observed_at->lessThan(
@@ -131,8 +137,8 @@ final readonly class PublicVenueDaySchedule
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
             ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
-            ->where('starts_at', '<', $rangeEnd->utc())
-            ->where('ends_at', '>', $rangeStart->utc())
+            ->where('starts_at', '<', $rangeEnd->setTimezone(config('app.timezone')))
+            ->where('ends_at', '>', $rangeStart->setTimezone(config('app.timezone')))
             ->with([
                 'event.organizerActor.user.profile',
                 'event.participants',
@@ -157,7 +163,7 @@ final readonly class PublicVenueDaySchedule
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), (int) ($snapshot?->minimum_minutes ?? 0));
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
         $leadTime = (int) ($effective['minimum_lead_time_minutes'] ?? 0);
-        $latestStart = CarbonImmutable::now('Europe/Moscow')->addDays((int) ($effective['maximum_advance_days'] ?? 90));
+        $latestStart = CarbonImmutable::now(config('app.timezone'))->addDays((int) ($effective['maximum_advance_days'] ?? 90));
         $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy, $scope);
         // This is a read-only planning estimate, not a quote or a booking permission.
         $pricePreviewEnabled = $pricePreviewOnly && $supportedStep && $effective['is_open']
@@ -167,7 +173,7 @@ final readonly class PublicVenueDaySchedule
         $intervals = $this->hours->intervals($venue, $court, $day);
         $occupancyService = app(ManualCourtOccupancy::class);
         $evidenceRequired = app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
-        $occupancyTimezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $occupancyTimezone = config('app.timezone');
         $occupancyDays = [];
         for ($localDay = $rangeStart->setTimezone($occupancyTimezone)->startOfDay();
             $localDay->lt($rangeEnd); $localDay = $localDay->addDay()) {
@@ -215,9 +221,9 @@ final readonly class PublicVenueDaySchedule
         // their earlier booked slots must still be shown from 00:00 onwards.
         if ($sourceSlots->isNotEmpty()) {
             $firstSourceTime = $sourceSlots->first()->starts_at
-                ->setTimezone('Europe/Moscow');
+                ->setTimezone(config('app.timezone'));
             $lastSourceEnd = $sourceSlots->last()->ends_at
-                ->setTimezone('Europe/Moscow');
+                ->setTimezone(config('app.timezone'));
             $firstMinute = $firstSourceTime->hour * 60 + $firstSourceTime->minute;
             $lastMinute = $lastSourceEnd->toDateString() !== $date
                 ? 1440 : $lastSourceEnd->hour * 60 + $lastSourceEnd->minute;
@@ -327,7 +333,7 @@ final readonly class PublicVenueDaySchedule
             if (! $pricePreviewOnly && $effective['requires_payment'] && $priceMinor !== null && $priceMinor <= 0) {
                 $priceMinor = null;
             }
-            $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now('Europe/Moscow')->addMinutes($leadTime));
+            $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now(config('app.timezone'))->addMinutes($leadTime));
             $selectable = $canSelect && ! $cellStale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $status === 'available' && $priceMinor !== null;
 
@@ -553,6 +559,7 @@ final readonly class PublicVenueDaySchedule
                 'ends_at' => $endTime,
                 'status' => $status,
                 'selectable' => $selectable,
+                'future' => $start->greaterThanOrEqualTo(CarbonImmutable::now(config('app.timezone'))),
                 'stale' => $cellStale,
                 'observed_at' => $snapshot === null ? null : $sourceParts->map(fn ($row) => $snapshot->slotObservedAt($row)->utc()->toIso8601String())->min(),
                 'inquiry_allowed' => $inquiryAllowed,
@@ -612,7 +619,7 @@ final readonly class PublicVenueDaySchedule
             'venue_court_id' => $court->id,
             'scope' => $scope->value,
             'venue_court_name' => $court->publicName(),
-            'timezone' => 'Europe/Moscow',
+            'timezone' => config('app.timezone'),
             'step_minutes' => $step,
             'minimum_minutes' => $minimum,
             'maximum_minutes' => $maximum,
@@ -620,7 +627,7 @@ final readonly class PublicVenueDaySchedule
             'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
             'occupancy_evidence_required' => $evidenceRequired,
-            'last_updated_at' => $snapshot?->observed_at?->setTimezone('Europe/Moscow')->format('d.m.Y H:i:s'),
+            'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],

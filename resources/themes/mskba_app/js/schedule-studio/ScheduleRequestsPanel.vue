@@ -14,7 +14,7 @@ const locked=computed(()=>busy.value||pending.value!==null);
 watch(locked,value=>emit('lock',value),{flush:'sync'});
 const baseUrl=()=>window.location.href;
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
-const fmt=value=>value?new Intl.DateTimeFormat('ru-RU',{timeZone:context.value?.timezone||'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'—';
+const fmt=value=>value&&context.value?.timezone?new Intl.DateTimeFormat('ru-RU',{timeZone:context.value.timezone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value)):'—';
 const interval=row=>fmt(row.starts_at)+' — '+fmt(row.ends_at);
 const scopes={whole:'Весь зал',half_a:'Половина A',half_b:'Половина B'};
 const amount=computed(()=>{

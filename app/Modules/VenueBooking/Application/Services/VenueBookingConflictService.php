@@ -110,7 +110,7 @@ final readonly class VenueBookingConflictService
             ->unique(fn (CarbonImmutable $start): string => $start->toIso8601String())
             ->sort()
             ->filter(function (CarbonImmutable $start) use ($venue, $candidate, $duration, $court): bool {
-                $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'UTC');
+                $timezone = config('app.timezone');
                 $localStart = $start->setTimezone($timezone);
                 $step = (int) data_get($candidate->quote_snapshot, 'policy.time_step_minutes', 1);
                 $minutesFromDayStart = $localStart->hour * 60 + $localStart->minute;

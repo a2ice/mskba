@@ -37,7 +37,7 @@ final readonly class ManagementScheduleProjection
     {
         $venue->loadMissing('schedule.intervals', 'schedule.exceptions.intervals');
         $court?->loadMissing('schedule');
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $first = CarbonImmutable::createFromFormat('!Y-m-d', $from, $timezone);
         $last = CarbonImmutable::createFromFormat('!Y-m-d', $to, $timezone);
         if ($first->gt($last) || $first->diffInDays($last) > 30) {
@@ -72,6 +72,9 @@ final readonly class ManagementScheduleProjection
             ->where('venue_id', $venue->id)->exists();
         $import = $court === null ? null : $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        if ($snapshot !== null && $snapshot->timezone !== $timezone) {
+            throw ValidationException::withMessages(['court_id' => 'Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.']);
+        }
         $evidenceRequired = $court !== null && app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
         // Do not contradict imported occupancy, even while integration is disabled.
         $occupancyEditable = $court !== null && $canEditHours && ! VenueCourtExternalScheduleImport::query()

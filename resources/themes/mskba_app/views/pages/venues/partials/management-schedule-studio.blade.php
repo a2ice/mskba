@@ -30,5 +30,5 @@
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
         data-targets="{{ json_encode($studioTargets, JSON_THROW_ON_ERROR) }}"
         @if(isset($bookingScheduleTargets)) data-auto-load="1" @endif
-        data-today="{{ now($venue->schedule?->timezone ?: config('app.timezone'))->toDateString() }}"></div>
+        data-today="{{ now(config('app.timezone'))->toDateString() }}"></div>
 @endif

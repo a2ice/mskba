@@ -154,8 +154,7 @@ final class UpdateEventHandler
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
             }
 
-            $timezone = $targetVenue->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $bookingDataProvided = array_key_exists('venue_id', $data)
                 || array_key_exists('venue_court_id', $data)
                 || array_key_exists('starts_at', $data)

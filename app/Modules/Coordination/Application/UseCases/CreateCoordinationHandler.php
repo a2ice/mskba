@@ -254,7 +254,7 @@ final class CreateCoordinationHandler
 
     private function parseVenueDateTime(Venue $venue, string $value): CarbonImmutable
     {
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
 
         return CarbonImmutable::parse($value, $timezone)->utc();
     }

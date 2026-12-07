@@ -1,7 +1,7 @@
 @php
     $event = $interest->event;
     $title = 'Предзаявка: '.$event->title;
-    $timezone = $interest->venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $booking = $event->sourceBooking;
     $pending = $interest->proposals->where('status', 'pending');
     $currencyFormat = fn($amount, $currency) => number_format(($amount ?? 0) / 100, 2, ',', ' ').

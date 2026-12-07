@@ -182,7 +182,7 @@ final class EventFirstCreationController extends Controller
         DB::transaction(function () use ($item, $actor, $first, $interests, $input): void {
             $draft = Event::query()->lockForUpdate()->findOrFail($item->id);
             abort_unless(! $draft->isPreparationDraft() && $draft->status === EventStatusEnum::DRAFT && $draft->starts_at === null, 409);
-            $tz = $draft->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $tz = config('app.timezone');
             $local = CarbonImmutable::parse($first['starts_at'], $tz);
             $dbTz = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
             $draft->forceFill([
@@ -256,7 +256,7 @@ final class EventFirstCreationController extends Controller
     {
         $venue = Venue::query()->findOrFail($venueId);
         abort_unless($venue->isPubliclyVisible(), 404);
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $result = [];
         $seen = [];
         foreach (($input['slots'] ?? []) as $slot) {

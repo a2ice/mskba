@@ -45,7 +45,7 @@ final class EditVenueTariffs extends Page
         abort_unless(VenueResource::canEdit($venue), 403);
 
         $this->venueId = (int) $venue->getKey();
-        $this->date = CarbonImmutable::now('Europe/Moscow')->format('Y-m-d');
+        $this->date = CarbonImmutable::now(config('app.timezone'))->format('Y-m-d');
         $this->courtId = request()->integer('court') ?: null;
         $this->mode = in_array(request()->query('mode'), ['weekly', 'date'], true)
             ? (string) request()->query('mode') : 'weekly';

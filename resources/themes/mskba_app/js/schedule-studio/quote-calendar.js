@@ -13,7 +13,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
     const apply=root.querySelector('[data-quote-calendar-apply]');
     const status=root.querySelector('[data-quote-calendar-status]');
     const retry=root.querySelector('[data-quote-calendar-retry]');
-    if(!host||!date||!apply||!status||!retry||root.dataset.timezone!=='Europe/Moscow')return null;
+    if(!host||!date||!apply||!status||!retry||!root.dataset.timezone)return null;
     const bounds=()=>calendarBounds(root.dataset.from,court.selectedOptions[0]?.dataset.calendarMaxDate||root.dataset.to);
     const allowed=value=>{try{const {from,to}=bounds();return isScheduleDate(value)&&value>=from&&value<=to;}catch{return false;}};
     try{bounds();}catch{return null;}
@@ -54,7 +54,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         loadedCourt='';loadedScope='';state.selected=[];state.days=new Map();state.errors=new Map();
         state.dateRange={from:chosen,to:chosen};state.loading=true;redraw();
         try{
-            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId,scope:selectedScope,dateRange:state.dateRange,signal:active.signal});
+            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId,scope:selectedScope,timezone:root.dataset.timezone,dateRange:state.dateRange,signal:active.signal});
             if(active.signal.aborted||!expanded||court.value!==courtId||date.value!==chosen||scope.value!==selectedScope)return;
             const day=result.days.get(chosen);
             if(day){

@@ -203,6 +203,38 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 0);
     }
 
+    public function test_portal_calendar_ignores_legacy_venue_timezone_and_keeps_end_of_day_booking(): void
+    {
+        [$owner, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->update(['timezone' => 'UTC']);
+        $timezone = config('app.timezone');
+        $date = '2026-11-18';
+        $start = CarbonImmutable::parse($date.' 23:30:00', $timezone);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => $date, 'start' => 1380, 'end' => 1440]], 'available', $owner->id);
+        VenueBooking::query()->create(['venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actor->id, 'requester_user_id' => $customer->id,
+            'status' => VenueBookingStatusEnum::CONFIRMED, 'scope' => VenueBookingScopeEnum::WHOLE,
+            'starts_at' => $start, 'ends_at' => $start->addMinutes(30)]);
+        $result = $this->getJson(route('venues.schedule.day', ['venue' => $venue->id,
+            'venue_court_id' => $court->id, 'date' => $date]))
+            ->assertOk()->assertJsonPath('timezone', $timezone)->json();
+        $slot = collect($result['slots'])->firstWhere('starts_at', '23:30');
+        $this->assertSame('booked', $slot['status']);
+        $this->assertSame('24:00', $slot['ends_at']);
+        $this->assertNotNull($slot['booking_group']);
+        $this->assertFalse($slot['selectable']);
+        $this->assertSame('available', collect($result['slots'])->firstWhere('starts_at', '23:00')['status']);
+        $this->assertSame('UTC', $venue->schedule()->value('timezone'), 'No rewriting legacy schedule data on read.');
+        $this->actingAs($customer)->postJson(route('venues.pre-requests.store', $venue->id), [
+            'venue_court_id' => $court->id, 'starts_at' => $date.'T22:00', 'duration_minutes' => 60,
+            'scope' => 'whole', 'note' => 'Проверка времени портала', 'idempotency_key' => (string) Str::uuid(),
+        ])->assertCreated();
+        $this->assertSame($date.' 22:00', VenueRentalPreRequest::query()->sole()->starts_at->setTimezone($timezone)->format('Y-m-d H:i'));
+    }
+
     public function test_schedule_studio_unknown_hours_do_not_hide_existing_booking(): void
     {
         [, , $venue] = $this->venue();

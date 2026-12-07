@@ -42,7 +42,7 @@ final class SyncVenueCourtSchedule
             throw ValidationException::withMessages(['mode' => 'Сначала задайте расписание площадки.']);
         }
 
-        $zone = (string) ($schedule->timezone ?: 'Europe/Moscow');
+        $zone = (string) (config('app.timezone'));
         $first = $mode === 'full'
             ? null : $this->date($fromDate ?? CarbonImmutable::now($zone)->toDateString(), $zone);
         $last = match ($mode) {
@@ -234,7 +234,7 @@ final class SyncVenueCourtSchedule
 
         $weeklyRows = [];
         // 2026-11-02 is a Monday, used only to derive ISO weekdays.
-        $monday = CarbonImmutable::parse('2026-11-02', 'Europe/Moscow');
+        $monday = CarbonImmutable::parse('2026-11-02', config('app.timezone'));
         foreach (range(0, 6) as $dayOffset) {
             $day = $monday->addDays($dayOffset);
             for ($minute = 0; $minute + $courtStep <= 1440; $minute += $courtStep) {
@@ -260,7 +260,7 @@ final class SyncVenueCourtSchedule
         sort($dateStrings);
         $calendarRows = [];
         foreach ($dateStrings as $dateString) {
-            $day = CarbonImmutable::parse($dateString, 'Europe/Moscow');
+            $day = CarbonImmutable::parse($dateString, config('app.timezone'));
             for ($minute = 0; $minute + $courtStep <= 1440; $minute += $courtStep) {
                 $value = $this->priceAt($policy, $weekly, $calendar, $day, $minute, $courtStep, $venueStep);
                 if ($value['calendar_override']) {

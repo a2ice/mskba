@@ -69,7 +69,7 @@
         @php
             $eventUrl = route('events.show', $event->routeIdentifier());
             $photo = $event->venue?->media?->first();
-            $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $starts = $event->starts_at->setTimezone($timezone);
         @endphp
         <article class="panel app-category__card" data-event-id="{{ $event->id }}">

@@ -1,5 +1,5 @@
 @php
-    $timezone = $booking->venue->schedule?->timezone ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $startsAt = $booking->starts_at->setTimezone($timezone);
     $endsAt = $booking->ends_at->setTimezone($timezone);
 @endphp

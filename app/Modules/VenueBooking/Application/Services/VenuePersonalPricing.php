@@ -36,7 +36,7 @@ final class VenuePersonalPricing
 
             return null;
         }
-        $start = $start->setTimezone($venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'));
+        $start = $start->setTimezone(config('app.timezone'));
         $offers = VenueGroupOffer::query()->where('venue_id', $venue->id)
             ->whereIn('audience', ['PUBLIC', 'USER_BOUND'])
             ->where(function ($query) use ($code, $user): void {

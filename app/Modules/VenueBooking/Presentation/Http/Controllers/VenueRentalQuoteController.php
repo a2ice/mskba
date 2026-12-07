@@ -136,7 +136,7 @@ final class VenueRentalQuoteController extends Controller
         $court = $venue->courts()->published()->findOrFail($submitted['venue_court_id']);
         try {
             $interval = app(\App\Modules\VenueBooking\Application\Services\VenueRentalIntervalPolicy::class)->validate(
-                $venue, CarbonImmutable::parse($submitted['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                $venue, CarbonImmutable::parse($submitted['starts_at'], config('app.timezone')),
                 (int) $submitted['duration_minutes'], VenueBookingScopeEnum::from($submitted['scope']), $court,
             );
             app(VenueEventAvailability::class)->assertInquiryAllowed($venue,
@@ -192,7 +192,7 @@ final class VenueRentalQuoteController extends Controller
             // the same guarded source lock as the day API, then let the
             // canonical quote availability service make the final decision.
             $refresh->forCourt($court);
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $quote = $quotes->handle(
                 $venue,
                 CarbonImmutable::parse($validated['starts_at'], $timezone),

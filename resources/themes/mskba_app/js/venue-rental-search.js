@@ -50,7 +50,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
     function open(reset = true, prefill = {}) {
         field('[data-rental-search-title]').textContent = onApplyPrice ? 'Расписание и цены' : readOnly ? 'Занятость площадки' : 'Арендовать площадку';
         if (reset) {
-            defaults = rentalDefaults(Date.now(), readOnly ? 0 : Number(dialog.dataset.lead), Number(dialog.dataset.step));
+            defaults = rentalDefaults(Date.now(), readOnly ? 0 : Number(dialog.dataset.lead), Number(dialog.dataset.step), dialog.dataset.timezone);
             from.min = defaults.today;
             const lastCalendarDay = Array.from(result.querySelectorAll('[data-venue-day-date]')).at(-1)?.dataset.venueDayDate;
             const fallback=lastCalendarDay||defaults.maxDate;

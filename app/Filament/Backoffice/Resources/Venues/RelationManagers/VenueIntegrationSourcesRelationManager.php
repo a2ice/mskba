@@ -143,7 +143,7 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                 TextColumn::make('visit_refresh_last_success')->label('Последнее обновление')
                     ->state(fn (VenueIntegrationSource $record): ?string => VenueCourtExternalScheduleImport::query()
                         ->where('venue_integration_source_id', $record->id)->with('snapshot')->first()
-                        ?->snapshot?->observed_at?->setTimezone('Europe/Moscow')->format('d.m.Y H:i'))
+                        ?->snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i'))
                     ->placeholder('—')->toggleable(),
                 TextColumn::make('visit_refresh_status')->label('Фоновое обновление')
                     ->state(function (VenueIntegrationSource $record): string {

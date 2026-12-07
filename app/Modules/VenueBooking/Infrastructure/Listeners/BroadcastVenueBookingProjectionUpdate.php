@@ -22,7 +22,7 @@ final readonly class BroadcastVenueBookingProjectionUpdate
         broadcast(new VenueAvailabilityChangedBroadcast(
             (int) $booking->venue_id,
             $booking->venue_court_id === null ? null : (int) $booking->venue_court_id,
-            $booking->starts_at->setTimezone('Europe/Moscow')->toDateString(),
+            $booking->starts_at->setTimezone(config('app.timezone'))->toDateString(),
         ));
     }
 }

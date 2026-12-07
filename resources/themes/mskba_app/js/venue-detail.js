@@ -608,7 +608,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             const fresh = data.freshness_mode==='interval' ? data.slots.some(slot=>!slotUnverified(data,slot)) : !data.stale && !['failed','updating'].includes(data.refresh_state);
             data = {...data, booking_enabled: fresh, slots:data.slots.map(slot => ({
                 ...slot,
-                selectable: fresh && !slotUnverified(data,slot) && slot.status === 'available' && Date.parse(data.date+'T'+slot.starts_at+':00+03:00') >= Date.now(),
+                selectable: fresh && !slotUnverified(data,slot) && slot.status === 'available' && slot.future === true,
                 price_minor: slot.status === 'available' ? 0 : slot.price_minor,
             }))};
         }

@@ -180,7 +180,7 @@ onBeforeUnmount(()=>controller?.abort());
                     <IntegrationPreviewPanel v-else-if="drawerTab==='integration'&&integrationEnabled"
                         :key="courtId+'|'+active.date+'|'+active.start+'|'+model.version"
                         :endpoint="integrationEndpoint" :apply-endpoint="integrationApplyEndpoint" :venue-id="venueId" :court-id="String(courtId)"
-                        :date="active.date" :start="active.start" :step="model.step" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
+                        :date="active.date" :start="active.start" :step="model.step" :timezone="model.timezone" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <template v-else>
                     <p>{{ active.date }} · {{ clock(active.start) }}–{{ clock(active.end) }}</p>
                     <dl>

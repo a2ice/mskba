@@ -1,17 +1,18 @@
-// Calendar arithmetic uses UTC fields as a representation of Moscow wall time,
-// never the browser's timezone. MSK is UTC+3, with no seasonal clock changes.
+// UTC fields represent calendar dates only, not the user's device timezone.
 const MINUTE = 60000;
 const DAY = 86400000;
-const wall = now => new Date(now + 180 * MINUTE);
 const dateOf = value => value.toISOString().slice(0, 10);
 const clockOf = value => value.toISOString().slice(11, 16);
 export const addDays = (date, count) => dateOf(new Date(Date.parse(date + 'T00:00:00Z') + count * DAY));
-export function rentalDefaults(now = Date.now(), lead = 0, step = 30) {
+export function rentalDefaults(now, lead, step, timezone) {
+    if (!timezone) throw new Error('Missing portal timezone');
+    const format = new Intl.DateTimeFormat('en-GB', {timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const wall = timestamp => {
+        const parts = Object.fromEntries(format.formatToParts(new Date(timestamp)).map(p=>[p.type,p.value]));
+        return new Date(Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute));
+    };
     const today = dateOf(wall(now));
-    const earliest = wall(now + (Math.max(0, lead) + 10) * MINUTE);
-    // Round seconds up; never display a minute earlier than the buffer.
-    earliest.setUTCSeconds(0, 0);
-    if (wall(now).getUTCSeconds() || wall(now).getUTCMilliseconds()) earliest.setUTCMinutes(earliest.getUTCMinutes() + 1);
+    const earliest = wall(Math.ceil((now + (Math.max(0, lead) + 10) * MINUTE)/MINUTE)*MINUTE);
     const crossesDay = dateOf(wall(now + Math.max(1, step) * MINUTE)) !== today || dateOf(earliest) !== today;
     const date = crossesDay ? addDays(today, 1) : today;
     return {today, date, time: crossesDay ? '00:00' : clockOf(earliest), maxDate: addDays(today, 8)};

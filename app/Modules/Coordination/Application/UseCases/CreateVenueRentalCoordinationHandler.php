@@ -31,7 +31,7 @@ final readonly class CreateVenueRentalCoordinationHandler
 
         $venue = Venue::query()->findOrFail((int) $data['venue_id']);
         $scope = VenueBookingScopeEnum::from((string) $data['scope']);
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'UTC');
+        $timezone = config('app.timezone');
         $quote = $this->quotes->handle(
             $venue,
             CarbonImmutable::parse((string) $data['starts_at'], $timezone),

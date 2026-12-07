@@ -60,9 +60,9 @@ final class VenueScheduleDayController extends Controller
             // summarize the search; detailed booking information is fetched
             // separately by the existing day dialog.
             if (isset($data['search_until'])) {
-                $first = CarbonImmutable::createFromFormat('!Y-m-d', $data['date'], 'Europe/Moscow');
-                $last = CarbonImmutable::createFromFormat('!Y-m-d', $data['search_until'], 'Europe/Moscow');
-                $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
+                $first = CarbonImmutable::createFromFormat('!Y-m-d', $data['date'], config('app.timezone'));
+                $last = CarbonImmutable::createFromFormat('!Y-m-d', $data['search_until'], config('app.timezone'));
+                $today = CarbonImmutable::now(config('app.timezone'))->startOfDay();
                 $endClock = $data['search_to_time'] === '23:59' ? '24:00' : $data['search_to_time'];
                 if ($first->lessThan($today) || $last->greaterThan($days->maximumDisplayDate($venue, $court))
                     || $first->diffInDays($last) > 8

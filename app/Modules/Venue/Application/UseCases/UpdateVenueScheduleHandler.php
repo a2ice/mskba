@@ -32,7 +32,7 @@ final class UpdateVenueScheduleHandler
         bool $force = false,
         ?array $slotPrices = null,
     ): Venue {
-        return DB::transaction(function () use ($alias, $user, $timezone, $intervalsByDay, $exceptions, $operationalStatus, $force, $slotPrices): Venue {
+        return DB::transaction(function () use ($alias, $user, $intervalsByDay, $exceptions, $operationalStatus, $force, $slotPrices): Venue {
             $venue = Venue::query()
                 ->whereRouteIdentifier($alias)
                 ->lockForUpdate()
@@ -52,7 +52,7 @@ final class UpdateVenueScheduleHandler
 
             $schedule = $venue->schedule()->updateOrCreate(
                 ['venue_id' => $venue->id],
-                ['timezone' => $timezone],
+                ['timezone' => config('app.timezone')],
             );
 
             $schedule->intervals()->delete();

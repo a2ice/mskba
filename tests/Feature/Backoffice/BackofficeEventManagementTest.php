@@ -103,9 +103,9 @@ final class BackofficeEventManagementTest extends TestCase
         $this->assertSame(1, $updated->booking()->count());
     }
 
-    public function test_editing_event_start_time_persists_new_moscow_clock_and_moves_linked_booking(): void
+    public function test_editing_event_start_time_follows_portal_clock_not_legacy_venue_timezone(): void
     {
-        // Reproduce a Moscow venue on a UTC app / DB connection.
+        // A legacy Moscow venue must obey the global UTC portal setting in this test.
         // Eloquent date bindings omit offsets, so this catches a +3h drift.
         $previousAppTimezone = config('app.timezone');
         $previousPhpTimezone = date_default_timezone_get();
@@ -123,7 +123,7 @@ final class BackofficeEventManagementTest extends TestCase
             ]);
             \App\Modules\Venue\Domain\Models\VenueSchedule::factory()
                 ->for($venue)->create(['timezone' => 'Europe/Moscow']);
-            $start = now('Europe/Moscow')->addDays(3)->setTime(22, 0)->format('Y-m-d H:i');
+            $start = now('UTC')->addDays(3)->setTime(22, 0)->format('Y-m-d H:i');
             $editor = app(EventBackofficeEditor::class);
             $event = $editor->createEvent([
                 'title' => 'Проверка обновления времени',
@@ -136,8 +136,8 @@ final class BackofficeEventManagementTest extends TestCase
             ]);
 
             $event->refresh();
-            $this->assertSame('22:00', $event->starts_at->setTimezone('Europe/Moscow')->format('H:i'));
-            $this->assertSame('22:00', $event->booking->fresh()->starts_at->setTimezone('Europe/Moscow')->format('H:i'));
+            $this->assertSame('22:00', $event->starts_at->setTimezone('UTC')->format('H:i'));
+            $this->assertSame('22:00', $event->booking->fresh()->starts_at->setTimezone('UTC')->format('H:i'));
 
             Livewire::test(EditEvent::class, ['record' => $event->id])
                 ->assertSet('data.event_time', '22:00')
@@ -146,8 +146,8 @@ final class BackofficeEventManagementTest extends TestCase
                 ->assertHasNoErrors();
 
             $event->refresh();
-            $this->assertSame('19:00', $event->starts_at->setTimezone('Europe/Moscow')->format('H:i'));
-            $this->assertSame('19:00', $event->booking->fresh()->starts_at->setTimezone('Europe/Moscow')->format('H:i'));
+            $this->assertSame('19:00', $event->starts_at->setTimezone('UTC')->format('H:i'));
+            $this->assertSame('19:00', $event->booking->fresh()->starts_at->setTimezone('UTC')->format('H:i'));
             $this->assertSame(
                 $event->starts_at->timestamp,
                 $event->booking->fresh()->starts_at->timestamp,

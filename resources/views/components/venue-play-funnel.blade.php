@@ -32,7 +32,7 @@
             @forelse($upcomingVenueEvents as $upcoming)
                 @php
                     $venueEventStart = $upcoming->starts_at?->setTimezone(
-                        $upcoming->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow')
+                        config('app.timezone')
                     );
                 @endphp
                 <button type="button" class="venue-play-dialog__event" data-venue-play-preview="{{ $upcoming->id }}">
@@ -65,7 +65,7 @@
                 $currentStatus = $participant?->confirmation_version === $upcoming->participation_confirmation_version ? $participant?->status?->value : null;
                 $organizer = $upcoming->organizerActor?->user?->canonical();
                 $isMyEvent = $organizer && in_array((int) $organizer->id, $viewerIdentityIds, true);
-                $venueEventStart = $upcoming->starts_at?->setTimezone($upcoming->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow'));
+                $venueEventStart = $upcoming->starts_at?->setTimezone(config('app.timezone'));
             @endphp
             <article class="venue-play-dialog__detail" data-venue-play-pane="{{ $upcoming->id }}"
                 data-event-status="{{ $currentStatus ?? '' }}"

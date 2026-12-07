@@ -1,6 +1,6 @@
 @php
     $title = 'Запрос на аренду';
-    $timezone = $pre->venue->schedule()->value('timezone') ?: config('app.timezone');
+    $timezone = config('app.timezone');
     $active = $pre->status === \App\Modules\VenueBooking\Domain\Enums\VenueRentalPreRequestStatus::ACTIVE;
 @endphp
 @extends('theme::layouts.app', ['title' => $title])

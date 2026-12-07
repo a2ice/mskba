@@ -43,7 +43,7 @@ final class VenueRentalPreRequestController extends Controller
         try {
             $pre = $this->service->create($this->actors->resolveForRequest($request), $venue,
                 $venue->courts()->findOrFail($data['venue_court_id']),
-                CarbonImmutable::parse($data['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                CarbonImmutable::parse($data['starts_at'], config('app.timezone')),
                 (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']), $data['idempotency_key'], $data['note'] ?? null);
         } catch (VenueBookingPolicyException|VenueBookingTransitionException $exception) {
             return $this->error($request, $exception);
@@ -95,7 +95,7 @@ final class VenueRentalPreRequestController extends Controller
         try {
             $pre = $this->service->create($this->actors->resolveForRequest($request), $venue,
                 $venue->courts()->published()->findOrFail($data['venue_court_id']),
-                CarbonImmutable::parse($data['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                CarbonImmutable::parse($data['starts_at'], config('app.timezone')),
                 (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']), $data['idempotency_key'], $data['note']);
         } catch (VenueBookingPolicyException|VenueBookingTransitionException $exception) {
             $request->session()->put('rental.inquiry_intent.manual_retry', true);

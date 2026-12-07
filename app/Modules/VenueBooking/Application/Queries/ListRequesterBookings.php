@@ -23,13 +23,13 @@ final readonly class ListRequesterBookings
     public function handle(Actor $actor, int $page = 1, int $perPage = 20): array
     {
         abort_if($actor->user === null, 403);
-        $paginator = $this->forUser($actor->user)->with(['venue' => fn ($query) => $query->withAggregate('schedule', 'timezone'), 'requester', 'event', 'paymentAttempt', 'extensionRequests'])
+        $paginator = $this->forUser($actor->user)->with(['venue', 'requester', 'event', 'paymentAttempt', 'extensionRequests'])
             ->latest('updated_at')->paginate(min(50, max(1, $perPage)), ['*'], 'page', max(1, $page));
         $data = collect($paginator->items())->map(function (VenueBooking $booking) use ($actor): array {
             $actions = $this->actions->for($booking, $actor, false);
 
             return $this->details->serialize($booking, $actions, $this->actions->primary($actions, true), true) + [
-                'venue_timezone' => $booking->venue->schedule_timezone ?: config('app.timezone'),
+                'venue_timezone' => config('app.timezone'),
                 'schedule_url' => $actor->user === null ? null : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)
                     ->forRecord($actor->user, $booking, actor: $actor),
             ];

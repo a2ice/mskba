@@ -2,7 +2,7 @@
     $title = 'Аренда · '.$venue->name;
     $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
-    $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
     $publicCalendar = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
     $calendarMaxDates = $courts->mapWithKeys(fn ($option) => [$option->id => $publicCalendar->maximumDisplayDate($venue, $option, $policy)->toDateString()]);
     $calendarMaxDate = $calendarMaxDates->get($court->id) ?? $publicCalendar->maximumDisplayDate($venue, $court, $policy)->toDateString();
@@ -112,11 +112,11 @@
             <div data-rental-inline-calendar hidden
                 data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
                 data-timezone="{{ $timezone }}"
-                data-from="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
+                data-from="{{ \Carbon\CarbonImmutable::now(config('app.timezone'))->toDateString() }}"
                 data-to="{{ $calendarMaxDate }}">
                 <label class="field-group">Дата расписания
                     <input type="date" data-quote-calendar-date disabled
-                        min="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
+                        min="{{ \Carbon\CarbonImmutable::now(config('app.timezone'))->toDateString() }}"
                         max="{{ $calendarMaxDate }}">
                 </label>
                 <div data-quote-calendar-host></div>

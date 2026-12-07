@@ -58,7 +58,7 @@ final readonly class GetScheduleStudioRequests
             || $this->memberships->hasActiveVenueManagementRole($user, $venue);
         abort_unless($canViewBookings || $canViewInquiries, 403);
 
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $timezone);
         if ($start < 0 || $end > 1440 || $end <= $start
             || $day->addDay()->getTimestamp() - $day->getTimestamp() !== 86400) {

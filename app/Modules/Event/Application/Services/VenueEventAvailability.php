@@ -46,7 +46,7 @@ final class VenueEventAvailability
         $schedule = $venue->relationLoaded('schedule')
             ? $venue->schedule
             : $venue->schedule()->with(['intervals', 'exceptions.intervals'])->first();
-        $timezone = $schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $localStart = $startsAt->setTimezone($timezone);
         $endBoundary = $localStart->endOfDay();
         $applicableIntervals = $this->hours->intervals($venue, $court, $localStart);
@@ -171,7 +171,7 @@ final class VenueEventAvailability
             ? $venue->schedule
             : $venue->schedule()->with(['intervals', 'exceptions.intervals'])->first();
 
-        $timezone = $schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $localStart = $startsAt->setTimezone($timezone);
         $localEnd = $endsAt->setTimezone($timezone);
 

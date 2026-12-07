@@ -49,7 +49,7 @@ final readonly class VenueRentalIntervalPolicy
             throw new VenueBookingPolicyException('Ограничения аренды зала несовместимы с условиями площадки.');
         }
 
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $localStart = $startsAt->setTimezone($timezone)->startOfMinute();
         $now = CarbonImmutable::now($timezone);
 

@@ -79,6 +79,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 && (string) $mapping->external_court_id !== (string) $snapshot->external_court_id)
             || $snapshot->provider !== 'FindSport'
             || $snapshot->timezone !== 'Europe/Moscow'
+            || $snapshot->timezone !== config('app.timezone')
             || $snapshot->currency !== 'RUB'
             || ! $snapshot->complete
             || ! FindSportGrid::supportsStep($snapshot->step_minutes)

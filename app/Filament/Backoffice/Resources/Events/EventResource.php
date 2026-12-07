@@ -155,7 +155,7 @@ final class EventResource extends Resource
 
     public static function defaultEventDate(): string
     {
-        return now('Europe/Moscow')->toDateString();
+        return now(config('app.timezone'))->toDateString();
     }
 
     public static function form(Schema $schema): Schema

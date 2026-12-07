@@ -206,7 +206,7 @@ final readonly class EventVenueInterestService
         $event = $interest->event;
         $url = route('events.interests.show', ['event' => $event->routeIdentifier(), 'interest' => $interest->id]);
         $start = $interest->starts_at->setTimezone(
-            $venue->schedule()->value('timezone') ?: 'Europe/Moscow',
+            config('app.timezone'),
         )->format('d.m.Y H:i');
 
         User::query()->whereIn('id', array_unique($ids))->get()

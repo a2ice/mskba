@@ -19,9 +19,10 @@ function publicEvent(event) {
     };
 }
 
-export function projectPublicDay(payload, expectedDate, expectedCourtId, expectedScope = null) {
+export function projectPublicDay(payload, expectedDate, expectedCourtId, expectedScope = null, expectedTimezone = null) {
     if (payload?.date !== expectedDate || String(payload.venue_court_id) !== String(expectedCourtId)
         || (expectedScope !== null && payload.scope !== expectedScope)
+        || (expectedTimezone !== null && payload.timezone !== expectedTimezone)
         || !Number.isInteger(payload.step_minutes) || payload.step_minutes < 1
         || 1440 % payload.step_minutes !== 0 || !Array.isArray(payload.slots)) {
         throw new Error('Invalid public schedule response');
@@ -71,7 +72,7 @@ export function cellAt(day, row) {
 
 // Keep the existing nine-day public server horizon. A failed day stays unknown,
 // rather than turning a failed request into an empty/free calendar.
-export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, pricePreviewOnly = false, scope = null, fetcher = globalThis.fetch, baseUrl = globalThis.location?.href }) {
+export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, pricePreviewOnly = false, scope = null, timezone = null, fetcher = globalThis.fetch, baseUrl = globalThis.location?.href }) {
     const dates = scheduleDates(dateRange, 9);
     const endpoint = new URL(dayUrl, baseUrl);
     const origin = new URL(baseUrl).origin;
@@ -90,7 +91,7 @@ export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, price
             try {
                 const response = await fetcher(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                days.set(date, projectPublicDay(await response.json(), date, courtId, scope));
+                days.set(date, projectPublicDay(await response.json(), date, courtId, scope, timezone));
             } catch (error) {
                 if (signal?.aborted) throw signal.reason ?? error;
                 errors.set(date, 'Не удалось загрузить расписание');

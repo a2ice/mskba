@@ -596,7 +596,7 @@ final class VenueResource extends Resource
 
                     Section::make('На всю неделю')->schema([
                         TextInput::make('schedule_timezone')->label('Часовой пояс')
-                            ->default('Europe/Moscow')->maxLength(64),
+                            ->default(fn (): string => config('app.timezone'))->disabled()->dehydrated(false),
                         Repeater::make('weekly_default_intervals')->label('Интервалы работы')
                             ->defaultItems(0)->addActionLabel('Добавить интервал')
                             ->columns(2)->schema([

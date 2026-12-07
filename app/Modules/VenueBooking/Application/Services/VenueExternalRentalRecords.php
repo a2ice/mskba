@@ -164,7 +164,7 @@ final readonly class VenueExternalRentalRecords
         ])->validate();
         $court = $venue->courts()->findOrFail($courtId);
         $user = $this->viewer($actor, $court);
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $timezone);
         abort_unless($day->addDay()->getTimestamp() - $day->getTimestamp() === 86400, 422);
         $storage = config('app.timezone', 'UTC');

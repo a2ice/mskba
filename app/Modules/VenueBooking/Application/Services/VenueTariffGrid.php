@@ -248,6 +248,9 @@ final class VenueTariffGrid
 
         $import = $court === null ? null : VenueCourtExternalScheduleImport::query()
             ->where('venue_court_id', $court->id)->first();
+        if ($import !== null && $import->snapshot?->timezone !== config('app.timezone')) {
+            throw ValidationException::withMessages(['court' => 'Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.']);
+        }
         $fromImport = $mode === 'date' && $import !== null
             && $date >= $import->first_date->format('Y-m-d')
             && $date <= $import->last_date->format('Y-m-d');
@@ -255,7 +258,7 @@ final class VenueTariffGrid
             ? ExternalAvailabilitySlot::query()
                 ->where('external_availability_snapshot_id', $import->external_availability_snapshot_id)
                 ->whereDate('local_date', $date)->get()
-                ->keyBy(fn ($slot) => $slot->starts_at->setTimezone('Europe/Moscow')->format('H:i'))
+                ->keyBy(fn ($slot) => $slot->starts_at->setTimezone(config('app.timezone'))->format('H:i'))
             : collect();
 
         $days = $mode === 'date'

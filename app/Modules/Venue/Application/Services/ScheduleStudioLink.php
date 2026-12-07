@@ -54,7 +54,7 @@ final class ScheduleStudioLink
         if ($record->starts_at === null || $record->ends_at === null) {
             return null;
         }
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $start = CarbonImmutable::instance($record->starts_at)->setTimezone($timezone);
         $end = CarbonImmutable::instance($record->ends_at)->setTimezone($timezone);
         $day = $start->startOfDay();

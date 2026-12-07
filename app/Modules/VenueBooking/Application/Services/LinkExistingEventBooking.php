@@ -143,7 +143,7 @@ final class LinkExistingEventBooking
                 if (! $adoptSchedule || ! $event->isPreparationDraft()) {
                     throw ValidationException::withMessages(['link' => 'Место, зал или время не совпадают. Согласуйте расписание мероприятия перед привязкой.']);
                 }
-                $timezone = $booking->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+                $timezone = config('app.timezone');
                 $courtId = $booking->venue_court_id;
                 if ($courtId === null && $booking->venue->courts()->count() === 1) {
                     $courtId = $booking->venue->courts()->value('id');

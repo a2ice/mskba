@@ -81,7 +81,7 @@ final class VenueBackofficeEditor
             'location_latitude' => $address?->latitude,
             'location_longitude' => $address?->longitude,
             'location_metro_ids' => $venue->location?->metroStations->pluck('id')->all() ?? [],
-            'schedule_timezone' => $schedule?->timezone ?? 'Europe/Moscow',
+            'schedule_timezone' => config('app.timezone'),
             ...VenueWeeklyScheduleForm::fromStored($schedule?->intervals ?? []),
             'schedule_exceptions' => $schedule?->exceptions->map(fn ($row): array => [
                 'date' => $row->date->format('Y-m-d'),
@@ -328,7 +328,7 @@ final class VenueBackofficeEditor
             )
             : array_values((array) ($data['weekly_intervals'] ?? []));
         $exceptions = array_values((array) ($data['schedule_exceptions'] ?? []));
-        $timezone = trim((string) ($data['schedule_timezone'] ?? 'Europe/Moscow'));
+        $timezone = (string) config('app.timezone');
 
         if ($weekly === [] && $exceptions === [] && $venue->schedule === null) {
             return;
@@ -368,7 +368,7 @@ final class VenueBackofficeEditor
     /** @param array<string, mixed> $data */
     private function validateSchedule(array $data): void
     {
-        $timezone = trim((string) ($data['schedule_timezone'] ?? 'Europe/Moscow'));
+        $timezone = (string) config('app.timezone');
         try {
             new DateTimeZone($timezone);
         } catch (\Throwable) {

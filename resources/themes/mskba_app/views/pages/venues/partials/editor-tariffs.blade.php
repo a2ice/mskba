@@ -13,7 +13,7 @@
     $chosenDate = is_string($candidateDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $candidateDate)
         && \Carbon\CarbonImmutable::hasFormat($candidateDate, 'Y-m-d')
             ? $candidateDate
-            : now($venue->schedule?->timezone ?: 'Europe/Moscow')->toDateString();
+            : now(config('app.timezone'))->toDateString();
 @endphp
 
 <section class="panel app-venue-editor__panel" id="venue-tariff-panel-venue" data-venue-tariffs>

@@ -1,6 +1,6 @@
 @php
     $title = 'Заявка на аренду · '.$booking->venue->name;
-    $timezone = $booking->venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $startLocal = $booking->starts_at->setTimezone($timezone);
     $endLocal = $booking->ends_at->setTimezone($timezone);
     $durationMinutes = (int) $booking->starts_at->diffInMinutes($booking->ends_at);

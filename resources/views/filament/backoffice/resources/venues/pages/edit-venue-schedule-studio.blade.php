@@ -17,7 +17,7 @@
             data-occupancy-endpoint="{{ route('backoffice.venues.schedule-studio.occupancy', $venue->id) }}"
             data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
             data-targets="{{ json_encode($this->targets(), JSON_THROW_ON_ERROR) }}"
-            data-today="{{ now($venue->schedule?->timezone ?: config('app.timezone'))->toDateString() }}"
+            data-today="{{ now(config('app.timezone'))->toDateString() }}"
             data-initial-field="{{ $this->initialField }}" data-auto-load="1">
             <p>Загружаем редактор расписания. Если он не открылся, вернитесь к настройкам площадки.</p>
         </div>

@@ -1,6 +1,6 @@
 @php
     $dayCalendarDates = collect(range(0, 8))->map(
-        fn (int $offset) => \Carbon\CarbonImmutable::now('Europe/Moscow')->startOfDay()->addDays($offset)
+        fn (int $offset) => \Carbon\CarbonImmutable::now(config('app.timezone'))->startOfDay()->addDays($offset)
     );
     $dayCalendarInfo = [];
     if (isset($scheduledDays) && $scheduledDays->isNotEmpty()) {
@@ -48,7 +48,7 @@
             ];
         }
         $occupation = app(\App\Modules\Venue\Application\Services\VenueScheduleDayOccupancy::class)
-            ->forDays($calendarVenue, $calendarCourt, $occupationRows, 'Europe/Moscow');
+            ->forDays($calendarVenue, $calendarCourt, $occupationRows, config('app.timezone'));
         foreach ($occupation as $date => $percentage) {
             $dayCalendarInfo[$date]['occupancy'] = $percentage;
         }
