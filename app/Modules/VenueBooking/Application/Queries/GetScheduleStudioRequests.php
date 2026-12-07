@@ -5,6 +5,7 @@ namespace App\Modules\VenueBooking\Application\Queries;
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\Venue\Application\Services\VenueCommercialAccess;
+use App\Modules\Venue\Application\Services\VenueMembershipAccess;
 use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
@@ -33,6 +34,7 @@ final readonly class GetScheduleStudioRequests
 
     public function __construct(
         private VenueCommercialAccess $commercial,
+        private VenueMembershipAccess $memberships,
         private VenueBookingAuthorization $authorization,
         private VenueBookingActionState $actions,
         private VenueBookingBackofficeAccess $backoffice,
@@ -52,7 +54,8 @@ final readonly class GetScheduleStudioRequests
             : $this->commercial->allowsForCourt($user, $court, $permission);
         $canViewBookings = $allows(VenuePermissionEnum::VIEW_BOOKING_REQUESTS) || $this->backoffice->canView($user);
         $canViewInquiries = $canViewBookings || $allows(VenuePermissionEnum::VIEW_EVENT_INTERESTS)
-            || $allows(VenuePermissionEnum::PROPOSE_EVENT_BOOKING);
+            || $allows(VenuePermissionEnum::PROPOSE_EVENT_BOOKING)
+            || $this->memberships->hasActiveVenueManagementRole($user, $venue);
         abort_unless($canViewBookings || $canViewInquiries, 403);
 
         $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
@@ -123,12 +126,15 @@ final readonly class GetScheduleStudioRequests
         $state = $this->actions->for($booking, $actor);
         // An owner who is also the requester must still use the customer
         // workflow for their own rental. The drawer is not a withdrawal API.
-        $manager = $booking->flow === 'rental' && $actor->user_id !== $booking->requester_user_id;
+        $manager = $booking->flow === 'rental' && (int) $actor->user_id !== (int) $booking->requester_user_id
+            && collect($state)->contains(fn (array $action) => ($action['allowed'] ?? false)
+                || (isset($action['reason']) && $action['reason'] !== 'BOOKING_FORBIDDEN'));
         $direct = [];
         $fallback = [];
         if ($manager) {
             foreach (['accept', 'reject', 'confirm', 'cancel'] as $action) {
-                if (! ($state[$action]['allowed'] ?? false)) {
+                if (($action === 'cancel' && $booking->status === VenueBookingStatusEnum::REQUESTED)
+                    || ! ($state[$action]['allowed'] ?? false)) {
                     continue;
                 }
                 if ($action === 'cancel' && ! $this->simpleCancellation($booking)) {
@@ -154,7 +160,7 @@ final readonly class GetScheduleStudioRequests
             'status' => $booking->status->value, 'status_label' => $booking->status->label(),
             'starts_at' => $booking->starts_at->utc()->toIso8601String(),
             'ends_at' => $booking->ends_at->utc()->toIso8601String(),
-            'manager' => $manager && ($direct !== [] || $fallback !== []),
+            'manager' => $manager,
             'can_write_conversation' => $canWrite,
             'fallback_actions' => (object) $fallback,
             'details_url' => route('account.venue-bookings.show', $booking, false),
