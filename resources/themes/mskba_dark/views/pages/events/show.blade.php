@@ -351,7 +351,7 @@
                     <div><dt><i class="ti ti-shield-check"></i>Бронирование</dt><dd>{{ $bookingLabel }}</dd></div>
                 </dl>
                 @if(auth()->user() && $event->organizerActor?->user?->canonical()->id === auth()->user()->canonical()->id && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
-                    @if($event->sourceBooking)<a class="btn btn--secondary" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>
+                    @if($event->sourceBooking?->public_id)<a class="btn btn--secondary" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>
                     @elseif(!$event->booking && $event->status === EventStatusEnum::PUBLISHED && $event->starts_at->isFuture())<a class="btn btn--secondary" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>@endif
                 @endif
                 @if($mapUrl)
