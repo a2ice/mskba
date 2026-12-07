@@ -470,7 +470,10 @@ final readonly class PublicVenueDaySchedule
                     $details = [
                         ...$details,
                         'discussion' => $discussion,
-                        'location_cards' => $publicLocationCards,
+                        'location_cards' => $publicLocationCards === null || (int) $event->venue_id !== (int) $venue->id ? null : [
+                            'venue' => $publicLocationCards['venue'],
+                            'court' => (int) $event->venue_court_id === (int) $court->id ? $publicLocationCards['court'] : null,
+                        ],
                         'description' => Str::limit(trim(strip_tags((string) $event->description)), 500),
                         'url' => route('events.show', $event->routeIdentifier()),
                         'confirmed_count' => $counts['confirmed'],
