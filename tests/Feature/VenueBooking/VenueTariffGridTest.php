@@ -802,10 +802,83 @@ final class VenueTariffGridTest extends TestCase
     }
 
     /** @return array{User, Venue} */
-    private function ownedVenue(): array
+    public function test_schedule_studio_new_rental_court_requires_complete_occupancy_evidence(): void
+    {
+        [$owner, $venue] = $this->ownedVenue(strictOccupancy: true);
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $this->assertTrue($court->requiresOccupancyEvidence());
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        $this->actingAs($owner);
+        $date = '2026-12-14';
+        $start = CarbonImmutable::parse($date.' 10:00', 'Europe/Moscow');
+        $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $read = fn () => $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $day = fn () => collect(app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court->fresh(), $date)['slots'])->keyBy('starts_at');
+        $initial = $read();
+        $this->assertTrue($initial['occupancy_evidence_required']);
+        $this->assertSame('unknown', $initial['days'][0]['slots'][20]['status']);
+        $this->assertTrue($initial['days'][0]['slots'][20]['hours_open']);
+        $this->assertSame(50000, $initial['days'][0]['slots'][20]['tariffs']['whole']['minor']);
+        $this->assertSame('unknown', $day()['10:00']['status']);
+        $this->assertTrue($day()['10:00']['inquiry_allowed']);
+        $this->assertFalse($day()['10:00']['selectable']);
+
+        $availability = app(\App\Modules\Event\Application\Services\VenueEventAvailability::class);
+        $availability->assertInquiryAllowed($venue->fresh(), $start, $start->addHour(), VenueBookingScopeEnum::WHOLE, $court->fresh());
+        $quotes = app(\App\Modules\VenueBooking\Application\UseCases\QuoteVenueBookingHandler::class);
+        $assertNoQuote = function () use ($quotes, $venue, $court, $owner, $start): void {
+            try {
+                $quotes->preview($venue->fresh(), $start, 60, VenueBookingScopeEnum::WHOLE, $owner, $court->fresh());
+                $this->fail('Incomplete evidence must not authorize a quote.');
+            } catch (\App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException $exception) {
+                $this->assertStringContainsString('уточнения', $exception->getMessage());
+            }
+        };
+        $assertNoQuote();
+
+        $url = route('account.venues.schedule-studio.occupancy', $venue->id);
+        $command = ['court_id' => $court->id, 'from' => $date, 'to' => $date,
+            'operation' => 'available', 'version' => $initial['version'], 'slots' => [['date' => $date, 'start' => 600]]];
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 1]);
+        $this->assertSame('available', $day()['10:00']['status']);
+        $this->assertSame('unknown', $day()['10:30']['status']);
+        $assertNoQuote();
+
+        $range = app(\App\Modules\VenueBooking\Application\Queries\GetVenueAvailability::class)
+            ->handle($venue, $start, $start->addHour(), $court);
+        $this->assertTrue($range['occupancy_evidence_required']);
+        $this->assertCount(1, $range['busy']);
+        $this->assertSame('undetermined', $range['busy'][0]['source']);
+        $this->assertSame('unknown', $range['busy'][0]['status']);
+        $this->assertSame($start->addMinutes(30)->utc()->toIso8601String(), $range['busy'][0]['starts_at']);
+
+        $this->postJson($url, [...$command, 'version' => $read()['version'],
+            'slots' => [['date' => $date, 'start' => 630]]])->assertOk()->assertJson(['changed' => 1]);
+        $this->assertSame(100000, $quotes->preview($venue->fresh(), $start, 60,
+            VenueBookingScopeEnum::WHOLE, $owner, $court->fresh())['amount_minor']);
+        $this->assertSame('available', $day()['10:30']['status']);
+        $this->postJson($url, [...$command, 'version' => $read()['version'], 'operation' => 'clear',
+            'slots' => [['date' => $date, 'start' => 630]]])->assertOk()->assertJson(['changed' => 1]);
+        $this->assertSame('unknown', $day()['10:30']['status']);
+        $assertNoQuote();
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
+    private function ownedVenue(bool $strictOccupancy = false): array
     {
         $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        // Historical regression fixtures represent grandfathered courts.
+        // The new-court test keeps the actual database/model default.
+        if (! $strictOccupancy) {
+            $venue->primaryCourt()->firstOrFail()->forceFill(['occupancy_evidence_required' => false])->save();
+        }
         $contract = Contract::query()->create([
             'family' => ContractFamilyEnum::MEMBERSHIP,
             'name' => 'Test owner', 'status' => ContractStatusEnum::ACTIVE,
