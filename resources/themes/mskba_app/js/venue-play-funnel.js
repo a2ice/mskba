@@ -81,6 +81,12 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);resume();});
         window.addEventListener('mskba:auth:cancel',()=>{try{sessionStorage.removeItem(resumeKey);}catch{}});
         if(controller.authenticated)queueMicrotask(resume);
+        let previewIntent=null;
+        try{previewIntent=consumeEventPreviewIntent(sessionStorage,location.pathname);}catch{}
+        if(previewIntent)queueMicrotask(()=>{
+            if(previewIntent==='discussion')controller.jumpToMessages(page);
+            else void controller.respond(page,previewIntent);
+        });
     }else if(page.hasAttribute('data-event-report-wall')){
         window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);void controller.refreshRoster(page);});
     }else window.addEventListener('mskba:auth:success',()=>window.location.reload());
