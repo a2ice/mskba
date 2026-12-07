@@ -473,6 +473,18 @@ final class VenueBookingEventLinkTest extends TestCase
         app(CancelEventHandler::class)->handle($event->routeIdentifier(), $actor, 'Мероприятие отменено организатором.');
         $this->assertSame(EventStatusEnum::CANCELLED, $event->fresh()->status);
         $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+        $detachUrl = route('events.booking.detach-external', $event->routeIdentifier());
+        $detach = ['booking_id' => $booking->id, 'booking_version' => 2];
+        $this->postJson($detachUrl, $detach)->assertUnprocessable();
+        $this->actingAs($other)->postJson($detachUrl, [...$detach, 'detach_confirmed' => true])->assertNotFound();
+        $this->actingAs($user)->postJson($detachUrl, [...$detach, 'booking_version' => 1, 'detach_confirmed' => true])->assertConflict();
+        $this->postJson($detachUrl, [...$detach, 'detach_confirmed' => true])->assertOk()->assertJsonPath('booking_id', null);
+        $this->assertNull($event->fresh()->booking_id);
+        $this->assertNull($booking->fresh()->event_id);
+        $this->assertSame(3, $booking->fresh()->optimistic_version);
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+        $this->assertSame(EventStatusEnum::CANCELLED, $event->fresh()->status);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'external_rental_event_detached', 'auditable_id' => $booking->id]);
     }
 
     private function preparation(Actor $actor, string $title): \App\Modules\Event\Domain\Models\Event
