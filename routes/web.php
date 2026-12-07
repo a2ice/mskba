@@ -496,13 +496,13 @@ Route::prefix('admin')
         Route::put('/venues/{venue}', [AdminVenuesController::class, 'update'])
             ->middleware('can:edit-venues-as-superadmin')
             ->name('admin.venues.update');
-        Route::get('/venues/{venue}/schedule', [AdminVenuesController::class, 'editSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.edit')
-            ->defaults('breadcrumb', 'Расписание площадки');
-        Route::put('/venues/{venue}/schedule', [AdminVenuesController::class, 'updateSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.update');
+        // Keep old bookmarks working, without retaining a separate editor or write endpoint.
+        Route::get('/venues/{venue}/schedule', function (\App\Modules\Venue\Domain\Models\Venue $venue) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venue)
+                && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue), 403);
+
+            return redirect()->to(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id]));
+        })->middleware('can:edit-venues-as-superadmin')->name('admin.venues.schedule.edit');
         Route::post('/venues/{venue}/photos', [AdminVenuesController::class, 'storePhoto'])
             ->middleware('can:edit-venues-as-superadmin', 'throttle:10,1')->name('admin.venues.photos.store');
         Route::patch('/venues/{venue}/photos/{photo}/active', [AdminVenuesController::class, 'activatePhoto'])
