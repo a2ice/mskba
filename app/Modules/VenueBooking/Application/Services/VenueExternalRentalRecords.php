@@ -207,6 +207,11 @@ final readonly class VenueExternalRentalRecords
             if (! array_key_exists('agreed_amount_minor', $data) && ! array_key_exists('currency', $data)) {
                 unset($metadata['agreed_amount_minor'], $metadata['currency']);
             }
+            if ($booking->event_id !== null && array_key_exists('renter_kind', $metadata)
+                && ($metadata['renter_kind'] !== $record->renter_kind || $metadata['renter_user_id'] !== $record->renter_user_id
+                    || $metadata['renter_label'] !== $record->renter_label)) {
+                abort(409, 'Нельзя менять арендатора связанного мероприятия.');
+            }
             $record->fill($metadata);
             if ($record->isDirty()) {
                 $changed = array_keys($record->getDirty());
