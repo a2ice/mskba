@@ -130,11 +130,11 @@ final readonly class VenueRentalInboxProvider implements DashboardDataProvider
             ->where('ends_at', '>', $now)
             // An unanswered offer remains represented by the active pre-request.
             ->where(fn (Builder $q) => $q->whereNull('pre_request_id')->orWhereNotNull('proposal_accepted_at'))
-            ->with(['venue:id,name', 'preRequest.venue', 'preRequest.court'])
+            ->with(['venue.schedule', 'court', 'preRequest.venue', 'preRequest.court'])
             ->orderByDesc('updated_at')->orderByDesc('id');
         $preRequests = $this->constrain(VenueRentalPreRequest::query(), $scopes['pre_requests'], 'venue_rental_pre_requests')
             ->whereNotIn('requester_user_id', $ids)->where('status', VenueRentalPreRequestStatus::ACTIVE->value)
-            ->where('ends_at', '>', $now)->with(['venue', 'court'])
+            ->where('ends_at', '>', $now)->with(['venue.schedule', 'court'])
             ->orderByDesc('updated_at')->orderByDesc('id');
 
         $bookingTotal = $preTotal = 0;
@@ -145,7 +145,7 @@ final readonly class VenueRentalInboxProvider implements DashboardDataProvider
             }
             $bookingTotal++;
             if ($bookingTotal <= $limit) {
-                $items[] = $this->item($booking, 'booking', route('account.venue-bookings.show', $booking, false));
+                $items[] = $this->item($user, $booking, 'booking', route('account.venue-bookings.show', $booking, false));
             }
         }
         foreach ($preRequests->lazy(100) as $pre) {
@@ -154,7 +154,7 @@ final readonly class VenueRentalInboxProvider implements DashboardDataProvider
             }
             $preTotal++;
             if ($preTotal <= $limit) {
-                $items[] = $this->item($pre, 'pre_request', route('account.venue-pre-requests.show', $pre, false));
+                $items[] = $this->item($user, $pre, 'pre_request', route('account.venue-pre-requests.show', $pre, false));
             }
         }
 
@@ -166,7 +166,7 @@ final readonly class VenueRentalInboxProvider implements DashboardDataProvider
         ]);
     }
 
-    private function item(VenueBooking|VenueRentalPreRequest $record, string $kind, string $url): array
+    private function item(User $user, VenueBooking|VenueRentalPreRequest $record, string $kind, string $url): array
     {
         return [
             'id' => $record->public_id, 'kind' => $kind,
@@ -176,6 +176,7 @@ final readonly class VenueRentalInboxProvider implements DashboardDataProvider
             'ends_at' => $record->ends_at->utc()->toIso8601String(),
             'updated_at' => $record->updated_at->utc()->toIso8601String(),
             'url' => $url,
+            'schedule_url' => app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord($user, $record),
         ];
     }
 }
