@@ -31,6 +31,9 @@
     <nav class="app-rental-inbox__tabs" aria-label="Навигация по заявке">
         <a class="button secondary" href="{{ $backUrl }}">{{ $isRequester ? 'Мои бронирования' : 'Входящие заявки' }}</a>
         <a class="button secondary" href="{{ route('venues.show', $booking->venue->routeIdentifier()) }}">К площадке</a>
+                @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $booking, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
+                    <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
+                @endif
     </nav>
 
     @if(session('status'))<p class="app-rental-inbox__notice" role="status">{{ session('status') }}</p>@endif
