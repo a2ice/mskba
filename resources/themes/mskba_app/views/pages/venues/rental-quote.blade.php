@@ -110,7 +110,7 @@
                 data-from="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
                 data-to="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
                 <label class="field-group">Дата расписания
-                    <input type="date" data-quote-calendar-date
+                    <input type="date" data-quote-calendar-date disabled
                         min="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->toDateString() }}"
                         max="{{ \Carbon\CarbonImmutable::now('Europe/Moscow')->addDays(8)->toDateString() }}">
                 </label>
