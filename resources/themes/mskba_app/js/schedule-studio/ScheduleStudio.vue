@@ -15,6 +15,7 @@ const props = defineProps({
     showHeader: {type: Boolean, default: true},
     showVisibilityFilter: {type: Boolean, default: true},
     showPrices: {type: Boolean, default: true},
+    showKnownUnknownPrices: {type: Boolean, default: false},
     showLegend: {type: Boolean, default: true},
     loading: {type: Boolean, default: false},
     selectedStarts: {type: Array, default: () => []},
@@ -49,11 +50,12 @@ const cells = computed(() => rows.value.map(row => ({...row, cells:dates.value.m
     const category = cellCategory(slot);
     const joinable = props.mode==='view'&&isJoinable(slot);
     const event = slot?.event;
+    const indicativePrice = props.mode==='view'&&props.showKnownUnknownPrices&&props.showPrices&&category==='unknown'&&slot?.stale===false&&slot.priceMinor!=null ? money.value.format(slot.priceMinor/100) : null;
     const amount=props.mode==='edit'?slot?.tariffs?.[props.priceScope]?.minor:slot?.priceMinor;
     const title = props.mode==='edit' && props.managementField==='hours' && slot ? (slot.hoursOpen===null?'Не задан':slot.hoursOpen?'Открыт':'Закрыт') : props.mode==='edit' && props.showPrices && amount!=null ? money.value.format(amount/10**props.currencyExponent) : event && first ? event.title
         : ['free','request'].includes(category) && props.showPrices && slot?.priceMinor != null ? money.value.format(slot.priceMinor/100)
         : slot?.groupKey && !first ? '' : labels[category];
-    return {date,row,slot,category,first,joinable,title,inherited:props.mode==='edit' && props.managementField!=='occupancy' && slot?.courtContext && (props.managementField==='hours' ? slot?.hoursLevel==='venue' : slot?.tariffs?.[props.priceScope]?.level==='venue'),protected:props.mode==='edit'&&slot?.protected,hidden:props.mode==='view'&&!matchesVisibility(slot,filter.value)};
+    return {date,row,slot,category,first,joinable,title,indicativePrice,inherited:props.mode==='edit' && props.managementField!=='occupancy' && slot?.courtContext && (props.managementField==='hours' ? slot?.hoursLevel==='venue' : slot?.tariffs?.[props.priceScope]?.level==='venue'),protected:props.mode==='edit'&&slot?.protected,hidden:props.mode==='view'&&!matchesVisibility(slot,filter.value)};
 })})));
 const empty = computed(() => !props.loading && cells.value.every(row=>row.cells.every(cell=>cell.hidden)));
 function activate(cell,event) {
@@ -90,7 +92,7 @@ function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'�
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
                         <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined">
                             <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span>{{ cell.title }}</span><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
-                            <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)">{{ cell.title }}<small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
+                            <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)">{{ cell.title }}<small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
                         </td>
                     </tr>
                 </tbody>
