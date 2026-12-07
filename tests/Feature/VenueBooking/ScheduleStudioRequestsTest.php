@@ -101,11 +101,42 @@ final class ScheduleStudioRequestsTest extends TestCase
         ]);
         $contract->permissions()->create(['permission' => VenuePermissionEnum::EDIT_SCHEDULE->value]);
         $this->actingAs($editor)->getJson($this->url($venue, $court))->assertForbidden();
+        $this->getJson(route('account.venues.schedule-studio.read', [
+            'venue' => $venue->id, 'court_id' => $court->id, 'from' => '2026-12-14', 'to' => '2026-12-14',
+        ]))->assertOk()->assertJsonPath('inquiry_counts_available', false)
+            ->assertJsonMissingPath('days.0.slots.20.inquiry_count');
         $this->actingAs($owner);
         $other = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $this->getJson($this->url($venue, $other->primaryCourt()->firstOrFail()))->assertNotFound();
         $this->getJson($this->url($venue, $court, ['end' => 630]))->assertUnprocessable();
         $this->getJson($this->url($venue, $court, ['end' => 1441]))->assertUnprocessable();
+    }
+
+    public function test_management_grid_counts_active_inquiries_without_changing_shared_version_or_occupancy(): void
+    {
+        [$owner, $venue, $court] = $this->venueWithOwner();
+        $venue->schedule()->create(['timezone' => config('app.timezone')]);
+        $customer = $this->user();
+        $url = route('account.venues.schedule-studio.read', [
+            'venue' => $venue->id, 'court_id' => $court->id, 'from' => '2026-12-14', 'to' => '2026-12-14',
+        ]);
+        $this->actingAs($owner);
+        $before = $this->getJson($url)->assertOk()->assertJsonPath('inquiry_counts_available', true)->json();
+        $this->inquiry($venue, $court, $customer);
+        $second = $this->inquiry($venue, $court, $customer);
+        $second->forceFill(['starts_at' => $this->time('10:30'), 'ends_at' => $this->time('11:30')])->save();
+        $otherCourt = $venue->courts()->create(['name' => 'Зал 2', 'alias' => 'zal-2', 'sort_order' => 20, 'is_primary' => false]);
+        $this->inquiry($venue, $otherCourt, $customer);
+        $after = $this->getJson($url)->assertOk()->json();
+        $this->assertSame($before['version'], $after['version']);
+        $slots = collect($after['days'][0]['slots'])->keyBy('start');
+        $this->assertSame(0, $slots[570]['inquiry_count']);
+        $this->assertSame(1, $slots[600]['inquiry_count']);
+        $this->assertSame(2, $slots[630]['inquiry_count']);
+        $this->assertSame(1, $slots[660]['inquiry_count']);
+        $this->assertSame(0, $slots[690]['inquiry_count']);
+        $this->assertSame($before['days'][0]['slots'][20]['status'], $slots[600]['status']);
+        $this->assertStringNotContainsString('Private question', json_encode($after));
     }
 
     public function test_confirmed_cancellation_is_routed_to_existing_booking_card_not_direct_command(): void
