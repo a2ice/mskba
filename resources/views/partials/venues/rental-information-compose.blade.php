@@ -16,12 +16,14 @@
         <fieldset>
             <legend>Альтернативы при занятости или неопределённости</legend>
             <p>До трёх вариантов той же длительности, в этом или другом зале площадки. Время в часовом поясе {{ $timezone }}. Оставьте пустыми, если вариантов нет.</p>
-            @php($alternativeCourts = $pre->venue->courts()->published()->get()->filter(function ($target) use ($pre) {
+            @php
+                $alternativeCourts = $pre->venue->courts()->published()->get()->filter(function ($target) use ($pre) {
                 $candidate = clone $pre;
                 $candidate->forceFill(['venue_court_id' => $target->id])->setRelation('court', $target);
                 $access = app(\App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests::class);
                 return $access->can(auth()->user(), $candidate, 'offer') && $access->can(auth()->user(), $candidate, 'write');
-            }))
+                });
+            @endphp
             @for($i = 0; $i < 3; $i++)
                 <label class="field-group form-label d-block">Зал варианта {{ $i + 1 }}
                     <select class="form-select" name="alternative_court_ids[]">
