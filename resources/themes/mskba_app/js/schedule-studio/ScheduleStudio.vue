@@ -65,7 +65,7 @@ function activate(cell,event) {
     else if(cell.slot.selectable||(props.openInquiry&&cell.slot.inquiryAllowed))emit('select-slot',cell.slot);
 }
 function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
-function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
+function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
 </script>
 
 <template>
