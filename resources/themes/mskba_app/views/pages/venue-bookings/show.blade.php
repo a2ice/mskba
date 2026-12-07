@@ -103,6 +103,7 @@
             @else
                 <p>Связано с черновиком мероприятия.</p>
             @endif
+            @include('partials.venues.rental-reschedule')
         </div>
     @elseif($isRequester && config('features.venue_rental.booking_events') && $booking->flow === 'rental' && $booking->starts_at->isFuture() && in_array($booking->status, [\App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::REQUESTED, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED], true))
         <div class="panel app-rental-inbox__summary">
