@@ -250,6 +250,7 @@ final class ShowVenueHandler
                 'weeklyHours' => $weeklyHours,
                 'exceptions' => $exceptions,
                 'bookingEnabled' => $publicSchedule->bookingEnabled($venue, $court),
+                'calendarMaxDate' => $publicSchedule->maximumDisplayDate($venue, $court)->toDateString(),
             ];
         }
         $openingState = $this->openingState($venue, $scheduleContextCourt);
