@@ -40,6 +40,8 @@ final class ManagementScheduleController extends Controller
         }
         abort_unless($hours || $prices, 403);
         $data = $projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices);
+        $data['external_records_allowed'] = ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null
+            && app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords::class)->canView($user, $court);
         $data['integration_preview_allowed'] = ! $request->routeIs('backoffice.venues.schedule-studio.*') && $court !== null && $data['integration'] !== null
             && config('venue_integrations.findsport_preview_enabled', false)
             && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor);
