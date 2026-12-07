@@ -84,6 +84,7 @@ function pick(user){
     if(!draft.value||locked.value||!Number.isSafeInteger(Number(user.id))||Number(user.id)<1)return;
     draft.value.renterId=Number(user.id);draft.value.renterName=user.username||user.name||'Пользователь';clearSearch();
 }
+function searchChanged(){searchController?.abort();results.value=[];searching.value=false;}
 async function search(){
     if(locked.value||!props.searchEndpoint||query.value.trim().length<2)return;
     searchController?.abort();const read=new AbortController();searchController=read;
@@ -145,9 +146,9 @@ async function sendPending(){
             return;
         }
         if(payload.record_key!==body.record_key||!Number.isSafeInteger(payload.version)
-            ||payload.status!==(body.operation==='cancel'?'cancelled':'confirmed'))throw new Error('Не удалось подтвердить результат.');
+            ||!(body.operation==='record'?['confirmed','cancelled'].includes(payload.status):payload.status===(body.operation==='cancel'?'cancelled':'confirmed')))throw new Error('Не удалось подтвердить результат.');
         pending.value=null;draft.value=null;clearSearch();
-        notice.value=body.operation==='cancel'?'Отмена зафиксирована. Свобода времени определяется отдельно.':'Внешняя аренда сохранена.';
+        notice.value=payload.status==='cancelled'?'Аренда уже отменена. Свобода времени определяется отдельно.':'Внешняя аренда сохранена.';
         emit('changed');await loadList();
     }catch(e){if(!disposed){error.value=e.message;notice.value='Результат неизвестен. Повтор использует исходный идентификатор и данные.';}}
     finally{busy.value=false;}
@@ -206,7 +207,7 @@ onBeforeUnmount(()=>{disposed=true;listController?.abort();searchController?.abo
                         <template v-if="draft.renterKind==='user'">
                             <p v-if="draft.renterId">Выбран: {{ draft.renterName }}</p>
                             <button v-if="data.self" type="button" class="button secondary" @click="pick(data.self)">Я</button>
-                            <label>Поиск пользователя<input v-model="query" @input="searchController?.abort();results=[];searching=false" @keydown.enter.prevent="search" maxlength="100"></label>
+                            <label>Поиск пользователя<input v-model="query" @input="searchChanged" @keydown.enter.prevent="search" maxlength="100"></label>
                             <button type="button" class="button secondary" :disabled="query.trim().length<2||searching||!searchEndpoint" @click="search">Найти</button>
                             <button v-for="user in results" :key="user.id" type="button" class="button secondary" @click="pick(user)">{{ user.name||user.username }} · {{ user.username }}</button>
                         </template>
