@@ -690,6 +690,35 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_schedule_studio_reads_external_coverage_without_refresh_or_assuming_unknown_is_free(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($actor, $venue);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
+        $court = $venue->courts()->firstOrFail();
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $url = route('account.venues.schedule-studio.read', ['venue' => $venue->id, 'court_id' => $court->id,
+            'from' => '2026-11-13', 'to' => '2026-11-20']);
+        $this->actingAs($actor)->getJson($url)->assertOk()
+            ->assertJsonPath('integration.provider', 'FindSport')
+            ->assertJsonPath('integration.last_date', '2026-11-19')
+            ->assertJsonPath('days.0.slots.14.external_status', 'available')
+            ->assertJsonPath('days.0.slots.16.status', 'booked')
+            ->assertJsonPath('days.0.slots.16.protected', true)
+            ->assertJsonPath('days.7.slots.14.status', 'unknown')
+            ->assertJsonPath('days.7.slots.14.protected', true);
+        $this->travel(20)->minutes();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('integration.stale', true)
+            ->assertJsonPath('days.0.slots.14.status', 'unknown')
+            ->assertJsonPath('days.0.slots.14.protected', true);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+    }
+
     public function test_public_imported_prices_use_native_manual_overrides_and_venue_minimum(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);

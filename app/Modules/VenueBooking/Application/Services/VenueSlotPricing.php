@@ -17,7 +17,7 @@ final class VenueSlotPricing
      * Individual court prices apply to one effective court step. Inherited venue prices
      * always apply to one policy step, so a larger court step sums its venue substeps.
      *
-     * @return array{amount_minor: int, prices_per_step_minor: array<int, int>, uses_custom_prices: bool}
+     * @return array{amount_minor: int, prices_per_step_minor: array<int, int>, uses_custom_prices: bool, sources_per_step?: list<string>}
      */
     public function calculate(
         Venue $venue,
@@ -27,6 +27,7 @@ final class VenueSlotPricing
         VenueBookingScopeEnum $scope,
         ?VenueCourt $court = null,
         ?array $effective = null,
+        bool $includeSources = false,
     ): array {
         $venueStep = (int) $policy->time_step_minutes;
         $courtStep = (int) ($effective['time_step_minutes'] ?? $venueStep);
@@ -66,6 +67,7 @@ final class VenueSlotPricing
         $minimumCourtStep = max(0, $venueBase) * intdiv($courtStep, $venueStep);
         $paid = (bool) ($effective['requires_payment'] ?? $policy->requires_payment);
         $prices = [];
+        $sources = [];
         $usesCustomPrices = false;
 
         for ($offset = 0; $offset < $durationMinutes; $offset += $courtStep) {
@@ -82,30 +84,51 @@ final class VenueSlotPricing
                 ?? $courtBase;
 
             if ($courtCustom !== null) {
+                if ($includeSources) {
+                    $sources[] = match (true) {
+                        $manualCalendar->get($dateKey)?->{$column} !== null => 'manual_date',
+                        $manualWeekly->get($weekdayKey)?->{$column} !== null => 'manual_weekly',
+                        $courtCalendar->get($dateKey)?->{$column} !== null => 'court_calendar',
+                        $courtWeekly->get($weekdayKey)?->{$column} !== null => 'court_weekly',
+                        default => 'court_base',
+                    };
+                }
                 $prices[] = $paid ? max((int) $courtCustom, $minimumCourtStep) : 0;
                 $usesCustomPrices = $usesCustomPrices || $paid;
                 continue;
             }
 
             $amount = 0;
+            $subSources = [];
             for ($substep = 0; $substep < $courtStep; $substep += $venueStep) {
                 $time = $start->addMinutes($substep);
                 $key = $time->format('Y-m-d|H:i');
                 $weeklyKey = $time->dayOfWeekIso.'|'.$time->format('H:i');
                 $override = $venueCalendar->get($key)?->{$column}
                     ?? $venueWeekly->get($weeklyKey)?->{$column};
+                if ($includeSources) {
+                    $subSources[] = match (true) {
+                        $venueCalendar->get($key)?->{$column} !== null => 'venue_calendar',
+                        $venueWeekly->get($weeklyKey)?->{$column} !== null => 'venue_weekly',
+                        default => 'venue_base',
+                    };
+                }
                 if ($override !== null) {
                     $usesCustomPrices = $usesCustomPrices || $paid;
                 }
                 $amount += $override === null ? $venueBase : max($venueBase, (int) $override);
             }
             $prices[] = $paid ? $amount : 0;
+            if ($includeSources) {
+                $unique = array_unique($subSources);
+                $sources[] = count($unique) === 1 ? $unique[0] : 'venue_mixed';
+            }
         }
 
         return [
             'amount_minor' => array_sum($prices),
             'prices_per_step_minor' => $prices,
             'uses_custom_prices' => $usesCustomPrices,
-        ];
+        ] + ($includeSources ? ['sources_per_step' => $sources] : []);
     }
 }

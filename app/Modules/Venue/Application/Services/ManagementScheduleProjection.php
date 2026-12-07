@@ -1,0 +1,188 @@
+<?php
+
+namespace App\Modules\Venue\Application\Services;
+
+use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
+use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
+use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
+use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Domain\Models\VenueCourt;
+use App\Modules\VenueBooking\Application\Services\MinorAmountParser;
+use App\Modules\VenueBooking\Application\Services\VenueSlotPricing;
+use App\Modules\VenueBooking\Domain\Models\VenueBooking;
+use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
+use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
+use App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
+
+/** Management read model, not an availability guarantee or a booking quote.
+ * Never calls the external provider and never exposes booking identities.
+ */
+final readonly class ManagementScheduleProjection
+{
+    public function __construct(
+        private EffectiveVenueHours $hours,
+        private EffectiveCourtPolicy $policies,
+        private VenueSlotPricing $pricing,
+        private AppliedImportedCourtAvailability $imports,
+        private MinorAmountParser $amounts,
+    ) {}
+
+    public function read(Venue $venue, ?VenueCourt $court, string $from, string $to, bool $canEditHours, bool $canEditPrices): array
+    {
+        $venue->loadMissing('schedule.intervals', 'schedule.exceptions.intervals');
+        $court?->loadMissing('schedule');
+        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $first = CarbonImmutable::createFromFormat('!Y-m-d', $from, $timezone);
+        $last = CarbonImmutable::createFromFormat('!Y-m-d', $to, $timezone);
+        if ($first->gt($last) || $first->diffInDays($last) > 30) {
+            throw ValidationException::withMessages(['to' => 'Выберите период не более 31 дня.']);
+        }
+        // The current grid represents wall-clock steps, not ambiguous DST folds.
+        for ($date = $first; $date->lte($last); $date = $date->addDay()) {
+            if ($date->addDay()->getTimestamp() - $date->getTimestamp() !== 86400) {
+                throw ValidationException::withMessages(['from' => 'Период включает перевод часов. Выберите другой период.']);
+            }
+        }
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
+        $effective = $court === null ? null : $this->policies->resolve($venue, $court, $policy);
+        $step = (int) ($effective['time_step_minutes'] ?? $policy?->time_step_minutes ?? 30);
+        if ($step < 5 || $step > 240 || 1440 % $step !== 0 || ($policy && ((int) $policy->time_step_minutes < 1 || $step % (int) $policy->time_step_minutes !== 0))) {
+            throw ValidationException::withMessages(['court_id' => 'Шаг расписания несовместим с календарной сеткой.']);
+        }
+        $end = $last->addDay();
+        $bookings = VenueBooking::query()->where('venue_id', $venue->id)
+            ->when($court !== null, fn ($q) => $q->where(fn ($q) => $q->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id)))
+            ->whereIn('status', [...VenueBookingStatusEnum::occupyingValues(), VenueBookingStatusEnum::REQUESTED->value])
+            ->where('starts_at', '<', $end->setTimezone(config('app.timezone', 'UTC')))
+            ->where('ends_at', '>', $first->setTimezone(config('app.timezone', 'UTC')))
+            ->orderBy('starts_at')->limit(2001)->get(['status', 'starts_at', 'ends_at']);
+        if ($bookings->count() > 2000) {
+            throw ValidationException::withMessages(['to' => 'Слишком много заявок. Сократите период.']);
+        }
+        $import = $court === null ? null : $this->imports->activeFor($court);
+        $snapshot = $import?->snapshot;
+        $stale = $snapshot !== null && ($snapshot->isStale()
+            || (config('venue_integrations.public_schedule_refresh_enabled', false)
+                && $snapshot->observed_at->addSeconds(FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS)->lessThan(now())));
+        $external = $snapshot === null ? collect() : $snapshot->slots()
+            ->where('starts_at', '<', $end->utc()->toIso8601String())
+            ->where('ends_at', '>', $first->utc()->toIso8601String())
+            ->orderBy('starts_at')->get(['starts_at','ends_at','status','day_complete']);
+        $duration = (int) $first->diffInMinutes($end);
+        $prices = [];
+        if ($canEditPrices && $policy !== null) {
+            foreach (['whole' => VenueBookingScopeEnum::WHOLE, 'half' => VenueBookingScopeEnum::HALF_A] as $scope => $enum) {
+                $prices[$scope] = $this->pricing->calculate($venue, $policy, $first, $duration, $enum, $court, $effective, true);
+            }
+        }
+        $days = [];
+        $offset = 0;
+        for ($date = $first; $date->lte($last); $date = $date->addDay()) {
+            $dateKey = $date->toDateString();
+            $openings = $this->hours->intervals($venue, $court, $date);
+            $parentException = $venue->schedule?->exceptions->contains(fn ($row) => $row->date->toDateString() === $dateKey) ?? false;
+            $ownSchedule = $court?->schedule !== null;
+            $dayBookings = $bookings->filter(fn ($row) => $row->starts_at->lt($date->addDay()) && $row->ends_at->gt($date));
+            $dayExternal = $external->filter(fn ($row) => $row->starts_at->lt($date->addDay()) && $row->ends_at->gt($date));
+            $slots = [];
+            for ($minute = 0; $minute < 1440; $minute += $step, $offset++) {
+                $start = $date->addMinutes($minute);
+                $finish = $start->addMinutes($step);
+                $startClock = self::clock($minute);
+                $endClock = self::clock($minute + $step);
+                $overlaps = $dayBookings->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start));
+                $occupied = $overlaps->contains(fn ($row) => $row->status->occupiesVenue());
+                $requested = $overlaps->contains(fn ($row) => $row->status === VenueBookingStatusEnum::REQUESTED);
+                $operational = $court === null ? $venue->operational_status === VenueOperationalStatusEnum::ACTIVE : $effective['is_open'];
+                $hoursOpen = $openings === null ? null : $openings->contains(fn ($row) =>
+                    substr((string) $row->starts_at, 0, 5) <= $startClock
+                    && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
+                $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $stale);
+                $status = match (true) {
+                    $occupied || $externalState === 'booked' => 'booked',
+                    $requested => 'requestable',
+                    ! $operational => 'unavailable',
+                    $snapshot !== null && $externalState === 'unknown' => 'unknown',
+                    $externalState === 'unavailable' || $hoursOpen === false => 'unavailable',
+                    $hoursOpen === null => 'unknown',
+                    $court !== null && (bool) ($venue->occupancy_requires_confirmation ?? false) => 'requestable',
+                    default => 'available',
+                };
+                $tariffs = [];
+                foreach ($prices as $scope => $result) {
+                    $source = $result['sources_per_step'][$offset];
+                    $tariffs[$scope] = [
+                        'minor' => $result['prices_per_step_minor'][$offset],
+                        'level' => str_starts_with($source, 'venue_') ? 'venue' : 'court',
+                        // Legacy native calendar rows may have been imported OR
+                        // manually written. Never invent provenance from a date.
+                        'source' => match ($source) {
+                            'manual_date', 'manual_weekly' => 'manual',
+                            'venue_calendar', 'court_calendar' => 'unknown',
+                            default => 'configured',
+                        },
+                        'rule' => $source,
+                    ];
+                }
+                $slots[] = [
+                    'start' => $minute, 'end' => $minute + $step, 'status' => $status,
+                    'hours_open' => $hoursOpen,
+                    'hours_level' => $court === null || ! $ownSchedule ? 'venue' : ($parentException ? 'mixed' : 'court'),
+                    'hours_source' => $snapshot !== null || $openings === null ? 'unknown' : 'configured',
+                    'external_status' => $externalState,
+                    'protected' => $overlaps->isNotEmpty() || ($snapshot !== null && $externalState !== 'available'),
+                    'protection' => $overlaps->isNotEmpty() ? 'booking' : ($snapshot !== null && $externalState !== 'available' ? 'external' : null),
+                    'tariffs' => $tariffs,
+                ];
+            }
+            $days[] = ['date' => $dateKey, 'slots' => $slots];
+        }
+        $result = [
+            'venue_id' => $venue->id, 'court_id' => $court?->id, 'timezone' => $timezone,
+            'from' => $from, 'to' => $to, 'step' => $step,
+            'currency' => $canEditPrices ? $policy?->currency : null,
+            'currency_exponent' => $canEditPrices && $policy ? $this->amounts->exponent($policy->currency) : null,
+            'minimum_minutes' => $effective['minimum_duration_minutes'] ?? $policy?->minimum_duration_minutes,
+            'maximum_minutes' => $effective['maximum_duration_minutes'] ?? $policy?->maximum_duration_minutes,
+            'permissions' => ['hours' => $canEditHours, 'prices' => $canEditPrices && $policy !== null],
+            'integration' => $snapshot === null ? null : [
+                'provider' => $snapshot->provider, 'first_date' => $import->first_date->toDateString(),
+                'last_date' => $import->last_date->toDateString(),
+                'observed_at' => $snapshot->observed_at->toIso8601String(), 'stale' => $stale,
+            ],
+            'days' => $days,
+        ];
+        return $result + ['version' => hash('sha256', json_encode($result, JSON_THROW_ON_ERROR))];
+    }
+
+    private static function clock(int $minute): string
+    {
+        return sprintf('%02d:%02d', intdiv($minute, 60), $minute % 60);
+    }
+
+    /** Require complete continuous coverage; no interpolation of missing slots. */
+    private static function externalState(Collection $rows, CarbonImmutable $start, CarbonImmutable $end, bool $stale): string
+    {
+        if ($rows->contains(fn ($row) => $row->status === 'booked' && $row->ends_at->gt($start) && $row->starts_at->lt($end))) {
+            return 'booked';
+        }
+        $cursor = $start;
+        $unavailable = false;
+        foreach ($rows as $row) {
+            if ($row->ends_at->lte($start) || $row->starts_at->gte($end)) {
+                continue;
+            }
+            if ($row->starts_at->gt($cursor) || ! $row->day_complete || ! in_array($row->status, ['available','unavailable'], true)) {
+                return 'unknown';
+            }
+            $unavailable = $unavailable || $row->status === 'unavailable';
+            if ($row->ends_at->gt($cursor)) {
+                $cursor = $row->ends_at;
+            }
+        }
+        return $stale || $cursor->lt($end) ? 'unknown' : ($unavailable ? 'unavailable' : 'available');
+    }
+}

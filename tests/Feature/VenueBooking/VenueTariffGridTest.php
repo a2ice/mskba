@@ -480,6 +480,113 @@ final class VenueTariffGridTest extends TestCase
         $this->assertSame(0, DB::table('venue_court_manual_slot_prices')->count());
     }
 
+    public function test_schedule_studio_schedule_only_access_does_not_grant_tariff_access(): void
+    {
+        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($user, null);
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::UNCONFIRMED, 'created_by_actor_id' => $actor->id]);
+        $params = ['venue' => $venue->id, 'from' => '2026-12-07', 'to' => '2026-12-07'];
+        $this->actingAs($user);
+        $data = $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()
+            ->assertJsonPath('permissions.hours', true)->assertJsonPath('permissions.prices', false)
+            ->assertJsonPath('currency', null)->json();
+        $this->assertSame([], $data['days'][0]['slots'][0]['tariffs']);
+        $this->postJson(route('account.venues.schedule-studio.tariffs', $venue->id), [
+            'from' => $params['from'], 'to' => $params['to'], 'version' => $data['version'],
+            'scope' => 'whole', 'operation' => 'set', 'amount' => '1200',
+            'slots' => [['date' => $params['from'], 'start' => 600]],
+        ])->assertForbidden();
+    }
+
+    public function test_schedule_studio_reads_inherited_prices_and_applies_only_one_calendar_field(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $policy = $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        app(VenueTariffGrid::class)->apply($venue, $policy, $court, [
+            'mode' => 'date', 'date' => '2026-12-07', 'starts_at' => '10:00', 'ends_at' => '10:30',
+            'operation' => 'set', 'half_price_per_step' => '600',
+        ], $owner->id);
+        $this->actingAs($owner);
+        $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => '2026-12-07', 'to' => '2026-12-17'];
+        $read = fn () => $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $initial = $read();
+        $this->assertCount(11, $initial['days']);
+        $slot = $initial['days'][0]['slots'][20];
+        $this->assertSame('venue', $slot['hours_level']);
+        $this->assertTrue($slot['hours_open']);
+        $this->assertSame('venue', $slot['tariffs']['whole']['level']);
+        $this->assertSame('manual', $slot['tariffs']['half']['source']);
+        $this->assertSame(60000, $slot['tariffs']['half']['minor']);
+        $command = [
+            'court_id' => $court->id, 'from' => $params['from'], 'to' => $params['to'], 'version' => $initial['version'],
+            'scope' => 'whole', 'operation' => 'set', 'amount' => '1200',
+            'slots' => [['date' => '2026-12-07', 'start' => 600], ['date' => '2026-12-14', 'start' => 600]],
+        ];
+        $url = route('account.venues.schedule-studio.tariffs', $venue->id);
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 2, 'skipped' => 0]);
+        $this->assertDatabaseHas('audit_logs', ['auditable_type' => \App\Modules\Venue\Domain\Models\VenueCourt::class, 'auditable_id' => $court->id, 'event' => 'schedule_studio_tariff_changed']);
+        $this->assertDatabaseHas('venue_court_manual_slot_prices', [
+            'venue_court_id' => $court->id, 'date' => '2026-12-07', 'starts_at' => '10:00:00',
+            'whole_price_per_step_minor' => 120000, 'half_price_per_step_minor' => 60000,
+        ]);
+        $this->postJson($url, $command)->assertConflict();
+        $after = $read();
+        $this->assertSame(120000, $after['days'][0]['slots'][20]['tariffs']['whole']['minor']);
+        $this->assertSame(50000, $after['days'][0]['slots'][21]['tariffs']['whole']['minor']);
+        $command['version'] = $after['version'];
+        $command['operation'] = 'clear';
+        $command['amount'] = null;
+        $command['slots'] = [['date' => '2026-12-07', 'start' => 600]];
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 1]);
+        $this->assertDatabaseHas('venue_court_manual_slot_prices', [
+            'venue_court_id' => $court->id, 'date' => '2026-12-07', 'starts_at' => '10:00:00',
+            'whole_price_per_step_minor' => null, 'half_price_per_step_minor' => 60000,
+        ]);
+        $this->assertDatabaseHas('venue_court_manual_slot_prices', [
+            'venue_court_id' => $court->id, 'date' => '2026-12-14', 'whole_price_per_step_minor' => 120000,
+        ]);
+    }
+
+    public function test_schedule_studio_rejects_outsider_foreign_court_invalid_range_and_protected_slots(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $other = Venue::factory()->create();
+        $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => '2026-12-07', 'to' => '2026-12-07'];
+        $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($outsider)->getJson(route('account.venues.schedule-studio.read', $params))->assertForbidden();
+        $this->actingAs($owner);
+        $this->getJson(route('account.venues.schedule-studio.read', [...$params, 'court_id' => $other->primaryCourt()->firstOrFail()->id]))->assertNotFound();
+        $this->getJson(route('account.venues.schedule-studio.read', [...$params, 'to' => '2027-01-08']))->assertUnprocessable();
+        $start = CarbonImmutable::parse('2026-12-07 10:00:00', config('app.timezone'));
+        \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->create([
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null)->id,
+            'status' => \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE,
+            'starts_at' => $start, 'ends_at' => $start->addMinutes(30),
+        ]);
+        $initial = $this->getJson(route('account.venues.schedule-studio.read', $params))->assertOk()->json();
+        $this->assertTrue($initial['days'][0]['slots'][20]['protected']);
+        $this->assertSame('booking', $initial['days'][0]['slots'][20]['protection']);
+        $command = ['court_id' => $court->id, 'from' => $params['from'], 'to' => $params['to'],
+            'version' => $initial['version'], 'scope' => 'whole', 'operation' => 'set', 'amount' => '1200',
+            'slots' => [['date' => '2026-12-07', 'start' => 600], ['date' => '2026-12-07', 'start' => 630]],
+        ];
+        $url = route('account.venues.schedule-studio.tariffs', $venue->id);
+        $this->postJson($url, [...$command, 'slots' => [['date' => '2026-12-08', 'start' => 630]]])->assertUnprocessable();
+        $this->postJson($url, [...$command, 'amount' => '1'])->assertUnprocessable();
+        $this->postJson($url, $command)->assertOk()->assertJson(['changed' => 1, 'skipped' => 1]);
+        $this->assertDatabaseMissing('venue_court_manual_slot_prices', ['venue_court_id' => $court->id, 'starts_at' => '10:00:00']);
+        $this->assertDatabaseHas('venue_court_manual_slot_prices', ['venue_court_id' => $court->id, 'starts_at' => '10:30:00', 'whole_price_per_step_minor' => 120000]);
+        $this->actingAs($outsider)->postJson($url, $command)->assertForbidden();
+    }
+
     /** @return array{User, Venue} */
     private function ownedVenue(): array
     {

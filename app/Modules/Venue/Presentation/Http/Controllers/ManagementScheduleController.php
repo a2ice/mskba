@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Modules\Venue\Presentation\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Identity\Application\Services\CurrentActorResolver;
+use App\Modules\Venue\Application\Services\ManagementScheduleProjection;
+use App\Modules\Venue\Application\Services\ManagementScheduleTariffCommand;
+use App\Modules\Venue\Application\Services\VenueAccessResolver;
+use App\Modules\Venue\Application\Services\VenueCommercialAccess;
+use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
+use App\Modules\Venue\Domain\Models\Venue;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+final class ManagementScheduleController extends Controller
+{
+    public function __invoke(Request $request, Venue $venue, VenueAccessResolver $access, VenueCommercialAccess $commercial,
+        CurrentActorResolver $actors, ManagementScheduleProjection $projection): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['nullable','integer','min:1'],
+            'from' => ['required','date_format:Y-m-d'],
+            'to' => ['required','date_format:Y-m-d','after_or_equal:from'],
+        ]);
+        $court = isset($input['court_id']) ? $venue->courts()->whereKey($input['court_id'])->firstOrFail() : null;
+        $user = $request->user();
+        abort_unless($user !== null, 403);
+        $actor = $actors->resolveForRequest($request);
+        $hours = $court === null ? $access->canEditSchedule($user, $venue, $actor) : $access->canEditCourtSchedule($user, $court, $actor);
+        $prices = $court === null ? $commercial->allows($user, $venue, VenuePermissionEnum::MANAGE_BOOKING_POLICY)
+            : $commercial->allowsForCourt($user, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY);
+        abort_unless($hours || $prices, 403);
+        return response()->json($projection->read($venue, $court, $input['from'], $input['to'], $hours, $prices))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function applyTariff(Request $request, Venue $venue, CurrentActorResolver $actors,
+        ManagementScheduleTariffCommand $command): JsonResponse
+    {
+        $input = $request->validate([
+            'court_id' => ['nullable','integer','min:1'],
+            'from' => ['required','date_format:Y-m-d'],
+            'to' => ['required','date_format:Y-m-d','after_or_equal:from'],
+            'version' => ['required','regex:/^[a-f0-9]{64}$/'],
+            'scope' => ['required',Rule::in(['whole','half'])],
+            'operation' => ['required',Rule::in(['set','clear'])],
+            'amount' => ['required_if:operation,set','nullable','string','max:32','regex:/^\\d+(?:[.,]\\d{1,3})?$/'],
+            'slots' => ['required','array','min:1','max:2000'],
+            'slots.*' => ['required','array:date,start'],
+            'slots.*.date' => ['required','date_format:Y-m-d'],
+            'slots.*.start' => ['required','integer','between:0,1439'],
+        ]);
+        abort_unless($request->user() !== null, 403);
+        return response()->json($command->apply($venue, isset($input['court_id']) ? (int) $input['court_id'] : null,
+            $request->user(), $actors->resolveForRequest($request), $input))
+            ->header('Cache-Control', 'private, no-store');
+    }
+}

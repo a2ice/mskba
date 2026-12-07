@@ -20,12 +20,16 @@ const props = defineProps({
     selectedStarts: {type: Array, default: () => []},
     openOccupied: {type: Boolean, default: false},
     showDayHeaders: {type: Boolean, default: true},
+    mode: {type: String, default: 'view'},
+    priceScope: {type: String, default: 'whole'},
+    currency: {type: String, default: 'RUB'},
+    currencyExponent: {type: Number, default: 2},
 });
 const emit = defineEmits(['select-slot','open-event','retry']);
 const filters = [{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'}];
 const filter = ref('all');
 watch(() => props.showVisibilityFilter, shown => {if (!shown) filter.value = 'all';});
-const dates = computed(() => scheduleDates(props.dateRange, 9));
+const dates = computed(() => scheduleDates(props.dateRange, props.mode==='edit'?31:9));
 const weeks = computed(() => weekColumns(dates.value));
 const rows = computed(() => scheduleRows(props.step, props.timeRange));
 const clock = value => String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
@@ -33,37 +37,40 @@ const formatter = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',t
 const weekdays = new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'});
 const dayDate = date => new Date(date+'T00:00:00Z');
 const labelDate = date => formatter.format(dayDate(date));
-const money = new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2});
+const money = computed(()=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:props.currency,maximumFractionDigits:props.currencyExponent}));
+const selectedKeys=computed(()=>new Set(props.selectedStarts));
 const labels = {free:'Свободно',busy:'Занято',request:'Уточняется',unknown:'Нет данных',closed:'Недоступно'};
 const cells = computed(() => rows.value.map(row => ({...row, cells:dates.value.map(date => {
     const slot = cellAt(props.days.get(date),row);
     const previous = props.days.get(date)?.slots.get(row.start-props.step);
     const first = !slot?.groupKey || slot.groupKey !== previous?.groupKey || row.start === rows.value[0]?.start;
     const category = cellCategory(slot);
-    const joinable = isJoinable(slot);
+    const joinable = props.mode==='view'&&isJoinable(slot);
     const event = slot?.event;
-    const title = event && first ? event.title
-        : ['free','request'].includes(category) && props.showPrices && slot?.priceMinor != null ? money.format(slot.priceMinor/100)
+    const amount=props.mode==='edit'?slot?.tariffs?.[props.priceScope]?.minor:slot?.priceMinor;
+    const title = props.mode==='edit' && props.showPrices && amount!=null ? money.value.format(amount/10**props.currencyExponent) : event && first ? event.title
+        : ['free','request'].includes(category) && props.showPrices && slot?.priceMinor != null ? money.value.format(slot.priceMinor/100)
         : slot?.groupKey && !first ? '' : labels[category];
-    return {date,row,slot,category,first,joinable,title,hidden:!matchesVisibility(slot,filter.value)};
+    return {date,row,slot,category,first,joinable,title,inherited:props.mode==='edit' && slot?.courtContext && (slot?.hoursLevel==='venue'||slot?.tariffs?.[props.priceScope]?.level==='venue'),protected:props.mode==='edit'&&slot?.protected,hidden:props.mode==='view'&&!matchesVisibility(slot,filter.value)};
 })})));
 const empty = computed(() => !props.loading && cells.value.every(row=>row.cells.every(cell=>cell.hidden)));
-function activate(cell) {
+function activate(cell,event) {
     if(cell.hidden || props.loading || !cell.slot)return;
+    if(props.mode==='edit'){emit('select-slot',cell.slot,{extend:event?.shiftKey===true});return;}
     if(cell.slot.event || (props.openOccupied && cell.category==='busy'))emit('open-event',cell.slot);
     else if(cell.slot.selectable)emit('select-slot',cell.slot);
 }
-function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&(cell.slot?.event||cell.slot?.selectable||(props.openOccupied&&cell.category==='busy')));}
+function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openOccupied&&cell.category==='busy')));}
 function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
 </script>
 
 <template>
-    <section class="schedule-studio" :class="'schedule-studio--'+layout" :aria-busy="loading">
+    <section class="schedule-studio" :class="['schedule-studio--'+layout,'schedule-studio--'+mode]" :aria-busy="loading">
         <header v-if="showHeader" class="schedule-studio__header">
             <div><h2>Расписание</h2><p v-if="venueName || courtName" class="muted">{{ [venueName,courtName].filter(Boolean).join(' · ') }}</p></div>
             <span class="muted">{{ step }} мин</span>
         </header>
-        <div v-if="showVisibilityFilter" class="schedule-studio__filters" role="group" aria-label="Видимость ячеек">
+        <div v-if="showVisibilityFilter && mode==='view'" class="schedule-studio__filters" role="group" aria-label="Видимость ячеек">
             <span class="muted">Показать</span>
             <button v-for="item in filters" :key="item.id" type="button" class="button secondary" :aria-pressed="filter===item.id" @click="filter=item.id">{{ item.label }}</button>
         </div>
@@ -79,8 +86,8 @@ function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'�
                 <tbody>
                     <tr v-for="row in cells" :key="row.start">
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
-                        <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-selected':selectedStarts.includes(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined">
-                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="cell.slot?.selectable ? selectedStarts.includes(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell)"><span>{{ cell.title }}</span><small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
+                        <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined">
+                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="cell.slot?.selectable ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span>{{ cell.title }}</span><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
                             <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)">{{ cell.title }}<small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
                         </td>
                     </tr>
@@ -134,4 +141,8 @@ button.schedule-studio__cell:focus-visible{outline:2px solid var(--accent);outli
 @media(prefers-reduced-motion:reduce){.schedule-studio td.is-joinable{animation:none;background:var(--ss-join-high)}}
 @media(max-width:480px){.schedule-studio{--ss-day:100px;--ss-axis:53px}.schedule-studio__filters .button{min-height:44px}}
 .schedule-studio td.is-selected{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 25%,var(--ss-bg))}.schedule-studio--day .schedule-studio__scroll{max-height:none;overflow:visible}.schedule-studio--day .schedule-studio__table{width:100%;min-width:100%}.schedule-studio--day .schedule-studio__table td{width:auto;max-width:none}.schedule-studio--day .schedule-studio__cell{max-width:none;min-height:44px}.schedule-studio--day{--ss-row:44px}.schedule-studio--day .schedule-studio__axis{width:72px;min-width:72px}.schedule-studio--day .schedule-studio__table th{position:static}
+
+.schedule-studio--edit td.is-inherited{border:1px dashed var(--muted)}
+.schedule-studio--edit td.is-protected{background-image:repeating-linear-gradient(135deg,transparent 0,transparent 8px,color-mix(in srgb,var(--muted) 10%,transparent) 8px,color-mix(in srgb,var(--muted) 10%,transparent) 10px)}
+.schedule-studio--edit td.is-selected{outline:2px solid var(--accent);outline-offset:-2px}
 </style>

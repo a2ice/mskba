@@ -3,6 +3,7 @@
 namespace App\Modules\Venue\Infrastructure\Providers;
 
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtController;
+use App\Modules\Venue\Presentation\Http\Controllers\ManagementScheduleController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtSettingsController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtPhotoController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtPublicController;
@@ -23,6 +24,10 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
             });
 
             Route::middleware(['web', 'auth'])->group(function (): void {
+                Route::get('/account/venues/{venue}/schedule-studio', ManagementScheduleController::class)
+                    ->middleware('throttle:30,1')->whereNumber('venue')->name('account.venues.schedule-studio.read');
+                Route::post('/account/venues/{venue}/schedule-studio/tariffs', [ManagementScheduleController::class, 'applyTariff'])
+                    ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.tariffs');
                 Route::get('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'edit'])
                     ->whereNumber('venue')->name('account.venues.tariff-grid.edit');
                 Route::post('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'store'])
