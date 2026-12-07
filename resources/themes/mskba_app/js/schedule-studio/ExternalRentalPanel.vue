@@ -45,7 +45,9 @@ async function loadList(){
         const response=await fetch(url,{signal:read.signal,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
         const payload=await response.json();
         if(!response.ok)throw new Error(payload.message||'Нет доступа к внешним арендам.');
-        if(!Array.isArray(payload.records)||payload.records.length>100||!Array.isArray(payload.scopes)
+        if(String(payload.venue_id)!==String(props.context.venueId)||String(payload.court_id)!==String(props.context.courtId)
+            ||payload.date!==props.context.date||payload.start!==props.context.start||payload.end!==props.context.end||typeof payload.timezone!=='string'
+            ||!Array.isArray(payload.records)||payload.records.length>100||!Array.isArray(payload.scopes)
             ||payload.records.some(row=>typeof row.record_key!=='string'||!Number.isSafeInteger(row.version)
                 ||String(row.court_id)!==String(props.context.courtId)||!Number.isFinite(Date.parse(row.starts_at))
                 ||!Number.isFinite(Date.parse(row.ends_at))))throw new Error('Некорректный ответ внешних аренд.');
