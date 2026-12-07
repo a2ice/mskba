@@ -164,7 +164,7 @@ onBeforeUnmount(()=>controller?.abort());
                         <dt>График работы</dt><dd>{{ active.hoursOpen===null?'Не задан':active.hoursOpen?'Открыт':'Закрыт' }} · {{ levelLabel[active.hoursLevel]||'—' }}</dd>
                         <dt>Источник графика</dt><dd>{{ sourceLabel[active.hoursSource] }}</dd>
                         <template v-if="courtId"><dt>Фактическая занятость</dt><dd>{{ occupancyLabels[active.occupancyStatus]||(active.occupancySource==='integration'?(externalLabel[active.externalStatus]||'Не определено'):'Нет ручного подтверждения') }}</dd>
-                        <dt>Режим определения занятости</dt><dd>{{ model.occupancyEvidenceRequired?'Требуется подтверждение каждого интервала':model.integration?'По данным источника':'Прежний режим расписания' }}</dd>
+                        <dt>Режим определения занятости</dt><dd>{{ model.occupancyEvidenceRequired?'Требуется подтверждение каждого интервала':model.integration?'По данным источника':'Условия аренды не настроены' }}</dd>
                         <dt>Канал данных</dt><dd>{{ occupancySources[active.occupancySource] }}<span v-if="active.externalStale"> · требуется обновление</span></dd>
                         <template v-if="active.occupancyObservedAt"><dt>Определено</dt><dd>{{ new Date(active.occupancyObservedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}</dd></template></template>
                         <template v-if="active.hoursOverride"><dt>Ручное исключение на дату</dt><dd>{{ {open:'Открыт',closed:'Закрыт',mixed:'Частично'}[active.hoursOverride] }}</dd></template>
