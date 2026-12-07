@@ -75,7 +75,7 @@ function focusGroup(cell) { focusedGroup.value = groupOf(cell); }
 function blurGroup() { focusedGroup.value = null; }
 function groupHighlighted(cell) { const key = groupOf(cell); return key !== null && (key === hoveredGroup.value || key === focusedGroup.value); }
 function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
-function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
+function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.joinable?'Можно присоединиться':'',props.mode==='edit'&&cell.slot?.inquiryCount>0?'Активных уточнений: '+cell.slot.inquiryCount:''].filter(Boolean).join(', ');}
 </script>
 
 <template>
