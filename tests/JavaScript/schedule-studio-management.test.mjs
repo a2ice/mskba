@@ -56,3 +56,15 @@ test('occupancy planning respects independent permission, booking protection and
     payload.permissions.occupancy=false;
     assert.equal(plan(projectManagement(payload,expected),'unknown').eligible.length,0);
 });
+
+test('inquiry count is independent of occupancy and omitted without viewer capability',()=>{
+    const payload=raw(),slot=payload.days[0].slots[20];
+    slot.inquiry_count=3;
+    const read=()=>projectManagement(payload,expected).days.get(expected.from).slots.get(600);
+    assert.equal(read().inquiryCount,null);
+    payload.inquiry_counts_available=true;
+    assert.equal(read().inquiryCount,3);
+    assert.equal(read().status,'available');
+    assert.equal(projectManagement(payload,expected).version,payload.version);
+    for(const bad of [-1,1.5,'3',2001,null]){slot.inquiry_count=bad;assert.equal(read().inquiryCount,null);}
+});
