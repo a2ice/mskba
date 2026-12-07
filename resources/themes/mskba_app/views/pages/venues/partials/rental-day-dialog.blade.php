@@ -29,7 +29,8 @@
         <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
             class="app-venue-day-dialog__footer" data-venue-day-booking-form
             data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-            data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}">
+            data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
+            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
     @endif
@@ -46,4 +47,7 @@
             {{ $rentalPricePreview ? 'Применить цену' : 'Забронировать' }}
         </button>
     </form>
+    @unless($rentalPricePreview)
+        @include('partials.venues.schedule-inquiry-drawer')
+    @endunless
 </dialog>
