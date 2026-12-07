@@ -1,6 +1,7 @@
 <script setup>
 import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue';
 import {sameOriginPath} from './request-context.js';
+import {formatExternalAmount as major,parseExternalAmount as minor} from './external-rental-amount.js';
 
 const props=defineProps({endpoint:{type:String,required:true},searchEndpoint:String,context:{type:Object,required:true},
     gridVersion:String,range:Object,csrf:String,allowCreate:Boolean});
@@ -14,20 +15,6 @@ const scopes={whole:'Весь зал',half_a:'Половина A',half_b:'Пол
 const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const fmt=value=>new Intl.DateTimeFormat('ru-RU',{timeZone:data.value.timezone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 const interval=row=>fmt(row.starts_at)+' — '+fmt(row.ends_at);
-const exponent=currency=>({BHD:3,JOD:3,KWD:3,JPY:0}[currency]??2);
-function major(amount,currency){
-    if(!Number.isSafeInteger(amount)||amount<0)return '';
-    const e=exponent(currency),s=String(amount).padStart(e+1,'0');
-    return e?s.slice(0,-e)+'.'+s.slice(-e):s;
-}
-function minor(value,currency){
-    if(!/^[A-Z]{3}$/.test(currency))throw new Error('Укажите валюту, например RUB.');
-    const e=exponent(currency),v=value.trim().replace(',','.');
-    if(!(e?new RegExp('^\\d+(?:\\.\\d{1,'+e+'})?$'):/^\d+$/).test(v))throw new Error('Некорректная стоимость.');
-    const [whole,fraction='']=v.split('.'),n=Number(whole+fraction.padEnd(e,'0'));
-    if(!Number.isSafeInteger(n)||n>999999999999)throw new Error('Сумма слишком велика.');
-    return n;
-}
 function renterName(row){
     if(row.renter_kind==='label')return row.renter_label;
     if(row.renter_kind==='user')return row.renter_username||'Пользователь (скрыт)';
