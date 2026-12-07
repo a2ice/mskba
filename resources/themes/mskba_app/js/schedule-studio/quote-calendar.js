@@ -1,0 +1,96 @@
+import {createApp,h,shallowReactive} from 'vue';
+import ScheduleStudio from './ScheduleStudio.vue';
+import {loadPublicDays} from './public-projection.js';
+import {scheduleDates} from './calendar.js';
+import {toggleQuoteSlot,quoteSelection} from './quote-selection.js';
+
+const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+
+export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
+    const host=root.querySelector('[data-quote-calendar-host]');
+    const date=root.querySelector('[data-quote-calendar-date]');
+    const apply=root.querySelector('[data-quote-calendar-apply]');
+    const status=root.querySelector('[data-quote-calendar-status]');
+    const retry=root.querySelector('[data-quote-calendar-retry]');
+    if(!host||!date||!apply||!status||!retry||root.dataset.timezone!=='Europe/Moscow')return null;
+    let dates;
+    try{dates=scheduleDates({from:root.dataset.from,to:root.dataset.to},9);}catch{return null;}
+    const state=shallowReactive({dateRange:{from:dates[0],to:dates[0]},days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'},selected:[]});
+    let app=null,controller=null,expanded=false,loadedCourt='';
+    const currentDay=()=>state.days.get(state.dateRange.from);
+    function redraw(){
+        const selection=quoteSelection(currentDay(),state.selected);
+        apply.disabled=state.loading||!selection||scope.value!=='whole'||court.value!==loadedCourt;
+        apply.textContent=selection?.inquiry?'Применить время для уточнения':'Применить выбранное время';
+        status.textContent=state.loading?'Загружаем расписание…':state.errors.size?'Не удалось загрузить расписание. Повторите попытку.':selection?
+            clock(state.selected[0])+'–'+clock(state.selected.at(-1)+state.step)+' · '+selection.duration+' мин'+(selection.inquiry?' · Требуется уточнение':' · Стоимость рассчитывается отдельно'):
+            'Выберите непрерывные интервалы. Минимум '+(currentDay()?.minimum??'—')+' мин.';
+        retry.hidden=!state.errors.size||state.loading;
+    }
+    function choose(slot){
+        if(!expanded||state.loading||court.value!==loadedCourt||scope.value!=='whole'||slot.date!==state.dateRange.from)return;
+        state.selected=toggleQuoteSlot(currentDay(),state.selected,slot.start);
+        redraw();
+    }
+    function close(){
+        expanded=false;controller?.abort();controller=null;loadedCourt='';state.selected=[];state.days=new Map();state.errors=new Map();state.loading=false;
+        if(app){app.unmount();app=null;}
+        root.hidden=true;apply.disabled=true;
+    }
+    async function load(){
+        if(!expanded)return;
+        controller?.abort();
+        const active=new AbortController();controller=active;
+        const chosen=date.value, courtId=court.value;
+        loadedCourt='';state.selected=[];state.days=new Map();state.errors=new Map();
+        state.dateRange={from:chosen,to:chosen};state.loading=true;redraw();
+        try{
+            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId,dateRange:state.dateRange,signal:active.signal});
+            if(active.signal.aborted||!expanded||court.value!==courtId||date.value!==chosen||scope.value!=='whole')return;
+            const day=result.days.get(chosen);
+            if(day){
+                // This picker selects time only. It never opens event details.
+                for(const [key,slot] of day.slots)day.slots.set(key,{...slot,event:null});
+                const slots=[...day.slots.values()];
+                state.step=day.step;
+                state.timeRange=slots.length?{from:clock(Math.min(...slots.map(s=>s.start))),to:clock(Math.max(...slots.map(s=>s.end)))}:{from:'00:00',to:'24:00'};
+                loadedCourt=courtId;
+            }
+            state.days=result.days;state.errors=result.errors;
+        }catch(error){
+            if(active.signal.aborted||!expanded)return;
+            state.errors=new Map([[chosen,'Не удалось загрузить расписание']]);
+        }finally{
+            if(!active.signal.aborted&&expanded){state.loading=false;redraw();}
+        }
+    }
+    function open(){
+        if(scope.value!=='whole'||!court.value)return false;
+        if(expanded){close();return true;}
+        expanded=true;root.hidden=false;
+        const wanted=start.value.slice(0,10);
+        date.value=dates.includes(wanted)?wanted:dates[0];
+        state.dateRange={from:date.value,to:date.value};state.loading=true;
+        try{
+            app=createApp({setup(){return ()=>h(ScheduleStudio,{
+                dateRange:state.dateRange,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
+                loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:false,openInquiry:true,
+                selectedStarts:state.selected.map(s=>state.dateRange.from+'|'+s),onSelectSlot:choose,onRetry:load,
+            });}});
+            app.config.errorHandler=()=>queueMicrotask(close);
+            app.mount(host);void load();return true;
+        }catch{close();return false;}
+    }
+    date.addEventListener('change',()=>{if(dates.includes(date.value))void load();else close();});
+    retry.addEventListener('click',()=>void load());
+    apply.addEventListener('click',()=>{
+        const selection=quoteSelection(currentDay(),state.selected);
+        if(apply.disabled||!selection||state.loading||court.value!==selection.courtId||scope.value!=='whole')return;
+        start.value=selection.startsAt;duration.value=String(selection.duration);
+        close();onApply(selection);
+    });
+    scope.addEventListener('change',close);
+    court.addEventListener('change',close);
+    window.addEventListener('pagehide',close);
+    return {open,close};
+}
