@@ -9,6 +9,8 @@ use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use App\Modules\Venue\Application\Services\EffectiveVenueHours;
 use App\Modules\Venue\Application\Services\ManualVenueHours;
 use App\Modules\Venue\Application\Services\ManualCourtOccupancy;
+use App\Modules\Venue\Application\Services\RentalOccupancyEvidence;
+use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
@@ -249,6 +251,19 @@ final class VenueEventAvailability
             } else {
                 $this->importedAvailability->assertNotBlockedWithinCoverage($court, $startsAt, $endsAt);
                 $this->importedAvailability->assertAvailable($court, $startsAt, $endsAt);
+
+                // Do not change public/free-access event creation on courts
+                // without a configured rental policy, or grandfathered courts.
+                if ($court->occupancy_evidence_required) {
+                    $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
+                        ->where('active_marker', true)->first();
+                    $evidence = app(RentalOccupancyEvidence::class);
+                    if ($evidence->required($court, $policy, $this->importedAvailability->activeFor($court) !== null)) {
+                        $evidence->assertConfirmedFree(
+                            $this->occupancy->rows($court, $localStart->toDateString()), $localStart, $localEnd,
+                        );
+                    }
+                }
             }
         }
 
