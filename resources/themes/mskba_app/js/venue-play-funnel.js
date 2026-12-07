@@ -216,6 +216,7 @@ function mountVenuePopup(dialog,authNotice){
         else clearResume();
     };
     window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);dialog.dataset.authenticated='1';resume();});
+    window.addEventListener('mskba:auth:cancel',()=>{pendingResponse=null;clearResume();});
     if(controller.authenticated)queueMicrotask(resume);
 
     bindBackdropDismiss(dialog);
