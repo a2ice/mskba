@@ -46,6 +46,9 @@ final readonly class RescheduleBookedEventHandler
         ?int $expectedVersion = null,
     ): Event {
         $this->features->ensureEnabled(VenueRentalFeature::BOOKING_EVENTS);
+        if ($expectedVersion === null || $expectedVersion < 1) {
+            throw new VenueBookingTransitionException('Не указана актуальная версия брони.', 'BOOKING_VERSION_CONFLICT');
+        }
         if ($durationMinutes < 1 || $durationMinutes > 1440 || ! $startsAt->isFuture()) {
             throw new VenueBookingTransitionException('Некорректный интервал переноса.', 'INVALID_RESCHEDULE_INTERVAL');
         }
@@ -71,7 +74,9 @@ final readonly class RescheduleBookedEventHandler
                 throw new VenueBookingTransitionException('Связанная бронь уже изменилась.', 'BOOKING_VERSION_CONFLICT');
             }
             $actor->load('user');
-            $this->eventAccess->assertAllows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT);
+            if (! $this->eventAccess->allows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT)) {
+                throw new VenueBookingTransitionException('Недостаточно прав для переноса брони.', 'BOOKING_FORBIDDEN');
+            }
             $isRequester = $actor->user_id === $booking->requester_user_id;
             $isSuperadmin = $actor->user?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
             if (! $isRequester && ! $isSuperadmin) {
@@ -80,7 +85,7 @@ final readonly class RescheduleBookedEventHandler
             if ($isSuperadmin && ! $isRequester && trim((string) $emergencyReason) === '') {
                 throw new VenueBookingTransitionException('Для аварийного переноса нужна причина.', 'EMERGENCY_REASON_REQUIRED');
             }
-            if ($expectedVersion !== null && $booking->optimistic_version !== $expectedVersion) {
+            if ($booking->optimistic_version !== $expectedVersion) {
                 throw new VenueBookingTransitionException('Бронь изменилась. Откройте актуальную карточку.', 'BOOKING_VERSION_CONFLICT');
             }
 
@@ -101,11 +106,9 @@ final readonly class RescheduleBookedEventHandler
                 throw new VenueBookingTransitionException('Выбранный зал недоступен.', 'BOOKING_COURT_UNAVAILABLE');
             }
 
-            if ($expectedVersion !== null) {
-                // The guard checks the original booking IDs before evaluating new terms.
-                $this->calendar->assertTarget($booking, $event, $actor, $targetVenue, $targetCourt,
-                    $startsAt, $durationMinutes, $scope, $expectedVersion);
-            }
+            // Every caller must satisfy the same commercial and version guard.
+            $this->calendar->assertTarget($booking, $event, $actor, $targetVenue, $targetCourt,
+                $startsAt, $durationMinutes, $scope, $expectedVersion);
             $endsAt = $startsAt->addMinutes($durationMinutes);
             $candidate = $booking->replicate();
             $candidate->id = $bookingReference->id;
