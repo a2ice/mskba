@@ -195,7 +195,7 @@ final readonly class VenueRentalInformation
 
     private function assertCustomerAllowed(VenueRentalPreRequest $pre): void
     {
-        abort_unless($pre->requester->isConfirmed() && ! $pre->requester->isBlocked() && ! $pre->requester->trashed(), 403);
+        abort_unless(app(RentalInquiryCustomerAccess::class)->allows($pre->requester), 403);
         abort_if($this->restrictions->active($pre->venue, $pre->requester, VenueUserRestrictionTypeEnum::RENTAL_REQUEST) !== null, 403);
     }
 }
