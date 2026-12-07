@@ -73,7 +73,9 @@ final class VenueRentalQuoteController extends Controller
         $resume = route('venues.pre-requests.resume', [$venue->id, $token]);
         app(\App\Modules\Identity\Presentation\Http\Support\SafeAuthenticationRedirectResolver::class)
             ->rememberIntended($request, $resume);
-        return redirect()->route('login');
+        return $request->input('next') === 'register'
+            ? redirect()->route('venues.pre-requests.registration', [$venue->id, $token])
+            : redirect()->route('login');
     }
 
     private function validateInquiry(Request $request, Venue $venue): array
