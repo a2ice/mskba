@@ -63,7 +63,7 @@ final class VenueScheduleDayController extends Controller
                     || $first->diffInDays($last) > 8
                     || ($first->equalTo($last) && $data['search_from_time'] >= $endClock)
                     || isset($data['preview_start'])) {
-                    throw new InvalidArgumentException('Выбери корректный диапазон в пределах доступных девяти дней.');
+                    throw new InvalidArgumentException('Выбери корректный диапазон не более девяти дней в пределах доступного периода.');
                 }
                 $searchDays = [];
                 for ($day = $first; $day->lessThanOrEqualTo($last); $day = $day->addDay()) {
