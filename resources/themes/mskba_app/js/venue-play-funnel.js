@@ -1,5 +1,6 @@
 // Page and venue-popup adapters: navigation, auth, and host-specific counters only.
 import {mountEventDiscussion,bindBackdropDismiss} from '../../../js/event-social-wall.js';
+import {resolveEventPane} from './schedule-studio/event-context.js';
 
 const deleteDialog=document.querySelector('[data-venue-play-delete-dialog]');
 const login=()=>{
@@ -172,21 +173,11 @@ function mountVenuePopup(dialog,authNotice){
     // URL matching is exact; unknown events keep their normal page fallback.
     dialog.addEventListener('mskba:venue-play-context',event=>{
         const {eventUrl,intent}=event.detail||{};
-        if(!['discussion','confirmed','tentative'].includes(intent)||controller.savingPane)return;
-        const safePath=value=>{
-            try{
-                if(typeof value!=='string'||!value.trim())return null;
-                const url=new URL(value,location.href);
-                return url.origin===location.origin&&!url.username&&!url.password
-                    && ['http:','https:'].includes(url.protocol)&&!url.search&&!url.hash?url.pathname:null;
-            }catch{return null;}
-        };
-        const target=safePath(eventUrl);
-        if(!target)return;
-        const pane=[...detail.querySelectorAll('[data-venue-play-pane]')].find(item=>safePath(item.dataset.eventPageUrl)===target);
+        if(controller.savingPane)return;
+        const pane=resolveEventPane(detail.querySelectorAll('[data-venue-play-pane]'),eventUrl,intent,location.href);
         if(!pane)return;
         const id=Number(pane.dataset.venuePlayPane);
-        if(!Number.isSafeInteger(id)||id<1||getPane(id)!==pane)return;
+        if(getPane(id)!==pane)return;
         if(!dialog.open)dialog.showModal();
         showEvent(id);
         event.preventDefault();
