@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter;
 use App\Modules\VenueBooking\Application\Services\LinkExistingEventBooking;
+use App\Modules\VenueBooking\Application\Services\ExternalRentalEventLinkInvitations;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Http\Request;
@@ -23,8 +24,22 @@ final class ExistingEventBookingLinkController extends Controller
         $bookings = $links->bookingsForEvent($user, $item)->whereNull('event_id')
             ->whereNotIn('id', Event::withTrashed()->whereNotNull('booking_id')->select('booking_id'))
             ->with(['venue.schedule', 'court'])->orderBy('starts_at')->paginate(15);
-        return ThemeResolver::page('events.booking-link', ['linkEvent' => $item, 'linkBooking' => null, 'candidates' => $bookings])
+        return ThemeResolver::page('events.booking-link', ['linkEvent' => $item, 'linkBooking' => null, 'candidates' => $bookings,
+            'canRequestExternalLink' => app(ExternalRentalEventLinkInvitations::class)->recipientFor($item, $user) !== null])
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function requestExternal(Request $request, string $event, LinkExistingEventBooking $links,
+        ExternalRentalEventLinkInvitations $invitations): RedirectResponse|JsonResponse
+    {
+        $user = $this->user($request);
+        $item = $links->events($user)->whereRouteIdentifier($event)->firstOrFail();
+        $recipient = $invitations->recipientFor($item, $user);
+        abort_unless($recipient !== null, 409, 'Нет доступного представителя для согласования.');
+        $row = $invitations->fromOrganizer($user, $item->id, $recipient);
+        return $request->expectsJson()
+            ? response()->json(['invitation_id' => $row->public_id], 201)->header('Cache-Control', 'private, no-store')
+            : redirect()->route('account.invitations.show', $row->public_id)->with('status', 'Запрос отправлен представителю площадки.');
     }
 
     public function fromBooking(Request $request, VenueBooking $venueBooking, LinkExistingEventBooking $links): Response

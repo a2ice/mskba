@@ -20,6 +20,7 @@ function renterName(row){
     if(row.renter_kind==='user')return row.renter_username||'Пользователь (скрыт)';
     return 'Неизвестен';
 }
+function linkPath(value){try{return sameOriginPath(value,location.href);}catch{return null;}}
 function endpoint(value){return new URL(sameOriginPath(value,location.href),location.href);}
 function clearSearch(){searchController?.abort();results.value=[];query.value='';searching.value=false;}
 async function loadList(){
@@ -173,6 +174,7 @@ onBeforeUnmount(()=>{disposed=true;listController?.abort();searchController?.abo
                     <span v-if="row.financial?.agreed_amount_minor!=null">{{ major(row.financial.agreed_amount_minor,row.financial.currency) }} {{ row.financial.currency }}</span>
                     <p v-if="row.internal_note" class="external-rental-panel__note">{{ row.internal_note }}</p>
                     <button v-if="data.can_edit" type="button" class="button secondary" :disabled="locked||loading" @click="edit(row)">Редактировать</button>
+                    <a v-if="linkPath(row.link_url) && !locked && !loading" class="button secondary" :href="linkPath(row.link_url)">Связать с мероприятием</a>
                     <p v-if="row.event_linked" class="muted">Связано с мероприятием</p>
                     <button v-if="data.can_cancel" type="button" class="button secondary" :disabled="locked||loading" @click="cancel(row)">Зафиксировать отмену</button>
                 </article>

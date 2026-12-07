@@ -47,4 +47,14 @@
         @endforelse
     </div>
     {{ $candidates->links() }}
+    @if($appTheme && $linkEvent && ($canRequestExternalLink ?? false))
+        <article class="panel" style="padding:16px">
+            <h2>Аренда оформлена напрямую у площадки?</h2>
+            <p>Попросите представителя подтвердить существующую внешнюю аренду на это время. Запрос не создаёт новую бронь.</p>
+            <form method="POST" action="{{ route('events.booking.request-external-link', $linkEvent->routeIdentifier()) }}">
+                @csrf
+                <button class="{{ $secondary }}" type="submit">Запросить подтверждение у площадки</button>
+            </form>
+        </article>
+    @endif
 </section>

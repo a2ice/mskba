@@ -126,6 +126,24 @@ class AccountInvitation extends Model
             && $this->contact_type === null && $this->contact_value === null;
     }
 
+    public function scopeExternalRentalEventLink(Builder $query): Builder
+    {
+        return $query->where('category', 'user')->where('purpose', 'external_rental_event_link')
+            ->where('scope_type', 'event')->where('scope_id', '>', 0)
+            ->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id')
+            ->whereNull('role')->whereNull('granted_membership_id')
+            ->whereNull('contact_type')->whereNull('contact_value');
+    }
+
+    public function isExternalRentalEventLink(): bool
+    {
+        return $this->category === 'user' && $this->purpose === 'external_rental_event_link'
+            && $this->scope_type === 'event' && (int) $this->scope_id > 0
+            && $this->recipient_mode === 'canonical_user' && $this->recipient_user_id !== null
+            && $this->role === null && $this->granted_membership_id === null
+            && $this->contact_type === null && $this->contact_value === null;
+    }
+
     public function scopePersonalFriend(Builder $query): Builder
     {
         return $query->where('category', 'user')->where('purpose', 'personal_connection')

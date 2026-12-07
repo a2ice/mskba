@@ -71,7 +71,8 @@ final class LinkExistingEventBooking
                 ->lockForUpdate()->findOrFail($eventId);
             $booking = VenueBooking::query()->where('flow', VenueExternalRentalRecords::FLOW)->lockForUpdate()->findOrFail($bookingId);
             $record = VenueExternalRentalRecord::query()->where('venue_booking_id', $booking->id)->lockForUpdate()->firstOrFail();
-            abort_unless($record->renter_kind === 'user' && in_array((int) $record->renter_user_id, $user->identityIds(), true), 404);
+            abort_unless(($record->renter_kind === 'user' && in_array((int) $record->renter_user_id, $user->identityIds(), true))
+                || (int) data_get($event->booking_snapshot, 'external_link_invitation_id') > 0, 404);
             abort_unless($booking->venue_id === $reference->venue_id && $booking->optimistic_version === $version
                 && (int) $event->booking_id === $bookingId && (int) $booking->event_id === $eventId
                 && (bool) data_get($event->booking_snapshot, 'external_record')
@@ -101,6 +102,52 @@ final class LinkExistingEventBooking
                 || ($booking->venue_court_id === null && $booking->scope === \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::WHOLE))
             && $event->starts_at?->equalTo($booking->starts_at)
             && $event->ends_at?->equalTo($booking->ends_at);
+    }
+
+    /** Both parties consented. Caller holds the venue, event, booking and metadata locks. */
+    public function attachConsentedExternal(Event $event, VenueBooking $booking, int $invitationId): Event
+    {
+        abort_unless(DB::transactionLevel() > 0, 409);
+        abort_unless($booking->flow === VenueExternalRentalRecords::FLOW
+            && $booking->status === VenueBookingStatusEnum::CONFIRMED && $booking->starts_at->isFuture()
+            && $booking->venue_court_id !== null && $booking->public_id === null && $booking->requester_user_id === null
+            && $booking->event_id === null && $event->booking_id === null && ! $event->booking()->exists()
+            && ! Event::withTrashed()->where('booking_id', $booking->id)->exists()
+            && in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::PUBLISHED], true)
+            && ! $event->trainingSession()->exists() && $this->matches($event, $booking)
+            && ($event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE) === $booking->scope,
+            409, 'Параметры мероприятия или аренды изменились.');
+        return $this->persistLink($event, $booking, true, $invitationId);
+    }
+
+    private function persistLink(Event $event, VenueBooking $booking, bool $external, ?int $invitationId = null): Event
+    {
+        $event->forceFill([
+            'booking_id' => $booking->id,
+            'booking_deferred' => true,
+            'planned_booking_scope' => $booking->scope,
+            'booking_snapshot' => [
+                'booking_public_id' => $booking->public_id,
+                'venue_court_id' => $booking->venue_court_id,
+                'scope' => $booking->scope?->value,
+                'starts_at' => $booking->starts_at->toIso8601String(),
+                'ends_at' => $booking->ends_at->toIso8601String(),
+                'pricing' => data_get($booking->quote_snapshot, 'pricing'),
+                'policy_version' => data_get($booking->quote_snapshot, 'policy.version'),
+                'independent_link' => true,
+                ...($external ? ['external_record' => true] : []),
+                ...($invitationId !== null ? ['external_link_invitation_id' => $invitationId] : []),
+            ],
+        ])->save();
+        $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null,
+            ...($external ? ['optimistic_version' => $booking->optimistic_version + 1] : []),
+        ])->save();
+        app(EventVenueInterestService::class)->withdraw($event);
+        if (! $event->isPreparationDraft()) {
+            DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+        }
+
+        return $event;
     }
 
     public function handle(User $user, int $eventId, int $bookingId, bool $adoptSchedule = false): Event
@@ -160,31 +207,7 @@ final class LinkExistingEventBooking
                 ]);
                 $event->participants()->update(['confirmation_version' => $event->participation_confirmation_version]);
             }
-            $event->forceFill([
-                'booking_id' => $booking->id,
-                'booking_deferred' => true,
-                'planned_booking_scope' => $booking->scope,
-                'booking_snapshot' => [
-                    'booking_public_id' => $booking->public_id,
-                    'venue_court_id' => $booking->venue_court_id,
-                    'scope' => $booking->scope?->value,
-                    'starts_at' => $booking->starts_at->toIso8601String(),
-                    'ends_at' => $booking->ends_at->toIso8601String(),
-                    'pricing' => data_get($booking->quote_snapshot, 'pricing'),
-                    'policy_version' => data_get($booking->quote_snapshot, 'policy.version'),
-                    'independent_link' => true,
-                    ...($external ? ['external_record' => true] : []),
-                ],
-            ])->save();
-            $booking->forceFill(['event_id' => $event->id, 'event_time_sync_version' => null,
-                ...($external ? ['optimistic_version' => $booking->optimistic_version + 1] : []),
-            ])->save();
-            app(EventVenueInterestService::class)->withdraw($event);
-            if (! $event->isPreparationDraft()) {
-                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
-            }
-
-            return $event;
+            return $this->persistLink($event, $booking, $external);
         }, 3);
     }
 }

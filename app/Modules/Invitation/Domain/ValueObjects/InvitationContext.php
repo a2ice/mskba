@@ -23,7 +23,7 @@ final readonly class InvitationContext
         [$expectedCategory, $expectedPurposes] = match ($kind) {
             Kind::VENUE => [Category::ADMINISTRATIVE, [Purpose::VENUE_REPRESENTATION]],
             Kind::VENUE_BOOKING => [Category::ADMINISTRATIVE, [Purpose::RENTAL_REQUEST]],
-            Kind::EVENT => [Category::USER, [Purpose::EVENT_PARTICIPATION, Purpose::EVENT_ATTENDANCE]],
+            Kind::EVENT => [Category::USER, [Purpose::EVENT_PARTICIPATION, Purpose::EVENT_ATTENDANCE, Purpose::EXTERNAL_RENTAL_EVENT_LINK]],
             Kind::TEAM, Kind::SECTION => [Category::USER, [Purpose::GROUP_MEMBERSHIP]],
             Kind::PERSONAL => [Category::USER, [Purpose::PERSONAL_CONNECTION]],
         };

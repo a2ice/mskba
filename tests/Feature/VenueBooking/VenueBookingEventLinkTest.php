@@ -497,6 +497,114 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'external_rental_event_detached', 'auditable_id' => $booking->id]);
     }
 
+    public function test_external_link_invitation_requires_both_sides_and_preserves_private_rental(): void
+    {
+        config(['themes.active' => 'mskba_app']);
+        $this->app->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::getFinder()->replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        [$organizer, $actor] = $this->userAndActor();
+        [$representative, $repActor] = $this->userAndActor();
+        [$stranger, $strangerActor] = $this->userAndActor();
+        $venue = $this->venue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
+            'family' => 'membership', 'name' => 'External rental representative',
+            'status' => 'active', 'assigner' => 'other', 'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create(['scope_type' => 'venue_court', 'scope_id' => $court->id,
+            'user_id' => $representative->id, 'access_level' => 'agent']);
+        $contract->permissions()->createMany(array_map(fn ($permission) => ['permission' => $permission],
+            ['edit.schedule', 'rental.bookings.view', 'rental.bookings.confirm']));
+        $start = CarbonImmutable::now()->addDay();
+        $booking = VenueBooking::query()->create([
+            'flow' => 'external', 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $repActor->id, 'status' => VenueBookingStatusEnum::CONFIRMED,
+            'scope' => VenueBookingScopeEnum::WHOLE, 'starts_at' => $start, 'ends_at' => $start->addHour(),
+            'payment_state' => VenueBookingPaymentState::NOT_REQUIRED, 'optimistic_version' => 1,
+        ]);
+        $record = \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->create([
+            'venue_booking_id' => $booking->id, 'record_key' => (string) Str::uuid(),
+            'creation_hash' => str_repeat('b', 64), 'renter_kind' => 'unknown',
+            'internal_note' => 'Secret note', 'agreed_amount_minor' => 700000, 'currency' => 'RUB',
+        ]);
+        $event = $this->preparation($actor, 'External consent event');
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => 'public', 'venue_id' => $venue->id,
+            'venue_court_id' => $court->id, 'starts_at' => $start, 'ends_at' => $start->addHour(),
+            'planned_booking_scope' => VenueBookingScopeEnum::WHOLE])->save();
+        $service = app(\App\Modules\VenueBooking\Application\Services\ExternalRentalEventLinkInvitations::class);
+        $candidateUrl = route('account.venues.schedule-studio.external-rentals.link',
+            ['venue' => $venue->id, 'record' => $record->record_key, 'court_id' => $court->id, 'version' => 1]);
+        $proposeUrl = route('account.venues.schedule-studio.external-rentals.propose-link',
+            ['venue' => $venue->id, 'record' => $record->record_key]);
+        $this->actingAs($stranger)->get($candidateUrl)->assertForbidden();
+        $this->actingAs($representative)->get($candidateUrl)->assertOk()->assertSee('External consent event')->assertDontSee('Secret note');
+        $payload = ['court_id' => $court->id, 'version' => 1, 'event_id' => $event->id];
+        $event->forceFill(['visibility' => 'private'])->save();
+        $this->get($candidateUrl)->assertOk()->assertDontSee('External consent event');
+        $this->postJson($proposeUrl, $payload)->assertNotFound();
+        $event->forceFill(['visibility' => 'public'])->save();
+        $record->forceFill(['renter_kind' => 'user', 'renter_user_id' => $stranger->id])->save();
+        $this->postJson($proposeUrl, $payload)->assertConflict();
+        $record->forceFill(['renter_kind' => 'unknown', 'renter_user_id' => null])->save();
+        $id = $this->postJson($proposeUrl, $payload)->assertCreated()->json('invitation_id');
+        $invitation = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->where('public_id', $id)->firstOrFail();
+        $this->assertSame($invitation->id, $service->fromRepresentative($representative, $venue->id, $court->id, $record->record_key, 1, $event->id)->id);
+        $this->assertNull($booking->fresh()->event_id);
+        $this->assertNull($event->fresh()->booking_id);
+        $this->assertSame(1, $booking->fresh()->optimistic_version);
+        $this->assertTrue($invitation->isExternalRentalEventLink());
+        $this->assertSame('external_rental_event_link', $invitation->descriptor()->context->purpose->value);
+        $url = route('account.invitations.show', $invitation->public_id);
+        $respond = route('account.invitations.respond', $invitation->public_id);
+        $this->actingAs($stranger)->get($url)->assertNotFound();
+        $this->post($respond, ['decision' => 'accept'])->assertNotFound();
+        $this->actingAs($representative)->post($respond, ['decision' => 'accept'])->assertForbidden();
+        $this->actingAs($organizer)->get($url)->assertOk()->assertSee('Привязка аренды к мероприятию')->assertDontSee('Secret note');
+        $this->post($respond, ['decision' => 'decline'])->assertRedirect();
+        $this->assertSame('declined', $invitation->fresh()->status);
+        $this->assertNull($booking->fresh()->event_id);
+        // Organizer initiates the reverse direction without choosing or reading private rentals.
+        $this->actingAs($organizer)->get(route('events.booking.link', $event->routeIdentifier()))
+            ->assertOk()->assertSee('Запросить подтверждение у площадки')->assertDontSee('Secret note');
+        $reverseId = $this->postJson(route('events.booking.request-external-link', $event->routeIdentifier()))
+            ->assertCreated()->json('invitation_id');
+        $reverse = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->where('public_id', $reverseId)->firstOrFail();
+        $this->assertEmpty($service->context($reverse, $organizer)['candidates']);
+        $this->assertCount(1, $service->context($reverse, $representative)['candidates']);
+        $this->actingAs($representative)->get(route('account.invitations.show', $reverse->public_id))
+            ->assertOk()->assertSee('Подтверждённая внешняя аренда')->assertDontSee('Secret note');
+        $reverseUrl = route('account.invitations.respond', $reverse->public_id);
+        $this->post($reverseUrl, ['decision' => 'accept', 'rental_choice' => $record->record_key.':2'])->assertConflict();
+        $contract->permissions()->where('permission', 'rental.bookings.confirm')->delete();
+        $this->post($reverseUrl, ['decision' => 'accept', 'rental_choice' => $record->record_key.':1'])->assertForbidden();
+        $contract->permissions()->create(['permission' => 'rental.bookings.confirm']);
+        $event->forceFill(['ends_at' => $start->addMinutes(90)])->save();
+        $this->post($reverseUrl, ['decision' => 'accept', 'rental_choice' => $record->record_key.':1'])->assertConflict();
+        $event->forceFill(['ends_at' => $start->addHour()])->save();
+        $this->assertNull($event->fresh()->booking_id);
+        $this->post($reverseUrl, ['decision' => 'accept', 'rental_choice' => $record->record_key.':1'])->assertRedirect();
+        $this->assertSame('completed', $reverse->fresh()->status);
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+        $this->assertSame($reverse->id, $event->fresh()->booking_snapshot['external_link_invitation_id']);
+        $this->assertSame($event->id, $booking->fresh()->event_id);
+        $this->assertSame(2, $booking->fresh()->optimistic_version);
+        $this->assertSame('unknown', $record->fresh()->renter_kind);
+        $this->assertSame('Secret note', $record->fresh()->internal_note);
+        $this->assertNull($event->fresh()->booking_snapshot['pricing']);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->post($reverseUrl, ['decision' => 'accept', 'rental_choice' => $record->record_key.':1'])->assertRedirect();
+        $this->assertSame(2, $booking->fresh()->optimistic_version);
+        $this->actingAs($organizer)->postJson(route('events.booking.detach-external', $event->routeIdentifier()),
+            ['booking_id' => $booking->id, 'booking_version' => 2, 'detach_confirmed' => true])->assertOk();
+        $this->assertNull($booking->fresh()->event_id);
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->fresh()->status);
+        $again = $service->fromRepresentative($representative, $venue->id, $court->id, $record->record_key, 3, $event->id);
+        $this->post(route('account.invitations.respond', $again->public_id), ['decision' => 'accept'])->assertRedirect();
+        $this->assertSame('completed', $again->fresh()->status);
+        $this->assertSame(4, $booking->fresh()->optimistic_version);
+    }
+
     private function preparation(Actor $actor, string $title): \App\Modules\Event\Domain\Models\Event
     {
         return app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [

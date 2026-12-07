@@ -182,7 +182,14 @@ final readonly class VenueExternalRentalRecords
         return [
             'venue_id' => $venue->id, 'court_id' => $court->id, 'date' => $date, 'start' => $start, 'end' => $end,
             'timezone' => $timezone,
-            'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $user, $financial))->values()->all(),
+            'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $user, $financial) + [
+                'link_url' => $manage && config('features.venue_rental.booking_events') && $row->booking->event_id === null
+                    && $row->booking->starts_at->isFuture()
+                    ? route('account.venues.schedule-studio.external-rentals.link', [
+                        'venue' => $venue->id, 'record' => $row->record_key, 'court_id' => $courtId,
+                        'version' => $row->booking->optimistic_version,
+                    ], false) : null,
+            ])->values()->all(),
             'can_create' => $manage && $this->policies->resolve($venue, $court)['is_open']
                 && ! VenueCourtExternalScheduleImport::query()->where('venue_court_id', $courtId)->exists(),
             'can_edit' => $manage,

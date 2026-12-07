@@ -706,6 +706,10 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
         ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals');
     Route::post('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])
         ->whereNumber('venue')->middleware('throttle:20,1')->name('account.venues.schedule-studio.external-rentals.store');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'linkCandidates'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals.link');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'proposeLink'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:10,1')->name('account.venues.schedule-studio.external-rentals.propose-link');
     Route::get('/account/venue-pre-requests', [$controller, 'index'])->name('account.venue-pre-requests.index');
     Route::get('/account/venue-pre-requests/{preRequest}', [$controller, 'show'])->name('account.venue-pre-requests.show');
     Route::post('/account/venue-pre-requests/{preRequest}/offer', [$controller, 'offer'])->middleware('throttle:20,1')->name('account.venue-pre-requests.offer');
@@ -906,6 +910,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
         Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
+        Route::post('/{event}/booking/request-external-link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'requestExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.request-external-link');
         Route::post('/{event}/booking/detach-external', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachExternal'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach-external');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])

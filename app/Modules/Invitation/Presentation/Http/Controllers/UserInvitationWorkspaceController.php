@@ -34,6 +34,7 @@ final class UserInvitationWorkspaceController
         private readonly \App\Modules\Invitation\Application\Services\UserInvitationConversation $conversation,
         private readonly \App\Modules\Invitation\Application\Services\PersonalFriendInvitationService $friends,
         private readonly \App\Modules\Invitation\Application\Services\SectionTraineeInvitationService $sectionTrainees,
+        private readonly \App\Modules\VenueBooking\Application\Services\ExternalRentalEventLinkInvitations $rentalLinks,
     ) {}
 
     /** REST projection: no raw tokens, contacts or inferred profile data. */
@@ -168,7 +169,7 @@ final class UserInvitationWorkspaceController
         $user = $this->user($request);
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $incoming = $this->isIncoming($record, $user);
-        if ($incoming && ($record->isEventParticipation() || $record->isSectionTrainee() || $record->isPersonalFriend()) && $record->canManageLink()) {
+        if ($incoming && ($record->isEventParticipation() || $record->isSectionTrainee() || $record->isPersonalFriend() || $record->isExternalRentalEventLink()) && $record->canManageLink()) {
             $this->lifecycle->seen($record);
             $record->refresh();
         }
@@ -180,7 +181,8 @@ final class UserInvitationWorkspaceController
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
             'types' => $this->types(),
-            'trustRecording' => ! $record->isSectionTrainee() && ! $record->isPersonalFriend() && (bool) config('features.invitations.event_trust_recording'),
+            'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
+            'trustRecording' => ! $record->isExternalRentalEventLink() && ! $record->isSectionTrainee() && ! $record->isPersonalFriend() && (bool) config('features.invitations.event_trust_recording'),
             'ready' => $user->isConfirmed(),
             'dialogVisible' => $this->conversation->canRead($record, $user),
             'dialogWritable' => $this->conversation->canSend($record, $user),
@@ -224,7 +226,11 @@ final class UserInvitationWorkspaceController
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'decline', 'interested', 'revoke'])]]);
         $decision = $data['decision'];
-        if ($decision === 'revoke') {
+        if ($record->isExternalRentalEventLink()) {
+            $choice = $request->validate(['rental_choice' => ['nullable', 'regex:/^[a-f0-9-]{36}:[1-9][0-9]*$/i']]);
+            [$key, $version] = isset($choice['rental_choice']) ? explode(':', $choice['rental_choice'], 2) : [null, null];
+            $this->rentalLinks->respond($record, $user, $decision, $key, $version === null ? null : (int) $version);
+        } elseif ($decision === 'revoke') {
             abort_unless($user->isSameIdentity((int) $record->created_by_user_id), 403);
             if ($record->isEventParticipation()) {
                 $this->participation->revoke($record, $user);
@@ -296,6 +302,7 @@ final class UserInvitationWorkspaceController
     private function types(): array
     {
         return array_filter([
+            'external_rental_event_link' => $this->rentalLinks->enabled() ? 'Связь аренды и мероприятия' : null,
             'event_participation' => config('features.invitations.event_participation') ? 'Мероприятия' : null,
             'event_attendance' => config('features.invitations.event_attendance') ? 'Фактическое участие' : null,
             'group_membership' => $this->sectionTrainees->enabled() ? 'Секции — занимающиеся' : null,
@@ -308,7 +315,7 @@ final class UserInvitationWorkspaceController
         return AccountInvitation::query()->where('category', 'user')
             ->where(function (Builder $query): void {
                 $query->where(fn (Builder $q) => $q->where('scope_type', 'event')
-                    ->whereIn('purpose', array_intersect(['event_participation', 'event_attendance'], array_keys($this->types())))->where('scope_id', '>', 0));
+                    ->whereIn('purpose', array_intersect(['event_participation', 'event_attendance', 'external_rental_event_link'], array_keys($this->types())))->where('scope_id', '>', 0));
                 if ($this->sectionTrainees->enabled()) {
                     $query->orWhere(fn (Builder $q) => $q->sectionTrainee());
                 }
