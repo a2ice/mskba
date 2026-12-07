@@ -13,7 +13,7 @@ final class RentalInquiryIntentSession
     public function ready(User $user): bool
     {
         $user = $user->canonical();
-        return $user->isConfirmed() && $user->hasVerifiedPrimaryContact()
+        return app(\App\Modules\VenueBooking\Application\Services\RentalInquiryCustomerAccess::class)->allows($user) && $user->hasVerifiedPrimaryContact()
             && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
             && ! app(PersonalDataDistributionConsentService::class)->requiresSetup($user);
     }
