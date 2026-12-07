@@ -72,6 +72,7 @@ final readonly class ManagementScheduleProjection
             ->where('venue_id', $venue->id)->exists();
         $import = $court === null ? null : $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        $evidenceRequired = $court !== null && app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
         // Do not contradict imported occupancy, even while integration is disabled.
         $occupancyEditable = $court !== null && $canEditHours && ! VenueCourtExternalScheduleImport::query()
             ->where('venue_court_id', $court->id)->exists();
@@ -140,6 +141,7 @@ final readonly class ManagementScheduleProjection
                     $snapshot !== null && $externalState === 'unknown' => 'unknown',
                     $externalState === 'unavailable' || $hoursOpen === false => 'unavailable',
                     $fact['status'] === 'unknown' => 'unknown',
+                    $evidenceRequired && $fact['status'] !== 'available' => 'unknown',
                     $hoursOpen === null && $fact['status'] !== 'available' => 'unknown',
                     $court !== null && (bool) ($venue->occupancy_requires_confirmation ?? false) => 'requestable',
                     default => 'available',
@@ -174,7 +176,7 @@ final readonly class ManagementScheduleProjection
                     'parent_hours_rules' => $parentRules,
                     'external_status' => $externalState,
                     'external_stale' => $cellStale,
-                    'occupancy_status' => $fact['status'],
+                    'occupancy_status' => $fact['status'] ?? ($evidenceRequired ? 'unknown' : null),
                     'occupancy_source' => $fact['facts'] !== [] ? 'manual' : ($snapshot !== null ? 'integration' : 'unknown'),
                     'occupancy_observed_at' => $fact['observed_at'] ?? $sourceObservations->min(),
                     'occupancy_facts' => $fact['facts'],
@@ -197,6 +199,7 @@ final readonly class ManagementScheduleProjection
             'maximum_minutes' => $effective['maximum_duration_minutes'] ?? $policy?->maximum_duration_minutes,
             'permissions' => ['hours' => $canEditHours, 'prices' => $canEditPrices && $policy !== null, 'occupancy' => $occupancyEditable],
             'shared_hours_protected' => $sharedHoursProtected,
+            'occupancy_evidence_required' => $evidenceRequired,
             'integration' => $snapshot === null ? null : [
                 'provider' => $snapshot->provider, 'first_date' => $import->first_date->toDateString(),
                 'last_date' => $import->last_date->toDateString(),
