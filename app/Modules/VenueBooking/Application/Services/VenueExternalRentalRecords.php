@@ -175,6 +175,7 @@ final readonly class VenueExternalRentalRecords
         $editable = $this->access->canEditCourtSchedule($user, $court, $actor);
         $manage = $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
         return [
+            'timezone' => $timezone,
             'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $user, $financial))->values()->all(),
             'can_create' => $manage && $this->policies->resolve($venue, $court)['is_open']
                 && ! VenueCourtExternalScheduleImport::query()->where('venue_court_id', $courtId)->exists(),
@@ -285,7 +286,7 @@ final readonly class VenueExternalRentalRecords
     private function metadataRules(bool $patch = false): array
     {
         return [
-            'renter_kind' => [$patch ? 'sometimes' : 'required', 'required', Rule::in(['user', 'label', 'unknown'])],
+            'renter_kind' => [...($patch ? ['sometimes'] : []), 'required', Rule::in(['user', 'label', 'unknown'])],
             'renter_user_id' => ['required_if:renter_kind,user', 'prohibited_unless:renter_kind,user', 'nullable', 'integer', 'min:1'],
             'renter_label' => ['required_if:renter_kind,label', 'prohibited_unless:renter_kind,label', 'nullable', 'string', 'max:150'],
             'internal_note' => ['nullable', 'string', 'max:2000'],
