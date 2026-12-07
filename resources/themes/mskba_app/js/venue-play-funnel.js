@@ -168,6 +168,31 @@ function mountVenuePopup(dialog,authNotice){
         if(!opener||opener.disabled)return;
         event.preventDefault();open();
     });
+    // Calendar entrypoints reuse this already-authorized public event pane.
+    // URL matching is exact; unknown events keep their normal page fallback.
+    dialog.addEventListener('mskba:venue-play-context',event=>{
+        const {eventUrl,intent}=event.detail||{};
+        if(!['discussion','confirmed','tentative'].includes(intent)||controller.savingPane)return;
+        const safePath=value=>{
+            try{
+                if(typeof value!=='string'||!value.trim())return null;
+                const url=new URL(value,location.href);
+                return url.origin===location.origin&&!url.username&&!url.password
+                    && ['http:','https:'].includes(url.protocol)&&!url.search&&!url.hash?url.pathname:null;
+            }catch{return null;}
+        };
+        const target=safePath(eventUrl);
+        if(!target)return;
+        const pane=[...detail.querySelectorAll('[data-venue-play-pane]')].find(item=>safePath(item.dataset.eventPageUrl)===target);
+        if(!pane)return;
+        const id=Number(pane.dataset.venuePlayPane);
+        if(!Number.isSafeInteger(id)||id<1||getPane(id)!==pane)return;
+        if(!dialog.open)dialog.showModal();
+        showEvent(id);
+        event.preventDefault();
+        if(intent==='discussion')controller.jumpToMessages(pane);
+        else void controller.respond(pane,intent);
+    });
     dialog.querySelectorAll('[data-venue-play-preview]').forEach(button=>
         button.addEventListener('click',()=>showEvent(button.dataset.venuePlayPreview)));
     messagesJump.addEventListener('click',()=>{const pane=getPane(selectedId);if(pane)controller.jumpToMessages(pane);});
