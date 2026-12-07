@@ -5,24 +5,20 @@ namespace App\Modules\VenueBooking\Presentation\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Event\Domain\Enums\EventTypeEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
-use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter;
-use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\VenueBooking\Application\UseCases\CreateEventFromConfirmedVenueBookingHandler;
 use App\Modules\VenueBooking\Application\UseCases\RescheduleBookedEventHandler;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Http\Response;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 
 final class VenueBookingEventController extends Controller
 {
@@ -93,55 +89,16 @@ final class VenueBookingEventController extends Controller
 
     public function reschedule(Request $request, VenueBooking $venueBooking, Event $event, CurrentActorResolver $actors, RescheduleBookedEventHandler $handler): JsonResponse|RedirectResponse
     {
-        $data = $request->validate([
-            'version' => ['required', 'integer', 'min:1'],
-            'confirmed' => ['accepted'],
-            'venue_id' => ['required', 'integer', 'exists:venues,id'],
-            'venue_court_id' => [
-                'nullable',
-                'integer',
-                Rule::exists('venue_courts', 'id')->where(fn ($query) => $query
-                    ->where('venue_id', (int) $request->input('venue_id'))
-                    ->whereNull('deleted_at')),
-            ],
-            'starts_at' => ['required', 'date'],
-            'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
-            'scope' => ['required', Rule::enum(VenueBookingScopeEnum::class)],
-            'emergency_reason' => ['nullable', 'string', 'max:2000'],
-        ]);
-        $venue = Venue::query()->with('schedule')->findOrFail($data['venue_id']);
-        $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $actor = $actors->resolveForRequest($request);
+        abort_unless($actor !== null && $actor->user !== null, 403);
         try {
-            $actor = $actors->resolveForRequest($request);
-            abort_unless($actor !== null && $actor->user !== null, 403);
-            $updated = $handler->handle(
-                $venueBooking->id,
-                $event->id,
-                $actor,
-                (int) $data['venue_id'],
-                CarbonImmutable::parse($data['starts_at'], $timezone),
-                (int) $data['duration_minutes'],
-                VenueBookingScopeEnum::from($data['scope']),
-                $data['emergency_reason'] ?? null,
-                isset($data['venue_court_id']) ? (int) $data['venue_court_id'] : null,
-                (int) $data['version'],
-            );
-        } catch (VenueBookingTransitionException|InvalidArgumentException $exception) {
-            $code = $exception instanceof VenueBookingTransitionException ? $exception->errorCode : 'EVENT_FORBIDDEN';
-            $status = $code === 'BOOKING_FORBIDDEN' ? 403 : 409;
+            $handler->rejectDirectMove($venueBooking->id, $event->id, $actor);
+        } catch (VenueBookingTransitionException $exception) {
+            $status = $exception->errorCode === 'BOOKING_FORBIDDEN' ? 403 : 409;
 
             return $request->expectsJson()
-                ? response()->json(['code' => $code, 'message' => $exception->getMessage()], $status)
-                : back()->withInput()->with('error', $exception->getMessage());
+                ? response()->json(['code' => $exception->errorCode, 'message' => $exception->getMessage()], $status)
+                : redirect()->route('account.venue-bookings.show', $venueBooking)->with('error', $exception->getMessage());
         }
-
-        return $request->expectsJson()
-            ? response()->json([
-                'event_id' => $updated->id,
-                'venue_court_id' => $updated->venue_court_id,
-                'starts_at' => $updated->starts_at->utc()->toIso8601String(),
-                'ends_at' => $updated->ends_at->utc()->toIso8601String(),
-            ])
-            : back()->with('status', 'Бронь и мероприятие перенесены.');
     }
 }
