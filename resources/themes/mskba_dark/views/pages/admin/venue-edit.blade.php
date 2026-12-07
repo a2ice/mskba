@@ -15,7 +15,9 @@
     @endif
 
     <div class="admin-card">
-        <div class="mb-4"><a href="{{ route('admin.venues.schedule.edit', $venue) }}" class="btn btn--secondary btn--sm">Расписание</a></div>
+        @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue))
+            <div class="mb-4"><a href="{{ \App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id]) }}" class="btn btn--secondary btn--sm">Расписание в Filament</a></div>
+        @endif
         @include('theme::partials.venues.gallery-editor', [
             'venue' => $venue,
             'photos' => $venuePhotos ?? [],
