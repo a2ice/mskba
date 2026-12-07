@@ -7,7 +7,7 @@ const isInteger = Number.isSafeInteger;
 export function sameOriginPath(value, baseUrl) {
     if (typeof value !== 'string' || !value.trim()) throw new Error('Адрес недоступен');
     const base = new URL(baseUrl), url = new URL(value, base);
-    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== base.origin || url.username || url.password || url.hash)
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== base.origin || url.username || url.password || url.hash || url.pathname.startsWith('//'))
         throw new Error('Недопустимый адрес');
     return url.pathname + url.search;
 }
