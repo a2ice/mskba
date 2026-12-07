@@ -101,9 +101,7 @@ final readonly class RescheduleBookedEventHandler
             }
 
             if ($expectedVersion !== null) {
-                $booking->setRelation('venue', $targetVenue);
                 // The guard checks the original booking IDs before evaluating new terms.
-                $booking->unsetRelation('venue')->unsetRelation('court');
                 $this->calendar->assertTarget($booking, $event, $actor, $targetVenue, $targetCourt,
                     $startsAt, $durationMinutes, $scope, $expectedVersion);
             }
@@ -125,6 +123,7 @@ final readonly class RescheduleBookedEventHandler
                 $bookingReference->id,
                 scope: $scope,
                 court: $targetCourt,
+                allowEndAtMidnight: $booking->flow === 'rental',
             );
 
             if ($booking->venue_id === $venueId
