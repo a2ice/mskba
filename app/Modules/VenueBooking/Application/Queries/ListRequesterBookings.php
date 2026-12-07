@@ -28,7 +28,10 @@ final readonly class ListRequesterBookings
         $data = collect($paginator->items())->map(function (VenueBooking $booking) use ($actor): array {
             $actions = $this->actions->for($booking, $actor, false);
 
-            return $this->details->serialize($booking, $actions, $this->actions->primary($actions, true), true);
+            return $this->details->serialize($booking, $actions, $this->actions->primary($actions, true), true) + [
+                'schedule_url' => $actor->user === null ? null : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)
+                    ->forRecord($actor->user, $booking, actor: $actor),
+            ];
         })->all();
 
         return ['data' => $data, 'meta' => ['current_page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total()]];
