@@ -59,7 +59,8 @@ final class VenueScheduleDayController extends Controller
                 $last = CarbonImmutable::createFromFormat('!Y-m-d', $data['search_until'], 'Europe/Moscow');
                 $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
                 $endClock = $data['search_to_time'] === '23:59' ? '24:00' : $data['search_to_time'];
-                if ($first->lessThan($today) || $last->greaterThan($today->addDays(8))
+                if ($first->lessThan($today) || $last->greaterThan($days->maximumDisplayDate($venue, $court))
+                    || $first->diffInDays($last) > 8
                     || ($first->equalTo($last) && $data['search_from_time'] >= $endClock)
                     || isset($data['preview_start'])) {
                     throw new InvalidArgumentException('Выбери корректный диапазон в пределах доступных девяти дней.');
