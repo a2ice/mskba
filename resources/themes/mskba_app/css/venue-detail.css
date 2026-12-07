@@ -959,3 +959,10 @@ dialog.app-venue-court-scene-dialog{position:fixed;inset:0;width:100vw;height:10
 .app-venue-court-scene-dialog .app-venue-court-scene__stage{width:100%;height:100%}
 .app-venue-court-scene-dialog .app-venue-court-scene__expand{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;font-size:30px}
 body:has(.app-venue-court-scene-dialog[open]){overflow:hidden}
+
+/* Schedule Studio presentation; legacy action controls stay inert and hidden. */
+.app-venue-day-dialog__grid.has-schedule-studio{grid-template-columns:minmax(0,1fr);padding-inline:16px}
+.app-venue-day-dialog__grid.has-schedule-studio > [hidden]{display:none!important}
+.schedule-studio-day-host{min-width:0;width:100%}
+
+.app-venue-schedule-overview{display:grid;gap:10px;min-width:0;margin-block:8px}.app-venue-schedule-overview>[data-schedule-overview-toggle]{justify-self:start}.app-venue-schedule-overview>[hidden],.app-venue-schedule[data-venue-refresh-days][hidden]{display:none!important}

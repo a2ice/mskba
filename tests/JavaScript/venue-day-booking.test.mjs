@@ -1171,3 +1171,25 @@ test('map wheel zoom defaults to native, with explicit homepage exception',()=>{
     assert.match(home,/canvas\.dataset\.mapWheelMode = 'cooperative'/);
     assert.match(builder,/map\.behaviors\.disable\('scrollZoom'\)/);
 });
+
+test('Schedule Studio overview forwards an exact slot to the existing fresh quote flow', async () => {
+    const page = mountDayBooking();
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'select'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(page.summary.textContent,/21:00.*21:30/);
+    assert.equal(page.bookingButton.disabled,true);
+    page.clickSlot(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
+    assert.equal(page.bookingButton.disabled,false);
+    assert(page.requests.some(url=>url.searchParams.get('preview_duration_minutes')==='60'));
+});
+
+test('Schedule Studio overview never resumes a stale or changed free slot', async () => {
+    const page = mountDayBooking({stale:true});
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'select'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(page.status.textContent,/Данные интервала изменились/);
+    assert.equal(page.bookingButton.disabled,true);
+    assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
+});

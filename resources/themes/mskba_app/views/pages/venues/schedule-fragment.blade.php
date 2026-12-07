@@ -35,6 +35,16 @@
                         @if(!($scheduleGroup['bookingEnabled'] ?? false))
                             @include('venues.partials.informational-hours', ['scheduleGroup' => $scheduleGroup])
                         @elseif(count($scheduleGroup['days']))
+                            @if($venue->isCourtPage && !$refreshing)
+                                <div class="app-venue-schedule-overview" data-schedule-studio-overview
+                                    data-court-id="{{ $scheduleGroup['id'] }}"
+                                    data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
+                                    data-from="{{ $scheduleGroup['days'][array_key_first($scheduleGroup['days'])]['date'] }}"
+                                    data-to="{{ $scheduleGroup['days'][array_key_last($scheduleGroup['days'])]['date'] }}">
+                                    <button type="button" class="button secondary" data-schedule-overview-toggle aria-expanded="false">Расписание и цены</button>
+                                    <div data-schedule-overview-host hidden></div>
+                                </div>
+                            @endif
                             <div class="app-venue-schedule" role="group" aria-label="Дни и часы работы зала {{ $scheduleGroup['name'] }}"
                                 data-venue-refresh-days aria-busy="{{ $refreshing ? 'true' : 'false' }}">
                                 @foreach($scheduleGroup['days'] as $day)

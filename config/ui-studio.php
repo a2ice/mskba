@@ -9,6 +9,22 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'schedule-studio' => [
+            'title' => 'Schedule Studio — публичная сетка',
+            'issue' => 1284,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/schedule-studio.blade.php',
+                'resources/themes/mskba_app/js/schedule-studio/ScheduleStudio.vue',
+                'resources/themes/mskba_app/js/schedule-studio/calendar.js',
+                'resources/themes/mskba_app/js/schedule-studio/public-projection.js',
+                'resources/themes/mskba_app/js/schedule-studio/studio-fixture.js',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Публичная сетка', 'compact' => 'Компактный вид', 'error' => 'Частичная загрузка'],
+        ],
         'unified-header' => [
             'title' => 'Шапка — единое меню',
             'issue' => 1239,

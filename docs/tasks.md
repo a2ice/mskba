@@ -279,3 +279,5 @@ planned / deferred / needs-verification`. Ничего не закрываем �
 - [ ] 1242 - Mobile REST API: приватность, пароль и аватары ([описание](tasks/1242/description.md); DEV First)
 
 - [ ] 1239 - Упрощение контекстной шапки и положение кнопки помощи ([описание](tasks/1239/description.md), dev-only)
+
+- [ ] 1284 - Schedule Studio: универсальное расписание, аренда и мероприятия ([описание](tasks/1284/description.md); DEV First)

@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    scheduleDates, weekColumns, scheduleRows, selectionDates, selectionSlots,
+} from '../../resources/themes/mskba_app/js/schedule-studio/calendar.js';
+
+test('fixed inclusive range crosses month/year without browser timezone effects', () => {
+    assert.deepEqual(scheduleDates({from:'2026-12-30',to:'2027-01-02'}), [
+        '2026-12-30','2026-12-31','2027-01-01','2027-01-02',
+    ]);
+    assert.throws(() => scheduleDates({from:'2026-02-30',to:'2026-03-01'}), RangeError);
+    assert.throws(() => scheduleDates({from:'2026-12-01',to:'2026-12-05'}, 4), RangeError);
+    assert.throws(() => scheduleDates({from:'2026-12-02',to:'2026-12-01'}), RangeError);
+});
+
+test('weeks start Monday and preserve the exact visible date columns', () => {
+    const dates = scheduleDates({from:'2026-12-05',to:'2026-12-09'});
+    const groups = weekColumns(dates);
+    assert.deepEqual(groups.map(g => g.start), ['2026-11-30','2026-12-07']);
+    assert.deepEqual(groups.flatMap(g => g.dates), dates);
+});
+
+test('time range contains only complete cells and allows 24:00', () => {
+    assert.deepEqual(scheduleRows(30,{from:'09:15',to:'10:45'}), [{start:570,end:600},{start:600,end:630}]);
+    assert.deepEqual(scheduleRows(60,{from:'23:00',to:'24:00'}), [{start:1380,end:1440}]);
+    assert.equal(scheduleRows(15).length,96);
+    assert.deepEqual(scheduleRows(30,{from:'10:05',to:'10:20'}),[]);
+    assert.throws(() => scheduleRows(30,{from:'24:01',to:'24:00'}), RangeError);
+});
+
+const dates = scheduleDates({from:'2026-12-01',to:'2026-12-31'});
+const rows = scheduleRows(30,{from:'09:00',to:'22:00'});
+const selection = {day:'2026-12-07',fromDay:'2026-12-07',toDay:'2026-12-07',start:1080,end:1260};
+
+test('weekday recurrence never leaves displayed range', () => {
+    assert.deepEqual(selectionDates(dates,selection,'weekday','period'), [
+        '2026-12-07','2026-12-14','2026-12-21','2026-12-28',
+    ]);
+    assert.equal(selectionSlots(dates,rows,selection,'workday','period').length,23*6);
+    assert.equal(selectionSlots(dates,rows,selection,'week','week').length,7*6);
+});
+
+test('full column respects configured visible hours, including repeated columns', () => {
+    assert.equal(selectionSlots(dates,rows,selection,'column','week').length,26);
+    assert.equal(selectionSlots(dates,rows,selection,'column','period').length,4*26);
+    assert.equal(selectionSlots(dates,rows,selection,'column','period')[0].start,540);
+});
+
+test('cross-day selection clipped to the rendered interval', () => {
+    const visible = scheduleDates({from:'2026-12-07',to:'2026-12-08'});
+    const result = selectionSlots(visible,rows,{...selection,fromDay:'2026-12-06',toDay:'2026-12-10',start:480,end:1380});
+    assert.equal(result.length,2*26);
+    assert.equal(result.at(-1).end,1320);
+    assert.deepEqual(selectionSlots(visible,rows,{...selection,day:'2026-12-10'}),[]);
+});
+
+test('weekend/weekday scope follows active column', () => {
+    assert.deepEqual(selectionDates(dates,selection,'weekend','period'),[]);
+    const saturday = {...selection,day:'2026-12-12'};
+    assert.equal(selectionDates(dates,saturday,'weekend','period').length,8);
+    assert.deepEqual(selectionDates(dates,saturday,'workday','period'),[]);
+});

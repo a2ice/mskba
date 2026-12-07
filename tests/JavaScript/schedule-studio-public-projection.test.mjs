@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {projectPublicDay, cellCategory, cellAt, isJoinable, matchesVisibility, loadPublicDays} from '../../resources/themes/mskba_app/js/schedule-studio/public-projection.js';
+
+const date='2026-12-07', court=42;
+const payload=(slots,extra={})=>({date,venue_court_id:court,step_minutes:30,minimum_minutes:60,maximum_minutes:480,booking_enabled:true,slots,...extra});
+const raw=(start='18:00',end='18:30',status='available',extra={})=>({starts_at:start,ends_at:end,status,selectable:true,price_minor:350000,...extra});
+
+test('public event whitelist, no renter/private event leakage, server can_join',()=>{
+    const result=projectPublicDay(payload([
+        raw('18:00','18:30','booked',{booking_group:{key:'a',requester_login:'private',request_url:'/private',event:{public:false,title:'secret'}}}),
+        raw('18:30','19:00','booked',{booking_group:{key:'b',event:{public:true,title:'Игра',participation:{can_join:true,state:'open'},organizer_user_id:999,internal_comment:'secret'}}}),
+        raw('19:00','19:30','booked',{booking_group:{key:'c',event:{public:true,title:'Полная игра',participation:{can_join:false,state:'full'}}}}),
+    ]),date,court);
+    const privateSlot=result.slots.get(1080);
+    assert.equal(privateSlot.event,null);
+    assert.equal(privateSlot.selectable,false);
+    assert(!JSON.stringify(privateSlot).includes('secret'));
+    assert(!JSON.stringify(privateSlot).includes('private'));
+    const open=result.slots.get(1110);
+    assert(isJoinable(open));assert(matchesVisibility(open,'busy'));assert(matchesVisibility(open,'join'));
+    assert.equal(open.groupKey,date+':b');assert(!('organizer_user_id' in open.event));assert(!('internal_comment' in open.event));
+    assert(!isJoinable(result.slots.get(1140)));
+});
+
+test('requestable, unknown, stale and missing never count as free',()=>{
+    const result=projectPublicDay(payload([raw(),raw('18:30','19:00','requestable'),raw('19:00','19:30','unknown'),raw('19:30','20:00','unavailable')]),date,court);
+    assert.equal(cellCategory(result.slots.get(1080)),'free');
+    assert.equal(cellCategory(result.slots.get(1110)),'request');
+    assert(!matchesVisibility(result.slots.get(1110),'free'));
+    assert.equal(cellCategory(result.slots.get(1140)),'unknown');
+    assert.equal(cellCategory(result.slots.get(1170)),'closed');
+    assert.equal(cellCategory(cellAt(result,{start:1200,end:1230})),'unknown');
+    assert.equal(cellAt(result,{start:1080,end:1095}),null);
+    const stale=projectPublicDay(payload([raw()],{stale:true}),date,court);
+    assert.equal(cellCategory(stale.slots.get(1080)),'unknown');
+    assert.equal(stale.slots.get(1080).selectable,false);
+});
+
+test('projection validates exact court, date, slot geometry and midnight',()=>{
+    assert.throws(()=>projectPublicDay(payload([]),date,43));
+    assert.throws(()=>projectPublicDay(payload([]),'2026-12-08',court));
+    assert.throws(()=>projectPublicDay(payload([raw('18:15','18:45')]),date,court));
+    assert.throws(()=>projectPublicDay(payload([raw(),raw()]),date,court));
+    const result=projectPublicDay(payload([raw('23:30','00:00')]),date,court);
+    assert.equal(result.slots.get(1410).end,1440);
+});
+
+test('bounded two-worker public loading, partial failures stay errors',async()=>{
+    let active=0, peak=0;
+    const fetcher=async url=>{
+        active++;peak=Math.max(active,peak);
+        const d=url.searchParams.get('date');
+        assert.equal(url.searchParams.get('venue_court_id'),'42');
+        assert.equal(url.searchParams.get('price_preview_only'),'1');
+        await new Promise(resolve=>setTimeout(resolve,5));active--;
+        return d==='2026-12-08'?{ok:false,status:422}:{ok:true,json:async()=>payload([raw()],{date:d})};
+    };
+    const args={dayUrl:'/venues/1/schedule/day',courtId:court,dateRange:{from:date,to:'2026-12-10'},baseUrl:'https://dev.mskba.ru/venues/test',fetcher,pricePreviewOnly:true};
+    const result=await loadPublicDays(args);
+    assert.equal(result.days.size,3);assert.equal(result.errors.size,1);assert.equal(peak,2);
+    assert(!result.days.has('2026-12-08'));
+    await assert.rejects(loadPublicDays({...args,dateRange:{from:date,to:'2026-12-16'}}),RangeError);
+    await assert.rejects(loadPublicDays({...args,dayUrl:'https://other.example/day'}));
+});
+
+test('abort propagates rather than reporting cancelled requests as missing data',async()=>{
+    const controller=new AbortController();controller.abort(new Error('cancelled'));
+    await assert.rejects(loadPublicDays({dayUrl:'/day',courtId:court,dateRange:{from:date,to:date},baseUrl:'https://dev.mskba.ru',signal:controller.signal,fetcher:()=>{throw new Error('unexpected')}}),/cancelled/);
+});
