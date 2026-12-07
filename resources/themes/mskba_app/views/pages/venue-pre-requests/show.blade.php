@@ -23,6 +23,9 @@
             @if($pre->resolved_at)<p>Согласована: {{ $pre->resolved_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
             @if($pre->withdrawn_at)<p>Отозвана: {{ $pre->withdrawn_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
             <div class="app-rental-pricing__actions">
+                @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $pre, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
+                    <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
+                @endif
                 @if($active && $canOffer)
                     <form method="POST" action="{{ route('account.venue-pre-requests.offer', $pre) }}">@csrf
                         <button class="button primary" type="submit">Предложить бронирование</button>
