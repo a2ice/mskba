@@ -40,6 +40,9 @@
                 @endif
                 <div class="app-rental-inbox__entry-bottom">
                     <span class="app-rental-inbox__muted">Версия {{ $booking['version'] ?? 1 }}</span>
+                    @if(!empty($booking['schedule_url']))
+                        <a class="button secondary" href="{{ $booking['schedule_url'] }}">В расписании</a>
+                    @endif
                     <a class="button primary" href="{{ route('account.venue-bookings.show', $booking['booking_id']) }}">Открыть заявку</a>
                 </div>
             </article>
