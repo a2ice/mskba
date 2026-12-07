@@ -61,7 +61,7 @@ final readonly class ManagementScheduleProjection
             ->whereIn('status', [...VenueBookingStatusEnum::occupyingValues(), VenueBookingStatusEnum::REQUESTED->value])
             ->where('starts_at', '<', $end->setTimezone(config('app.timezone', 'UTC')))
             ->where('ends_at', '>', $first->setTimezone(config('app.timezone', 'UTC')))
-            ->orderBy('starts_at')->limit(2001)->get(['status', 'starts_at', 'ends_at']);
+            ->orderBy('starts_at')->orderBy('id')->limit(2001)->get(['id', 'status', 'starts_at', 'ends_at']);
         if ($bookings->count() > 2000) {
             throw ValidationException::withMessages(['to' => 'Слишком много заявок. Сократите период.']);
         }
@@ -114,6 +114,13 @@ final readonly class ManagementScheduleProjection
                 $overlaps = $dayBookings->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start));
                 $occupied = $overlaps->contains(fn ($row) => $row->status->occupiesVenue());
                 $requested = $overlaps->contains(fn ($row) => $row->status === VenueBookingStatusEnum::REQUESTED);
+                // Group only a single real booking covering the whole cell. Mixed
+                // scopes, partial overlaps and anonymous occupancy facts are not a booking group.
+                $groupBooking = $court !== null && $overlaps->count() === 1 && $occupied
+                    && $overlaps->first()->starts_at->lte($start) && $overlaps->first()->ends_at->gte($finish)
+                    ? $overlaps->first() : null;
+                $groupKey = $groupBooking === null ? null : substr(hash_hmac('sha256',
+                    'management|'.$venue->id.'|'.$court->id.'|'.$dateKey.'|'.$groupBooking->id, (string) config('app.key')), 0, 24);
                 $operational = $court === null ? $venue->operational_status === VenueOperationalStatusEnum::ACTIVE : $effective['is_open'];
                 $hoursOpen = $openings === null ? null : $openings->contains(fn ($row) =>
                     substr((string) $row->starts_at, 0, 5) <= $startClock
@@ -164,6 +171,7 @@ final readonly class ManagementScheduleProjection
                 }
                 $slots[] = [
                     'start' => $minute, 'end' => $minute + $step, 'status' => $status,
+                    'booking_group_key' => $groupKey,
                     'hours_open' => $hoursOpen,
                     'hours_level' => $court === null ? 'venue' : ($ownRules !== [] ? ($parentAllowsOpen ? 'court' : 'mixed') : (! $ownSchedule ? 'venue' : ($parentException || $parentRules !== [] ? 'mixed' : 'court'))),
                     'hours_source' => $manualSource ? 'manual' : ($snapshot !== null || $openings === null ? 'unknown' : 'configured'),
