@@ -57,6 +57,43 @@ final class LinkExistingEventBooking
             ->whereIn('id', $ordinary)->orWhereIn('id', $external->select('id')));
     }
 
+    /** Unlink only a future external agreement; the rental remains confirmed. */
+    public function detachExternal(User $user, \App\Modules\Identity\Domain\Models\Actor $actor, int $eventId, int $bookingId, int $version): Event
+    {
+        $user = $user->canonical();
+        abort_unless($user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed() && ! $user->isAnonymized()
+            && $actor->user?->canonical()->id === $user->id, 403);
+        $reference = VenueBooking::query()->where('flow', VenueExternalRentalRecords::FLOW)->findOrFail($bookingId);
+
+        return DB::transaction(function () use ($user, $actor, $eventId, $bookingId, $version, $reference): Event {
+            Venue::query()->whereKey($reference->venue_id)->lockForUpdate()->firstOrFail();
+            $event = Event::query()->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $user->identityIds()))
+                ->lockForUpdate()->findOrFail($eventId);
+            $booking = VenueBooking::query()->where('flow', VenueExternalRentalRecords::FLOW)->lockForUpdate()->findOrFail($bookingId);
+            $record = VenueExternalRentalRecord::query()->where('venue_booking_id', $booking->id)->lockForUpdate()->firstOrFail();
+            abort_unless($record->renter_kind === 'user' && in_array((int) $record->renter_user_id, $user->identityIds(), true), 404);
+            abort_unless($booking->venue_id === $reference->venue_id && $booking->optimistic_version === $version
+                && (int) $event->booking_id === $bookingId && (int) $booking->event_id === $eventId
+                && (bool) data_get($event->booking_snapshot, 'external_record')
+                && (bool) data_get($event->booking_snapshot, 'independent_link'), 409, 'Связь изменилась. Обновите страницу.');
+            abort_unless($booking->status === VenueBookingStatusEnum::CONFIRMED && $booking->starts_at->isFuture()
+                && in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::PUBLISHED, EventStatusEnum::CANCELLED], true)
+                && ! $event->trainingSession()->exists(), 409, 'Эту связь уже нельзя изменить.');
+
+            // Same independent-event release path as ordinary rental cancellation,
+            // without transitioning the rental or creating any new interest.
+            app(EventVenueInterestService::class)->releaseLinkedBooking($booking);
+            $booking->forceFill(['optimistic_version' => $version + 1])->save();
+            \App\Modules\Audit\Domain\Models\AuditLog::query()->create([
+                'actor_id' => $actor->id, 'auditable_type' => VenueBooking::class, 'auditable_id' => $booking->id,
+                'event' => 'external_rental_event_detached', 'old_values' => ['event_id' => $eventId, 'version' => $version],
+                'new_values' => ['event_id' => null, 'version' => $version + 1], 'metadata' => ['venue_id' => $booking->venue_id],
+            ]);
+
+            return $event->fresh();
+        }, 3);
+    }
+
     public function matches(Event $event, VenueBooking $booking): bool
     {
         return (int) $event->venue_id === (int) $booking->venue_id
