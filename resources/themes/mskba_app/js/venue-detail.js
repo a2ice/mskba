@@ -736,22 +736,18 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                             + ' · думают: ' + String(eventInfo.tentative_count ?? 0)
                         : '';
                     info('[data-venue-day-event-organizer-row]').hidden = !isPublic;
-                    const organizer = info('[data-venue-day-event-organizer]');
-                    organizer.textContent = isPublic ? (eventInfo.organizer_name || 'Организатор') : '';
-                    const message = info('[data-venue-day-event-message]');
-                    const canMessage = isPublic && !!eventInfo.organizer_user_id
-                        && !!document.querySelector('[data-direct-message-dialog]');
-                    message.hidden = !canMessage;
                     const organizerFallback = info('[data-venue-day-event-organizer-fallback]');
-                    organizerFallback.hidden = canMessage || !isPublic;
-                    organizerFallback.textContent =
-                        isPublic ? (eventInfo.organizer_name || 'Организатор') : '';
-                    if (canMessage) {
-                        message.dataset.recipientId = String(eventInfo.organizer_user_id);
-                        message.dataset.recipientName = eventInfo.organizer_name || 'Организатор';
-                    } else {
-                        delete message.dataset.recipientId;
-                        delete message.dataset.recipientName;
+                    organizerFallback.hidden = !isPublic;
+                    organizerFallback.textContent = isPublic ? (eventInfo.organizer_name || 'Организатор') : '';
+                    const discussion = info('[data-venue-day-event-discussion]');
+                    const discussionUrl = isPublic && eventInfo.participation?.state !== 'ended'
+                        ? sameOriginUrl(eventInfo.discussion?.url,window.location.href) : null;
+                    if(discussion){
+                        discussion.hidden=!discussionUrl;
+                        discussion.textContent=eventInfo?.discussion?.can_post?'Задать вопрос':'Обсуждение';
+                        if(discussionUrl)discussion.href=discussionUrl.href;
+                        else discussion.removeAttribute('href');
+                        discussion.onclick=discussionUrl?event=>openEventContext(event,eventInfo.url,'discussion'):null;
                     }
                     const link = info('[data-venue-day-event-link]');
                     link.hidden = !isPublic || !eventInfo.url;
@@ -783,6 +779,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                     const joinForm = info('[data-venue-day-event-join-form]');
                     const tentativeForm = info('[data-venue-day-event-tentative-form]');
                     const guestLink = info('[data-venue-day-event-guest-join]');
+                    const guestTentative = info('[data-venue-day-event-guest-tentative]');
                     if (joinForm) {
                         joinForm.hidden = !participation?.can_join || !participation?.join_url;
                         if (!joinForm.hidden) joinForm.action = participation.join_url;
@@ -790,17 +787,20 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                         const method = info('[data-venue-day-event-join-method]');
                         method.value = participation?.join_method === 'POST' ? 'POST' : 'PATCH';
                         info('[data-venue-day-event-join-label]').textContent =
-                            joinState === 'reconfirm' ? 'Подтвердить участие' : 'Присоединиться';
+                            joinState === 'reconfirm' ? 'Подтвердить участие' : 'Пойду';
                     }
                     if (tentativeForm) {
                         tentativeForm.hidden = !participation?.can_tentative || !participation?.join_url;
                         if (!tentativeForm.hidden) tentativeForm.action = participation.join_url;
                         else tentativeForm.removeAttribute('action');
                     }
-                    if (guestLink) {
-                        guestLink.hidden = !participation?.can_join || !eventInfo.url;
-                        if (!guestLink.hidden) guestLink.href = eventInfo.url;
-                        else guestLink.removeAttribute('href');
+                    for(const [action,allowed,intent] of [[guestLink,participation?.can_join,'confirmed'],[guestTentative,participation?.can_tentative,'tentative']]){
+                        if(!action)continue;
+                        const url=isPublic&&joinState!=='ended'&&allowed?sameOriginUrl(eventInfo.url,window.location.href):null;
+                        action.hidden=!url;
+                        if(url)action.href=eventInfo.url;
+                        else action.removeAttribute('href');
+                        action.onclick=url?event=>openEventContext(event,eventInfo.url,intent):null;
                     }
                     eventInfoDialog.showModal();
                     // Focus the real close control rather than the informational
@@ -888,9 +888,19 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     eventInfoDialog?.addEventListener('click', event => {
         if (event.target === eventInfoDialog) eventInfoDialog.close();
     });
-    eventInfoDialog?.querySelector('[data-venue-day-event-message]')?.addEventListener('click', () => {
-        if (eventInfoDialog.open) eventInfoDialog.close();
-    });
+    // Open the existing event discussion/RSVP flow, not a second chat.
+    // If the event has no locally rendered pane, keep the real page link.
+    function openEventContext(event,eventUrl,intent){
+        if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+        const popup=document.querySelector('[data-venue-play-dialog]');
+        const url=sameOriginUrl(eventUrl,window.location.href);
+        if(!popup||!url)return;
+        const request=new CustomEvent('mskba:venue-play-context',{cancelable:true,detail:{eventUrl:url.href,intent}});
+        if(!popup.dispatchEvent(request)){
+            event.preventDefault();
+            if(eventInfoDialog?.open)eventInfoDialog.close();
+        }
+    }
 
     const close = () => {
         if (inquiryDrawer?.isOpen()) {inquiryDrawer.close();return;}
