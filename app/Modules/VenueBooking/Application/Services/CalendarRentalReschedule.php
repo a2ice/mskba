@@ -45,6 +45,7 @@ final readonly class CalendarRentalReschedule
             || data_get($booking->quote_snapshot, 'policy.requires_booking_approval') !== false
             || data_get($booking->quote_snapshot, 'policy.external_hold_required') !== false
             || $booking->pre_request_id !== null || $booking->event_venue_interest_id !== null
+            || $event->booking_deferred
             || $booking->quote_id === null || $booking->policy_version_id === null
             || $booking->venue_court_id === null || ! $this->events->allows($event, $actor, EventResponsibilityPermissionEnum::UPDATE_EVENT)) {
             return false;
@@ -57,6 +58,8 @@ final readonly class CalendarRentalReschedule
             || $booking->externalHold()->exists() || $booking->invoices()->exists()
             || $booking->paymentAttempt()->exists() || $booking->attendanceRounds()->exists()
             || $booking->contributionCommitments()->exists() || $event->trainingSession()->exists()
+            || \App\Modules\Coordination\Domain\Models\VenueRentalCoordination::query()
+                ->where('venue_booking_id', $booking->id)->exists()
             || VenueCourtExternalScheduleImport::query()->where('venue_court_id', $court->id)->exists()) {
             return false;
         }
