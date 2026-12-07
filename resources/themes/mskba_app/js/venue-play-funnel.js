@@ -126,7 +126,7 @@ function mountVenuePopup(dialog,authNotice){
     const getPane=id=>dialog.querySelector('[data-venue-play-pane="'+Number(id)+'"]');
     const saveResume=()=>{try{sessionStorage.setItem(resumeKey,JSON.stringify({id:selectedId,status:pendingResponse,at:Date.now()}));}catch{}};
     const clearResume=()=>{try{sessionStorage.removeItem(resumeKey);}catch{}};
-    const guestResponse=status=>{pendingResponse=status;saveResume();dialog.close();authNotice.showModal();};
+    const guestResponse=status=>{pendingResponse=status;dialog.close();authNotice.showModal();};
     const controller=mountEventDiscussion(dialog,{
         deleteDialog,
         authenticated:dialog.dataset.authenticated==='1',
