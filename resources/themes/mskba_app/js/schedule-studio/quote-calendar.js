@@ -6,7 +6,7 @@ import {toggleQuoteSlot,quoteSelection} from './quote-selection.js';
 
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 
-export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
+export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUnavailable}){
     const host=root.querySelector('[data-quote-calendar-host]');
     const date=root.querySelector('[data-quote-calendar-date]');
     const apply=root.querySelector('[data-quote-calendar-apply]');
@@ -16,7 +16,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
     let dates;
     try{dates=scheduleDates({from:root.dataset.from,to:root.dataset.to},9);}catch{return null;}
     const state=shallowReactive({dateRange:{from:dates[0],to:dates[0]},days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'},selected:[]});
-    let app=null,controller=null,expanded=false,loadedCourt='';
+    let app=null,controller=null,expanded=false,failed=false,loadedCourt='';
     const currentDay=()=>state.days.get(state.dateRange.from);
     function redraw(){
         const selection=quoteSelection(currentDay(),state.selected);
@@ -35,7 +35,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
     function close(){
         expanded=false;controller?.abort();controller=null;loadedCourt='';state.selected=[];state.days=new Map();state.errors=new Map();state.loading=false;
         if(app){app.unmount();app=null;}
-        root.hidden=true;apply.disabled=true;
+        root.hidden=true;date.disabled=true;apply.disabled=true;
     }
     async function load(){
         if(!expanded)return;
@@ -65,9 +65,9 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
         }
     }
     function open(){
-        if(scope.value!=='whole'||!court.value)return false;
+        if(failed||scope.value!=='whole'||!court.value)return false;
         if(expanded){close();return true;}
-        expanded=true;root.hidden=false;
+        expanded=true;root.hidden=false;date.disabled=false;
         const wanted=start.value.slice(0,10);
         date.value=dates.includes(wanted)?wanted:dates[0];
         state.dateRange={from:date.value,to:date.value};state.loading=true;
@@ -77,9 +77,9 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply}){
                 loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:false,openInquiry:true,
                 selectedStarts:state.selected.map(s=>state.dateRange.from+'|'+s),onSelectSlot:choose,onRetry:load,
             });}});
-            app.config.errorHandler=()=>queueMicrotask(close);
+            app.config.errorHandler=()=>queueMicrotask(()=>{failed=true;close();onUnavailable?.();});
             app.mount(host);void load();return true;
-        }catch{close();return false;}
+        }catch{failed=true;close();return false;}
     }
     date.addEventListener('change',()=>{if(dates.includes(date.value))void load();else close();});
     retry.addEventListener('click',()=>void load());
