@@ -139,7 +139,9 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
             }
             if (controller.signal.aborted || !dialog.open) return;
             const days = results.flatMap(court => court.days);
-            const first = results.find(court => court.days.some(day => eligibleRuns(day,criteria).length)) || results[0];
+            const first = results.find(court => court.days.some(day => eligibleRuns(day,criteria).length))
+                || (!onApplyPrice&&!readOnly ? results.find(court=>court.days.some(day=>eligibleInquiryRuns(day,criteria).length)) : null)
+                || results[0];
             transfer = true;
             dialog.close();
             result.dispatchEvent(new CustomEvent('mskba:rental-search', {detail:{
