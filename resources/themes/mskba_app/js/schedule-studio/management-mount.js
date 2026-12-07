@@ -6,7 +6,7 @@ for(const root of document.querySelectorAll('[data-management-schedule-studio]')
         if(!Array.isArray(targets)||!targets.length)continue;
         createApp({render:()=>h(ManagementStudio,{
             endpoint:root.dataset.endpoint,tariffEndpoint:root.dataset.tariffEndpoint,hoursEndpoint:root.dataset.hoursEndpoint,occupancyEndpoint:root.dataset.occupancyEndpoint,requestsEndpoint:root.dataset.requestsEndpoint,integrationEndpoint:root.dataset.integrationEndpoint,integrationApplyEndpoint:root.dataset.integrationApplyEndpoint,csrf:root.dataset.csrf,venueId:root.dataset.venueId,venueName:root.dataset.venueName,
-            targets,today:root.dataset.today,
+            targets,today:root.dataset.today,initialField:root.dataset.initialField,autoLoad:root.dataset.autoLoad==='1',
         })}).mount(root);
     }catch(error){console.warn('Schedule Studio unavailable',error);}
 }
