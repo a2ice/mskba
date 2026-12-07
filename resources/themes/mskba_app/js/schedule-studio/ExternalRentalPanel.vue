@@ -62,7 +62,7 @@ function edit(row){
 }
 function cancel(row){
     if(locked.value||!data.value?.can_cancel)return;
-    draft.value={mode:'cancel',recordKey:row.record_key,version:row.version,original:row,reason:'',confirmed:false};
+    draft.value={mode:'cancel',recordKey:row.record_key,version:row.version,original:row,reason:'',confirmed:false,detachConfirmed:false};
     error.value='';notice.value='';clearSearch();
 }
 function back(){if(locked.value)return;draft.value=null;error.value='';clearSearch();}
@@ -93,7 +93,9 @@ function prepare(){
     const body={operation:d.mode,court_id:Number(props.context.courtId),record_key:d.recordKey};
     if(d.mode==='cancel'){
         if(!d.confirmed||!d.reason.trim())throw new Error('Подтвердите фактическую отмену и укажите причину.');
-        return {...body,record_version:d.version,reason:d.reason.trim(),cancel_confirmed:true};
+        if(d.original.event_linked&&!d.detachConfirmed)throw new Error('Подтвердите снятие связи с мероприятием.');
+        return {...body,record_version:d.version,reason:d.reason.trim(),cancel_confirmed:true,
+            ...(d.original.event_linked?{detach_event:true,detach_event_confirmed:true}:{})};
     }
     if(d.mode==='record'){
         if(!props.allowCreate||!d.confirmed||!data.value.scopes.includes(d.scope))throw new Error('Подтвердите существующую внешнюю аренду.');
@@ -171,6 +173,7 @@ onBeforeUnmount(()=>{disposed=true;listController?.abort();searchController?.abo
                     <span v-if="row.financial?.agreed_amount_minor!=null">{{ major(row.financial.agreed_amount_minor,row.financial.currency) }} {{ row.financial.currency }}</span>
                     <p v-if="row.internal_note" class="external-rental-panel__note">{{ row.internal_note }}</p>
                     <button v-if="data.can_edit" type="button" class="button secondary" :disabled="locked||loading" @click="edit(row)">Редактировать</button>
+                    <p v-if="row.event_linked" class="muted">Связано с мероприятием</p>
                     <button v-if="data.can_cancel" type="button" class="button secondary" :disabled="locked||loading" @click="cancel(row)">Зафиксировать отмену</button>
                 </article>
                 <p v-if="!data.records.length" class="muted">Нет внешних аренд в этом интервале.</p>
@@ -187,6 +190,7 @@ onBeforeUnmount(()=>{disposed=true;listController?.abort();searchController?.abo
                     <p>Операция фиксирует уже состоявшуюся отмену вне MSKBA. Она не возвращает деньги и не подтверждает свободное время.</p>
                     <label>Причина<textarea v-model="draft.reason" maxlength="2000" rows="3" required/></label>
                     <label class="external-rental-panel__check"><input v-model="draft.confirmed" type="checkbox" required> Аренда фактически отменена</label>
+                    <label v-if="draft.original.event_linked" class="external-rental-panel__check"><input v-model="draft.detachConfirmed" type="checkbox" required> Снять связь. Мероприятие не отменяется, организатор получит уведомление.</label>
                 </template>
                 <template v-else>
                     <label v-if="draft.mode==='record'">Область аренды<select v-model="draft.scope"><option v-for="scope in data.scopes" :key="scope" :value="scope">{{ scopes[scope] }}</option></select></label>
