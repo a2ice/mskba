@@ -21,6 +21,7 @@
         data-endpoint="{{ route('account.venues.schedule-studio.read', $venue->id) }}"
         data-tariff-endpoint="{{ route('account.venues.schedule-studio.tariffs', $venue->id) }}"
         data-hours-endpoint="{{ route('account.venues.schedule-studio.hours', $venue->id) }}"
+        data-requests-endpoint="{{ route('account.venues.schedule-studio.requests', $venue->id) }}"
         data-csrf="{{ csrf_token() }}" data-venue-id="{{ $venue->id }}" data-venue-name="{{ $venue->name }}"
         data-targets="{{ json_encode($studioTargets, JSON_THROW_ON_ERROR) }}"
         data-today="{{ now($venue->schedule?->timezone ?: config('app.timezone'))->toDateString() }}"></div>

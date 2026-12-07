@@ -1,10 +1,11 @@
 <script setup>
 import {computed,ref,shallowRef,onBeforeUnmount,nextTick} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
+import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,requestsEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
 const courtId=ref(props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
@@ -13,6 +14,14 @@ const active=ref(null),timeRange={from:'00:00',to:'24:00'};
 const panel=ref(null),gridShell=ref(null);
 const draftAction=ref('price'),draftPrice=ref(''),draftAvailability=ref('closed'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
+const drawerTab=ref('parameters'),requestsLocked=ref(false);
+const blocked=computed(()=>applying.value||requestsLocked.value);
+const requestInterval=computed(()=>active.value?{
+    venueId:props.venueId,courtId:courtId.value||null,date:active.value.date,
+    start:selection.value&&selection.value.fromDay===selection.value.toDay?selection.value.start:active.value.start,
+    end:selection.value&&selection.value.fromDay===selection.value.toDay?selection.value.end:active.value.end,
+}:null);
+const requestKey=computed(()=>JSON.stringify(requestInterval.value));
 let drawerScroll=null;
 const target=computed(()=>props.targets.find(item=>String(item.id)===String(courtId.value)));
 const plan=computed(()=>planManagementSelection(model.value,timeRange,selection.value,scope.value,effect.value,draftAction.value,draftAvailability.value));
@@ -27,7 +36,7 @@ const scopeOptions=[['slot','Выбранные ячейки'],['column','Вес
 const activeTariff=computed(()=>active.value?.tariffs?.[priceScope.value]??null);
 const formatMinor=minor=>model.value?.currency&&minor!=null?new Intl.NumberFormat('ru-RU',{style:'currency',currency:model.value.currency,maximumFractionDigits:model.value.exponent}).format(minor/10**model.value.exponent):'—';
 let controller=null;
-function resetSelection(){confirming.value=false;drawerScroll=null;selection.value=null;anchor.value=null;active.value=null;scope.value='slot';effect.value='week';}
+function resetSelection(){drawerTab.value='parameters';requestsLocked.value=false;confirming.value=false;drawerScroll=null;selection.value=null;anchor.value=null;active.value=null;scope.value='slot';effect.value='week';}
 function defaultRange(){
     const day=new Date(props.today+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+6);
     to.value=day.toISOString().slice(0,10);
@@ -60,13 +69,14 @@ async function load({keepNotice=false,keepSelection=false}={}){
     finally{if(!request.signal.aborted)loading.value=false;}
 }
 async function selectSlot(slot,{extend=false}={}){
-    if(applying.value||loading.value)return;
+    if(blocked.value||loading.value)return;
     const sc=gridShell.value?.querySelector('.schedule-studio__scroll');
     if(!active.value&&sc)drawerScroll={left:sc.scrollLeft,top:sc.scrollTop};
     confirming.value=false;
     const first=extend&&anchor.value?anchor.value:slot;
     if(!extend||!anchor.value)anchor.value=slot;
     active.value=slot;scope.value='slot';effect.value='week';
+    if(props.requestsEndpoint&&slot.protection==='booking')drawerTab.value='requests';
     selection.value={day:slot.date,fromDay:[first.date,slot.date].sort()[0],toDay:[first.date,slot.date].sort()[1],
         start:Math.min(first.start,slot.start),end:Math.max(first.end,slot.end)};
     draftPrice.value='';
@@ -75,12 +85,12 @@ async function selectSlot(slot,{extend=false}={}){
     if(cell&&sc){const c=cell.getBoundingClientRect(),r=sc.getBoundingClientRect();if(c.right>r.right)sc.scrollLeft+=c.right-r.right;else if(c.left<r.left+60)sc.scrollLeft+=c.left-r.left-60;}
 }
 function setScope(value){scope.value=value;confirming.value=false;}
-async function closeSelection(){if(applying.value)return;const saved=drawerScroll;resetSelection();await nextTick();const sc=gridShell.value?.querySelector('.schedule-studio__scroll');if(sc&&saved){sc.scrollLeft=saved.left;sc.scrollTop=saved.top;}}
+async function closeSelection(){if(blocked.value)return;const saved=drawerScroll;resetSelection();await nextTick();const sc=gridShell.value?.querySelector('.schedule-studio__scroll');if(sc&&saved){sc.scrollLeft=saved.left;sc.scrollTop=saved.top;}}
 const canApply=computed(()=>plan.value.eligible.length>0 && plan.value.selected.length<=2000 &&
     (draftAction.value==='hours' ? model.value?.permissions.hours : model.value?.permissions.prices &&
         (priceOperation.value==='clear'||/^\d+(?:[.,]\d{1,3})?$/.test(draftPrice.value.trim()))));
 async function applyChanges(){
-    if(!canApply.value||applying.value||!confirming.value)return;
+    if(!canApply.value||blocked.value||!confirming.value)return;
     const current=model.value, slots=plan.value.selected.map(({date,start})=>({date,start}));
     applying.value=true;error.value='';notice.value='';
     try{
@@ -97,6 +107,7 @@ async function applyChanges(){
     }catch(e){error.value=e.message;confirming.value=false;}
     finally{applying.value=false;}
 }
+function refreshAfterBooking(){void load({keepNotice:true,keepSelection:true});}
 onBeforeUnmount(()=>controller?.abort());
 </script>
 
@@ -105,10 +116,10 @@ onBeforeUnmount(()=>controller?.abort());
         <h2>Schedule Studio · управление расписанием</h2>
         <p class="muted">Рабочая сетка. Период до 31 дня; тарифы за один шаг без комиссий и индивидуальных скидок.</p>
         <form class="management-studio__controls" @submit.prevent="load">
-            <label>Площадка / зал<select v-model="courtId" :disabled="applying" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
-            <label>Начало<input v-model="from" :disabled="applying" type="date" required @change="dateChanged"></label>
-            <label>Конец<input v-model="to" :disabled="applying" type="date" required @change="dateChanged"></label>
-            <button type="submit" class="button primary" :disabled="loading||applying">{{ loading?'Загрузка…':'Показать расписание' }}</button>
+            <label>Площадка / зал<select v-model="courtId" :disabled="blocked" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
+            <label>Начало<input v-model="from" :disabled="blocked" type="date" required @change="dateChanged"></label>
+            <label>Конец<input v-model="to" :disabled="blocked" type="date" required @change="dateChanged"></label>
+            <button type="submit" class="button primary" :disabled="loading||blocked">{{ loading?'Загрузка…':'Показать расписание' }}</button>
         </form>
         <p v-if="notice" role="status">{{ notice }}</p>
         <p v-if="error" class="management-studio__error" role="alert">{{ error }}</p>
@@ -117,15 +128,22 @@ onBeforeUnmount(()=>controller?.abort());
                 <span>Шаг: {{ model.step }} мин</span><span>{{ model.timezone }}</span>
                 <span v-if="model.minimum">Минимум {{ model.minimum }} мин</span>
                 <span v-if="model.maximum">Максимум {{ model.maximum }} мин</span>
-                <label v-if="model.permissions.prices&&model.permissions.hours">Параметр<select v-model="draftAction" :disabled="applying" @change="confirming=false"><option value="price">Стоимость</option><option value="hours">График работы</option></select></label>
-                <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="applying" @change="confirming=false"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
+                <label v-if="model.permissions.prices&&model.permissions.hours">Параметр<select v-model="draftAction" :disabled="blocked" @change="confirming=false"><option value="price">Стоимость</option><option value="hours">График работы</option></select></label>
+                <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="confirming=false"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
             </div>
             <p class="muted" v-if="!courtId">Уровень площадки: общие правила, а не доступность каждого зала. Заявки любого зала защищены.</p>
             <p class="muted" v-if="model.sharedHoursProtected">Общие часы площадки защищены: один или несколько залов используют внешний источник. Выберите конкретный зал.</p>
             <p class="muted" v-if="model.integration">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · данные устарели</span></p>
             <div class="management-studio__workspace" :class="{'has-selection':active}">
                 <aside v-if="active" ref="panel" class="management-studio__drawer">
-                    <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" @click="closeSelection">×</button></div>
+                    <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" :disabled="blocked" @click="closeSelection">×</button></div>
+                    <div v-if="requestsEndpoint" class="management-studio__tabs">
+                        <button type="button" class="button secondary" :aria-pressed="drawerTab==='parameters'" :disabled="blocked" @click="drawerTab='parameters'">Параметры</button>
+                        <button type="button" class="button secondary" :aria-pressed="drawerTab==='requests'" :disabled="blocked" @click="drawerTab='requests'">Заявки</button>
+                    </div>
+                    <ScheduleRequestsPanel v-if="drawerTab==='requests'&&requestInterval&&requestsEndpoint" :key="requestKey"
+                        :endpoint="requestsEndpoint" :context="requestInterval" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
+                    <template v-else>
                     <p>{{ active.date }} · {{ clock(active.start) }}–{{ clock(active.end) }}</p>
                     <dl>
                         <dt>График работы</dt><dd>{{ active.hoursOpen===null?'Не задан':active.hoursOpen?'Открыт':'Закрыт' }} · {{ levelLabel[active.hoursLevel]||'—' }}</dd>
@@ -139,10 +157,10 @@ onBeforeUnmount(()=>controller?.abort());
                         <template v-if="active.externalStatus"><dt>Данные интеграции</dt><dd>{{ externalLabel[active.externalStatus]||'Неизвестно' }}</dd></template>
                         <template v-if="active.protected"><dt>Защищённый интервал</dt><dd>{{ protectionLabel[active.protection]||'Изменение недоступно' }}</dd></template>
                     </dl>
-                    <fieldset :disabled="applying"><legend>Объём выделения</legend>
+                    <fieldset :disabled="blocked"><legend>Объём выделения</legend>
                         <label v-for="[key,label] in scopeOptions" :key="key"><input type="radio" name="studio-scope" :checked="scope===key" @change="setScope(key)"> {{ label }}</label>
                     </fieldset>
-                    <label class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="applying" @change="confirming=false"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
+                    <label class="management-studio__field">Применять в пределах<select v-model="effect" :disabled="blocked" @change="confirming=false"><option value="week">Текущая неделя</option><option value="period">Весь выбранный период</option></select></label>
                     <div class="management-studio__counts">
                         <span>Выделено <strong>{{ plan.selected.length }}</strong></span>
                         <span>Доступно для действия <strong>{{ plan.eligible.length }}</strong></span>
@@ -151,12 +169,12 @@ onBeforeUnmount(()=>controller?.abort());
                     <div v-if="model.permissions.prices||model.permissions.hours" class="management-studio__draft">
                         <strong>Подготовка изменений</strong>
                         <template v-if="draftAction==='price'">
-                            <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="applying" @change="confirming=false"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>
-                            <label v-if="priceOperation==='set'" class="management-studio__field">Новая цена за шаг<input v-model="draftPrice" :disabled="applying" @input="confirming=false" inputmode="decimal" placeholder="Например, 3500"></label>
+                            <label class="management-studio__field">Действие<select v-model="priceOperation" :disabled="blocked" @change="confirming=false"><option value="set">Установить цену на даты</option><option value="clear">Сбросить ручную цену на даты</option></select></label>
+                            <label v-if="priceOperation==='set'" class="management-studio__field">Новая цена за шаг<input v-model="draftPrice" :disabled="blocked" @input="confirming=false" inputmode="decimal" placeholder="Например, 3500"></label>
                             <p class="muted">Только выбранный тариф и даты. Недельные правила, другой тариф и импорт не изменяются.</p>
                         </template>
                         <template v-else>
-                            <label class="management-studio__field">График<select v-model="draftAvailability" :disabled="applying" @change="confirming=false"><option value="closed">Закрыть</option><option value="open">Открыть</option><option value="clear">Сбросить ручное исключение</option></select></label>
+                            <label class="management-studio__field">График<select v-model="draftAvailability" :disabled="blocked" @change="confirming=false"><option value="closed">Закрыть</option><option value="open">Открыть</option><option value="clear">Сбросить ручное исключение</option></select></label>
                             <p class="muted">Только выбранные даты и часы. Сброс возвращает исходный график; закрытие площадки нельзя обойти на уровне зала.</p>
                         </template>
                         <p v-if="plan.selected.length>2000" role="status">Не более 2000 ячеек за операцию.</p>
@@ -164,14 +182,15 @@ onBeforeUnmount(()=>controller?.abort());
                         <template v-else>
                             <p>Применить к {{ plan.eligible.length }} доступным ячейкам? {{ plan.protected.length }} будут пропущены.</p>
                             <button type="button" class="button primary" :disabled="!canApply||applying" @click="applyChanges">{{ applying?'Сохранение…':'Применить' }}</button>
-                            <button type="button" class="button secondary" :disabled="applying" @click="confirming=false">Отмена</button>
+                            <button type="button" class="button secondary" :disabled="blocked" @click="confirming=false">Отмена</button>
                         </template>
                     </div>
+                    </template>
                 </aside>
                 <div ref="gridShell" class="management-studio__grid">
                     <ScheduleStudio :date-range="{from: model.dates[0],to:model.dates.at(-1)}" :time-range="timeRange" :days="model.days" :step="model.step"
                         :venue-name="venueName" :court-name="target?.label||''" mode="edit" layout="full" :show-header="false"
-                        :loading="applying||loading" :show-prices="model.permissions.prices&&draftAction==='price'" :management-field="draftAction" :show-legend="false" :selected-starts="selectedStarts" :price-scope="priceScope"
+                        :loading="blocked||loading" :show-prices="model.permissions.prices&&draftAction==='price'" :management-field="draftAction" :show-legend="false" :selected-starts="selectedStarts" :price-scope="priceScope"
                         :currency="model.currency||'RUB'" :currency-exponent="model.exponent" @select-slot="selectSlot"/>
                     <p class="muted">Пунктир — наследуемые параметры; штриховка — защищённый интервал. Shift + нажатие — диапазон.</p>
                 </div>
@@ -181,4 +200,5 @@ onBeforeUnmount(()=>controller?.abort());
 </template>
 <style>
 .management-studio{min-width:0}.management-studio__controls,.management-studio__meta{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:12px}.management-studio__controls label,.management-studio__field{display:grid;gap:4px;font-size:12px}.management-studio__controls input,.management-studio__controls select,.management-studio__field input,.management-studio__field select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--field,var(--surface));color:var(--text);font:inherit}.management-studio__meta{font-size:12px;align-items:center;color:var(--muted)}.management-studio__meta label{display:flex;align-items:center;gap:5px}.management-studio__workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.management-studio__workspace.has-selection{grid-template-columns: minmax(210px,270px) minmax(0,1fr)}.management-studio__grid{min-width:0}.management-studio__drawer{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:min(65vh,680px);overflow:auto;font-size:12px}.management-studio__drawer-heading{display:flex;justify-content:space-between;align-items:center;gap:4px}.management-studio__drawer dl{display:grid;gap:4px}.management-studio__drawer dt{color:var(--muted);font-size:11px}.management-studio__drawer dd{margin:0 0 6px;overflow-wrap:anywhere}.management-studio__drawer fieldset{display:grid;gap:5px;margin-block:10px;padding:8px;border:1px solid var(--line);border-radius:8px}.management-studio__drawer fieldset label{display:flex;align-items:center;gap:6px}.management-studio__counts{display:grid;gap:5px;padding:10px 0}.management-studio__counts span{display:flex;justify-content:space-between}.management-studio__draft{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.management-studio__error{color:var(--danger,#b42318)}@media(max-width:900px){.management-studio__workspace.has-selection{grid-template-columns:minmax(0,1fr)}.management-studio__drawer{max-height:300px}}
+.management-studio__tabs{display:flex;gap:6px;margin-block:8px}.management-studio__tabs button{flex:1;min-width:0;white-space:normal}.management-studio__tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 </style>
