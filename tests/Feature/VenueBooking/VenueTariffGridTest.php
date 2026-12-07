@@ -620,6 +620,118 @@ final class VenueTariffGridTest extends TestCase
         $this->assertNull($read([...$params, 'court_id' => null])[20]['booking_group_key']);
     }
 
+    public function test_external_rental_records_occupancy_without_mskba_commerce_and_keeps_private_metadata(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $date = '2026-12-07';
+        $range = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $interval = ['venue' => $venue->id, 'court_id' => $court->id, 'date' => $date, 'start' => 600, 'end' => 660];
+        $url = route('account.venues.schedule-studio.external-rentals.store', $venue->id);
+        $list = route('account.venues.schedule-studio.external-rentals', $interval);
+        $this->actingAs($owner);
+        $read = fn () => $this->getJson(route('account.venues.schedule-studio.read', $range))->assertOk()->json();
+        $initial = $read();
+        $this->assertTrue($initial['external_records_allowed']);
+        $this->assertSame('unknown', $initial['days'][0]['slots'][20]['status']);
+        $command = [
+            ...$range, ...$interval, 'operation' => 'record', 'record_key' => (string) \Illuminate\Support\Str::uuid(),
+            'record_confirmed' => true, 'version' => $initial['version'], 'scope' => 'whole',
+            'renter_kind' => 'label', 'renter_label' => 'Private team 418', 'internal_note' => 'Private note 518',
+            'agreed_amount_minor' => 700000, 'currency' => 'RUB',
+        ];
+        unset($command['venue']);
+        $this->postJson($url, [...$command, 'record_confirmed' => false])->assertUnprocessable();
+        $this->postJson($url, $command)->assertOk()
+            ->assertJsonPath('channel', 'external')->assertJsonPath('source', 'manual')
+            ->assertJsonPath('status', 'confirmed')->assertJsonPath('version', 1)
+            ->assertJsonPath('financial.agreed_amount_minor', 700000);
+        $this->postJson($url, $command)->assertOk()->assertJsonPath('version', 1);
+        $this->postJson($url, [...$command, 'internal_note' => 'Different'])->assertConflict();
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_external_rental_records', 1);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('venue_booking_conversations', 0);
+        $booking = \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->sole();
+        $this->assertSame('external', $booking->flow);
+        $this->assertNull($booking->public_id);
+        $this->assertNull($booking->requester_user_id);
+        $this->assertNull($booking->quote_id);
+        $this->assertNull($booking->quote_snapshot);
+        $this->assertNull($booking->event_id);
+
+        $occupied = $read();
+        $slots = $occupied['days'][0]['slots'];
+        $this->assertSame('booked', $slots[20]['status']);
+        $this->assertNotNull($slots[20]['booking_group_key']);
+        $this->assertSame($slots[20]['booking_group_key'], $slots[21]['booking_group_key']);
+        $this->assertStringNotContainsString('Private team 418', json_encode($occupied));
+        $this->assertStringNotContainsString('Private note 518', json_encode($occupied));
+        $this->postJson($url, [...$command, 'record_key' => (string) \Illuminate\Support\Str::uuid(),
+            'version' => $occupied['version']])->assertConflict();
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $public = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->refresh(), $court->refresh(), $date, viewer: $owner, viewerActor: $actor);
+        $publicSlot = collect($public['slots'])->firstWhere('starts_at', '10:00');
+        $this->assertSame('booked', $publicSlot['status']);
+        $this->assertFalse($publicSlot['selectable']);
+        $this->assertNull($publicSlot['booking_group']['request_url']);
+        $this->assertNull($publicSlot['booking_group']['requester_login']);
+        $this->assertStringNotContainsString('Private team 418', json_encode($public));
+        $this->assertStringNotContainsString('Private note 518', json_encode($public));
+
+        $this->getJson($list)->assertOk()->assertJsonCount(1, 'records')
+            ->assertJsonPath('records.0.renter_label', 'Private team 418');
+        $this->getJson(route('account.venues.schedule-studio.requests', $interval))
+            ->assertOk()->assertJsonCount(0, 'bookings');
+
+        $grant = function (VenueMembershipAccessLevelEnum $role) use ($venue): User {
+            $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+            $contract = Contract::query()->create([
+                'family' => ContractFamilyEnum::MEMBERSHIP, 'name' => 'External rental test role',
+                'status' => ContractStatusEnum::ACTIVE, 'assigner' => UserParticipationRoleAssignerEnum::OTHER->value,
+                'starts_at' => now()->subDay(),
+            ]);
+            $contract->membership()->create([
+                'scope_type' => ContractMembershipScopeTypeEnum::VENUE, 'scope_id' => $venue->id,
+                'user_id' => $user->id, 'access_level' => $role->value,
+            ]);
+            $contract->permissions()->createMany(array_map(fn ($p) => ['permission' => $p->value], $role->defaultPermissions()));
+            return $user;
+        };
+        $manager = $grant(VenueMembershipAccessLevelEnum::MANAGER);
+        $update = ['operation' => 'update', 'court_id' => $court->id,
+            'record_key' => $command['record_key'], 'record_version' => 1, 'internal_note' => 'Updated note'];
+        $this->actingAs($manager)->getJson($list)->assertOk()->assertJsonPath('records.0.financial', null);
+        $this->postJson($url, [...$update, 'agreed_amount_minor' => 1, 'currency' => 'RUB'])->assertForbidden();
+        $this->postJson($url, $update)->assertOk()->assertJsonPath('version', 2)
+            ->assertJsonPath('renter_label', 'Private team 418')->assertJsonPath('financial', null);
+        $this->postJson($url, $update)->assertConflict();
+        $this->actingAs($grant(VenueMembershipAccessLevelEnum::ADMIN))->getJson($list)->assertForbidden();
+        $this->actingAs(User::factory()->create(['status' => UserStatusEnum::CONFIRMED]))->postJson($url, $command)->assertForbidden();
+        $this->actingAs($owner)->getJson($list)->assertOk()
+            ->assertJsonPath('records.0.financial.agreed_amount_minor', 700000);
+        $foreign = Venue::factory()->create()->primaryCourt()->firstOrFail();
+        $this->postJson($url, [...$update, 'court_id' => $foreign->id])->assertNotFound();
+
+        $this->postJson($url, [
+            'operation' => 'cancel', 'court_id' => $court->id, 'record_key' => $command['record_key'],
+            'record_version' => 2, 'reason' => 'Отменено вне платформы',
+        ])->assertOk()->assertJsonPath('status', 'cancelled')->assertJsonPath('version', 3);
+        $this->getJson($list)->assertOk()->assertJsonCount(0, 'records');
+        $this->assertSame('unknown', $read()['days'][0]['slots'][20]['status']);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_transitions', 2);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
     public function test_schedule_studio_hours_inherit_live_parent_and_clear_only_selected_minutes(): void
     {
         [$owner, $venue] = $this->ownedVenue();
