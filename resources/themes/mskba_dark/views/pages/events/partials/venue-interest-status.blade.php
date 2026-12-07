@@ -21,14 +21,14 @@
     @endif
     @if($sourceBooking?->status === VenueBookingStatusEnum::CONFIRMED)
         <div class="alert alert-success mb-3"><strong>Зал забронирован.</strong> Бронь подтверждена площадкой.
-            <a href="{{ route('account.venue-bookings.show', $sourceBooking) }}">Детали бронирования</a>
+            @if($sourceBooking->public_id)<a href="{{ route('account.venue-bookings.show', $sourceBooking) }}">Детали бронирования</a>@elseif($sourceBooking->flow === 'external') Внешняя аренда. @endif
         </div>
     @elseif($sourceBooking)
         <div class="alert alert-info mb-3">
             <strong>Бронирование ещё не подтверждено.</strong>
             Статус заявки: {{ $sourceBooking->status->label() }}.
             Аренда площадки пока не гарантирована.
-            @if($canRequestBooking)
+            @if($canRequestBooking && $sourceBooking->public_id)
                 <a href="{{ route('account.venue-bookings.show', $sourceBooking) }}">Перейти к заявке</a>
             @endif
         </div>
