@@ -27,7 +27,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
     const app = createApp({setup() { return () => h(ScheduleStudio,{
         dateRange:{from:day.date,to:day.date}, timeRange:{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)},
         days:new Map([[day.date,day]]), step:day.step, layout:'day',
-        showHeader:false, showDayHeaders:false, showLegend:false, openOccupied:true,
+        showHeader:false, showDayHeaders:false, showLegend:false, openOccupied:true, openInquiry:true,
         selectedStarts:state.selectedStarts,
         onSelectSlot:slot=>{const index=rawIndexes.get(clock(slot.start));if(index!==undefined)onSelect(index);},
         onOpenEvent:slot=>{const first=bookedIndexes.get(clock(slot.start));if(first!==undefined)onOccupied(first);},

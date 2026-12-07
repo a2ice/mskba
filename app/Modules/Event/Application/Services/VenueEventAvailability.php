@@ -7,6 +7,7 @@ use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Event\Domain\Models\VenueBooking;
 use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use App\Modules\Venue\Application\Services\EffectiveVenueHours;
+use App\Modules\Venue\Application\Services\ManualVenueHours;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
@@ -19,6 +20,7 @@ final class VenueEventAvailability
     public function __construct(
         private readonly EffectiveVenueHours $hours,
         private readonly AppliedImportedCourtAvailability $importedAvailability,
+        private readonly ManualVenueHours $manualHours,
     ) {}
 
     public function resolveEndsAt(
@@ -113,6 +115,20 @@ final class VenueEventAvailability
         ?VenueCourt $court = null,
         bool $allowEndAtMidnight = false,
     ): void {
+        $this->validateInterval($venue, $startsAt, $endsAt, $excludedBookingId, $checkBookings, $scope, $court, $allowEndAtMidnight, false);
+    }
+
+    /** Non-occupying inquiry only. Never call this when holding inventory. */
+    public function assertInquiryAllowed(Venue $venue, CarbonImmutable $startsAt, CarbonImmutable $endsAt,
+        VenueBookingScopeEnum $scope, VenueCourt $court): void
+    {
+        $this->validateInterval($venue, $startsAt, $endsAt, null, true, $scope, $court, true, true);
+    }
+
+    private function validateInterval(Venue $venue, CarbonImmutable $startsAt, CarbonImmutable $endsAt,
+        ?int $excludedBookingId, bool $checkBookings, VenueBookingScopeEnum $scope, ?VenueCourt $court,
+        bool $allowEndAtMidnight, bool $inquiryOnly): void
+    {
         $court = $this->resolveCourt($venue, $court);
 
         if ($scope !== VenueBookingScopeEnum::WHOLE) {
@@ -166,7 +182,20 @@ final class VenueEventAvailability
                 : 'В первой версии мероприятие должно завершаться в тот же день.');
         }
 
-        $applicableIntervals = $this->hours->intervals($venue, $court, $localStart);
+        $importedInquiry = $inquiryOnly && $court !== null && $this->importedAvailability->activeFor($court) !== null;
+        // Imported court exceptions encode free runs, not actual opening
+        // hours. Missing coverage cannot prove closure. Keep genuine parent
+        // hours and explicit manual closures authoritative for inquiries.
+        $applicableIntervals = $this->hours->intervals($venue, $importedInquiry ? null : $court, $localStart);
+        if ($importedInquiry) {
+            $fromMinute = $localStart->hour * 60 + $localStart->minute;
+            $endMinute = $endsAtMidnight ? 1440 : $localEnd->hour * 60 + $localEnd->minute;
+            if ($this->manualHours->rows($venue, $court, $localStart->toDateString())->contains(
+                fn ($row) => ! (bool) $row->is_open && $row->start_minute < $endMinute && $row->end_minute > $fromMinute,
+            )) {
+                throw new InvalidArgumentException('Выбранное время закрыто вручную.');
+            }
+        }
 
         if ($applicableIntervals !== null) {
             $startTime = $localStart->format('H:i:s');
@@ -194,7 +223,7 @@ final class VenueEventAvailability
                 // An imported exception represents free intervals only. A gap
                 // may be an occupied source slot, not a closed venue.
                 // Respect genuine parent closures and shortened exceptions.
-                if ($court !== null && $this->importedAvailability->activeFor($court) !== null) {
+                if (! $inquiryOnly && $court !== null && $this->importedAvailability->activeFor($court) !== null) {
                     $parentIntervals = $this->hours->intervals($venue, null, $localStart);
                     $parentAllows = $parentIntervals === null
                         || ($parentIntervals->isNotEmpty()
@@ -212,8 +241,12 @@ final class VenueEventAvailability
         }
 
         if ($court !== null) {
-            $this->importedAvailability->assertNotBlockedWithinCoverage($court, $startsAt, $endsAt);
-            $this->importedAvailability->assertAvailable($court, $startsAt, $endsAt);
+            if ($inquiryOnly) {
+                $this->importedAvailability->assertInquiryNotBlocked($court, $startsAt, $endsAt);
+            } else {
+                $this->importedAvailability->assertNotBlockedWithinCoverage($court, $startsAt, $endsAt);
+                $this->importedAvailability->assertAvailable($court, $startsAt, $endsAt);
+            }
         }
 
         $hasOverlap = $checkBookings && VenueBooking::query()

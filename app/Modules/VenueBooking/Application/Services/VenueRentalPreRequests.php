@@ -3,6 +3,8 @@
 namespace App\Modules\VenueBooking\Application\Services;
 
 use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
+use App\Modules\Event\Application\Services\VenueEventAvailability;
+use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Domain\Models\Actor;
@@ -100,13 +102,23 @@ final readonly class VenueRentalPreRequests
             if (app(VenueUserRestrictionService::class)->active($venue, $user, VenueUserRestrictionTypeEnum::RENTAL_REQUEST) !== null) {
                 abort(403, 'Подача заявок на эту площадку ограничена.');
             }
-            // Reuse canonical policy, court, time and scope validation. A quote never holds inventory.
-            $quote = app(QuoteVenueBookingHandler::class)->handle($venue, $start, $minutes, $scope, $user, $court);
+            // Inquiry is demand, not a quote. Reuse policy geometry but
+            // allow unknown evidence and missing tariff without relaxing any
+            // ordinary booking/offer/hold validation.
+            $interval = app(VenueRentalIntervalPolicy::class)->validate($venue, $start, $minutes, $scope, $court);
+            try {
+                app(VenueEventAvailability::class)->assertInquiryAllowed($venue,
+                    $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                    $interval['endsAt']->setTimezone($interval['databaseTimezone']), $scope, $court);
+            } catch (\InvalidArgumentException $exception) {
+                throw new VenueBookingPolicyException($exception->getMessage(), previous: $exception);
+            }
             $pre = VenueRentalPreRequest::query()->create([
                 'public_id' => (string) Str::uuid(), 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
                 'requester_user_id' => $user->id, 'created_by_actor_id' => $actor->id,
                 'idempotency_key' => $key, 'payload_hash' => $hash, 'scope' => $scope,
-                'starts_at' => $quote->startsAt, 'ends_at' => $quote->endsAt, 'note' => $note,
+                'starts_at' => $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                'ends_at' => $interval['endsAt']->setTimezone($interval['databaseTimezone']), 'note' => $note,
                 'status' => VenueRentalPreRequestStatus::ACTIVE,
             ]);
             app(RentalConversationChains::class)->recordInquiry($pre, $venue, $court, $user);

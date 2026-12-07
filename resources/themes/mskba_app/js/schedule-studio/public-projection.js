@@ -39,6 +39,7 @@ export function projectPublicDay(payload, expectedDate, expectedCourtId) {
         slots.set(start, {
             date: expectedDate, start, end, status, stale, priceMinor: price,
             selectable: !stale && raw.selectable === true && ['available', 'requestable'].includes(status),
+            inquiryAllowed: raw.inquiry_allowed === true && ['available','requestable','unknown'].includes(raw.status),
             groupKey: key ? expectedDate + ':' + key : null, event,
         });
     }
@@ -58,7 +59,7 @@ export function cellCategory(slot) {
 }
 export const isJoinable = slot => slot?.status === 'booked' && slot.event?.canJoin === true;
 export function matchesVisibility(slot, filter) {
-    return filter === 'all' || (filter === 'join' ? isJoinable(slot) : cellCategory(slot) === filter);
+    return filter === 'all' || (filter === 'clarify' ? slot?.inquiryAllowed === true : filter === 'join' ? isJoinable(slot) : cellCategory(slot) === filter);
 }
 export function cellAt(day, row) {
     // Different steps/missing coverage must never be shown as free.

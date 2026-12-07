@@ -587,6 +587,67 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $assertInterval('2026-11-14 08:00', 60, 'Требуется обновление расписания');
     }
 
+    public function test_schedule_studio_inquiry_outside_source_coverage_is_not_a_booking(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', true);
+        config()->set('features.venue_rental.conversations', true);
+        $manager = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($manager, $venue);
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 500, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $manager->id, 'published_at' => now(),
+            'active_marker' => true,
+        ]);
+        $report = $this->report($source);
+        $report['days'][1]['slots'][2]['status'] = 'booked';
+        $report['days'][1]['counts']['available']--;
+        $report['days'][1]['counts']['booked']++;
+        $report['days'][1]['slots'][4]['status'] = 'unavailable';
+        $report['days'][1]['counts']['available']--;
+        $report['days'][1]['counts']['unavailable']++;
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $manager, $report);
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $manager);
+        $court = $venue->fresh()->courts()->firstOrFail();
+        $customer = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($customer);
+        $day = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court, '2026-11-20');
+        $unknown = collect($day['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('unknown', $unknown['status']);
+        $this->assertTrue($unknown['inquiry_allowed']);
+        $this->assertFalse($unknown['selectable']);
+        $knownDay = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court, '2026-11-14');
+        $blocked = collect($knownDay['slots'])->firstWhere('starts_at', '09:00');
+        $this->assertSame('unavailable', $blocked['status']);
+        $this->assertFalse($blocked['inquiry_allowed']);
+        $url = route('venues.pre-requests.store', $venue->id);
+        $payload = ['venue_court_id' => $court->id, 'starts_at' => '2026-11-20T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid()];
+        $response = $this->postJson($url, $payload);
+        $response->assertCreated();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->postJson($url, [...$payload, 'starts_at' => '2026-11-14T08:00:00+03:00',
+            'idempotency_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+        $start = CarbonImmutable::parse('2026-11-20 12:00', 'Europe/Moscow');
+        $this->expectException(\InvalidArgumentException::class);
+        app(VenueEventAvailability::class)->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court);
+    }
+
     public function test_day_occupancy_bar_becomes_fully_red_when_all_slots_are_booked(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);

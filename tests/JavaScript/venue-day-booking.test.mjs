@@ -49,7 +49,7 @@ function node() {
 function mountDayBooking({
     previewFails = false, customSlots = null, personalDiscount = null,
     viewerAuthenticated = true, sessionStore = null, stale = false, calendarDays = null,
-    pricePreview = false, requiresConfirmation = false, preRequestUrl = null,
+    pricePreview = false, requiresConfirmation = false, preRequestUrl = null, preRequestPrepareUrl = null,
 } = {}) {
     const status = node();
     const heading = node();
@@ -67,6 +67,7 @@ function mountDayBooking({
     };
     const form = node();
     if (preRequestUrl) form.dataset.preRequestUrl = preRequestUrl;
+    if (preRequestPrepareUrl) form.dataset.preRequestPrepareUrl = preRequestPrepareUrl;
     form.querySelector = selector => inputs[selector] || null;
     grid.querySelectorAll = selector =>
         selector === 'button[data-slot-index]' ? grid.children : [];
@@ -165,6 +166,7 @@ function mountDayBooking({
             href: 'https://dev.mskba.ru/venues/26-basketpoint-na-dubinskoy',
             pathname: '/venues/26-basketpoint-na-dubninskoy',
             reload() { window.reloads = (window.reloads || 0) + 1; },
+            assign(value) { window.assigned = value; },
         },
         sessionStorage: {
             getItem: key => storage.get(key) || null,
@@ -1191,5 +1193,27 @@ test('Schedule Studio overview never resumes a stale or changed free slot', asyn
     await new Promise(resolve=>setImmediate(resolve));
     assert.match(page.status.textContent,/Данные интервала изменились/);
     assert.equal(page.bookingButton.disabled,true);
+    assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
+});
+
+test('unknown slot plus adjacent known slot opens inquiry preparation without requesting a quote',async()=>{
+    const page=mountDayBooking({preRequestUrl:'https://dev.mskba.ru/venues/26/pre-requests',
+        preRequestPrepareUrl:'https://dev.mskba.ru/venues/26/pre-requests/prepare',
+        customSlots:[
+            {starts_at:'21:00',ends_at:'21:30',status:'unknown',selectable:false,inquiry_allowed:true,price_minor:null},
+            {starts_at:'21:30',ends_at:'22:00',status:'available',selectable:true,price_minor:350000},
+        ]});
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'inquiry'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    page.clickSlot(1);
+    assert.equal(page.bookingButton.textContent,'Уточнить аренду');
+    assert.equal(page.bookingButton.disabled,false);
+    let prevented=false;
+    page.form.listeners.submit({preventDefault(){prevented=true;}});
+    assert(prevented);
+    const url=new URL(page.window.assigned);
+    assert.equal(url.pathname,'/venues/26/pre-requests/prepare');
+    assert.equal(url.searchParams.get('starts_at'),'2026-11-15T21:00');
+    assert.equal(url.searchParams.get('duration_minutes'),'60');
     assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
 });

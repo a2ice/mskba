@@ -95,6 +95,21 @@ final class AppliedImportedCourtAvailability
             : 'Выбранное время недоступно по расписанию FindSport.');
     }
 
+    /** Missing, incomplete or stale coverage is not proof of freedom.
+     * An inquiry may ask about missing data but cannot bypass a recorded
+     * booked/unavailable interval, even if other parts lack coverage.
+     */
+    public function assertInquiryNotBlocked(VenueCourt $court, CarbonImmutable $startsAt, CarbonImmutable $endsAt): void
+    {
+        $import = $this->activeFor($court);
+        if ($import !== null && $import->snapshot->slots()
+            ->where('starts_at', '<', $endsAt->utc()->toIso8601String())
+            ->where('ends_at', '>', $startsAt->utc()->toIso8601String())
+            ->whereIn('status', ['booked', 'unavailable'])->exists()) {
+            throw new InvalidArgumentException('Выбранное время занято или недоступно по данным интеграции.');
+        }
+    }
+
     private function assertFresh(VenueCourtExternalScheduleImport $import, CarbonInterface $reference): void
     {
         $snapshot = $import->snapshot;

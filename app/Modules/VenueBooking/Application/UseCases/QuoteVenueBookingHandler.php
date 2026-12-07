@@ -7,17 +7,14 @@ use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
-use App\Modules\Venue\Application\Services\EffectiveCourtPolicy;
 use App\Modules\VenueBooking\Application\DTO\VenueBookingQuoteDTO;
 use App\Modules\VenueBooking\Application\Services\VenueSlotPricing;
+use App\Modules\VenueBooking\Application\Services\VenueRentalIntervalPolicy;
 use App\Modules\VenueBooking\Application\Services\VenuePersonalPricing;
 use App\Modules\VenueBooking\Application\Services\VenuePricingRuleEvaluator;
 use App\Modules\VenueBooking\Application\Services\VenueCommissionCalculator;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
-use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingQuote;
-use App\Support\Features\FeatureFlags;
-use App\Support\Features\VenueRentalFeature;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -26,11 +23,10 @@ final readonly class QuoteVenueBookingHandler
 {
     public function __construct(
         private VenueEventAvailability $availability,
-        private FeatureFlags $features,
         private VenueSlotPricing $pricing,
         private VenuePricingRuleEvaluator $rules,
         private VenueCommissionCalculator $commissions,
-        private EffectiveCourtPolicy $effectivePolicies,
+        private VenueRentalIntervalPolicy $intervalPolicy,
         private VenuePersonalPricing $personalPricing,
     ) {}
 
@@ -43,68 +39,14 @@ final readonly class QuoteVenueBookingHandler
         ?VenueCourt $court = null,
         ?string $couponCode = null,
     ): VenueBookingQuoteDTO {
-        $this->features->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
-        $court ??= $venue->primaryCourt()->first() ?? $venue->courts()->first();
-        if ($court === null || $court->venue_id !== $venue->id || $court->trashed()) {
-            throw new VenueBookingPolicyException('Выбранный зал недоступен.');
-        }
-
-        $policy = VenueBookingPolicy::query()
-            ->where('venue_id', $venue->id)
-            ->where('active_marker', true)
-            ->first();
-
-        if ($policy === null || ! $policy->is_enabled) {
-            throw new VenueBookingPolicyException('Аренда этой площадки сейчас недоступна.');
-        }
-        $effective = $this->effectivePolicies->resolve($venue, $court, $policy);
-        if (! $effective['rental_enabled']) {
-            throw new VenueBookingPolicyException('Аренда выбранного зала сейчас недоступна.');
-        }
-
-        $venueStep = (int) $policy->time_step_minutes;
-        $courtStep = (int) $effective['time_step_minutes'];
-        $minimumDuration = (int) $effective['minimum_duration_minutes'];
-        $maximumDuration = (int) $effective['maximum_duration_minutes'];
-        if ($courtStep < 5 || $courtStep > 240 || $venueStep < 1 || $courtStep % $venueStep !== 0
-            || $minimumDuration < 15 || $maximumDuration < $minimumDuration
-            || $maximumDuration > 1440 || $minimumDuration % $courtStep !== 0) {
-            throw new VenueBookingPolicyException('Ограничения аренды зала несовместимы с условиями площадки.');
-        }
-
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
-        $localStart = $startsAt->setTimezone($timezone)->startOfMinute();
-        $now = CarbonImmutable::now($timezone);
-
-        if ($localStart->lessThan($now->addMinutes((int) $effective['minimum_lead_time_minutes']))) {
-            throw new VenueBookingPolicyException('Не соблюдён минимальный срок до начала аренды.');
-        }
-
-        if ($localStart->greaterThan($now->addDays((int) $effective['maximum_advance_days']))) {
-            throw new VenueBookingPolicyException('Дата выходит за допустимый горизонт бронирования.');
-        }
-
-        $minutesFromDayStart = $localStart->hour * 60 + $localStart->minute;
-        if ($minutesFromDayStart % $courtStep !== 0) {
-            throw new VenueBookingPolicyException('Начало аренды должно соответствовать шагу времени политики.');
-        }
-
-        if ($durationMinutes < $minimumDuration || $durationMinutes > $maximumDuration
-            || $durationMinutes % $courtStep !== 0) {
-            throw new VenueBookingPolicyException('Длительность не соответствует ограничениям политики.');
-        }
-
-        if ($scope === VenueBookingScopeEnum::WHOLE && ! $court->allows_whole) {
-            throw new VenueBookingPolicyException('Аренда всего выбранного зала отключена.');
-        }
-
-        if ($scope !== VenueBookingScopeEnum::WHOLE && (! $court->supports_halves || ! $court->allows_halves)) {
-            throw new VenueBookingPolicyException('Раздельная аренда выбранного зала отключена.');
-        }
-
-        $normalizedStart = $localStart->utc();
-        $endsAt = $normalizedStart->addMinutes($durationMinutes);
-        $databaseTimezone = (string) config('app.timezone', 'UTC');
+        ['court' => $court, 'policy' => $policy, 'effective' => $effective,
+            'venueStep' => $venueStep, 'courtStep' => $courtStep,
+            'minimumDuration' => $minimumDuration, 'maximumDuration' => $maximumDuration,
+            'timezone' => $timezone, 'localStart' => $localStart,
+            'normalizedStart' => $normalizedStart, 'endsAt' => $endsAt,
+            'databaseTimezone' => $databaseTimezone] = $this->intervalPolicy->validate(
+                $venue, $startsAt, $durationMinutes, $scope, $court,
+            );
 
         try {
             $this->availability->assertAvailable(

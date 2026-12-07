@@ -68,3 +68,21 @@ test('abort propagates rather than reporting cancelled requests as missing data'
     const controller=new AbortController();controller.abort(new Error('cancelled'));
     await assert.rejects(loadPublicDays({dayUrl:'/day',courtId:court,dateRange:{from:date,to:date},baseUrl:'https://dev.mskba.ru',signal:controller.signal,fetcher:()=>{throw new Error('unexpected')}}),/cancelled/);
 });
+
+test('inquiry capability is independent of booking and never inferred for missing or blocked data',()=>{
+    const result=projectPublicDay(payload([
+        raw('18:00','18:30','unknown',{selectable:false,inquiry_allowed:true,price_minor:null}),
+        raw('18:30','19:00','booked',{inquiry_allowed:true}),
+        raw('19:00','19:30','unavailable',{inquiry_allowed:true}),
+        raw('19:30','20:00','available',{selectable:false,inquiry_allowed:true,price_minor:null}),
+        raw('20:00','20:30','unknown',{selectable:false}),
+    ],{stale:true}),date,court);
+    assert(matchesVisibility(result.slots.get(1080),'clarify'));
+    assert(!result.slots.get(1080).selectable);
+    assert(!matchesVisibility(result.slots.get(1080),'free'));
+    assert(!matchesVisibility(result.slots.get(1110),'clarify'));
+    assert(!matchesVisibility(result.slots.get(1140),'clarify'));
+    assert(matchesVisibility(result.slots.get(1170),'clarify'));
+    assert(!matchesVisibility(result.slots.get(1200),'clarify'));
+    assert(!matchesVisibility(null,'clarify'));
+});

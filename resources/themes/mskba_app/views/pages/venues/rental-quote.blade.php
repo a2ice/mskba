@@ -1,5 +1,6 @@
 @php
     $title = 'Аренда · '.$venue->name;
+    $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
     $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
     $quoteStartsLocal = $quote?->startsAt->setTimezone($timezone);
@@ -89,12 +90,12 @@
                 <label class="field-group">Промокод <input name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
             @endif
             <div class="app-rental-pricing__actions">
-                @if(!$venue->occupancy_requires_confirmation || !auth()->check())
-                    <button class="button primary" type="submit" data-rental-submit>{{ $venue->occupancy_requires_confirmation ? 'Уточнить аренду' : 'Рассчитать' }}</button>
+                @if(!$requestOnly || !auth()->check())
+                    <button class="button primary" type="submit" data-rental-submit>{{ $requestOnly ? 'Уточнить аренду' : 'Рассчитать' }}</button>
                 @endif
                 @auth
                     <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <button class="{{ $venue->occupancy_requires_confirmation ? 'button primary' : 'button secondary' }}" type="submit" @if($venue->occupancy_requires_confirmation) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                    <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
                 @else
                     <a class="button secondary" href="{{ route('login') }}">Уточнить аренду · войти</a>
                 @endauth
@@ -108,7 +109,7 @@
         </form>
     </section>
 
-    @if($quote && !$venue->occupancy_requires_confirmation)
+    @if($quote && !$requestOnly)
         <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-result-heading"
             data-rental-quote-monitor data-quote-id="{{ $quote->publicId }}"
             data-quote-status-url="{{ route('venues.rental.quote.status', $venue->id) }}"
@@ -183,7 +184,7 @@
 @auth
     @include('theme::pages.account.partials.direct-message-dialog')
 @endauth
-@if($quote && !$venue->occupancy_requires_confirmation)
+@if($quote && !$requestOnly)
     <dialog class="app-venue-overlay app-rental-pricing__conflict-dialog" data-rental-conflict-dialog
         aria-labelledby="rental-conflict-heading">
         <div class="app-venue-overlay__header">

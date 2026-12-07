@@ -19,6 +19,7 @@ const props = defineProps({
     loading: {type: Boolean, default: false},
     selectedStarts: {type: Array, default: () => []},
     openOccupied: {type: Boolean, default: false},
+    openInquiry: {type: Boolean, default: false},
     showDayHeaders: {type: Boolean, default: true},
     mode: {type: String, default: 'view'},
     priceScope: {type: String, default: 'whole'},
@@ -27,7 +28,7 @@ const props = defineProps({
     currencyExponent: {type: Number, default: 2},
 });
 const emit = defineEmits(['select-slot','open-event','retry']);
-const filters = [{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'}];
+const filters = computed(()=>[{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'},...(props.openInquiry?[{id:'clarify',label:'Уточнить'}]:[])]);
 const filter = ref('all');
 watch(() => props.showVisibilityFilter, shown => {if (!shown) filter.value = 'all';});
 const dates = computed(() => scheduleDates(props.dateRange, props.mode==='edit'?31:9));
@@ -40,7 +41,7 @@ const dayDate = date => new Date(date+'T00:00:00Z');
 const labelDate = date => formatter.format(dayDate(date));
 const money = computed(()=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:props.currency,maximumFractionDigits:props.currencyExponent}));
 const selectedKeys=computed(()=>new Set(props.selectedStarts));
-const labels = {free:'Свободно',busy:'Занято',request:'Уточняется',unknown:'Нет данных',closed:'Недоступно'};
+const labels = {free:'Свободно',busy:'Занято',request:'Уточняется',unknown:'Не определено',closed:'Недоступно'};
 const cells = computed(() => rows.value.map(row => ({...row, cells:dates.value.map(date => {
     const slot = cellAt(props.days.get(date),row);
     const previous = props.days.get(date)?.slots.get(row.start-props.step);
@@ -59,9 +60,9 @@ function activate(cell,event) {
     if(cell.hidden || props.loading || !cell.slot)return;
     if(props.mode==='edit'){emit('select-slot',cell.slot,{extend:event?.shiftKey===true});return;}
     if(cell.slot.event || (props.openOccupied && cell.category==='busy'))emit('open-event',cell.slot);
-    else if(cell.slot.selectable)emit('select-slot',cell.slot);
+    else if(cell.slot.selectable||(props.openInquiry&&cell.slot.inquiryAllowed))emit('select-slot',cell.slot);
 }
-function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openOccupied&&cell.category==='busy')));}
+function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
 function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'–'+clock(cell.row.end),cell.slot?.event?.title||labels[cell.category],cell.joinable?'Можно присоединиться':''].filter(Boolean).join(', ');}
 </script>
 
@@ -88,7 +89,7 @@ function accessible(cell) {return [labelDate(cell.date),clock(cell.row.start)+'�
                     <tr v-for="row in cells" :key="row.start">
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
                         <td v-for="cell in row.cells" :key="cell.date" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-hidden':cell.hidden,'is-joinable':cell.joinable,'is-group-first':cell.first,'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}" :aria-hidden="cell.hidden || undefined">
-                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="cell.slot?.selectable ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span>{{ cell.title }}</span><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
+                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span>{{ cell.title }}</span><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small></button>
                             <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)">{{ cell.title }}<small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
                         </td>
                     </tr>

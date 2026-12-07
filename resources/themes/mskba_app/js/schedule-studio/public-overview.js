@@ -57,8 +57,8 @@ function bindOverview(root) {
         try{
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
                 dateRange:range,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
-                loading:state.loading,layout:'embedded',showHeader:false,openOccupied:true,
-                onSelectSlot:slot=>openSlot(slot,'select'),onOpenEvent:slot=>openSlot(slot,'occupied'),onRetry:load,
+                loading:state.loading,layout:'embedded',showHeader:false,openOccupied:true,openInquiry:true,
+                onSelectSlot:slot=>openSlot(slot,slot.inquiryAllowed&&!slot.selectable?'inquiry':'select'),onOpenEvent:slot=>openSlot(slot,'occupied'),onRetry:load,
             });}});
             app.config.errorHandler=()=>queueMicrotask(close);
             app.mount(host);void load();

@@ -150,6 +150,10 @@ final readonly class PublicVenueDaySchedule
         $canSelect = $pricePreviewOnly ? $pricePreviewEnabled : $rentalEnabled;
 
         $intervals = $this->hours->intervals($venue, $court, $day);
+        $inquiryHours = $snapshot === null ? $intervals : $this->hours->intervals($venue, null, $day);
+        $manualClosures = $snapshot === null ? collect() : app(ManualVenueHours::class)
+            ->rows($venue, $court, $date)->filter(fn ($row) => ! (bool) $row->is_open);
+
         $openings = ($intervals ?? collect())->map(static function (object $row) use ($snapshot): array {
             $endsAt = substr((string) $row->ends_at, 0, 5);
             // FindSport's native importer stores 23:59 as the HTML-time-safe
@@ -215,6 +219,11 @@ final readonly class PublicVenueDaySchedule
                 $startTime >= $row['from'] && $endTime <= $row['to']);
 
             $isBusy = $busy->contains(static function (array $entry) use ($start, $end): bool {
+                // Source unknown/unavailable rows block direct booking, but
+                // are not booked occupancy. FindSportGrid projects them below.
+                if (isset($entry['source']) && ($entry['status'] ?? null) !== 'booked') {
+                    return false;
+                }
                 try {
                     return CarbonImmutable::parse($entry['starts_at'])->lessThan($end)
                         && CarbonImmutable::parse($entry['ends_at'])->greaterThan($start);
@@ -250,10 +259,17 @@ final readonly class PublicVenueDaySchedule
             } elseif (! $inHours && $status === 'available') {
                 $status = 'unavailable';
             }
-            if ($snapshot === null && $intervals === null) {
+            if (! $isBusy && $snapshot === null && $intervals === null) {
                 $status = 'unknown';
             }
+            if (! $isBusy && ! $effective['is_open']) {
+                $status = 'unavailable';
+            }
 
+            // A zero tariff for a paid court is undefined, not free.
+            if (! $pricePreviewOnly && $effective['requires_payment'] && $priceMinor !== null && $priceMinor <= 0) {
+                $priceMinor = null;
+            }
             $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now('Europe/Moscow')->addMinutes($leadTime));
             $selectable = $canSelect && ! $stale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $status === 'available' && $priceMinor !== null;
@@ -262,6 +278,22 @@ final readonly class PublicVenueDaySchedule
                 // Not booked in MSKBA does not mean externally confirmed free.
                 $status = 'requestable';
             }
+
+            $inquiryWithinHours = $inquiryHours === null || $inquiryHours->contains(static fn ($row): bool =>
+                $startTime >= substr((string) $row->starts_at, 0, 5)
+                && $endTime <= VenueScheduleClock::end((string) $row->ends_at));
+            $sourceBlocked = $sourceSlots->contains(static fn ($row): bool =>
+                in_array($row->status, ['booked', 'unavailable'], true)
+                && $row->starts_at->lt($end) && $row->ends_at->gt($start));
+            $manualClosed = $manualClosures->contains(static fn ($row): bool =>
+                $row->start_minute < ($index + 1) * $step && $row->end_minute > $index * $step);
+            // Separate capability: no successful quote or fresh full source
+            // coverage is required to ask a question. Explicit blocked
+            // intervals and read-only previews never advertise this action.
+            $inquiryAllowed = ! $pricePreviewOnly && $rentalEnabled && $inFuture && $start->lessThanOrEqualTo($latestStart)
+                && $inquiryWithinHours && ! $manualClosed && ! $isBusy && ! $sourceBlocked
+                && in_array($status, ['unknown', 'requestable', 'available'], true)
+                && ($status !== 'available' || $stale || $priceMinor === null || $refresh['state'] === 'failed');
 
             // Source tariffs remain untouched; public prices include the
             // effective commission and tariffs for one individual interval.
@@ -433,6 +465,7 @@ final readonly class PublicVenueDaySchedule
                 'ends_at' => $endTime,
                 'status' => $status,
                 'selectable' => $selectable,
+                'inquiry_allowed' => $inquiryAllowed,
                 'base_price_minor' => $basePriceMinor,
                 'price_minor' => $priceMinor,
                 'pricing_breakdown' => $priceBreakdown === null ? null : [

@@ -45,19 +45,32 @@ final class VenueRentalQuoteController extends Controller
     /** Resume a non-occupying request after authentication without posting a booking. */
     public function prepareRequest(Request $request, Venue $venue): Response
     {
-        abort_unless($venue->isPubliclyVisible() && $venue->occupancy_requires_confirmation, 404);
+        abort_unless($venue->isPubliclyVisible(), 404);
         $submitted = $request->validate([
             'venue_court_id' => ['required', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', $venue->id)->whereNull('deleted_at')],
             'starts_at' => ['required', 'date'],
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'scope' => ['required', Rule::enum(VenueBookingScopeEnum::class)],
         ]);
-        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
-            ->where('active_marker', true)->where('is_enabled', true)->firstOrFail();
+        $court = $venue->courts()->published()->findOrFail($submitted['venue_court_id']);
+        try {
+            $interval = app(\App\Modules\VenueBooking\Application\Services\VenueRentalIntervalPolicy::class)->validate(
+                $venue, CarbonImmutable::parse($submitted['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                (int) $submitted['duration_minutes'], VenueBookingScopeEnum::from($submitted['scope']), $court,
+            );
+            app(VenueEventAvailability::class)->assertInquiryAllowed($venue,
+                $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                $interval['endsAt']->setTimezone($interval['databaseTimezone']),
+                VenueBookingScopeEnum::from($submitted['scope']), $court);
+        } catch (VenueBookingPolicyException|InvalidArgumentException $exception) {
+            abort(409, $exception->getMessage());
+        }
+        $policy = $interval['policy'];
         return ThemeResolver::page('venues.rental-quote', [
             'venue' => $venue,
             'policy' => $policy,
-            'court' => $venue->courts()->published()->findOrFail($submitted['venue_court_id']),
+            'court' => $court,
+            'inquiryOnly' => true,
             'courts' => $venue->courts()->published()->get(),
             'quote' => null,
             'submitted' => $submitted,

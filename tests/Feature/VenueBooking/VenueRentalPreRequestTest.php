@@ -86,6 +86,87 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->actingAs($customer)->get(route('account.venue-pre-requests.show', $pre))->assertOk();
     }
 
+    public function test_schedule_studio_inquiry_with_unknown_price_does_not_create_quote_or_hold(): void
+    {
+        [$owner, $representative, $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        // Existing zero tariff + a paid court means price is not yet defined.
+        $court->update(['requires_payment' => true]);
+        $start = CarbonImmutable::parse('2026-11-18 12:00:00', 'Europe/Moscow');
+        $this->actingAs($customer);
+        $day = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court->fresh(), '2026-11-18');
+        $cell = collect($day['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('unknown', $cell['status']);
+        $this->assertTrue($cell['inquiry_allowed']);
+        $this->assertFalse($cell['selectable']);
+        $this->assertNull($cell['price_minor']);
+        $payload = ['venue_court_id' => $court->id, 'starts_at' => $start->toIso8601String(),
+            'duration_minutes' => 60, 'scope' => 'whole', 'note' => 'Уточните стоимость.',
+            'idempotency_key' => (string) Str::uuid()];
+        $this->get(route('venues.pre-requests.prepare', ['venue' => $venue->id,
+            'venue_court_id' => $court->id, 'starts_at' => $start->toIso8601String(), 'duration_minutes' => 60, 'scope' => 'whole']))
+            ->assertOk()->assertSee('Уточнить аренду');
+        $url = route('venues.pre-requests.store', $venue->id);
+        $result = $this->postJson($url, $payload)->assertCreated()->json();
+        $this->postJson($url, $payload)->assertCreated()->assertJsonPath('pre_request_id', $result['pre_request_id']);
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $owner->id, 'title' => 'Уточнение аренды']);
+        $pre = VenueRentalPreRequest::query()->sole();
+        try {
+            app(VenueRentalPreRequests::class)->offer($pre, $representative);
+            $this->fail('A request must not weaken the ordinary quote price check.');
+        } catch (\App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException $exception) {
+            $this->assertStringContainsString('положительная цена', $exception->getMessage());
+        }
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
+    public function test_schedule_studio_unknown_hours_do_not_hide_existing_booking(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $start = CarbonImmutable::parse('2026-11-18 12:00:00', 'Europe/Moscow')->setTimezone(config('app.timezone'));
+        VenueBooking::query()->create(['venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actor->id, 'requester_user_id' => $customer->id,
+            'status' => VenueBookingStatusEnum::CONFIRMED, 'scope' => VenueBookingScopeEnum::WHOLE,
+            'starts_at' => $start, 'ends_at' => $start->addHour()]);
+        $day = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court->fresh(), '2026-11-18');
+        $cell = collect($day['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('booked', $cell['status']);
+        $this->assertFalse($cell['inquiry_allowed']);
+        $this->assertFalse($cell['selectable']);
+        $this->actingAs($customer)->postJson(route('venues.pre-requests.store', $venue->id), [
+            'venue_court_id' => $court->id, 'starts_at' => $start->toIso8601String(), 'duration_minutes' => 60,
+            'scope' => 'whole', 'idempotency_key' => (string) Str::uuid(),
+        ])->assertConflict();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+    }
+
+    public function test_schedule_studio_inquiry_rejects_explicit_closure_and_invalid_geometry(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer, $actor] = $this->person();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->firstOrFail()->exceptions()->create(['date' => '2026-11-18', 'is_closed' => true]);
+        $this->actingAs($customer);
+        $url = route('venues.pre-requests.store', $venue->id);
+        $payload = ['venue_court_id' => $court->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'idempotency_key' => (string) Str::uuid()];
+        $this->postJson($url, $payload)->assertConflict();
+        $this->postJson($url, [...$payload, 'starts_at' => '2026-11-19T12:01:00+03:00'])->assertConflict();
+        $this->postJson($url, [...$payload, 'starts_at' => '2026-11-19T23:30:00+03:00'])->assertConflict();
+        $this->postJson($url, [...$payload, 'starts_at' => '2027-03-01T12:00:00+03:00'])->assertConflict();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+    }
+
     public function test_hidden_court_rejects_new_public_inquiry_but_preserves_existing_request(): void
     {
         [, , $venue] = $this->venue();

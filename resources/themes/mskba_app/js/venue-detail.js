@@ -412,6 +412,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const selectedIndexesAreContiguous = () => selection.every((index, i) =>
         i === 0 || (index === selection[i - 1] + 1
             && response?.slots[selection[i - 1]]?.ends_at === response?.slots[index]?.starts_at));
+    const directInquiryEnabled = () => !previewOnly && !rentalSearch && !eventFreeRental && !!form.dataset.preRequestPrepareUrl && !!form.dataset.preRequestUrl;
+    const canChooseSlot = slot => !!slot?.selectable || (directInquiryEnabled() && slot?.inquiry_allowed === true
+        && ['available','requestable','unknown'].includes(slot.status));
+    const explicitInquiry = () => directInquiryEnabled() && selection.some(index =>
+        response?.slots[index]?.inquiry_allowed === true && (!response.slots[index].selectable || response.stale || ['failed','updating'].includes(response.refresh_state)));
     function redrawSelection() {
         previewMinor = null;
         const priceOnly = previewOnly && typeof rentalSearch?.applyPrice === 'function';
@@ -422,9 +427,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             && duration <= (response?.maximum_minutes ?? 0)
             && selectedIndexesAreContiguous();
         const canBook = !rentalSearch?.readOnly && (priceOnly ? !!response?.price_preview_enabled : !!response?.booking_enabled) && enough;
-        const requestOnly = !previewOnly && !!response?.occupancy_requires_confirmation && !!form.dataset.preRequestUrl;
+        const requestOnly = !previewOnly && (!!response?.occupancy_requires_confirmation || explicitInquiry()) && !!form.dataset.preRequestUrl;
         bookingButton.textContent = priceOnly ? 'Применить цену и время' : requestOnly ? 'Уточнить аренду' : defaultBookingLabel;
-        if (requestOnly && response.viewer_authenticated) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
+        if (requestOnly && response.viewer_authenticated && !explicitInquiry()) bookingButton.setAttribute('formaction', form.dataset.preRequestUrl);
         else bookingButton.removeAttribute('formaction');
         bookingButton.disabled = !canBook || (!!response?.occupancy_requires_confirmation && !requestOnly && !priceOnly);
         grid.querySelectorAll('button[data-slot-index]').forEach(button => {
@@ -482,7 +487,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             }
             return;
         }
-        if (!response?.occupancy_requires_confirmation || !form.dataset.preRequestPrepareUrl || response.viewer_authenticated) return;
+        if (!explicitInquiry() && (!response?.occupancy_requires_confirmation || !form.dataset.preRequestPrepareUrl || response.viewer_authenticated)) return;
         event.preventDefault();
         if (bookingButton.disabled) return;
         const url = new URL(form.dataset.preRequestPrepareUrl, window.location.href);
@@ -613,7 +618,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             const cell = document.createElement('button');
             cell.type = 'button';
             cell.className = 'app-venue-day-dialog__slot';
-            if (slot.selectable && !rentalSearch?.readOnly) cell.dataset.slotIndex = String(group.firstIndex);
+            if (canChooseSlot(slot) && !rentalSearch?.readOnly) cell.dataset.slotIndex = String(group.firstIndex);
             if (group.count > 1) cell.classList.add('is-booking-group');
             if (eventInfo) cell.classList.add('has-attached-event');
             if (slot.status === 'booked') cell.classList.add('has-booking-details');
@@ -623,7 +628,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             cell.dataset.slotStatus = slot.status;
             // Occupied slots are informational, even when there is no event.
             // Only available slots remain selectable for a new reservation.
-            cell.disabled = !!rentalSearch?.readOnly || (!slot.selectable && slot.status !== 'booked');
+            cell.disabled = !!rentalSearch?.readOnly || (!canChooseSlot(slot) && slot.status !== 'booked');
             cell.setAttribute('aria-pressed', 'false');
             const times = document.createElement('strong');
             times.textContent = displayClock(slot.starts_at) + '–' + displayClock(group.last.ends_at);
@@ -845,7 +850,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         toggleSlot(Number(button.dataset.slotIndex));
     });
     function toggleSlot(index) {
-        if (!response || !Number.isInteger(index) || !response.slots[index]?.selectable
+        if (!response || !Number.isInteger(index) || !canChooseSlot(response.slots[index])
             || rentalSearch?.readOnly) return;
         if (selection.includes(index)) {
             if (selection.length === 1) selection = [];
@@ -1013,6 +1018,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 const index = response.slots.findIndex(slot => slot.starts_at === resumeBooking.startsAt);
                 const fresh = response.slots[index];
                 if (resumeBooking.intent === 'select' && fresh?.selectable && !response.stale && !['failed','updating'].includes(response.refresh_state)) toggleSlot(index);
+                else if (resumeBooking.intent === 'inquiry' && fresh?.inquiry_allowed === true && directInquiryEnabled()) toggleSlot(index);
                 else if (resumeBooking.intent === 'occupied' && fresh?.status === 'booked' && (!resumeBooking.bookingKey || fresh.booking_group?.key === resumeBooking.bookingKey)) {
                     const group = groupDayBookingSlots(response.slots).find(item =>
                         index >= item.firstIndex && index <= item.lastIndex);
@@ -1175,7 +1181,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             }
         }
         const preferredDate = event.detail?.date;
-        const overviewIntent = ['select','occupied'].includes(event.detail?.intent)
+        const overviewIntent = ['select','occupied','inquiry'].includes(event.detail?.intent)
             && dateValues.includes(preferredDate) && typeof event.detail.startsAt === 'string'
             ? {intent:event.detail.intent,startsAt:event.detail.startsAt,bookingKey:event.detail.bookingKey||null} : null;
         void showDay(dateValues.includes(preferredDate) ? preferredDate
