@@ -74,6 +74,11 @@ final class VenueRentalPreRequestController extends Controller
             'canSend' => app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user),
             'needsPrivacy' => app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup($user),
             'autoResume' => ! $request->session()->get('rental.inquiry_intent.manual_retry', false),
+            'contextualEmail' => $user->registration_channel === \App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum::SITE_CONTACT_FIRST
+                && $user->consents()->where('type', \App\Modules\Identity\Domain\Models\UserConsent::TYPE_PERSONAL_DATA_PROCESSING)
+                    ->where('source', \App\Modules\VenueBooking\Application\Services\RegisterRentalInquiryCustomer::CONSENT_SOURCE)
+                    ->whereNull('revoked_at')->exists()
+                && ! $user->hasVerifiedPrimaryContact() ? $user->primaryEmail() : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
