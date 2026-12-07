@@ -20,6 +20,19 @@ test('date, court, geometry and permissions validated before rendering',()=>{
     const masked=raw();masked.permissions.prices=false;const slot=projectManagement(masked,expected).days.get(expected.from).slots.get(600);
     assert.equal(slot.priceMinor,null);assert.deepEqual(slot.tariffs,{});
 });
+test('booking grouping only accepts opaque server keys on protected occupied court slots',()=>{
+    const payload=raw(), slots=payload.days[0].slots, group='a'.repeat(24);
+    for(const i of [20,21,22,23,24,25])Object.assign(slots[i],{status:'booked',protected:true,protection:'booking',booking_group_key:group});
+    slots[22].booking_group_key='42';
+    slots[23].protection='external';
+    slots[24].status='requestable';
+    slots[25].protected=false;
+    const day=projectManagement(payload,expected).days.get(expected.from);
+    assert.equal(day.slots.get(600).groupKey,expected.from+':'+group);
+    assert.equal(day.slots.get(630).groupKey,day.slots.get(600).groupKey);
+    for(const minute of [660,690,720,750])assert.equal(day.slots.get(minute).groupKey,null);
+    assert.equal(projectManagement({...payload,court_id:null},{...expected,courtId:null}).days.get(expected.from).slots.get(600).groupKey,null);
+});
 test('mass selection calculates selected, protected and eligible within exact range',()=>{
     const model=projectManagement(raw(),expected);
     const selection={day:'2026-12-07',fromDay:'2026-12-07',toDay:'2026-12-07',start:600,end:660};
