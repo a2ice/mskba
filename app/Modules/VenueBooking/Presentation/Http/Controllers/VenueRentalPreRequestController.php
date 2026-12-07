@@ -193,10 +193,18 @@ final class VenueRentalPreRequestController extends Controller
             'client_id' => ['required', 'uuid'], 'outcome' => ['required', Rule::in(['available', 'booked', 'unknown'])],
             'comment' => ['nullable', 'string', 'max:2000'], 'alternatives' => ['nullable', 'array', 'max:3'],
             'alternatives.*' => ['nullable', 'date'],
+            'alternative_court_ids' => ['nullable', 'array', 'max:3'],
+            'alternative_court_ids.*' => ['nullable', 'integer', 'min:1'],
         ]);
+        $alternatives = [];
+        foreach ($data['alternatives'] ?? [] as $index => $date) {
+            if ($date !== null && $date !== '') {
+                $alternatives[] = ['starts_at' => $date, 'court_id' => $data['alternative_court_ids'][$index] ?? $preRequest->venue_court_id];
+            }
+        }
         try {
             $message = $information->send($preRequest, $this->actors->resolveForRequest($request), $data['client_id'],
-                $data['outcome'], $data['comment'] ?? null, array_values(array_filter($data['alternatives'] ?? [], fn ($value) => $value !== null && $value !== '')));
+                $data['outcome'], $data['comment'] ?? null, $alternatives);
         } catch (VenueBookingPolicyException $exception) {
             return $this->error($request, $exception);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
@@ -232,7 +240,7 @@ final class VenueRentalPreRequestController extends Controller
         }
         $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->firstOrFail();
         return ThemeResolver::page('venues.rental-quote', [
-            'venue' => $venue, 'policy' => $policy, 'court' => $preRequest->court,
+            'venue' => $venue, 'policy' => $policy, 'court' => $venue->courts()->published()->findOrFail($result['submitted']['venue_court_id']),
             'courts' => $venue->courts()->published()->get(), 'quote' => null,
             'submitted' => $result['submitted'], 'rentalInformationPreview' => $result,
             'breadcrumbs' => [
