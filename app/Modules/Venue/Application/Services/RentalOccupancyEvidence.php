@@ -8,13 +8,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
-/** Opening hours and price alone do not prove free inventory on a new rental court. */
+/** Opening hours and price alone do not prove free inventory on a rental court. */
 final class RentalOccupancyEvidence
 {
     public function required(VenueCourt $court, ?VenueBookingPolicy $policy, bool $hasActiveImport): bool
     {
-        return $court->requiresOccupancyEvidence()
-            && $court->rental_enabled !== false
+        return $court->rental_enabled !== false
             && $policy?->is_enabled === true
             && ! $hasActiveImport;
     }
