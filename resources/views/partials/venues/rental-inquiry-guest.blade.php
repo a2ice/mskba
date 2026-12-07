@@ -8,6 +8,7 @@
         @endforeach
         <label class="field-group form-label d-block">Ваш вопрос<textarea class="form-control" name="note" maxlength="4000" rows="4">{{ old('note') }}</textarea></label>
         <p>Сохраним вопрос и выбранное время. Войдите или зарегистрируйтесь, чтобы получить ответ. Время не резервируется.</p>
-        <button class="button primary btn btn--primary" type="submit">Продолжить и отправить вопрос</button>
+        <button class="button primary btn btn--primary" type="submit" name="next" value="register">Представиться и отправить вопрос</button>
+        <button class="button secondary btn btn--secondary" type="submit" name="next" value="login">У меня уже есть аккаунт</button>
     </form>
 </section>
