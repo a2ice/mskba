@@ -175,6 +175,7 @@ final readonly class VenueExternalRentalRecords
         $editable = $this->access->canEditCourtSchedule($user, $court, $actor);
         $manage = $editable && $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS);
         return [
+            'venue_id' => $venue->id, 'court_id' => $court->id, 'date' => $date, 'start' => $start, 'end' => $end,
             'timezone' => $timezone,
             'records' => $rows->map(fn ($row) => $this->describe($row, $row->booking, $user, $financial))->values()->all(),
             'can_create' => $manage && $this->policies->resolve($venue, $court)['is_open']
