@@ -3,10 +3,11 @@ import {computed,ref,shallowRef,onBeforeUnmount,nextTick} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
+import LegacyOccupancyPanel from './LegacyOccupancyPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,occupancyAuditEndpoint:String,occupancyActivateEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String});
 const courtId=ref(props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
@@ -131,6 +132,10 @@ onBeforeUnmount(()=>controller?.abort());
             <label>Конец<input v-model="to" :disabled="blocked" type="date" required @change="dateChanged"></label>
             <button type="submit" class="button primary" :disabled="loading||blocked">{{ loading?'Загрузка…':'Показать расписание' }}</button>
         </form>
+        <LegacyOccupancyPanel v-if="model?.legacyOccupancyAuditAllowed&&occupancyAuditEndpoint&&occupancyActivateEndpoint"
+            :key="String(courtId)+'|'+model.version" :audit-endpoint="occupancyAuditEndpoint" :activate-endpoint="occupancyActivateEndpoint"
+            :venue-id="venueId" :court-id="String(courtId)" :csrf="csrf" :disabled="blocked||loading"
+            @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
         <p v-if="notice" role="status">{{ notice }}</p>
         <p v-if="error" class="management-studio__error" role="alert">{{ error }}</p>
         <template v-if="model">
