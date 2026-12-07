@@ -42,11 +42,11 @@ final readonly class VenueRentalPreRequests
     public function can(User $user, VenueRentalPreRequest $pre, string $action = 'view'): bool
     {
         $user = $user->canonical();
+        if ($user->id === $pre->requester_user_id && $action !== 'offer') {
+            return app(RentalInquiryCustomerAccess::class)->allows($user);
+        }
         if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed()) {
             return false;
-        }
-        if ($user->id === $pre->requester_user_id && $action !== 'offer') {
-            return true;
         }
         if ($action === 'view' && app(VenueBookingBackofficeAccess::class)->canView($user)) {
             return true;
@@ -81,7 +81,7 @@ final readonly class VenueRentalPreRequests
     {
         app(FeatureFlags::class)->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
         $user = $actor->user?->canonical();
-        abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed(), 403);
+        abort_unless($user !== null && app(RentalInquiryCustomerAccess::class)->allows($user), 403);
         abort_unless($venue->isPubliclyVisible() && $court->venue_id === $venue->id && ! $court->trashed(), 404);
         $note = trim((string) $note) ?: null;
         $hash = hash('sha256', json_encode([$venue->id, $court->id, $start->utc()->toIso8601String(), $minutes, $scope->value, $note], JSON_THROW_ON_ERROR));
@@ -89,7 +89,7 @@ final readonly class VenueRentalPreRequests
         return DB::transaction(function () use ($actor, $user, $venue, $court, $start, $minutes, $scope, $key, $note, $hash): VenueRentalPreRequest {
             // Serialize all keys of one customer, including retries against a different venue.
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            abort_unless($user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed(), 403);
+            abort_unless(app(RentalInquiryCustomerAccess::class)->allows($user), 403);
             $existing = VenueRentalPreRequest::query()->where('requester_user_id', $user->id)->where('idempotency_key', $key)->first();
             if ($existing !== null) {
                 abort_unless(hash_equals($existing->payload_hash, $hash), 409, 'Ключ уже использован с другими параметрами.');
