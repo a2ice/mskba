@@ -59,7 +59,8 @@ final class VenueCourt extends Model
     /** Missing projection attributes cannot relax the new-court policy. */
     public function requiresOccupancyEvidence(): bool
     {
-        return $this->occupancy_evidence_required !== false;
+        return ! array_key_exists('occupancy_evidence_required', $this->getAttributes())
+            || $this->occupancy_evidence_required !== false;
     }
 
     public function venue(): BelongsTo
