@@ -23,6 +23,13 @@
                 return $access->can(auth()->user(), $candidate, 'offer') && $access->can(auth()->user(), $candidate, 'write');
             }))
             @for($i = 0; $i < 3; $i++)
+                <label class="field-group form-label d-block">Зал варианта {{ $i + 1 }}
+                    <select class="form-select" name="alternative_court_ids[]">
+                        @foreach($alternativeCourts as $alternativeCourt)
+                            <option value="{{ $alternativeCourt->id }}" @selected((int) old('alternative_court_ids.'.$i, $pre->venue_court_id) === (int) $alternativeCourt->id)>{{ $alternativeCourt->publicName() }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <label class="field-group form-label d-block">Начало варианта {{ $i + 1 }}
                     <input class="form-control" type="datetime-local" name="alternatives[]" value="{{ old('alternatives.'.$i) }}">
                 </label>
