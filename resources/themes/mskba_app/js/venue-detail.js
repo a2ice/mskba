@@ -1,6 +1,7 @@
 import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from '../../../js/components/section-scrollspy.js';
 import { displayClock } from './venue-time-label.js';
 import { renderVenueMapInfoCard } from '../../../js/components/venue-map-info-card.js';
+import { stageEventPreviewIntent } from './schedule-studio/event-context.js';
 import { groupDayBookingSlots } from './venue-day-booking-groups.js';
 import { mountDayDialogGrid } from './schedule-studio/day-dialog-grid.js';
 import { initPublicScheduleOverview } from './schedule-studio/public-overview.js';
