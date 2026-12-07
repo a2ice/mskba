@@ -27,3 +27,14 @@ export function quoteSelection(day, selected) {
     const start=clock(starts[0]);
     return {courtId:String(day.courtId),date:day.date,startsAt:day.date+'T'+start,duration:starts.length*day.step,inquiry};
 }
+
+// A move keeps the contracted duration; a click chooses the start of the
+// complete confirmed-free interval, never an inquiry or a rounded duration.
+export function fixedQuoteRange(day, start, duration) {
+    if(!Number.isInteger(start)||!Number.isInteger(duration)||duration<1||duration>1440||
+        !Number.isInteger(day?.step)||day.step<1||duration%day.step||start%day.step||
+        start<0||start+duration>1440)return [];
+    const candidate=Array.from({length:duration/day.step},(_,i)=>start+i*day.step);
+    const result=quoteSelection(day,candidate);
+    return result&&!result.inquiry&&result.duration===duration?candidate:[];
+}
