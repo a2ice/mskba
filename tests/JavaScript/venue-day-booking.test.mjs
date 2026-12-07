@@ -463,6 +463,7 @@ test('private attached event opens minimal popup without leaking details or acti
     assert.equal(page.eventFields['[data-venue-day-event-count-row]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-organizer-row]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden, true);
+    assert.equal(page.eventFields['[data-venue-day-event-discussion]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-participation]'].hidden, true);
 });
 
@@ -472,6 +473,7 @@ test('public event offers server-authorized participation from grouped booking p
         description: 'Игра 5 на 5', status: 'Опубликовано',
         confirmed_count: 7, tentative_count: 2, max_participants: 10,
         organizer_name: 'Организатор', organizer_user_id: null,
+        discussion: {url:'/events/123#event-discussion',can_post:true},
         url: '/events/123', participation: {
             state: 'open', can_join: true, can_tentative: false,
             join_url: '/events/123/participation', join_method: 'PATCH',
@@ -495,6 +497,26 @@ test('public event offers server-authorized participation from grouped booking p
     assert.equal(page.eventFields['[data-venue-day-event-tentative-form]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden, false);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].href, '/events/123');
+    const discussion=page.eventFields['[data-venue-day-event-discussion]'];
+    assert.equal(discussion.hidden,false);
+    assert.equal(discussion.textContent,'Задать вопрос');
+    assert.equal(discussion.href,'https://dev.mskba.ru/events/123#event-discussion');
+});
+
+test('completed event has details but no participation or question actions',async()=>{
+    const event={public:true,title:'Завершённое мероприятие',url:'/events/123',
+        participation:{state:'ended',can_join:false,can_tentative:false},
+        discussion:{url:'/events/123#event-discussion',can_post:true}};
+    const page=mountDayBooking({customSlots:[{starts_at:'19:00',ends_at:'19:30',status:'booked',
+        selectable:false,booking_group:{key:'completed',has_event:true,event},price_minor:null}]});
+    await page.open(1);
+    page.grid.children[0].listeners.click();
+    assert.equal(page.eventFields['[data-venue-day-event-discussion]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-join-form]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-tentative-form]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-guest-join]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-guest-tentative]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden,false);
 });
 
 for (const audience of ['авторизованный пользователь', 'гость']) {
