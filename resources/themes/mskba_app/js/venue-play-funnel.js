@@ -208,6 +208,7 @@ function mountVenuePopup(dialog,authNotice){
         try{if(sessionStorage.getItem('mskba:auth:pending-flow')==='quick-event')return;}catch{}
         let saved=null;try{saved=JSON.parse(sessionStorage.getItem(resumeKey)||'null');}catch{}
         if(!saved || Date.now()-saved.at>20*60*1000){clearResume();return;}
+        clearResume();
         if(!getPane(saved.id))return;
         selectedId=Number(saved.id);pendingResponse=saved.status||null;
         open();
