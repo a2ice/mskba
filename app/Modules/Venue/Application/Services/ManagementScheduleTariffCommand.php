@@ -22,23 +22,27 @@ final readonly class ManagementScheduleTariffCommand
         private VenueTariffGrid $tariffs,
     ) {}
 
-    public function apply(Venue $venue, ?int $courtId, User $user, ?\App\Modules\Identity\Domain\Models\Actor $actor, array $input): array
+    public function apply(Venue $venue, ?int $courtId, User $user, ?\App\Modules\Identity\Domain\Models\Actor $actor, array $input, bool $backoffice = false): array
     {
-        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input) {
+        return DB::transaction(function () use ($venue, $courtId, $user, $actor, $input, $backoffice) {
             // Same order as the native importer. Booking creation serializes on
             // the venue row; imported/manual court tariffs serialize on the court.
             $court = $courtId === null ? null : VenueCourt::query()->where('venue_id', $venue->id)
                 ->whereKey($courtId)->lockForUpdate()->firstOrFail();
             $lockedVenue = Venue::query()->whereKey($venue->id)->lockForUpdate()->firstOrFail();
+            if ($backoffice) {
+                $user = $user->fresh();
+                abort_unless($user !== null && app(BackofficeScheduleAccess::class)->allows($user, $lockedVenue), 403);
+            }
             if ($court !== null) {
                 $court->setRelation('venue', $lockedVenue);
             }
             $permission = VenuePermissionEnum::MANAGE_BOOKING_POLICY;
-            $canPrice = $court === null ? $this->commercial->allows($user, $lockedVenue, $permission)
-                : $this->commercial->allowsForCourt($user, $court, $permission);
+            $canPrice = $backoffice || ($court === null ? $this->commercial->allows($user, $lockedVenue, $permission)
+                : $this->commercial->allowsForCourt($user, $court, $permission));
             abort_unless($canPrice, 403);
-            $canHours = $court === null ? $this->access->canEditSchedule($user, $lockedVenue, $actor)
-                : $this->access->canEditCourtSchedule($user, $court, $actor);
+            $canHours = $backoffice || ($court === null ? $this->access->canEditSchedule($user, $lockedVenue, $actor)
+                : $this->access->canEditCourtSchedule($user, $court, $actor));
             $current = $this->projection->read($lockedVenue, $court, $input['from'], $input['to'], $canHours, true);
             abort_unless(hash_equals($current['version'], $input['version']), 409, 'Расписание изменилось. Обновите данные и повторите выбор.');
             $policy = VenueBookingPolicy::query()->where('venue_id', $lockedVenue->id)->where('active_marker', true)->first();
@@ -80,7 +84,7 @@ final readonly class ManagementScheduleTariffCommand
                     'old_values' => ['version' => $current['version']],
                     'new_values' => ['scope' => $input['scope'], 'operation' => $input['operation'],
                         'amount' => $input['operation'] === 'clear' ? null : $input['amount'], 'slots' => $eligible],
-                    'metadata' => ['venue_id' => $lockedVenue->id, 'court_id' => $court?->id,
+                    'metadata' => ['context' => $backoffice ? 'backoffice' : 'account', 'venue_id' => $lockedVenue->id, 'court_id' => $court?->id,
                         'changed' => $count, 'skipped' => $skipped, 'currency' => $policy->currency],
                 ]);
             }
