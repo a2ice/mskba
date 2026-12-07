@@ -1,0 +1,20 @@
+.backoffice-schedule-studio {
+    --surface: #fff; --surface-raised:#f8fafc; --field:#f1f5f9;
+    --text:#111827; --muted:#64748b; --line:#d1d5db;
+    --accent:#d97706; --on-accent:#fff; --success:#15803d; --info:#2563eb; --danger:#b91c1c;
+    color:var(--text);min-width:0;
+}
+.dark .backoffice-schedule-studio {
+    --surface:#18181b; --surface-raised:#27272a; --field:#3f3f46;
+    --text:#f4f4f5; --muted:#a1a1aa; --line:#52525b;
+    --accent:#f59e0b; --on-accent:#18181b; --success:#4ade80; --info:#60a5fa; --danger:#f87171;
+}
+.backoffice-schedule-studio .button {
+    border:1px solid var(--line);border-radius:8px;min-height:36px;padding:6px 12px;
+    background:var(--surface);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;
+}
+.backoffice-schedule-studio .button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.backoffice-schedule-studio .button:disabled{opacity:.5;cursor:not-allowed}
+.backoffice-schedule-studio .button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.backoffice-schedule-studio .muted{color:var(--muted)}
+.backoffice-schedule-studio .management-studio__drawer{background:var(--surface)}
