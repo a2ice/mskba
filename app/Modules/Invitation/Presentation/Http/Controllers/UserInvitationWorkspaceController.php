@@ -174,6 +174,7 @@ final class UserInvitationWorkspaceController
         }
         $event = $record->scope_type === 'event' ? $this->publicEvents([(int) $record->scope_id])->get($record->scope_id) : null;
         $section = $record->isSectionTrainee() ? $this->activeSections([(int) $record->scope_id])->get($record->scope_id) : null;
+        $this->conversation->markRead($record, $user);
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
@@ -194,6 +195,7 @@ final class UserInvitationWorkspaceController
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $data = $request->validate(['body' => ['required', 'string', 'max:2000']]);
         $this->conversation->send($record, $user, $data['body']);
+        $this->conversation->markRead($record, $user);
 
         return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
     }

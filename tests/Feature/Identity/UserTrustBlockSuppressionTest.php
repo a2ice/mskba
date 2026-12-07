@@ -37,11 +37,10 @@ final class UserTrustBlockSuppressionTest extends TestCase
         $blocks = app(DirectMessageBlockService::class);
         $this->assertSame(UserTrustGrantResult::Recorded, $this->record($a, $b, 101));
         $this->assertSame(UserTrustGrantResult::Recorded, $this->record($a, $c, 102));
-        // Sequential integration fixture only: production block service is
-        // unchanged; shared lock ordering must be integrated before activation.
+        // Production blacklist and trust suppression now share a transaction.
         DB::transaction(function () use ($a, $b, $blocks): void {
             $this->assertTrue($blocks->update($a, $b, true));
-            $this->assertSame(2, $this->suppress($a, $b));
+            $this->assertSame(2, DB::table('user_trust_connection_events')->where('action', 'removed')->count());
             $this->assertSame(0, $this->suppress($a, $b));
         });
         $this->assertTrue($blocks->update($a, $b, false));
@@ -100,8 +99,10 @@ final class UserTrustBlockSuppressionTest extends TestCase
         $blocks=app(DirectMessageBlockService::class);
         try {
             DB::transaction(function () use ($a,$b,$blocks): void {
-                $blocks->update($a,$b,true);
-                $this->assertSame(2,$this->suppress($a,$b));
+                $this->assertTrue($blocks->update($a,$b,true));
+                $this->assertSame(0, UserTrustConnection::query()->whereNull('removed_at')->count());
+                $this->assertSame(2, DB::table('user_trust_connection_events')->where('action', 'removed')->count());
+                $this->assertSame(0,$this->suppress($a,$b));
                 throw new RuntimeException('rollback suppression');
             });
             $this->fail('Expected rollback.');

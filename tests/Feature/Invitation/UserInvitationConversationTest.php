@@ -58,8 +58,19 @@ final class UserInvitationConversationTest extends TestCase
         $this->assertStringNotContainsString('private-message', $notice->body);
         $this->assertSame(route('account.invitations.show', $record->public_id, absolute: false), $notice->action_url);
         $this->assertDatabaseCount('user_trust_connections', 0);
+        $cards = app(UserInvitationConversation::class);
+        $this->assertSame(1, $cards->cards($recipient)->first()['unread_count']);
+        $otherUnread = UserNotification::query()->where('user_id', $recipient->id)
+            ->where('id', '!=', $notice->id)->where('status', 'new')->count();
+        $counts = app(\App\Modules\Notification\Application\Services\UserNotificationCounterStore::class);
+        $this->assertSame($otherUnread + 1, $counts->get($recipient->id));
+        $this->actingAs($outsider)->get($detail)->assertNotFound();
+        $this->assertSame(1, $cards->cards($recipient)->first()['unread_count']);
         $this->actingAs($recipient)->get($detail)->assertOk()->assertSee('&lt;script&gt;private-message&lt;/script&gt;', false)
             ->assertDontSee('<script>private-message</script>', false);
+        $this->assertSame('read', $notice->fresh()->status->value);
+        $this->assertSame(0, $cards->cards($recipient)->first()['unread_count']);
+        $this->assertSame($otherUnread, $counts->get($recipient->id));
         $this->post($send, ['body' => 'Ответ по приглашению'])->assertRedirect($detail);
         $this->assertSame(2, $thread->messages()->count());
         $cards = app(UserInvitationConversation::class);

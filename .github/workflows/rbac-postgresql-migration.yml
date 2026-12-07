@@ -58,6 +58,10 @@ jobs:
       DB_USERNAME: rbac_ci
       DB_PASSWORD: ci-only-disposable
       CACHE_STORE: array
+      GAME_LIVE_PRESENCE_STORE: array
+      IDENTITY_FINGERPRINT_ACTIVITY_STORE: array
+      SITE_SUMMARY_PRESENCE_STORE: array
+      TELEGRAM_QUEUE_CONNECTION: sync
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
       MAIL_MAILER: array

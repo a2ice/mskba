@@ -115,6 +115,15 @@ final class UserInvitationConversation
         return $this->thread($record)?->messages()->latest('id')->limit(50)->get()->reverse()->values() ?? collect();
     }
 
+    public function markRead(AccountInvitation $record, User $viewer): void
+    {
+        if (! $this->canRead($record, $viewer)) {
+            return;
+        }
+        app(\App\Modules\Notification\Application\UseCases\MarkConversationNotificationsReadHandler::class)
+            ->handle($viewer, userInvitationId: (int) $record->id);
+    }
+
     public function send(AccountInvitation $record, User $viewer, string $body): void
     {
         $body = trim($body);
