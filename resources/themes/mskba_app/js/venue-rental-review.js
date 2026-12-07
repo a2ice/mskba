@@ -51,7 +51,7 @@ if (review) {
         invalidateQuote();
         note(selection.inquiry?'Время выбрано для уточнения. Отправьте вопрос о доступности — бронь не создаётся.':'Время выбрано. Рассчитайте стоимость с учётом условий аренды.');
         (selection.inquiry?inquiryButton:calculate)?.focus();
-    }}) : null;
+    },onUnavailable(){note('Не удалось открыть встроенное расписание. Повторите выбор времени или заполните поля вручную.');}}) : null;
     const openCalendar = (targetCourt = court?.value) => {
         if(scope?.value!=='whole'||calendarRoot?.dataset.timezone!=='Europe/Moscow'){
             inline?.close();note('Для выбранной области аренды или часового пояса укажите начало и длительность вручную. Доступность проверит сервер.');start?.focus();return;
