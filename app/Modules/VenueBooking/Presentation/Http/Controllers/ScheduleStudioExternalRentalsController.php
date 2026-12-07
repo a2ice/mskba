@@ -37,6 +37,8 @@ final class ScheduleStudioExternalRentalsController extends Controller
             'record_version' => ['required_unless:operation,record', 'nullable', 'integer', 'min:1'],
             'reason' => ['required_if:operation,cancel', 'nullable', 'string', 'max:2000'],
             'cancel_confirmed' => ['accepted_if:operation,cancel'],
+            'detach_event' => ['sometimes', 'boolean'],
+            'detach_event_confirmed' => ['accepted_if:detach_event,true,1'],
         ]);
         $actor = $actors->resolveForRequest($request);
         abort_unless($request->user() !== null && $actor !== null, 403);
@@ -45,7 +47,7 @@ final class ScheduleStudioExternalRentalsController extends Controller
         $result = match ($input['operation']) {
             'record' => $records->record($venue, $courtId, $actor, $request->all()),
             'update' => $records->update($venue, $courtId, $actor, $key, (int) $input['record_version'], $request->all()),
-            'cancel' => $records->cancel($venue, $courtId, $actor, $key, (int) $input['record_version'], $input['reason']),
+            'cancel' => $records->cancel($venue, $courtId, $actor, $key, (int) $input['record_version'], $input['reason'], $request->boolean('detach_event')),
         };
         return response()->json($result)->header('Cache-Control', 'private, no-store');
     }
