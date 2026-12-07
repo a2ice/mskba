@@ -20,6 +20,9 @@
         <div class="app-rental-search__tabs mskba-scroll" data-rental-result-courts role="group" aria-label="Залы"></div>
     </div>
     @include($rentalPricePreview ? 'rental-preview::day-calendar' : 'theme::pages.venues.partials.day-calendar')
+    @unless($rentalPricePreview)
+        <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
+    @endunless
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
     <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots data-schedule-studio="1" aria-label="{{ $rentalPricePreview ? 'Интервалы для расчёта стоимости' : 'Интервалы бронирования' }}"></div>
