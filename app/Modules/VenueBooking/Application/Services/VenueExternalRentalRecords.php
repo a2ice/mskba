@@ -3,6 +3,11 @@
 namespace App\Modules\VenueBooking\Application\Services;
 
 use App\Modules\Audit\Domain\Models\AuditLog;
+use App\Modules\Event\Application\Services\EventVenueInterestService;
+use App\Modules\Event\Domain\Enums\EventStatusEnum;
+use App\Modules\Notification\Application\DTO\CreateUserNotificationDTO;
+use App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler;
+use App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum;
 use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Event\Domain\Models\Event;
@@ -224,22 +229,48 @@ final readonly class VenueExternalRentalRecords
         }, 3);
     }
 
-    public function cancel(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, string $reason): array
+    public function cancel(Venue $venue, int $courtId, Actor $actor, string $recordKey, int $version, string $reason, bool $detachEvent = false): array
     {
         $reason = trim($reason);
         Validator::make(['reason' => $reason], ['reason' => ['required', 'string', 'max:2000']])->validate();
-        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $reason) {
+        return DB::transaction(function () use ($venue, $courtId, $actor, $recordKey, $version, $reason, $detachEvent) {
             [$lockedVenue, $court] = $this->lockTarget($venue, $courtId);
             $user = $this->viewer($actor, $court);
             $this->assertManage($user, $court, $actor, VenuePermissionEnum::REJECT_BOOKING_REQUESTS);
             [$record, $booking] = $this->lockedRecord($lockedVenue, $court, $recordKey, $version);
-            abort_if($booking->event_id !== null || Event::withTrashed()->where('booking_id', $booking->id)->exists()
-                || $booking->quote_id !== null || $booking->quote_snapshot !== null
+            abort_if($booking->quote_id !== null || $booking->quote_snapshot !== null
                 || $booking->paymentAttempt()->exists() || $booking->invoices()->exists()
                 || $booking->externalHold()->exists() || $booking->contributionCommitments()->exists(),
                 409, 'Связанную аренду необходимо отменить в соответствующем процессе.');
+            $linked = Event::withTrashed()->where('booking_id', $booking->id)->lockForUpdate()->first();
+            abort_unless(($booking->event_id !== null || $linked !== null) === $detachEvent,
+                409, 'Связь с мероприятием изменилась или её снятие не подтверждено.');
+            if ($detachEvent) {
+                // Both link directions must agree. Keep the event and games unchanged.
+                abort_unless($linked !== null && (int) $linked->id === (int) $booking->event_id
+                    && (int) $linked->venue_id === (int) $booking->venue_id
+                    && data_get($linked->booking_snapshot, 'external_record')
+                    && data_get($linked->booking_snapshot, 'independent_link')
+                    && ! $linked->trainingSession()->exists() && $booking->starts_at->isFuture()
+                    && in_array($linked->status, [EventStatusEnum::DRAFT, EventStatusEnum::PUBLISHED, EventStatusEnum::CANCELLED], true),
+                    409, 'Связанное мероприятие требует отдельной обработки.');
+                app(EventVenueInterestService::class)->releaseLinkedBooking($booking);
+            }
             $this->lifecycle->recordExternalCancellation($booking, $actor, CarbonImmutable::now(), $reason, $version);
-            $this->audit($actor, $booking, 'external_rental_cancellation_recorded');
+            $this->audit($actor, $booking, 'external_rental_cancellation_recorded',
+                $linked === null ? [] : ['detached_event_id' => $linked->id]);
+            if ($linked !== null && ! $linked->trashed()) {
+                $organizer = $linked->organizerActor?->user?->canonical();
+                if ($organizer !== null && ! $organizer->trashed() && ! $organizer->isAnonymized() && ! $organizer->isBlocked()) {
+                    app(CreateUserNotificationHandler::class)->handle(new CreateUserNotificationDTO(
+                        userId: $organizer->id, type: UserNotificationTypeEnum::SYSTEM,
+                        title: 'Внешняя аренда отменена',
+                        body: 'Площадка зафиксировала отмену внешней аренды. Мероприятие не отменено автоматически; проверьте его расписание.',
+                        actionUrl: route('events.show', $linked->routeIdentifier()), actionText: 'К мероприятию',
+                        payload: ['source' => 'external_rental.cancelled', 'event_id' => $linked->id, 'delivery_channels' => ['in_app']],
+                    ), deferEventUntilCommit: true);
+                }
+            }
             return $this->describe($record, $booking, $user,
                 $this->commercial->allowsForCourt($user, $court, VenuePermissionEnum::VIEW_PAYMENTS));
         }, 3);
@@ -344,6 +375,7 @@ final readonly class VenueExternalRentalRecords
         return [
             'record_key' => $record->record_key, 'version' => $booking->optimistic_version,
             'status' => $booking->status->value, 'channel' => 'external', 'source' => 'manual',
+            'event_linked' => $booking->event_id !== null,
             'court_id' => $booking->venue_court_id, 'scope' => $booking->scope->value,
             'starts_at' => $booking->starts_at->utc()->toIso8601String(), 'ends_at' => $booking->ends_at->utc()->toIso8601String(),
             'renter_kind' => $record->renter_kind,
