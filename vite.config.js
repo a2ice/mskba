@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/js/backoffice-support-chat.js',
+                'resources/js/backoffice-schedule-studio.js',
                 'resources/js/backoffice-graphiql.jsx',
                 'resources/js/backoffice-swagger.js',
                 'resources/css/page-builder.css',
