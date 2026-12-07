@@ -4,10 +4,11 @@ import ScheduleStudio from './ScheduleStudio.vue';
 import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
 import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
 import {scheduleDates} from './calendar.js';
+import {resolveScheduleFocus} from './context-focus.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean});
-const courtId=ref(props.targets[0]?.id??'');
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object});
+const courtId=ref(props.initialFocus?.courtId??props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
 const selection=ref(null),anchor=ref(null),scope=ref('slot'),effect=ref('week'),priceScope=ref('whole');
@@ -118,7 +119,21 @@ async function applyChanges(){
     finally{applying.value=false;}
 }
 function refreshAfterBooking(){void load({keepNotice:true,keepSelection:true});}
-onMounted(()=>{if(props.autoLoad)void load();});
+onMounted(async()=>{
+    const focus=props.initialFocus;
+    if(!focus){if(props.autoLoad)void load();return;}
+    from.value=to.value=focus.date;
+    await load();
+    if(controller?.signal.aborted||courtId.value!==focus.courtId||from.value!==focus.date||to.value!==focus.date||!model.value)return;
+    const match=resolveScheduleFocus(model.value,focus);
+    if(!match){notice.value='Исходный интервал не совпадает с текущим шагом расписания. Выберите время вручную.';return;}
+    await selectSlot(match.first);
+    if(!active.value||courtId.value!==focus.courtId||from.value!==focus.date||to.value!==focus.date)return;
+    selection.value=match.selection;
+    if(props.requestsEndpoint)drawerTab.value='requests';
+    await nextTick();
+    gridShell.value?.querySelector('[data-date="'+focus.date+'"][data-start="'+focus.start+'"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+});
 onBeforeUnmount(()=>controller?.abort());
 </script>
 
