@@ -18,6 +18,10 @@ final class ScheduleStudioLink
 {
     public function forRecord(User $user, VenueBooking|VenueRentalPreRequest|EventVenueInterest $record, bool $backoffice = false, ?Actor $actor = null): ?string
     {
+        $user = $user->canonical();
+        if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()) {
+            return null;
+        }
         $venue = $record->venue;
         if (! $venue instanceof Venue || ! $venue->allowsOperationalChanges()) {
             return null;
