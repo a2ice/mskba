@@ -702,6 +702,10 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
     Route::get('/account/venues/{venue}/schedule-studio/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)
         ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.requests');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'index'])
+        ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])
+        ->whereNumber('venue')->middleware('throttle:20,1')->name('account.venues.schedule-studio.external-rentals.store');
     Route::get('/account/venue-pre-requests', [$controller, 'index'])->name('account.venue-pre-requests.index');
     Route::get('/account/venue-pre-requests/{preRequest}', [$controller, 'show'])->name('account.venue-pre-requests.show');
     Route::post('/account/venue-pre-requests/{preRequest}/offer', [$controller, 'offer'])->middleware('throttle:20,1')->name('account.venue-pre-requests.offer');
