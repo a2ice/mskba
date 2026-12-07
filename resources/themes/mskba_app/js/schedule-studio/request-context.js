@@ -43,7 +43,7 @@ export function projectRequestContext(data, expected, baseUrl) {
         const canWrite = row.can_write_conversation === true && !!conversation && !!row.urls.conversation.store;
         if (canWrite) conversation.store = path(row.urls.conversation.store);
         return {booking_id:row.booking_id,court_id:row.court_id,scope:row.scope,starts_at:row.starts_at,ends_at:row.ends_at,
-            status:row.status,status_label:row.status_label,manager,can_write_conversation:canWrite,
+            status:row.status,status_label:row.status_label,channel:row.channel==='mskba'?'mskba':'unknown',manager,can_write_conversation:canWrite,
             fallback_actions:fallback,details_url:path(row.details_url),
             urls:{status:path(row.urls?.status),actions,conversation}};
     });
