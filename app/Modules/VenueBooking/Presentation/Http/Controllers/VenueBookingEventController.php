@@ -94,6 +94,8 @@ final class VenueBookingEventController extends Controller
     public function reschedule(Request $request, VenueBooking $venueBooking, Event $event, CurrentActorResolver $actors, RescheduleBookedEventHandler $handler): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
+            'version' => ['required', 'integer', 'min:1'],
+            'confirmed' => ['accepted'],
             'venue_id' => ['required', 'integer', 'exists:venues,id'],
             'venue_court_id' => [
                 'nullable',
@@ -110,16 +112,19 @@ final class VenueBookingEventController extends Controller
         $venue = Venue::query()->with('schedule')->findOrFail($data['venue_id']);
         $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
         try {
+            $actor = $actors->resolveForRequest($request);
+            abort_unless($actor !== null && $actor->user !== null, 403);
             $updated = $handler->handle(
                 $venueBooking->id,
                 $event->id,
-                $actors->resolveForRequest($request),
+                $actor,
                 (int) $data['venue_id'],
                 CarbonImmutable::parse($data['starts_at'], $timezone),
                 (int) $data['duration_minutes'],
                 VenueBookingScopeEnum::from($data['scope']),
                 $data['emergency_reason'] ?? null,
                 isset($data['venue_court_id']) ? (int) $data['venue_court_id'] : null,
+                (int) $data['version'],
             );
         } catch (VenueBookingTransitionException|InvalidArgumentException $exception) {
             $code = $exception instanceof VenueBookingTransitionException ? $exception->errorCode : 'EVENT_FORBIDDEN';
