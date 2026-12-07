@@ -127,6 +127,23 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_bookings', 0);
     }
 
+    public function test_public_calendar_uses_policy_horizon_but_never_invents_occupancy_beyond_source_window(): void
+    {
+        [, , $venue] = $this->venue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $service = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
+        $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
+        $later = $today->addDays(15)->toDateString();
+        $this->assertSame($today->addDays(90)->toDateString(), $service->maximumDisplayDate($venue, $court)->toDateString());
+        $day = $service->forDate($venue, $court, $later);
+        $cell = collect($day['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('unknown', $cell['status']);
+        $this->assertFalse($cell['selectable']);
+        $this->assertTrue($cell['inquiry_allowed']);
+        $this->expectException(\InvalidArgumentException::class);
+        $service->forDate($venue, $court, $today->addDays(91)->toDateString());
+    }
+
     public function test_schedule_studio_unknown_hours_do_not_hide_existing_booking(): void
     {
         [, , $venue] = $this->venue();
