@@ -56,13 +56,6 @@ final class VenueCourt extends Model
 {
     use SoftDeletes;
 
-    /** Missing projection attributes cannot relax the new-court policy. */
-    public function requiresOccupancyEvidence(): bool
-    {
-        return ! array_key_exists('occupancy_evidence_required', $this->getAttributes())
-            || $this->occupancy_evidence_required !== false;
-    }
-
     public function venue(): BelongsTo
     {
         return $this->belongsTo(Venue::class);
@@ -181,7 +174,6 @@ final class VenueCourt extends Model
             'requires_booking' => 'boolean',
             'requires_booking_approval' => 'boolean',
             'rental_enabled' => 'boolean',
-            'occupancy_evidence_required' => 'boolean',
             'whole_price_per_step_minor' => 'integer',
             'half_price_per_step_minor' => 'integer',
             'minimum_duration_minutes' => 'integer',
