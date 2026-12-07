@@ -250,6 +250,17 @@
         <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
+    @if($owner && $externalRental && $booking->starts_at->isFuture() && $booking->status->value === 'confirmed' && $event->status !== EventStatusEnum::COMPLETED && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+        <footer class="mskba-modal__footer">
+            <form method="POST" action="{{ route('events.booking.detach-external', $event->routeIdentifier()) }}">
+                @csrf
+                <input type="hidden" name="booking_id" value="{{ $booking->id }}">
+                <input type="hidden" name="booking_version" value="{{ $booking->optimistic_version }}">
+                <label class="check-label"><input type="checkbox" name="detach_confirmed" value="1" required><span>Снять только связь. Аренда и занятость сохраняются.</span></label>
+                <button class="button secondary" type="submit">Отвязать мероприятие</button>
+            </form>
+        </footer>
+    @endif
     @if($owner && $event->sourceBooking?->public_id)<footer class="mskba-modal__footer"><a class="button secondary" href="{{ route('account.venue-bookings.show', $event->sourceBooking) }}">Перейти к заявке</a></footer>@endif
 </dialog>
 @endif
