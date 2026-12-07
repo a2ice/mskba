@@ -23,6 +23,14 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     ->name('venues.courts.show');
             });
 
+            Route::middleware(['web', 'auth'])->prefix('backoffice/venues/{venue}/schedule-studio-data')
+                ->where(['venue' => '[0-9]+'])->name('backoffice.venues.schedule-studio.')->group(function (): void {
+                    Route::get('/', ManagementScheduleController::class)->middleware('throttle:30,1')->name('read');
+                    Route::post('/tariffs', [ManagementScheduleController::class, 'applyTariff'])->middleware('throttle:15,1')->name('tariffs');
+                    Route::post('/hours', [ManagementScheduleController::class, 'applyHours'])->middleware('throttle:15,1')->name('hours');
+                    Route::post('/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])->middleware('throttle:15,1')->name('occupancy');
+                });
+
             Route::middleware(['web', 'auth'])->group(function (): void {
                 Route::get('/account/venues/{venue}/schedule-studio', ManagementScheduleController::class)
                     ->middleware('throttle:30,1')->whereNumber('venue')->name('account.venues.schedule-studio.read');
