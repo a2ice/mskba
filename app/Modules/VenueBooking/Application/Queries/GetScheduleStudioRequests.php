@@ -156,6 +156,7 @@ final readonly class GetScheduleStudioRequests
 
         return [
             'booking_id' => $booking->public_id, 'court_id' => $booking->venue_court_id,
+            'channel' => $booking->flow === 'rental' ? 'mskba' : 'unknown',
             'scope' => $booking->scope?->value,
             'status' => $booking->status->value, 'status_label' => $booking->status->label(),
             'starts_at' => $booking->starts_at->utc()->toIso8601String(),
