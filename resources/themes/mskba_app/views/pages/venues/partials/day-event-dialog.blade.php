@@ -23,10 +23,6 @@
             </div>
             <div data-venue-day-event-organizer-row hidden>
                 <dt>Организатор</dt><dd>
-                    <button type="button" class="app-venue-day-event-dialog__contact"
-                        data-venue-day-event-message data-direct-message-open hidden>
-                        <span data-venue-day-event-organizer></span>
-                    </button>
                     <span data-venue-day-event-organizer-fallback></span>
                 </dd>
             </div>
@@ -58,14 +54,14 @@
                     @csrf
                     @method('PATCH')
                     <input type="hidden" name="status" value="tentative">
-                    <button class="button secondary" type="submit">Думаю</button>
+                    <button class="button secondary" type="submit">Подумаю</button>
                 </form>
             @else
-                <a class="button primary" data-venue-day-event-guest-join hidden>
-                    Присоединиться
-                </a>
+                <a class="button primary" data-venue-day-event-guest-join hidden>Пойду</a>
+                <a class="button secondary" data-venue-day-event-guest-tentative hidden>Подумаю</a>
             @endauth
         </div>
+        <a class="button secondary" data-venue-day-event-discussion hidden>Обсуждение</a>
         <a class="button secondary" data-venue-day-event-link hidden>Страница мероприятия</a>
     </div>
 </dialog>
