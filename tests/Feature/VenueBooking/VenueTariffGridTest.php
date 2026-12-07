@@ -874,6 +874,63 @@ final class VenueTariffGridTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 0);
     }
 
+    public function test_backoffice_schedule_studio_permissions_are_separate_and_rechecked_on_write(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
+            'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
+        ]);
+        $date = '2026-12-14';
+        $range = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
+        $read = route('backoffice.venues.schedule-studio.read', $range);
+        $account = route('account.venues.schedule-studio.read', $range);
+        $hours = route('backoffice.venues.schedule-studio.hours', $venue->id);
+        $occupancy = route('backoffice.venues.schedule-studio.occupancy', $venue->id);
+        $tariffs = route('backoffice.venues.schedule-studio.tariffs', $venue->id);
+        $this->actingAs($owner)->getJson($account)->assertOk();
+        $this->getJson($read)->assertForbidden();
+
+        $staff = User::factory()->create(['status' => UserStatusEnum::CONFIRMED,
+            'system_role' => \App\Modules\Identity\Domain\Enums\UserSystemRoleEnum::ADMIN]);
+        foreach ([
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_ACCESS,
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE,
+        ] as $permission) {
+            $staff->operationalPermissions()->updateOrCreate(['permission' => $permission->value], ['is_allowed' => true]);
+        }
+        $this->actingAs($staff)->getJson($account)->assertForbidden();
+        $grid = $this->getJson($read)->assertOk()
+            ->assertJsonPath('permissions.hours', true)->assertJsonPath('permissions.prices', true)
+            ->assertJsonPath('permissions.occupancy', true)->assertJsonPath('integration_preview_allowed', false)->json();
+        $command = ['court_id' => $court->id, 'from' => $date, 'to' => $date,
+            'version' => $grid['version'], 'slots' => [['date' => $date, 'start' => 600]]];
+        // Staff permission is never accepted on the account routes.
+        $this->postJson(route('account.venues.schedule-studio.occupancy', $venue->id),
+            [...$command, 'operation' => 'available', 'backoffice' => true])->assertForbidden();
+        $this->actingAs($owner)->postJson($occupancy, [...$command, 'operation' => 'available'])->assertForbidden();
+        $this->actingAs($staff)->postJson($occupancy, [...$command, 'operation' => 'available'])
+            ->assertOk()->assertJsonPath('changed', 1);
+        $this->assertDatabaseHas('venue_manual_occupancy', ['venue_court_id' => $court->id,
+            'start_minute' => 600, 'end_minute' => 630, 'status' => 'available', 'observed_by_user_id' => $staff->id]);
+        $this->postJson($tariffs, [...$command, 'scope' => 'whole', 'operation' => 'set', 'amount' => '1800'])
+            ->assertConflict();
+        $fresh = $this->getJson($read)->assertOk()->json();
+        $this->postJson($tariffs, [...$command, 'version' => $fresh['version'], 'scope' => 'whole', 'operation' => 'set', 'amount' => '1800'])
+            ->assertOk()->assertJsonPath('changed', 1);
+        $this->actingAs($owner)->getJson($account)->assertOk()->assertJsonPath('days.0.slots.20.tariffs.whole.minor', 180000);
+        $this->actingAs($staff);
+        $fresh = $this->getJson($read)->assertOk()->json();
+        $staff->operationalPermissions()->where('permission',
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE->value)
+            ->update(['is_allowed' => false]);
+        $this->postJson($hours, [...$command, 'version' => $fresh['version'], 'operation' => 'closed'])->assertForbidden();
+        $this->getJson($read)->assertForbidden();
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     private function ownedVenue(): array
     {
         $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
