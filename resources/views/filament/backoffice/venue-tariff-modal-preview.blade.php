@@ -4,6 +4,13 @@
             У площадки пока нет опубликованных базовых условий аренды. Сначала настройте базовые тарифы в разделе «Аренда» карточки площадки; после этого здесь можно будет задавать диапазоны.
         </p>
     @else
+        @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue))
+            <x-filament::button tag="a" target="_blank" rel="noopener noreferrer"
+                :href="\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id, 'court' => $court?->id, 'field' => 'price'])">
+                Цены по датам в Schedule Studio
+            </x-filament::button>
+            <p class="text-xs text-gray-500">Новый редактор открывается отдельно. Сохраните изменения недельного шаблона перед переходом.</p>
+        @endif
         <p class="text-sm text-gray-600 dark:text-gray-300">
             @if($court)
                 Тарифы зала «{{ $court->publicName() }}». Пустое поле цены наследует соответствующую цену площадки;
