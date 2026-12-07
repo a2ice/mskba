@@ -6,6 +6,12 @@
         $weekdays = [1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'];
     @endphp
 
+    @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $this->venue()))
+        <x-filament::button tag="a" target="_blank" rel="noopener noreferrer"
+            :href="\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $this->venueId, 'court' => $this->courtId, 'field' => 'price'])">
+            Цены по датам в Schedule Studio
+        </x-filament::button>
+    @endif
     <x-filament::section heading="Объект и период" description="Недельный тариф или цены на конкретную дату. Источник импорта и ручные переопределения отображаются в одной сетке.">
         <div class="grid gap-4 md:grid-cols-3">
             <label class="space-y-2">
