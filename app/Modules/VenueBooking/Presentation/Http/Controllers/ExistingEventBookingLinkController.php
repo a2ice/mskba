@@ -20,7 +20,7 @@ final class ExistingEventBookingLinkController extends Controller
         $user = $this->user($request);
         $item = $links->events($user)->whereRouteIdentifier($event)->firstOrFail();
         abort_if($item->booking_id !== null || $item->booking()->exists(), 409);
-        $bookings = $links->bookings($user)->whereNull('event_id')
+        $bookings = $links->bookingsForEvent($user, $item)->whereNull('event_id')
             ->whereNotIn('id', Event::withTrashed()->whereNotNull('booking_id')->select('booking_id'))
             ->with(['venue.schedule', 'court'])->orderBy('starts_at')->paginate(15);
         return ThemeResolver::page('events.booking-link', ['linkEvent' => $item, 'linkBooking' => null, 'candidates' => $bookings])
