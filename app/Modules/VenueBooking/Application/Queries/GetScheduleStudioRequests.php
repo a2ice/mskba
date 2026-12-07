@@ -121,6 +121,60 @@ final readonly class GetScheduleStudioRequests
         ];
     }
 
+    /** Viewer-specific aggregate, deliberately outside the schedule version hash. */
+    public function inquiryCounts(Venue $venue, ?VenueCourt $court, Actor $actor, array $projection): ?array
+    {
+        if (! $this->features->enabled(VenueRentalFeature::RENTAL_FLOW)) {
+            return null;
+        }
+        $user = $actor->user?->canonical();
+        if ($user === null || ! $user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
+            || ($court !== null && (int) $court->venue_id !== (int) $venue->id)) {
+            return null;
+        }
+        $allows = fn (VenuePermissionEnum $permission): bool => $court === null
+            ? $this->commercial->allows($user, $venue, $permission)
+            : $this->commercial->allowsForCourt($user, $court, $permission);
+        if (! ($allows(VenuePermissionEnum::VIEW_BOOKING_REQUESTS) || $this->backoffice->canView($user)
+            || $allows(VenuePermissionEnum::VIEW_EVENT_INTERESTS) || $allows(VenuePermissionEnum::PROPOSE_EVENT_BOOKING)
+            || $this->memberships->hasActiveVenueManagementRole($user, $venue))) {
+            return null;
+        }
+        $timezone = $projection['timezone'];
+        $first = CarbonImmutable::createFromFormat('!Y-m-d', $projection['from'], $timezone);
+        $last = CarbonImmutable::createFromFormat('!Y-m-d', $projection['to'], $timezone)->addDay();
+        $storage = config('app.timezone', 'UTC');
+        $step = (int) $projection['step'];
+        $query = VenueRentalPreRequest::query()->where('venue_id', $venue->id)
+            ->when($court !== null, fn ($q) => $q->where('venue_court_id', $court->id))
+            ->where('status', VenueRentalPreRequestStatus::ACTIVE->value)
+            ->where('starts_at', '<', $last->setTimezone($storage))
+            ->where('ends_at', '>', $first->setTimezone($storage))->with('court');
+        $counts = [];
+        $scanned = 0;
+        foreach ($query->lazyById(100) as $pre) {
+            // Never return partial or misleading counts on a very dense range.
+            if (++$scanned > 2000) {
+                return null;
+            }
+            $pre->setRelation('venue', $venue);
+            if (! $this->preRequests->can($user, $pre)) {
+                continue;
+            }
+            $start = max($first->getTimestamp(), $pre->starts_at->getTimestamp());
+            $end = min($last->getTimestamp(), $pre->ends_at->getTimestamp());
+            $seconds = $step * 60;
+            $offset = intdiv($start - $first->getTimestamp(), $seconds);
+            for ($timestamp = $first->getTimestamp() + $offset * $seconds; $timestamp < $end; $timestamp += $seconds) {
+                $local = CarbonImmutable::createFromTimestamp($timestamp, $timezone);
+                $date = $local->toDateString();
+                $minute = $local->hour * 60 + $local->minute;
+                $counts[$date][$minute] = ($counts[$date][$minute] ?? 0) + 1;
+            }
+        }
+        return $counts;
+    }
+
     private function bookingDescriptor(VenueBooking $booking, Actor $actor): array
     {
         $state = $this->actions->for($booking, $actor);
