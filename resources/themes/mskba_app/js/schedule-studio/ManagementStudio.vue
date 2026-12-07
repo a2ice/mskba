@@ -2,12 +2,13 @@
 import {computed,ref,shallowRef,onMounted,onBeforeUnmount,nextTick} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import ScheduleRequestsPanel from './ScheduleRequestsPanel.vue';
+import ExternalRentalPanel from './ExternalRentalPanel.vue';
 import IntegrationPreviewPanel from './IntegrationPreviewPanel.vue';
 import {scheduleDates} from './calendar.js';
 import {resolveScheduleFocus} from './context-focus.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,externalRentalsEndpoint:String,renterSearchEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object});
 const courtId=ref(props.initialFocus?.courtId??props.targets[0]?.id??'');
 const from=ref(props.today),to=ref(props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
@@ -17,6 +18,8 @@ const panel=ref(null),gridShell=ref(null);
 const draftAction=ref(['hours','price','occupancy'].includes(props.initialField)?props.initialField:'price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
 const drawerTab=ref('parameters'),requestsLocked=ref(false);
+const externalEnabled=computed(()=>!!props.externalRentalsEndpoint&&!!courtId.value&&model.value?.externalRecordsAllowed===true);
+const externalCreateAllowed=computed(()=>selection.value?.fromDay===selection.value?.toDay&&scope.value==='slot');
 const integrationEnabled=computed(()=>!!props.integrationEndpoint&&model.value?.integration?.previewAllowed===true);
 const blocked=computed(()=>applying.value||requestsLocked.value);
 const requestInterval=computed(()=>active.value?{
@@ -87,7 +90,7 @@ async function selectSlot(slot,{extend=false}={}){
     if(!extend||!anchor.value)anchor.value=slot;
     active.value=slot;scope.value='slot';effect.value='week';
     if(props.requestsEndpoint&&slot.protection==='booking')drawerTab.value='requests';
-    else if(drawerTab.value==='integration'&&!integrationEnabled.value)drawerTab.value='parameters';
+    else if((drawerTab.value==='integration'&&!integrationEnabled.value)||(drawerTab.value==='external'&&!externalEnabled.value))drawerTab.value='parameters';
     selection.value={day:slot.date,fromDay:[first.date,slot.date].sort()[0],toDay:[first.date,slot.date].sort()[1],
         start:Math.min(first.start,slot.start),end:Math.max(first.end,slot.end)};
     draftPrice.value='';
@@ -163,13 +166,17 @@ onBeforeUnmount(()=>controller?.abort());
             <div class="management-studio__workspace" :class="{'has-selection':active}">
                 <aside v-if="active" ref="panel" class="management-studio__drawer">
                     <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" :disabled="blocked" @click="closeSelection">×</button></div>
-                    <div v-if="requestsEndpoint||integrationEnabled" class="management-studio__tabs">
+                    <div v-if="requestsEndpoint||integrationEnabled||externalEnabled" class="management-studio__tabs">
                         <button type="button" class="button secondary" :aria-pressed="drawerTab==='parameters'" :disabled="blocked" @click="drawerTab='parameters'">Параметры</button>
                         <button v-if="requestsEndpoint" type="button" class="button secondary" :aria-pressed="drawerTab==='requests'" :disabled="blocked" @click="drawerTab='requests'">Заявки</button>
+                        <button v-if="externalEnabled" type="button" class="button secondary" :aria-pressed="drawerTab==='external'" :disabled="blocked" @click="drawerTab='external'">Внешние аренды</button>
                         <button v-if="integrationEnabled" type="button" class="button secondary" :aria-pressed="drawerTab==='integration'" :disabled="blocked" @click="drawerTab='integration'">Интеграция</button>
                     </div>
                     <ScheduleRequestsPanel v-if="drawerTab==='requests'&&requestInterval&&requestsEndpoint" :key="requestKey"
                         :endpoint="requestsEndpoint" :context="requestInterval" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
+                    <ExternalRentalPanel v-else-if="drawerTab==='external'&&externalEnabled&&requestInterval" :key="requestKey"
+                        :endpoint="externalRentalsEndpoint" :search-endpoint="renterSearchEndpoint" :context="requestInterval"
+                        :range="{from:model.dates[0],to:model.dates.at(-1)}" :grid-version="model.version" :allow-create="externalCreateAllowed" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <IntegrationPreviewPanel v-else-if="drawerTab==='integration'&&integrationEnabled"
                         :key="courtId+'|'+active.date+'|'+active.start+'|'+model.version"
                         :endpoint="integrationEndpoint" :apply-endpoint="integrationApplyEndpoint" :venue-id="venueId" :court-id="String(courtId)"
