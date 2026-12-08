@@ -23,6 +23,7 @@ use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Notification\Application\DTO\CreateUserNotificationDTO;
 use App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler;
 use App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum;
@@ -81,6 +82,28 @@ final class GameAdmissionService
         }
 
         return $admission;
+    }
+
+    /**
+     * Bridge for a validated personal invitation: one native admission, no
+     * second invitation notice. Caller owns the identity/event/invitation locks.
+     */
+    public function acceptPersonalInvitation(Game $game, Actor $issuer, Actor $recipient, AccountInvitation $invitation): GameAdmission
+    {
+        $user = $recipient->user?->canonical();
+        $sender = $issuer->user?->canonical();
+        if (DB::transactionLevel() === 0 || ! config('features.invitations.event_participation')
+            || $user === null || $sender === null || ! $user->isConfirmed()
+            || ! $invitation->isEventParticipation() || ! $invitation->canManageLink()
+            || $invitation->isExpired() || (int) $invitation->scope_id !== (int) $game->event_id
+            || ! $user->isSameIdentity((int) $invitation->recipient_user_id)
+            || ! $sender->isSameIdentity((int) $invitation->created_by_user_id)
+            || $game->uses_event_planning || $game->recruitment_mode !== GameRecruitmentModeEnum::INDIVIDUAL_DRAFT) {
+            throw new InvalidArgumentException('Персональное приглашение не соответствует игровому допуску.');
+        }
+        $admission = $this->createPending($game, $issuer, $user, GameAdmissionDirectionEnum::INVITATION);
+
+        return $this->respond($game, $admission, $recipient, GameAdmissionStatusEnum::ACCEPTED);
     }
 
     public function respond(
