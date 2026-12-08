@@ -84,6 +84,9 @@ final class UserInvitationWorkspaceController
     private function apiData(AccountInvitation $record, User $user): array
     {
         $incoming = $this->isIncoming($record, $user);
+        $preview = $record->isEventParticipation() ? $this->participation->preview($record, $user) : null;
+        $costTerms = $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            ? $this->participation->participationTerms($preview) : null;
         return [
             'id' => $record->public_id,
             'purpose' => $record->purpose,
@@ -96,6 +99,7 @@ final class UserInvitationWorkspaceController
             'requires_friend_acknowledgement' => $record->isPersonalFriend(),
             'requires_trust_acknowledgement' => ($record->isEventAttendance() || $record->isEventParticipation())
                 && (bool) config('features.invitations.event_trust_recording'),
+            'participation_cost_terms' => $costTerms,
             'web_url' => route('account.invitations.show', $record->public_id),
         ];
     }
@@ -174,11 +178,16 @@ final class UserInvitationWorkspaceController
             $record->refresh();
         }
         $event = $record->scope_type === 'event' ? $this->publicEvents([(int) $record->scope_id])->get($record->scope_id) : null;
+        $preview = $record->isEventParticipation() ? $this->participation->preview($record, $user) : null;
+        $event = $preview ?? $event;
+        $costTerms = $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            ? $this->participation->participationTerms($preview) : null;
         $section = $record->isSectionTrainee() ? $this->activeSections([(int) $record->scope_id])->get($record->scope_id) : null;
         $this->conversation->markRead($record, $user);
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
+            'participationCostTerms' => $costTerms,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
             'types' => $this->types(),
             'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
@@ -251,8 +260,13 @@ final class UserInvitationWorkspaceController
                 $request->validate(['trust_acknowledged' => ['accepted']]);
             }
             if ($record->isEventParticipation()) {
+                $cost = $decision === 'accept' ? $request->validate([
+                    'cost_terms_version' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
+                    'cost_acknowledged' => ['nullable', 'boolean'],
+                ]) : [];
                 match ($decision) {
-                    'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged')),
+                    'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged'),
+                        $request->boolean('cost_acknowledged') ? ($cost['cost_terms_version'] ?? null) : null),
                     'decline' => $this->participation->decline($record, $user),
                     'interested' => $this->participation->interested($record, $user),
                 };
@@ -374,6 +388,6 @@ final class UserInvitationWorkspaceController
     {
         // Invitation provenance alone does not grant access to a private event.
         return Event::query()->whereIn('id', $ids)->where('visibility', EventVisibilityEnum::PUBLIC->value)
-            ->whereIn('status', ['published', 'completed'])->get(['id', 'title'])->keyBy('id');
+            ->whereIn('status', ['published', 'completed'])->get(['id', 'title', 'starts_at', 'ends_at'])->keyBy('id');
     }
 }

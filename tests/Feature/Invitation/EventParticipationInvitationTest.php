@@ -94,21 +94,75 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
     }
 
-    public function test_unauthorized_paid_private_past_and_revoked_invites_are_denied(): void
+    public function test_unauthorized_paid_past_and_revoked_invites_are_denied(): void
     {
         [$event, $owner, $service] = $this->fixture();
         $recipient = $this->user();
         $this->assertHttp(403, fn () => $service->issue($event, $this->user(), $recipient));
         $event->update(['is_paid' => true]);
         $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
-        $event->update(['is_paid' => false, 'visibility' => EventVisibilityEnum::PRIVATE]);
-        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
-        $event->update(['visibility' => EventVisibilityEnum::PUBLIC]);
+        $event->update(['is_paid' => false]);
         [$record] = $service->issue($event, $owner, $recipient);
         $service->revoke($record, $owner);
         $this->assertHttp(410, fn () => $service->accept($record, $recipient));
         $event->update(['status' => EventStatusEnum::COMPLETED]);
         $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+    }
+
+    public function test_paid_invitation_requires_current_price_acknowledgement_without_payment(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['is_paid' => true, 'participant_cost_minor' => 130000]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $terms = $service->participationTerms($event);
+        $this->assertSame(130000, $terms['amount_minor']);
+        $this->assertSame('RUB', $terms['currency']);
+        $event->update(['participant_cost_minor' => 150000]);
+        foreach ([null, $terms['version']] as $version) {
+            try {
+                $service->accept($record, $recipient, false, $version);
+                $this->fail('Consent to current price is required.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('cost_terms_version', $exception->errors());
+            }
+        }
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $newTerms = $service->participationTerms($event->fresh());
+        $this->assertSame('completed', $service->accept($record, $recipient, false, $newTerms['version'])->status);
+        $this->assertSame(150000, $record->events()->where('event', 'accepted')->sole()->details['participation_terms']['amount_minor']);
+        $this->assertDatabaseCount('wallet_operations', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
+    public function test_addressed_private_event_does_not_allow_public_rsvp_and_requires_acceptance(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        $recipient = $this->user();
+        $outsider = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertHttp(403, fn () => $service->accept($record, $outsider));
+        $this->assertSame($event->id, $service->preview($record, $recipient)?->id);
+        $this->assertNull($service->preview($record, $outsider));
+        $this->actingAs($recipient)->get(route('account.invitations.show', $record->public_id))
+            ->assertOk()->assertSee($event->title);
+        $this->actingAs($outsider)->get(route('account.invitations.show', $record->public_id))->assertNotFound();
+        $this->get(route('events.show', $event->routeIdentifier()))->assertNotFound();
+
+        try {
+            app(JoinEventHandler::class)->handle($event->routeIdentifier(), $recipient);
+            $this->fail('A private event must not allow public RSVP.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('нельзя присоединиться', $exception->getMessage());
+        }
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertSame($event->id, app(\App\Modules\Event\Application\UseCases\ShowEventHandler::class)
+            ->handle($event->routeIdentifier(), app(CurrentActorResolver::class)->resolve($recipient, null))->id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $outsider->id]);
     }
 
     public function test_organizer_send_creates_one_internal_notification_without_reserving_seat(): void

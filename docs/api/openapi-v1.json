@@ -75,7 +75,8 @@
                           "expires_at",
                           "requires_friend_acknowledgement",
                           "requires_trust_acknowledgement",
-                          "web_url"
+                          "web_url",
+                          "participation_cost_terms"
                         ],
                         "properties": {
                           "id": {
@@ -143,6 +144,52 @@
                           "web_url": {
                             "type": "string",
                             "format": "uri"
+                          },
+                          "participation_cost_terms": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                            "required": [
+                              "amount_minor",
+                              "confirmation_version",
+                              "currency",
+                              "comment",
+                              "inclusions",
+                              "version"
+                            ],
+                            "properties": {
+                              "amount_minor": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "confirmation_version": {
+                                "type": "integer"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "RUB"
+                                ]
+                              },
+                              "comment": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "inclusions": {
+                                "type": [
+                                  "object",
+                                  "array"
+                                ]
+                              },
+                              "version": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
                           }
                         }
                       }
@@ -337,7 +384,8 @@
                         "expires_at",
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
-                        "web_url"
+                        "web_url",
+                        "participation_cost_terms"
                       ],
                       "properties": {
                         "id": {
@@ -405,6 +453,52 @@
                         "web_url": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
                         }
                       }
                     }
@@ -514,7 +608,8 @@
                         "expires_at",
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
-                        "web_url"
+                        "web_url",
+                        "participation_cost_terms"
                       ],
                       "properties": {
                         "id": {
@@ -582,6 +677,52 @@
                         "web_url": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
                         }
                       }
                     }
@@ -696,6 +837,14 @@
                   },
                   "trust_acknowledged": {
                     "type": "boolean"
+                  },
+                  "cost_acknowledged": {
+                    "type": "boolean",
+                    "description": "Explicit acceptance of the current participation cost."
+                  },
+                  "cost_terms_version": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
                   }
                 }
               }

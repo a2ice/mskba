@@ -9,7 +9,6 @@ use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
 use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventTypeEnum;
-use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService;
@@ -22,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /** Addressed ordinary event invitation; the RSVP handler remains the domain writer. */
 final class EventParticipationInvitationService
@@ -108,6 +108,74 @@ final class EventParticipationInvitationService
         return [$record, $token];
     }
 
+    /** Limited context for the authenticated invitation detail; never grants public event access. */
+    public function preview(AccountInvitation $invitation, User $viewer): ?Event
+    {
+        if (! config('features.invitations.event_participation') || ! $invitation->isEventParticipation()) {
+            return null;
+        }
+        $viewer = $viewer->canonical();
+        if (! $viewer->isConfirmed() || $viewer->isBlocked() || $viewer->trashed() || $viewer->isAnonymized()) {
+            return null;
+        }
+        $event = Event::query()->find($invitation->scope_id);
+        if ($event === null || $event->status !== EventStatusEnum::PUBLISHED) {
+            return null;
+        }
+        if ($viewer->isSameIdentity((int) $invitation->created_by_user_id)) {
+            return $this->canIssue($event, $viewer) ? $event : null;
+        }
+        if (! $viewer->isSameIdentity((int) $invitation->recipient_user_id)) {
+            return null;
+        }
+        if ($invitation->status === 'completed') {
+            return $this->confirmed($event, $viewer) ? $event : null;
+        }
+        if (! $invitation->canManageLink() || $invitation->isExpired()) {
+            return null;
+        }
+        $issuer = User::query()->find($invitation->created_by_user_id)?->canonical();
+        $owner = $event->organizerActor()->with('user')->first()?->user?->canonical();
+        if ($issuer === null || $owner === null || ! $this->canIssue($event, $issuer)
+            || $owner->isBlocked() || $owner->trashed() || $owner->isAnonymized()) {
+            return null;
+        }
+        $original = $invitation->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
+        if (! is_int($original) || ! $owner->isSameIdentity($original)) {
+            return null;
+        }
+        try {
+            $this->assertPair($issuer, $viewer, $owner);
+            $this->assertPrivacy($viewer, $issuer, false);
+        } catch (HttpExceptionInterface) {
+            return null;
+        }
+
+        return $event;
+    }
+
+    /** The RSVP price is an estimate/condition of participation, not a payment transaction. */
+    public function participationTerms(Event $event): ?array
+    {
+        if (! $event->is_paid || (int) $event->participant_cost_minor <= 0) {
+            return null;
+        }
+        $terms = [
+            'amount_minor' => (int) $event->participant_cost_minor,
+            'confirmation_version' => (int) $event->participation_confirmation_version,
+            'currency' => 'RUB',
+            'comment' => $event->cost_comment,
+            'inclusions' => $event->cost_inclusions ?? [],
+        ];
+        $terms['version'] = hash('sha256', json_encode([
+            'event_id' => $event->id,
+            'confirmation_version' => $event->participation_confirmation_version,
+            ...$terms,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+
+        return $terms;
+    }
+
     public function findByToken(string $token): AccountInvitation
     {
         $this->assertEnabled();
@@ -116,9 +184,9 @@ final class EventParticipationInvitationService
         return AccountInvitation::query()->eventParticipation()->where('token_hash', hash('sha256', $token))->firstOrFail();
     }
 
-    public function accept(AccountInvitation $invitation, User $recipient, bool $trustAcknowledged = false): AccountInvitation
+    public function accept(AccountInvitation $invitation, User $recipient, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
     {
-        return $this->respond($invitation, $recipient, 'accept', $trustAcknowledged);
+        return $this->respond($invitation, $recipient, 'accept', $trustAcknowledged, $costTermsVersion);
     }
 
     public function decline(AccountInvitation $invitation, User $recipient): AccountInvitation
@@ -151,13 +219,13 @@ final class EventParticipationInvitationService
         }, 3);
     }
 
-    private function respond(AccountInvitation $invitation, User $recipient, string $action, bool $trustAcknowledged = false): AccountInvitation
+    private function respond(AccountInvitation $invitation, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
     {
         $this->assertEnabled();
         abort_unless($invitation->isEventParticipation(), 404);
         abort_unless($recipient->canonical()->isSameIdentity((int) $invitation->recipient_user_id), 403);
 
-        return DB::transaction(function () use ($invitation, $recipient, $action, $trustAcknowledged): AccountInvitation {
+        return DB::transaction(function () use ($invitation, $recipient, $action, $trustAcknowledged, $costTermsVersion): AccountInvitation {
             // Terminal receipts do not require a still-active organizer and
             // never repeat the RSVP/trust mutation.
             if ($action === 'decline' || in_array($invitation->status, ['completed', 'declined'], true)) {
@@ -201,6 +269,11 @@ final class EventParticipationInvitationService
 
                 return $record->refresh();
             }
+            $terms = $this->participationTerms($event);
+            if (($terms !== null && ($costTermsVersion === null || ! hash_equals($terms['version'], $costTermsVersion)))
+                || ($terms === null && $costTermsVersion !== null)) {
+                throw ValidationException::withMessages(['cost_terms_version' => 'Условия стоимости изменились или не подтверждены. Проверьте стоимость и подтвердите согласие.']);
+            }
             abort_if($this->consents->requiresSetup($recipient), 409);
             $recordTrust = (bool) config('features.invitations.event_trust_recording');
             abort_if($recordTrust && ! $trustAcknowledged, 422);
@@ -210,7 +283,7 @@ final class EventParticipationInvitationService
             abort_if($previous !== null && ($previous->responsibility_contract_membership_id !== null
                 || $previous->responsibility_status !== null || ! $previous->hasPlayerRole()), 409);
             try {
-                $this->join->handle($event->routeIdentifier(), $recipient, deferEventChanged: true);
+                $this->join->handleValidatedInvitation($event, $recipient, $record);
             } catch (InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['participation' => $exception->getMessage()]);
             }
@@ -218,7 +291,7 @@ final class EventParticipationInvitationService
             abort_unless($participant !== null && $this->confirmed($event, $recipient) && $participant->hasPlayerRole(), 409);
             $record->forceFill(['accepted_user_id' => $recipient->id, 'accepted_at' => now()])->save();
             $this->lifecycle->event($record, 'accepted', ['recipient_user_id' => $recipient->id,
-                'event_participant_id' => $participant->id]);
+                'event_participant_id' => $participant->id, 'participation_terms' => $terms]);
             $result = $this->lifecycle->complete($record);
             if ($recordTrust) {
                 $outcome = $this->trust->recordValidatedEventAcceptance($owner, $recipient, (int) $record->id);
@@ -256,16 +329,17 @@ final class EventParticipationInvitationService
 
     private function assertContext(Event $event): void
     {
-        // Initial adapter deliberately does not bypass private-event ACL,
-        // payment/booking conditions or the standalone sports admissions.
+        // Private access is granted only by the validated addressed invitation.
+        // Standalone sports admissions still require their own adapter.
         abort_unless($this->eligible($event), 409);
     }
 
     private function eligible(Event $event): bool
     {
-        return $event->status === EventStatusEnum::PUBLISHED && $event->visibility === EventVisibilityEnum::PUBLIC
+        return $event->status === EventStatusEnum::PUBLISHED
             && $event->type !== EventTypeEnum::GAME && $event->primary_game_id === null
-            && ! $event->is_paid && (int) $event->participant_cost_minor === 0
+            && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
+                || ($event->is_paid && (int) $event->participant_cost_minor > 0))
             && $event->starts_at !== null && $event->starts_at->isFuture()
             && $event->ends_at !== null && $event->ends_at->isFuture();
     }

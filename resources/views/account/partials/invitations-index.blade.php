@@ -13,6 +13,9 @@
             </div>
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · Действует до {{ $selected->expires_at->format('d.m.Y H:i') }}</p>
+            @if($selected->isEventParticipation() && $event && $event->starts_at)
+                <p>{{ $event->starts_at->format('d.m.Y H:i') }}{{ $event->ends_at ? '–'.$event->ends_at->format('H:i') : '' }}</p>
+            @endif
             @if($selected->isExternalRentalEventLink() && $rentalLinkContext)
                 @if($rentalLinkContext['event_title'])<p>Мероприятие: {{ $rentalLinkContext['event_title'] }}</p>@endif
                 <p>{{ $rentalLinkContext['venue'] }} · {{ $rentalLinkContext['court'] }}</p>
@@ -27,6 +30,12 @@
                         @csrf
                         @if($selected->isPersonalFriend())<p><label><input type="checkbox" name="friend_acknowledged" value="1"> Согласен добавить друг друга в доверенные списки. Приглашение не предоставляет административных полномочий.</label></p>@endif
                         @if($selected->isSectionTrainee())<p>Принятие добавляет вас в постоянный состав секции, но не оформляет покупку абонемента или оплату занятий.</p>@endif
+                        @if($selected->isEventParticipation() && ($participationCostTerms ?? null))
+                            <p>Стоимость участия: {{ number_format($participationCostTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽.</p>
+                            @if($participationCostTerms['comment'])<p>{{ $participationCostTerms['comment'] }}</p>@endif
+                            <input type="hidden" name="cost_terms_version" value="{{ $participationCostTerms['version'] }}">
+                            <p><label><input type="checkbox" name="cost_acknowledged" value="1"> Согласен со стоимостью. Принятие приглашения не является оплатой; расчёт производится отдельно.</label></p>
+                        @endif
                         @if($trustRecording)
                             <p><label><input type="checkbox" name="trust_acknowledged" value="1"> При принятии приглашения вы и организатор добавляетесь в доверенные списки друг друга, если связь не удалена и не заблокирована.</label></p>
                         @endif

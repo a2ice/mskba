@@ -951,6 +951,12 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('entry')->name('events.wall.update');
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
+        Route::get('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.participation-invoices.index');
+        Route::post('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.store');
+        Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
+            ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
         Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
             ->middleware('throttle:60,1')->name('events.participation-invitations.index');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
