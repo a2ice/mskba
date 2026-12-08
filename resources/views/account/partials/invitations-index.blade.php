@@ -113,7 +113,8 @@
                 @if($dialogWritable)
                     <form method="POST" action="{{ route('account.invitations.messages.store', $selected->public_id) }}">
                         @csrf
-                        <label>Сообщение<textarea name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea></label>
+                        <label>Сообщение<textarea data-message-submit-shortcut name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea>
+    @include('components.message-submit-hint')</label>
                         <button class="account-contracts-workspace__primary" type="submit">Отправить</button>
                     </form>
                 @else
