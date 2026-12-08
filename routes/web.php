@@ -962,11 +962,11 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
             ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
         Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
-            ->middleware('throttle:60,1')->name('events.participation-invitations.index');
+            ->middleware('throttle:60,1')->name('events.participation-invitations.index')->defaults('breadcrumb', 'Персональные приглашения');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.participation-invitations.store');
         Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
-            ->middleware('throttle:60,1')->name('events.attendance-invitations.index');
+            ->middleware('throttle:60,1')->name('events.attendance-invitations.index')->defaults('breadcrumb', 'Фактические участники');
         Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
             ->middleware('throttle:20,1')->name('events.attendance-invitations.store');
         Route::post('/{event}/attendance-invitations/{invitation}/rotate', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'rotate'])
@@ -1445,7 +1445,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
         Route::post('/invitations/friends', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'issueFriend'])
             ->middleware('throttle:10,1')->name('account.invitations.friends.store');
         Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
-            ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show');
+            ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show')->defaults('breadcrumb', 'Приглашение');
         Route::post('/invitations/{invitation}/messages', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'sendMessage'])
             ->whereUuid('invitation')->middleware('throttle:15,1')->name('account.invitations.messages.store');
         Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
@@ -1764,7 +1764,7 @@ Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentat
 
 // Token-free continuation for individual external event invitations.
 Route::get('/event-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'show'])
-    ->middleware('throttle:60,1')->name('event-invitations.continue');
+    ->middleware('throttle:60,1')->name('event-invitations.continue')->defaults('breadcrumb', 'Приглашение на мероприятие');
 Route::post('/event-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'begin'])
     ->middleware('throttle:10,1')->name('event-invitations.begin');
 Route::post('/event-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'register'])
@@ -1782,7 +1782,7 @@ Route::get('/event-invites/{token}', [\App\Modules\Invitation\Presentation\Http\
 
 // Individual attendance links use the same token-free session/intent boundary.
 Route::get('/attendance-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'show'])
-    ->middleware('throttle:60,1')->name('attendance-invitations.continue');
+    ->middleware('throttle:60,1')->name('attendance-invitations.continue')->defaults('breadcrumb', 'Подтверждение фактического участия');
 Route::get('/attendance-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'entry'])
     ->middleware('throttle:60,1')->where('token', '[a-f0-9]{64}')->name('attendance-invitations.show');
 Route::post('/attendance-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'begin'])
