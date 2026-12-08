@@ -2,7 +2,7 @@
 
 @section('content')
 @if(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' && $pending && $addressed)
-    <x-event-invitation-landing :event="$event" :cost-terms="$costTerms">
+    <x-event-invitation-landing :event="$event" :cost-terms="$costTerms" invitation-context="external">
         <x-slot:actions>
             <form method="POST" action="{{ route('event-invitations.begin') }}">
                 @csrf
@@ -10,7 +10,7 @@
                 <button class="button primary" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
                 <button class="button secondary" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
                 <button class="button secondary" type="button" data-invitation-open="external-invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
-                @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()))
+                @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()) || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), 'external', request()->session()->get('account_invitation_token')))
                     <a class="button secondary" href="#event-discussion" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>
                 @endif
             </form>
