@@ -91,7 +91,10 @@
             </div>
             @endif
             <div class="app-venue-intro__actions">
-                @if($canJoin)<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
+                @if(auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
+                    <a class="button primary large" href="{{ route('account.invitations.show', $reconfirmationInvite->public_id) }}">Подтвердить новые условия</a>
+                @endif
+                @if($canJoin && empty($reconfirmationInvite))<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
                 @if($event->visibility->value === 'public')<button type="button" class="button secondary large" data-event-dialog-open="event-share">Поделиться</button>@endif
             </div>
         </div>

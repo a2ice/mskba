@@ -9,13 +9,14 @@
                 <p>Приглашение больше не действует. Обратитесь к организатору.</p>
             @else
                 <h2>{{ $eventTitle ?: 'Персональное приглашение' }}</h2>
-                <p>{{ $event->type->label() }} · {{ $eventStartsAt?->format('d.m.Y H:i') ?? 'Дата уточняется' }}@if($event->ends_at) – {{ $event->ends_at->format('H:i') }}@endif</p>
+                <p>{{ $event->type->label() }} · {{ $eventStartsAt?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? ($event->draft_date ? $event->draft_date->format('d.m.Y').' · Время уточняется' : 'Дата уточняется') }}@if($event->ends_at) – {{ $event->ends_at->setTimezone(config('app.timezone'))->format('H:i') }}@endif</p>
                 <p>{{ $event->venue?->name ?? 'Место уточняется' }}@if($event->court) · {{ $event->court->name }}@endif @if($event->venue?->raw_address) · {{ $event->venue->raw_address }}@endif</p>
                 @if($event->organizerActor?->user)<p>Организатор: {{ $event->organizerActor->user->profile?->first_name ?: $event->organizerActor->user->username }}</p>@endif
                 @if($event->description)<p style="white-space: pre-line">{{ $event->description }}</p>@endif
                 @if($event->max_participants)<p>Лимит участников: {{ $event->max_participants }}</p>@endif
                 @foreach($event->games as $game)<p>{{ $game->title ?: 'Игра' }} · {{ $game->formatLabel() }}</p>@endforeach
-                @if($costTerms)<p>Стоимость участия: {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽</p>@if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif @else<p>Участие бесплатное</p>@endif
+                @if($costTerms)<p>Стоимость участия: {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽</p>@if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif @elseif($event->is_paid)<p>Стоимость уточняется</p>@else<p>Участие бесплатное</p>@endif
+                @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
                 @if(!$addressed)
                     <p>Для ответа войдите в аккаунт, которому адресовано приглашение.</p>
                 @elseif($intent === null)

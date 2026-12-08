@@ -50,7 +50,8 @@ final class EventParticipationInvoiceService
                 && ! $payer->isBlocked() && ! $payer->isAnonymized(), 409);
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             abort_unless($this->canManage($event, $actor), 403);
-            abort_unless(in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true), 409);
+            abort_unless(in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true)
+                && $event->starts_at !== null && $event->venue_id !== null, 409);
             $participant = $this->participants->effectiveParticipant($event, $payer);
             abort_unless($participant?->status === EventParticipantStatusEnum::CONFIRMED
                 && $participant->confirmation_version === $event->participation_confirmation_version
@@ -68,7 +69,7 @@ final class EventParticipationInvoiceService
             // Never replace an agreed amount with a subsequently edited estimate.
             $record = AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
                 ->whereIn('accepted_user_id', $payer->identityIds())->where('status', 'completed')->latest('accepted_at')->first();
-            $accepted = $record?->events()->where('event', 'accepted')->latest('id')->first()?->details['participation_terms'] ?? null;
+            $accepted = $record?->events()->whereIn('event', ['accepted', 'participation_reconfirmed'])->latest('id')->first()?->details['participation_terms'] ?? null;
             if (is_array($accepted) && ($accepted['confirmation_version'] ?? null) === $participant->confirmation_version) {
                 $terms = $accepted;
             }

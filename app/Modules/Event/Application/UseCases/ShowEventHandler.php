@@ -93,8 +93,7 @@ final class ShowEventHandler
             && $user !== null && $user->isConfirmed() && ! $user->trashed() && ! $user->isBlocked()
             && $event->participants->contains(fn ($participant) =>
                 in_array((int) $participant->user_id, $user->identityIds(), true)
-                && $participant->status === EventParticipantStatusEnum::CONFIRMED
-                && $participant->confirmation_version === $event->participation_confirmation_version)
+                && $participant->status === EventParticipantStatusEnum::CONFIRMED)
             && AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
                 ->whereIn('accepted_user_id', $user->identityIds())->where('status', 'completed')->exists();
 

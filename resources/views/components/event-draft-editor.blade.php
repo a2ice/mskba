@@ -25,6 +25,9 @@
     <header class="app-account-section__heading">
         <p><a href="{{ route('account.my-events') }}">← Мои мероприятия</a></p>
         <h1>{{ $creating ? 'Создать мероприятие' : $event->title }}</h1>
+        @if(!$creating && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+            <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+        @endif
         <div class="event-draft-notice" data-draft-notice data-state="info" role="status" aria-live="polite">
             <p data-draft-notice-text>{{ $creating ? 'Заполните данные мероприятия. Можно сохранить черновик или сразу опубликовать.' : 'Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.' }}</p>
             <ul data-draft-notice-errors hidden></ul>

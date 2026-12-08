@@ -219,7 +219,14 @@ final class EventDraftEditor
             throw ValidationException::withMessages($errors);
         }
         $visibility = $draft->draft_visibility ?? EventVisibilityEnum::PUBLIC;
-        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null])->save();
+        $hasPreliminaryParticipants = $draft->participants()->where('role', EventParticipantRoleEnum::PARTICIPANT->value)
+            ->whereIn('status', [EventParticipantStatusEnum::CONFIRMED->value, EventParticipantStatusEnum::TENTATIVE->value])->exists();
+        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null,
+            'participation_confirmation_version' => $draft->participation_confirmation_version + (int) $hasPreliminaryParticipants])->save();
+        if ($hasPreliminaryParticipants) {
+            $draft->participants()->where('role', EventParticipantRoleEnum::ORGANIZER->value)
+                ->update(['confirmation_version' => $draft->participation_confirmation_version]);
+        }
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {

@@ -185,7 +185,10 @@ final class EventFirstCreationController extends Controller
             $tz = config('app.timezone');
             $local = CarbonImmutable::parse($first['starts_at'], $tz);
             $dbTz = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
+            $hasPreliminaryParticipants = $draft->participants()->where('role', 'participant')
+                ->whereIn('status', ['confirmed', 'tentative'])->exists();
             $draft->forceFill([
+                'participation_confirmation_version' => $draft->participation_confirmation_version + (int) $hasPreliminaryParticipants,
                 'starts_at' => $local->setTimezone($dbTz),
                 'ends_at' => $local->addMinutes($first['duration_minutes'])->setTimezone($dbTz),
                 'proposed_time_options' => [$first],
@@ -193,6 +196,9 @@ final class EventFirstCreationController extends Controller
                 'status' => EventStatusEnum::PUBLISHED,
                 'booking_deferred' => true,
             ])->save();
+            if ($hasPreliminaryParticipants) {
+                $draft->participants()->where('role', 'organizer')->update(['confirmation_version' => $draft->participation_confirmation_version]);
+            }
             $draft->booking()->whereNotNull('event_time_sync_version')->update(['event_time_sync_version' => null]);
             if (! $draft->booking()->exists() && $draft->booking_id === null) {
                 $interests->createFor($draft, $actor);

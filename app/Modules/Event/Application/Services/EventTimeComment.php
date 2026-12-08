@@ -60,6 +60,9 @@ final class EventTimeComment
         $changed = ! $event->starts_at?->equalTo($start) || ! $event->ends_at?->equalTo($end);
         $previousStart = $event->starts_at;
         $previousEnd = $event->ends_at;
+        $needsReconfirmation = $changed && ($previousStart !== null || $event->participants()
+            ->where('role', EventParticipantRoleEnum::PARTICIPANT->value)
+            ->whereIn('status', ['confirmed', 'tentative'])->exists());
         $databaseTimezone = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
         $localTimezone = config('app.timezone');
         $event->forceFill([
@@ -71,7 +74,7 @@ final class EventTimeComment
                 ? [['starts_at' => $start->copy()->setTimezone($localTimezone)->format('Y-m-d\TH:i'),
                     'duration_minutes' => (int) $start->diffInMinutes($end)]]
                 : null,
-            'participation_confirmation_version' => $event->participation_confirmation_version + (int) ($changed && $previousStart !== null),
+            'participation_confirmation_version' => $event->participation_confirmation_version + (int) $needsReconfirmation,
         ])->save();
 
         if ($changed && $previousStart !== null) {
@@ -86,6 +89,8 @@ final class EventTimeComment
                 'next_starts_at' => $event->starts_at, 'next_ends_at' => $event->ends_at,
                 'reason' => 'Время обновлено по подтверждённой аренде.',
             ]);
+        }
+        if ($changed) {
             $event->participants()->where('role', EventParticipantRoleEnum::ORGANIZER->value)
                 ->update(['confirmation_version' => $event->participation_confirmation_version]);
         }

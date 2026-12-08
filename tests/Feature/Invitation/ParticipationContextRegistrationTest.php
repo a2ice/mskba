@@ -45,6 +45,50 @@ final class ParticipationContextRegistrationTest extends TestCase
             ->assertRedirect(route('event-invitations.continue'));
     }
 
+    public function test_external_undated_draft_preview_and_paid_reconfirmation(): void
+    {
+        [$event, $owner, $record, $token, $key] = $this->fixture(true);
+        $venue = $event->venue;
+        $event->forceFill(['status' => EventStatusEnum::DRAFT, 'draft_first' => true,
+            'booking_deferred' => true, 'starts_at' => null, 'ends_at' => null, 'venue_id' => null,
+            'venue_court_id' => null, 'proposed_time_options' => []])->save();
+        $service = app(EventParticipationInvitationService::class);
+        [$record, $token] = $service->issue($event, $owner, null, 7);
+        $key = app(InvitationIntentSession::class)->formKey($record);
+        $this->assertTrue($record->expires_at->isFuture());
+        $this->begin($token, $key);
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee($event->title)
+            ->assertSee('Дата уточняется')->assertSee('Место уточняется')->assertSee('1 300,00');
+        $player = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($player)->post(route('event-invitations.respond'), [
+            'invitation_form_key' => $key, 'confirm_decision' => '1', 'cost_acknowledged' => '1',
+            'cost_terms_version' => $service->participationTerms($event->fresh())['version'],
+        ])->assertRedirect(route('account.invitations.show', $record->public_id));
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+        $event->refresh();
+        // Same scheduling version used by the actual publication handler.
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+            'starts_at' => now()->addDays(3), 'ends_at' => now()->addDays(3)->addHours(2),
+            'participant_cost_minor' => 150000, 'participation_confirmation_version' => $event->participation_confirmation_version + 1])->save();
+        $newVersion = $event->participation_confirmation_version;
+        $terms = $service->participationTerms($event);
+        $this->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('1 500,00');
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'reconfirm',
+            'confirmation_version' => $newVersion])->assertSessionHasErrors('cost_terms_version');
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'reconfirm',
+            'confirmation_version' => $newVersion, 'cost_acknowledged' => '1', 'cost_terms_version' => $terms['version']])->assertRedirect();
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $player->id,
+            'status' => 'confirmed', 'confirmation_version' => $newVersion]);
+        $this->assertSame(150000, $record->events()->where('event', 'participation_reconfirmed')->sole()->details['participation_terms']['amount_minor']);
+        $event->increment('participation_confirmation_version');
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'decline_reconfirmation',
+            'confirmation_version' => $event->participation_confirmation_version])->assertRedirect();
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $player->id, 'status' => 'left']);
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+    }
+
     public function test_private_paid_link_preview_registration_and_single_identity_claim(): void
     {
         [$event, $owner, $record, $token, $key] = $this->fixture(true);

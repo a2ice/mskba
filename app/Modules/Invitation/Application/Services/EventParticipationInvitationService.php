@@ -94,7 +94,10 @@ final class EventParticipationInvitationService
                         ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
                 }
             }
-            $expires = now()->addDays($days)->min($event->starts_at);
+            $expires = now()->addDays($days);
+            if ($event->starts_at !== null) {
+                $expires = $expires->min($event->starts_at);
+            }
             $record = AccountInvitation::query()->create([
                 'public_id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token),
                 'category' => 'user', 'purpose' => 'event_participation', 'scope_type' => 'event',
@@ -142,7 +145,7 @@ final class EventParticipationInvitationService
             return null;
         }
         $event = Event::query()->find($invitation->scope_id);
-        if ($event === null || $event->status !== EventStatusEnum::PUBLISHED) {
+        if ($event === null || (! $this->isPlanningContext($event) && $event->status !== EventStatusEnum::PUBLISHED)) {
             return null;
         }
         if ($viewer->isSameIdentity((int) $invitation->created_by_user_id)) {
@@ -152,7 +155,10 @@ final class EventParticipationInvitationService
             return null;
         }
         if ($invitation->status === 'completed') {
-            return ($this->confirmed($event, $viewer) || ($this->gameResult($invitation, $viewer)['admission_active'] ?? false)) ? $event : null;
+            $participant = $this->participants->effectiveParticipant($event, $viewer);
+
+            return ($participant?->status === EventParticipantStatusEnum::CONFIRMED
+                || ($this->gameResult($invitation, $viewer)['admission_active'] ?? false)) ? $event : null;
         }
         if (! $invitation->canManageLink() || $invitation->isExpired()) {
             return null;
@@ -398,7 +404,9 @@ final class EventParticipationInvitationService
             abort_unless($participant !== null && $this->confirmed($event, $recipient) && $participant->hasPlayerRole(), 409);
             $record->forceFill(['accepted_user_id' => $recipient->id, 'accepted_at' => now()])->save();
             $this->lifecycle->event($record, 'accepted', ['recipient_user_id' => $recipient->id,
-                'event_participant_id' => $participant->id, 'participation_terms' => $terms]);
+                'event_participant_id' => $participant->id, 'participation_terms' => $terms,
+                'confirmation_version' => (int) $event->participation_confirmation_version,
+                'preliminary' => $this->isPlanningContext($event) || $event->starts_at === null || $event->venue_id === null]);
             $result = $this->lifecycle->complete($record);
             if ($recordTrust) {
                 $outcome = $this->trust->recordValidatedEventAcceptance($owner, $recipient, (int) $record->id);
@@ -443,12 +451,152 @@ final class EventParticipationInvitationService
 
     private function eligible(Event $event): bool
     {
-        return $event->status === EventStatusEnum::PUBLISHED
+        return (($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
             && $this->supportsParticipationContext($event)
             && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
-                || ($event->is_paid && (int) $event->participant_cost_minor > 0))
-            && $event->starts_at !== null && $event->starts_at->isFuture()
-            && $event->ends_at !== null && $event->ends_at->isFuture();
+                || ($event->is_paid && ((int) $event->participant_cost_minor > 0 || $this->isPlanningContext($event))))
+            && ($event->starts_at === null || $event->starts_at->isFuture())
+            && ($event->ends_at === null || $event->ends_at->isFuture());
+    }
+
+    /** Preparation drafts are shareable by invitation, never implicitly published. */
+    public function isPlanningContext(Event $event): bool
+    {
+        return $event->status === EventStatusEnum::DRAFT
+            && $event->booking_deferred
+            && ($event->isPreparationDraft() || ($event->proposed_time_options !== null && $event->starts_at === null))
+            && mb_strlen(trim((string) $event->title)) >= 2
+            && $this->standaloneGame($event) === null;
+    }
+
+    /** Notify once per current revision, even if several EventChanged events are dispatched. */
+    public function notifyReconfirmation(int $eventId): void
+    {
+        if (! config('features.invitations.event_participation')) {
+            return;
+        }
+        DB::transaction(function () use ($eventId): void {
+            $event = Event::query()->lockForUpdate()->find($eventId);
+            if ($event === null || $event->status !== EventStatusEnum::PUBLISHED || $event->starts_at === null
+                || $event->venue_id === null || $event->hasEnded() || $this->standaloneGame($event) !== null) {
+                return;
+            }
+            // Most EventChanged events do not invalidate participation.
+            if (! $event->participants()->where('status', EventParticipantStatusEnum::CONFIRMED->value)
+                ->where('confirmation_version', '!=', $event->participation_confirmation_version)->exists()) {
+                return;
+            }
+            $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $eventId)
+                ->where('status', 'completed')->orderBy('id')->lockForUpdate()->get();
+            foreach ($records as $record) {
+                $recipient = User::query()->find($record->accepted_user_id)?->canonical();
+                if ($recipient === null || ! $recipient->isConfirmed() || $recipient->isBlocked() || $recipient->isAnonymized()
+                    || $this->reconfirmation($record, $recipient) === null) {
+                    continue;
+                }
+                $version = (int) $event->participation_confirmation_version;
+                if ($record->events()->where('event', 'reconfirmation_requested')->get()
+                    ->contains(fn ($entry) => (int) ($entry->details['confirmation_version'] ?? 0) === $version)) {
+                    continue;
+                }
+                $notification = app(\App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler::class)
+                    ->handle(new \App\Modules\Notification\Application\DTO\CreateUserNotificationDTO(
+                        userId: (int) $recipient->id,
+                        type: \App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum::SYSTEM,
+                        title: 'Уточнены условия мероприятия',
+                        body: 'Организатор уточнил место или время. Проверьте новые условия и подтвердите участие.',
+                        actionUrl: route('account.invitations.show', $record->public_id, absolute: false),
+                        actionText: 'Подтвердить участие',
+                        payload: ['source' => 'event.participation.reconfirmation', 'event_id' => $eventId,
+                            'invitation_id' => $record->id, 'confirmation_version' => $version, 'delivery_channels' => ['in_app']],
+                    ), true);
+                $this->lifecycle->event($record, 'reconfirmation_requested', ['confirmation_version' => $version, 'notification_id' => $notification->id]);
+            }
+        }, 3);
+    }
+
+    /** Receipt remains immutable; later confirmation is an independent participation decision. */
+    public function reconfirmation(AccountInvitation $record, User $viewer): ?array
+    {
+        if (! $record->isEventParticipation() || $record->status !== 'completed'
+            || ! $viewer->isSameIdentity((int) $record->accepted_user_id)) {
+            return null;
+        }
+        $event = Event::query()->find($record->scope_id);
+        if ($event === null || $event->status !== EventStatusEnum::PUBLISHED || $event->starts_at === null
+            || $event->venue_id === null || $event->hasEnded() || $this->standaloneGame($event) !== null) {
+            return null;
+        }
+        $participant = $this->participants->effectiveParticipant($event, $viewer);
+        if ($participant?->status !== EventParticipantStatusEnum::CONFIRMED
+            || $participant->confirmation_version === $event->participation_confirmation_version
+            || ! $participant->hasPlayerRole()) {
+            return null;
+        }
+
+        $latest = AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
+            ->whereIn('accepted_user_id', $viewer->identityIds())->where('status', 'completed')->latest('id')->value('id');
+        if ((int) $latest !== (int) $record->id) {
+            return null;
+        }
+
+        return ['version' => (int) $event->participation_confirmation_version,
+            'cost_terms' => $this->participationTerms($event)];
+    }
+
+    public function pendingReconfirmationInvitation(Event $event, User $user): ?AccountInvitation
+    {
+        if (! config('features.invitations.event_participation')) {
+            return null;
+        }
+        $record = AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
+            ->whereIn('accepted_user_id', $user->identityIds())->where('status', 'completed')->latest('id')->first();
+
+        return $record !== null && $this->reconfirmation($record, $user) !== null ? $record : null;
+    }
+
+    public function reconfirm(AccountInvitation $invitation, User $recipient, int $version, ?string $costTermsVersion, bool $attending = true): AccountInvitation
+    {
+        $this->assertEnabled();
+        abort_unless($invitation->isEventParticipation() && $invitation->status === 'completed', 409);
+        return DB::transaction(function () use ($invitation, $recipient, $version, $costTermsVersion, $attending): AccountInvitation {
+            [$recipient] = $this->lockUsers($recipient);
+            $event = Event::query()->lockForUpdate()->findOrFail($invitation->scope_id);
+            $record = $this->lockInvitation($invitation, $event);
+            $this->assertRecipient($record, $recipient);
+            abort_unless($record->status === 'completed' && $recipient->isSameIdentity((int) $record->accepted_user_id), 403);
+            $context = $this->reconfirmation($record, $recipient);
+            abort_unless($context !== null && $context['version'] === $version, 409);
+            abort_if($this->consents->requiresSetup($recipient), 409);
+            if (! $attending) {
+                try {
+                    app(\App\Modules\Event\Application\UseCases\SetEventParticipationHandler::class)->handle(
+                        $event->routeIdentifier(), $recipient, EventParticipantStatusEnum::LEFT);
+                } catch (InvalidArgumentException $exception) {
+                    throw ValidationException::withMessages(['participation' => $exception->getMessage()]);
+                }
+                $this->lifecycle->event($record, 'participation_reconfirmation_declined', [
+                    'recipient_user_id' => $recipient->id, 'confirmation_version' => $version,
+                ]);
+
+                return $record->refresh();
+            }
+            $terms = $context['cost_terms'];
+            if (($terms !== null && ($costTermsVersion === null || ! hash_equals($terms['version'], $costTermsVersion)))
+                || ($terms === null && $costTermsVersion !== null)) {
+                throw ValidationException::withMessages(['cost_terms_version' => 'Условия стоимости изменились. Подтвердите актуальную стоимость.']);
+            }
+            try {
+                $this->join->handleValidatedInvitation($event, $recipient, $record, true);
+            } catch (InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['participation' => $exception->getMessage()]);
+            }
+            $this->lifecycle->event($record, 'participation_reconfirmed', [
+                'recipient_user_id' => $recipient->id, 'confirmation_version' => $version, 'participation_terms' => $terms,
+            ]);
+
+            return $record->refresh();
+        }, 3);
     }
 
     /**
