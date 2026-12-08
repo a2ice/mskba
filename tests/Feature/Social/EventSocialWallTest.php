@@ -37,7 +37,7 @@ final class EventSocialWallTest extends TestCase
 
     private function confirmedUser(): User
     {
-        return User::factory()->create([
+        return User::factory()->withVerifiedContact()->create([
             'status' => UserStatusEnum::CONFIRMED,
             'username' => 'court_user_'.Str::lower(Str::random(9)),
         ]);

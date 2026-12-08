@@ -7,14 +7,20 @@
             <div class="account-contracts-workspace__card-head">
                 <div>
                     <p class="account-contracts-workspace__eyebrow">{{ $types[$selected->purpose] }}</p>
-                    <h2>{{ $selected->isPersonalFriend() ? ($peerLabel ?: 'Приглашение в друзья') : ($selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие')) }}</h2>
+                    <h2>{{ $selected->isExternalRentalEventLink() ? 'Привязка аренды к мероприятию' : ($selected->isPersonalFriend() ? ($peerLabel ?: 'Приглашение в друзья') : ($selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие'))) }}</h2>
                 </div>
                 <span class="account-contracts-workspace__status {{ $selected->status === 'completed' ? 'is-active' : '' }}">{{ $selected->invitationStatusLabel() }}</span>
             </div>
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · Действует до {{ $selected->expires_at->format('d.m.Y H:i') }}</p>
+            @if($selected->isExternalRentalEventLink() && $rentalLinkContext)
+                @if($rentalLinkContext['event_title'])<p>Мероприятие: {{ $rentalLinkContext['event_title'] }}</p>@endif
+                <p>{{ $rentalLinkContext['venue'] }} · {{ $rentalLinkContext['court'] }}</p>
+                <p>{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['starts_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['ends_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($rentalLinkContext['scope'])->label() }}</p>
+                <p>Принятие связывает существующие записи. Публикация, участники, условия аренды и платежи не меняются.</p>
+            @endif
             @if($selected->status === 'completed')
-                <p>{{ $selected->isPersonalFriend() ? 'Приглашение в друзья было принято.' : ($selected->isSectionTrainee() ? 'Приглашение принято. Членство было активировано при принятии.' : ($selected->isEventAttendance() ? 'Фактическое участие подтверждено.' : 'Приглашение принято. Участие было подтверждено при принятии.')) }}</p>
+                <p>{{ $selected->isExternalRentalEventLink() ? 'Связь была подтверждена.' : ($selected->isPersonalFriend() ? 'Приглашение в друзья было принято.' : ($selected->isSectionTrainee() ? 'Приглашение принято. Членство было активировано при принятии.' : ($selected->isEventAttendance() ? 'Фактическое участие подтверждено.' : 'Приглашение принято. Участие было подтверждено при принятии.'))) }}</p>
             @elseif($incoming && $selected->canManageLink() && !$selected->isExpired())
                 @if($ready)
                     <form method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}">
@@ -24,8 +30,18 @@
                         @if($trustRecording)
                             <p><label><input type="checkbox" name="trust_acknowledged" value="1"> При принятии приглашения вы и организатор добавляетесь в доверенные списки друг друга, если связь не удалена и не заблокирована.</label></p>
                         @endif
-                        <button class="account-contracts-workspace__primary" name="decision" value="accept" type="submit">{{ $selected->isEventAttendance() ? 'Подтвердить фактическое участие' : 'Принять' }}</button>
-                        @if($selected->isEventParticipation() || $selected->isSectionTrainee() || $selected->isPersonalFriend())
+                        @if($selected->isExternalRentalEventLink() && $rentalLinkContext['direction'] === 'organizer')
+                            <label>Подтверждённая внешняя аренда
+                                <select name="rental_choice">
+                                    <option value="">Выберите запись</option>
+                                    @foreach($rentalLinkContext['candidates'] as $candidate)
+                                        <option value="{{ $candidate['key'] }}:{{ $candidate['version'] }}">{{ $candidate['label'] }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        @endif
+                        <button @disabled($selected->isExternalRentalEventLink() && $rentalLinkContext['direction'] === 'organizer' && !$rentalLinkContext['candidates']) class="account-contracts-workspace__primary" name="decision" value="accept" type="submit">{{ $selected->isEventAttendance() ? 'Подтвердить фактическое участие' : 'Принять' }}</button>
+                        @if($selected->isEventParticipation() || $selected->isSectionTrainee() || $selected->isPersonalFriend() || $selected->isExternalRentalEventLink())
                             <button class="account-contracts-workspace__secondary" name="decision" value="interested" type="submit">Подумаю</button>
                             <button class="account-contracts-workspace__secondary" name="decision" value="decline" type="submit">Отказаться</button>
                         @endif
@@ -114,7 +130,7 @@
                     <div class="account-contracts-workspace__card-head">
                         <div>
                             <p class="account-contracts-workspace__eyebrow">{{ $types[$record->purpose] ?? 'Приглашение' }}</p>
-                            <h2>{{ $record->isPersonalFriend() ? ($peerLabels->get($record->id) ?: 'Приглашение в друзья') : ($record->isSectionTrainee() ? ($sections->get($record->scope_id)?->name ?: 'Приглашение в секцию') : ($events->get($record->scope_id)?->title ?: 'Приглашение на мероприятие')) }}</h2>
+                            <h2>{{ $record->isExternalRentalEventLink() ? 'Привязка аренды к мероприятию' : ($record->isPersonalFriend() ? ($peerLabels->get($record->id) ?: 'Приглашение в друзья') : ($record->isSectionTrainee() ? ($sections->get($record->scope_id)?->name ?: 'Приглашение в секцию') : ($events->get($record->scope_id)?->title ?: 'Приглашение на мероприятие'))) }}</h2>
                         </div>
                         <span class="account-contracts-workspace__status {{ $record->status === 'completed' ? 'is-active' : '' }}">{{ $record->invitationStatusLabel() }}</span>
                     </div>

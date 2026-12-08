@@ -109,6 +109,9 @@
                                 <button type="button" data-rental-action="cancel" hidden>Отменить бронирование</button>
                             @else
                                 <button type="button" data-rental-action="offer" hidden>Предложить бронь</button>
+                                @if($canWrite && $actor->user?->canonical()->id !== $pre->requester_user_id && app(\App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests::class)->can($actor->user, $pre, 'offer'))
+                                    <a href="{{ route('account.venue-pre-requests.show', $pre) }}#rental-information-compose">Отправить информацию по аренде</a>
+                                @endif
                                 <button type="button" data-rental-action="accept_offer" hidden>Принять предложение</button>
                                 <button type="button" data-rental-action="decline_offer" hidden>Отклонить предложение</button>
                                 <button type="button" data-rental-action="withdraw" hidden>Отозвать предзаявку</button>

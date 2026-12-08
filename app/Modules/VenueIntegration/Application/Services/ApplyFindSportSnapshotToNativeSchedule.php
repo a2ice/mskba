@@ -79,6 +79,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 && (string) $mapping->external_court_id !== (string) $snapshot->external_court_id)
             || $snapshot->provider !== 'FindSport'
             || $snapshot->timezone !== 'Europe/Moscow'
+            || $snapshot->timezone !== config('app.timezone')
             || $snapshot->currency !== 'RUB'
             || ! $snapshot->complete
             || ! FindSportGrid::supportsStep($snapshot->step_minutes)
@@ -86,6 +87,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             throw new RuntimeException('Снимок неполный либо не соответствует источнику, залу или формату FindSport.');
         }
 
+        if ($snapshot->parser_version === ScopedFindSportReconciliation::PARSER) {
+            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
+        }
         $days = $this->validatedDays($snapshot);
         $dates = array_keys($days);
         $firstDate = $dates[0];
@@ -100,9 +104,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $source, $snapshot, $actor, $mapping, $days, $dates, $firstDate, $lastDate,
             $openTime, $closeTime,
         ): VenueCourtExternalScheduleImport {
-            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
-                ->lockForUpdate()->firstOrFail();
             $venue = Venue::query()->whereKey($source->integration->venue_id)
+                ->lockForUpdate()->firstOrFail();
+            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
                 ->lockForUpdate()->firstOrFail();
 
             if ((int) $court->venue_id !== (int) $venue->id || $court->trashed()) {
@@ -129,6 +133,10 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
             $previous = VenueCourtExternalScheduleImport::query()
                 ->where('venue_court_id', $court->id)->lockForUpdate()->first();
+            if ($previous?->snapshot?->parser_version === ScopedFindSportReconciliation::PARSER
+                && $snapshot->observed_at->lt(CarbonImmutable::parse(data_get($previous->snapshot->diagnostic, 'latest_observed_at')))) {
+                throw new RuntimeException('Полный снимок старше точечного обновления.');
+            }
             if ($previous !== null
                 && (int) $previous->external_availability_snapshot_id === (int) $snapshot->id) {
                 return $previous;

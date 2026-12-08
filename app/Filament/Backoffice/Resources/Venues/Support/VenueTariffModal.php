@@ -78,7 +78,7 @@ final class VenueTariffModal
     /** @return array<string, mixed> */
     public static function initialState(Venue $venue, ?VenueCourt $court, string $mode = 'weekly', ?string $date = null): array
     {
-        $date ??= now($venue->schedule?->timezone ?: 'Europe/Moscow')->toDateString();
+        $date ??= now(config('app.timezone'))->toDateString();
         $policy = self::policy($venue);
 
         return [
@@ -200,7 +200,7 @@ final class VenueTariffModal
             'policy' => $policy,
             'step' => $policy === null ? null : app(VenueTariffGrid::class)->step($policy, $court),
             'rows' => $policy === null ? [] : app(VenueTariffGrid::class)->read(
-                $venue, $policy, $court, 'weekly', now('Europe/Moscow')->toDateString(),
+                $venue, $policy, $court, 'weekly', now(config('app.timezone'))->toDateString(),
             ),
         ]);
     }
@@ -225,7 +225,7 @@ final class VenueTariffModal
         $count = app(VenueTariffGrid::class)->applyMany(
             $venue, $policy, $court,
             $data['mode'] ?? 'weekly',
-            $data['date'] ?? now('Europe/Moscow')->toDateString(),
+            $data['date'] ?? now(config('app.timezone'))->toDateString(),
             array_values($data['ranges'] ?? []),
             auth('web')->id(), true,
         );

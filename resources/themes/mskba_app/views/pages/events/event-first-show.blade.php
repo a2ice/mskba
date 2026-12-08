@@ -3,7 +3,7 @@
     use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
     use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum as Permission;
     use App\Modules\Event\Domain\Enums\EventStatusEnum;
-    $timezone = $event->venue->schedule?->timezone ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $venue = $event->venue;
     $address = $venue->location?->address?->full_address ?: $venue->raw_address;
     $booking = $event->sourceBooking ?? $event->booking;
@@ -31,7 +31,8 @@
         ? app(\App\Modules\VenueBooking\Application\Queries\GetRentalReviewTimeline::class)->handle($event->sourceBooking, auth()->user()) : [];
     $rentalPayment = app(\App\Modules\VenueBooking\Application\Services\EventRentalPaymentSummary::class)
         ->forViewer($event->sourceBooking, auth()->user());
-    $rentalCreator = $booking?->creatorActor?->user?->canonical();
+    $externalRental = $event->sourceBooking?->flow === 'external';
+    $rentalCreator = $externalRental ? null : $booking?->creatorActor?->user?->canonical();
     $rentalCreatorName = $rentalCreator && app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class)->allows($rentalCreator, auth()->user()?->canonical(), \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE)
         ? ($rentalCreator->nickname ?: $rentalCreator->username ?: 'Организатор') : 'Организатор';
     $venueUrl = route('venues.show', $venue->routeIdentifier());
@@ -182,6 +183,10 @@
                 data-event-status="{{ $currentParticipant?->confirmation_version === $event->participation_confirmation_version ? $currentParticipant?->status?->value : 'left' }}"
                 data-event-organizer="{{ $owner ? '1' : '0' }}"
                 data-event-page-url="{{ $shareUrl }}"
+                @if($event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC && $event->status === EventStatusEnum::PUBLISHED && !$event->hasEnded())
+                data-contextual-action-url="{{ route('contextual.event.stage', $event->routeIdentifier()) }}"
+                data-contextual-contact-required="{{ !auth()->check() || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready(auth()->user()) ? '1' : '0' }}"
+                @endif
                 data-event-participation-url="{{ route('events.participation', $event->routeIdentifier()) }}"
                 data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
@@ -239,16 +244,27 @@
 @endif
 @if($booking)
 <dialog class="mskba-modal app-event-dialog" id="event-booking" aria-labelledby="event-booking-title">
-    <header class="mskba-modal__header"><h2 id="event-booking-title">Бронирование №{{ $booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
+    <header class="mskba-modal__header"><h2 id="event-booking-title">{{ $externalRental ? 'Внешняя аренда' : 'Бронирование №'.$booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
     <div class="mskba-modal__body mskba-scroll app-event-panel"><p><strong>Бронирование:</strong> <span class="badge">{{ $rentalStatusLabel }}</span></p>
         @if($rentalPayment)
             <p data-event-rental-payment="{{ $rentalPayment['state'] }}"><strong>Оплата:</strong> {{ $rentalPayment['label'] }}</p>
             @if($rentalPayment['due_at'])<p class="muted">Оплатить до {{ $rentalPayment['due_at']->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
         @endif
-        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p><p>Организатор аренды: {{ $rentalCreatorName }}</p>
+        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p>@unless($externalRental)<p>Организатор аренды: {{ $rentalCreatorName }}</p>@endunless
         <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
+    @if($owner && $externalRental && $booking->starts_at->isFuture() && $booking->status->value === 'confirmed' && $event->status !== EventStatusEnum::COMPLETED && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+        <footer class="mskba-modal__footer">
+            <form method="POST" action="{{ route('events.booking.detach-external', $event->routeIdentifier()) }}">
+                @csrf
+                <input type="hidden" name="booking_id" value="{{ $booking->id }}">
+                <input type="hidden" name="booking_version" value="{{ $booking->optimistic_version }}">
+                <label class="check-label"><input type="checkbox" name="detach_confirmed" value="1" required><span>Снять только связь. Аренда и занятость сохраняются.</span></label>
+                <button class="button secondary" type="submit">Отвязать мероприятие</button>
+            </form>
+        </footer>
+    @endif
     @if($owner && $event->sourceBooking?->public_id)<footer class="mskba-modal__footer"><a class="button secondary" href="{{ route('account.venue-bookings.show', $event->sourceBooking) }}">Перейти к заявке</a></footer>@endif
 </dialog>
 @endif

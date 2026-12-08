@@ -2,6 +2,7 @@
     $schedule = $venue->schedule;
     $weekDays = [1 => 'Понедельник', 2 => 'Вторник', 3 => 'Среда', 4 => 'Четверг', 5 => 'Пятница', 6 => 'Суббота', 7 => 'Воскресенье'];
 @endphp
+@include('theme::pages.venues.partials.management-schedule-studio', ['venue' => $venue])
 <form method="POST" action="{{ route('account.venues.schedule.update', $route) }}" class="app-venue-editor__form"
     data-venue-schedule-form>
     @csrf @method('PUT')
@@ -9,9 +10,7 @@
         <h2>Расписание на неделю</h2>
         <p class="app-venue-editor__muted">В поле «До» 00:00 означает конец текущего дня (24:00). Последний слот до полуночи включён.</p>
         <div class="app-venue-editor__grid">
-            <label class="app-venue-editor__field">Часовой пояс
-                <input name="timezone" type="text" required maxlength="64" value="{{ old('timezone', $schedule?->timezone ?? 'Europe/Moscow') }}">
-            </label>
+            <p class="app-venue-editor__muted">Время портала: {{ config('app.timezone') }}</p>
             <label class="app-venue-editor__field">Состояние площадки
                 <span class="select-control">
                     <select name="operational_status">

@@ -82,6 +82,7 @@ import './event-draft-editor.js';
 import './venue-favorite-main.js';
 import './venue-rental-review.js';
 import './venue-editor.js';
+if(document.querySelector('[data-management-schedule-studio]'))void import('./schedule-studio/management-mount.js');
 import './group-offer-copy.js';
 import './contracts-workspace.js';
 import '../css/contracts-workspace.css';

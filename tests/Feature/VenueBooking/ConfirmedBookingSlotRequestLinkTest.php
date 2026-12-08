@@ -80,8 +80,8 @@ final class ConfirmedBookingSlotRequestLinkTest extends TestCase
             'scope' => VenueBookingScopeEnum::WHOLE,
             'payment_state' => VenueBookingPaymentState::NOT_REQUIRED,
             'optimistic_version' => 2,
-            'starts_at' => $startsAt,
-            'ends_at' => $startsAt->addHour(),
+            'starts_at' => $startsAt->setTimezone(config('app.timezone')),
+            'ends_at' => $startsAt->addHour()->setTimezone(config('app.timezone')),
             'confirmed_at' => CarbonImmutable::now('Europe/Moscow'),
         ]);
         $booking->transitions()->create([

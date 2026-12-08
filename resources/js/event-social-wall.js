@@ -45,6 +45,7 @@ export function mountEventDiscussion(root, {
     deleteDialog,
     authenticated:initialAuthentication=false,
     guestResponse=()=>{},
+    contextualAction=null,
     toast=()=>{},
     onRosterUpdate=()=>{},
     onParticipationSaved=()=>{},
@@ -246,7 +247,11 @@ export function mountEventDiscussion(root, {
     };
     function paintWallAccess(pane,response){
         const form=pane.querySelector('[data-venue-play-message-form]');
-        setChatComposerAccess(form,response.can_post);
+        const contextual=typeof contextualAction==='function' && !!pane.dataset.contextualActionUrl;
+        if(contextual)pane.dataset.contextualContactRequired=response.requires_contextual_identity?'1':'0';
+        const question=contextual && response.can_ask_question===true && (!response.can_post||pane.dataset.contextualContactRequired==='1');
+        pane.dataset.contextualQuestion=question?'1':'0';
+        setChatComposerAccess(form,response.can_post||question);
         const noticeNode=pane.querySelector('[data-venue-play-comment-notice]');
         if(response.can_post_reason){noticeNode.textContent=response.can_post_reason;}
         else if(!response.can_post && !pane.hasAttribute('data-event-report-wall')){
@@ -254,10 +259,10 @@ export function mountEventDiscussion(root, {
             const href=pane.dataset.eventPageUrl;
             if(href){const a=document.createElement('a');a.className='venue-play-dialog__participation-link';a.href=href;a.textContent='Участвовать';noticeNode.append(a);}
         }
-        noticeNode.hidden=!!response.can_post;
+        noticeNode.hidden=!!response.can_post||question;
         const noticeDivider=pane.querySelector('[data-report-notice-divider]');
         if(noticeDivider)noticeDivider.hidden=noticeNode.hidden;
-        if(!response.can_post)pane.querySelectorAll('[data-venue-play-edit]').forEach(b=>b.hidden=true);
+        if(!response.can_post&&!question)pane.querySelectorAll('[data-venue-play-edit]').forEach(b=>b.hidden=true);
         if(pane.hasAttribute('data-event-report-wall')){
             pane.dataset.reportReaction=response.reaction||'';
             pane.dataset.canReact=response.can_react?'1':'0';
@@ -349,6 +354,13 @@ export function mountEventDiscussion(root, {
     }
     async function respond(pane,status){
         if(saving)return;
+        if(contextualAction&&pane.dataset.contextualActionUrl&&(!authenticated||pane.dataset.contextualContactRequired==='1')){
+            saving=true;savingPane=pane;
+            try{await contextualAction(pane,{kind:'event_rsvp',status});}
+            catch(e){notice(pane,e.message,true);toast(e.message,true);}
+            finally{saving=false;savingPane=null;}
+            return;
+        }
         if(!authenticated){guestResponse(status);return;}
         saving=true;savingPane=pane;rosterLoads.delete(pane);rosterBusy(pane,true);notice(pane,'');
         let saved=false;
@@ -503,10 +515,16 @@ export function mountEventDiscussion(root, {
         });
         form.addEventListener('submit',async event=>{
             event.preventDefault();
+            const body=field.value.trim();if(!body||[...body].length>200||sending)return;
+            if(contextualAction&&pane.dataset.contextualActionUrl&&!editing&&(!authenticated||pane.dataset.contextualContactRequired==='1')){
+                sending=true;submit.disabled=true;
+                try{await contextualAction(pane,{kind:'event_question',body});}
+                catch(e){notice(pane,e.message,true);}
+                finally{sending=false;submit.disabled=false;}
+                return;
+            }
             if(!authenticated){guestResponse(null);return;}
             if(form.dataset.chatCanPost!=='true')return;
-            const body=field.value.trim();if(!body||[...body].length>200)return;
-            if(sending)return;
             if(editing&&body===editing.original.trim()){finishEdit();return;}
             sending=true;submit.disabled=true;field.disabled=true;cancel.disabled=true;remove.disabled=true;
             try{
@@ -514,7 +532,8 @@ export function mountEventDiscussion(root, {
                     const response=await request(editing.url,'PATCH',{body,version:editing.version});
                     appendEntries(pane,[response.entry]);finishEdit();scrollBottom(pane);notice(pane,'');
                 }else{
-                    const response=await request(pane.dataset.eventPostUrl,'POST',{body,client_request_id:crypto.randomUUID()});
+                    const response=await request(pane.dataset.eventPostUrl,'POST',{body,client_request_id:crypto.randomUUID(),
+                        ...(pane.dataset.contextualQuestion==='1'?{question:true}:{})});
                     field.value='';count();
                     await refreshWall(pane,response.entry);notice(pane,'Сообщение отправлено.');
                 }

@@ -127,7 +127,7 @@ final class VenuePricingRuleController extends Controller
         $duration = (int) $data['duration_minutes'];
         $localStart = CarbonImmutable::createFromFormat(
             '!Y-m-d\TH:i', $data['starts_at'],
-            $venue->schedule()->value('timezone') ?: 'Europe/Moscow',
+            config('app.timezone'),
         );
         if (! $localStart || $localStart->format('Y-m-d\TH:i') !== $data['starts_at']
             || $duration < (int) $effective['minimum_duration_minutes']

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { displayClock } from '../../resources/themes/mskba_app/js/venue-time-label.js';
 import { groupDayBookingSlots } from '../../resources/themes/mskba_app/js/venue-day-booking-groups.js';
+import { inquiryPayload, sameOriginUrl } from '../../resources/themes/mskba_app/js/schedule-studio/inquiry-selection.js';
 import { nearbyVenueBounds, NEARBY_ZOOM_MARGIN_PX } from '../../resources/themes/mskba_app/js/quick-event-venue-map-geo.js';
 
 const source = readFileSync(
@@ -49,7 +50,7 @@ function node() {
 function mountDayBooking({
     previewFails = false, customSlots = null, personalDiscount = null,
     viewerAuthenticated = true, sessionStore = null, stale = false, calendarDays = null,
-    pricePreview = false, requiresConfirmation = false, preRequestUrl = null,
+    pricePreview = false, requiresConfirmation = false, preRequestUrl = null, preRequestPrepareUrl = null,
 } = {}) {
     const status = node();
     const heading = node();
@@ -67,6 +68,7 @@ function mountDayBooking({
     };
     const form = node();
     if (preRequestUrl) form.dataset.preRequestUrl = preRequestUrl;
+    if (preRequestPrepareUrl) form.dataset.preRequestPrepareUrl = preRequestPrepareUrl;
     form.querySelector = selector => inputs[selector] || null;
     grid.querySelectorAll = selector =>
         selector === 'button[data-slot-index]' ? grid.children : [];
@@ -165,6 +167,7 @@ function mountDayBooking({
             href: 'https://dev.mskba.ru/venues/26-basketpoint-na-dubinskoy',
             pathname: '/venues/26-basketpoint-na-dubninskoy',
             reload() { window.reloads = (window.reloads || 0) + 1; },
+            assign(value) { window.assigned = value; },
         },
         sessionStorage: {
             getItem: key => storage.get(key) || null,
@@ -182,7 +185,8 @@ function mountDayBooking({
     }
     runInNewContext(dayBookingModule + (pricePreview ? '\nmountVenueDayBooking(dayBookingDialog, {previewOnly:true});' : ''), {
         document, window, CustomEvent,
-        AbortController, URL, fetch, displayClock, groupDayBookingSlots,
+        AbortController, URL, fetch, displayClock, groupDayBookingSlots, inquiryPayload, sameOriginUrl,
+        mountInquiryDrawer:()=>null,
     }, { filename: 'venue-detail.js' });
     return {
         dialog, form, eventDialog, eventFields, opener, grid, bookingButton, summary, minimum, inputs, requests, previous, next, dates,
@@ -459,6 +463,7 @@ test('private attached event opens minimal popup without leaking details or acti
     assert.equal(page.eventFields['[data-venue-day-event-count-row]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-organizer-row]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden, true);
+    assert.equal(page.eventFields['[data-venue-day-event-discussion]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-participation]'].hidden, true);
 });
 
@@ -468,6 +473,7 @@ test('public event offers server-authorized participation from grouped booking p
         description: 'Игра 5 на 5', status: 'Опубликовано',
         confirmed_count: 7, tentative_count: 2, max_participants: 10,
         organizer_name: 'Организатор', organizer_user_id: null,
+        discussion: {url:'/events/123#event-discussion',can_post:true},
         url: '/events/123', participation: {
             state: 'open', can_join: true, can_tentative: false,
             join_url: '/events/123/participation', join_method: 'PATCH',
@@ -491,6 +497,26 @@ test('public event offers server-authorized participation from grouped booking p
     assert.equal(page.eventFields['[data-venue-day-event-tentative-form]'].hidden, true);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden, false);
     assert.equal(page.eventFields['[data-venue-day-event-link]'].href, '/events/123');
+    const discussion=page.eventFields['[data-venue-day-event-discussion]'];
+    assert.equal(discussion.hidden,false);
+    assert.equal(discussion.textContent,'Задать вопрос');
+    assert.equal(discussion.href,'https://dev.mskba.ru/events/123#event-discussion');
+});
+
+test('completed event has details but no participation or question actions',async()=>{
+    const event={public:true,title:'Завершённое мероприятие',url:'/events/123',
+        participation:{state:'ended',can_join:false,can_tentative:false},
+        discussion:{url:'/events/123#event-discussion',can_post:true}};
+    const page=mountDayBooking({customSlots:[{starts_at:'19:00',ends_at:'19:30',status:'booked',
+        selectable:false,booking_group:{key:'completed',has_event:true,event},price_minor:null}]});
+    await page.open(1);
+    page.grid.children[0].listeners.click();
+    assert.equal(page.eventFields['[data-venue-day-event-discussion]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-join-form]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-tentative-form]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-guest-join]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-guest-tentative]'].hidden,true);
+    assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden,false);
 });
 
 for (const audience of ['авторизованный пользователь', 'гость']) {
@@ -1116,8 +1142,8 @@ test('event rental uses shared calendar and explicit planned-time choices', () =
 
 test('price-only calendar applies the server total without booking or auth and rejects unpriced selections', async () => {
     const page = mountDayBooking({pricePreview:true, requiresConfirmation:true, viewerAuthenticated:false, customSlots:[
-        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
-        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
     ]});
     const applied = [];
     const detail={criteria:{from:'2026-11-15',to:'2026-11-15'},courts:[{id:13,name:'Зал 1'}],
@@ -1146,15 +1172,19 @@ test('price-only calendar applies the server total without booking or auth and r
 
 test('unknown occupancy inquiry keeps its own CTA and does not request a price-only quote', async () => {
     const preRequestUrl = 'https://dev.mskba.ru/venues/26/pre-requests';
-    const page = mountDayBooking({requiresConfirmation:true, preRequestUrl, customSlots:[
-        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,price_minor:357500},
-        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,price_minor:357500},
+    const page = mountDayBooking({requiresConfirmation:true, preRequestUrl, preRequestPrepareUrl:preRequestUrl+'/prepare', customSlots:[
+        {starts_at:'21:00',ends_at:'21:30',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
+        {starts_at:'21:30',ends_at:'22:00',status:'requestable',selectable:true,inquiry_allowed:true,price_minor:357500},
     ]});
     await page.open();
     page.clickSlot(0);page.clickSlot(1);
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(page.bookingButton.textContent,'Уточнить аренду');
-    assert.equal(page.bookingButton.attributes.formaction,preRequestUrl);
+    assert.equal(page.bookingButton.attributes.formaction,undefined);
+    let prevented=false;
+    page.form.listeners.submit({preventDefault(){prevented=true;}});
+    assert(prevented);
+    assert.equal(new URL(page.window.assigned).pathname,'/venues/26/pre-requests/prepare');
     assert.equal(page.bookingButton.disabled,false);
     assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
     assert.ok(page.requests.every(url=>!url.searchParams.has('price_preview_only') && !url.searchParams.has('preview_start')));
@@ -1170,4 +1200,48 @@ test('map wheel zoom defaults to native, with explicit homepage exception',()=>{
     assert.match(core,/if \(preservePageScroll\) element\.addEventListener\('wheel'/);
     assert.match(home,/canvas\.dataset\.mapWheelMode = 'cooperative'/);
     assert.match(builder,/map\.behaviors\.disable\('scrollZoom'\)/);
+});
+
+test('Schedule Studio overview forwards an exact slot to the existing fresh quote flow', async () => {
+    const page = mountDayBooking();
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'select'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(page.summary.textContent,/21:00.*21:30/);
+    assert.equal(page.bookingButton.disabled,true);
+    page.clickSlot(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(page.inputs['[data-venue-day-duration]'].value,'60');
+    assert.equal(page.bookingButton.disabled,false);
+    assert(page.requests.some(url=>url.searchParams.get('preview_duration_minutes')==='60'));
+});
+
+test('Schedule Studio overview never resumes a stale or changed free slot', async () => {
+    const page = mountDayBooking({stale:true});
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'select'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(page.status.textContent,/Данные интервала изменились/);
+    assert.equal(page.bookingButton.disabled,true);
+    assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
+});
+
+test('unknown slot plus adjacent known slot opens inquiry preparation without requesting a quote',async()=>{
+    const page=mountDayBooking({preRequestUrl:'https://dev.mskba.ru/venues/26/pre-requests',
+        preRequestPrepareUrl:'https://dev.mskba.ru/venues/26/pre-requests/prepare',
+        customSlots:[
+            {starts_at:'21:00',ends_at:'21:30',status:'unknown',selectable:false,inquiry_allowed:true,price_minor:null},
+            {starts_at:'21:30',ends_at:'22:00',status:'available',selectable:true,price_minor:350000},
+        ]});
+    await page.dialog.listeners['mskba:choose-court']({detail:{courtId:13,date:'2026-11-15',startsAt:'21:00',intent:'inquiry'}});
+    await new Promise(resolve=>setImmediate(resolve));
+    page.clickSlot(1);
+    assert.equal(page.bookingButton.textContent,'Уточнить аренду');
+    assert.equal(page.bookingButton.disabled,false);
+    let prevented=false;
+    page.form.listeners.submit({preventDefault(){prevented=true;}});
+    assert(prevented);
+    const url=new URL(page.window.assigned);
+    assert.equal(url.pathname,'/venues/26/pre-requests/prepare');
+    assert.equal(url.searchParams.get('starts_at'),'2026-11-15T21:00');
+    assert.equal(url.searchParams.get('duration_minutes'),'60');
+    assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
 });

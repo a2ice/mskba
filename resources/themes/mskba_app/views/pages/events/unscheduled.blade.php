@@ -2,7 +2,7 @@
     $title = 'Мероприятие без даты: '.$event->title;
     $isApp = app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app';
     $button = $isApp ? 'button primary' : 'btn btn--primary';
-    $timezone = $event->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
 @section('content')

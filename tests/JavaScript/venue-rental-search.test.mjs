@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 // Run the venue description UI contract alongside the standard venue rental suite.
 import './venue-description-lightbox.test.mjs';
 import {readFileSync} from 'node:fs';
-import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
+import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots, searchHorizon, searchCourtRange} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
 const date = '2026-11-20';
 const slot = (starts_at, ends_at, status='available', selectable=status==='available') => ({starts_at,ends_at,status,selectable});
 const day = (slots, overrides={}) => ({date,slots,step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,stale:false,...overrides});
 const range = {from:date,to:date,fromTime:'00:00',toTime:'23:59'};
 test('rental defaults are Moscow wall time, lead plus ten minutes and midnight rollover',()=>{
-    assert.deepEqual(rentalDefaults(Date.parse('2026-11-20T10:00:00Z'),120,30),{today:date,date,time:'15:10',maxDate:'2026-11-28'});
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30).date,'2026-11-21');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30).time,'00:00');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T20:40:00Z'),0,30).date,'2026-11-21');
-    assert.equal(rentalDefaults(Date.parse('2026-11-20T10:00:30Z'),120,30).time,'15:11');
+    assert.deepEqual(rentalDefaults(Date.parse('2026-11-20T10:00:00Z'),120,30,'Europe/Moscow'),{today:date,date,time:'15:10',maxDate:'2026-11-28'});
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30,'Europe/Moscow').date,'2026-11-21');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T19:00:00Z'),120,30,'Europe/Moscow').time,'00:00');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T20:40:00Z'),0,30,'Europe/Moscow').date,'2026-11-21');
+    assert.equal(rentalDefaults(Date.parse('2026-11-20T10:00:30Z'),120,30,'Europe/Moscow').time,'15:11');
 });
 test('last slot up to midnight remains included; an explicit midnight end means start of day',()=>{
     const data=day([slot('23:00','23:30'),slot('23:30','24:00')]);
@@ -73,7 +73,7 @@ test('venue availability stays read-only and draft uses shared price calendar',(
     assert.match(quick,/starts_at:starts.value\|\|null/);
     assert.match(editor,/new Option\('Любой зал',''\)/);
     assert.match(editor,/mountVenueDayBooking\(dayDialog,\{previewOnly:true\}\)/);
-    assert.match(rental,/readOnly, courts:results/);
+    assert.match(rental,/readOnly, courts:relevant/);
     assert.match(detail,/!rentalSearch\?\.readOnly && \(priceOnly \? !!response\?\.price_preview_enabled : !!response\?\.booking_enabled\)/);
     assert.match(detail,/bookingButton.hidden = !!rentalSearch.readOnly/);
 });
@@ -131,4 +131,32 @@ test('planning can select known intervals without booking permission; standard s
     assert.match(editor,/allowApply:!hasBooking/);
     assert.match(read('resources/themes/mskba_app/js/venue-rental-search.js'),/if \(onApplyPrice\) url.searchParams.set\('price_preview_only','1'\)/);
     assert.match(read('resources/themes/mskba_app/js/venue-detail.js'),/if \(previewOnly\) url.searchParams.set\('price_preview_only','1'\)/);
+});
+
+test('mixed freshness permits a contiguous confirmed run but not its stale neighbors',()=>{
+    const slots=[{...slot('10:00','10:30'),stale:false},{...slot('10:30','11:00'),stale:false},
+        {...slot('11:00','11:30'),stale:true},slot('11:30','12:00')];
+    const data=day(slots,{stale:true,freshness_mode:'interval'});
+    assert.deepEqual(eligibleRuns(data,range),slots.slice(0,2));
+    assert.match(summarizeRental([data],range),/часть расписания/);
+});
+
+
+test('search dates follow court horizon and never query outside the selected hall',()=>{
+    const fallback='2026-11-28';
+    const courts=[{id:1,calendarMaxDate:'2026-12-07'},{id:2,calendarMaxDate:'2027-01-20'}];
+    assert.equal(searchHorizon(courts,fallback),'2027-01-20');
+    const criteria={from:'2026-12-05',to:'2026-12-12',fromTime:'12:00',toTime:'18:00'};
+    assert.deepEqual(searchCourtRange(courts[0],criteria,fallback),{...criteria,to:'2026-12-07',toTime:'23:59'});
+    assert.deepEqual(searchCourtRange(courts[1],criteria,fallback),criteria);
+    assert.equal(searchCourtRange(courts[0],{...criteria,from:'2026-12-08'},fallback),null);
+    assert.equal(searchCourtRange({id:3},criteria,fallback),null);
+});
+
+test('portal timezone comes from server, not browser or a fixed UTC+3 offset',()=>{
+    const now=Date.parse('2026-11-20T21:00:00Z');
+    assert.equal(rentalDefaults(now,0,30,'Europe/Moscow').today,'2026-11-21');
+    assert.equal(rentalDefaults(now,0,30,'UTC').today,'2026-11-20');
+    assert.equal(rentalDefaults(now,0,30,'UTC').time,'21:10');
+    assert.throws(()=>rentalDefaults(now,0,30));
 });

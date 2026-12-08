@@ -68,7 +68,7 @@ final class EventPreviewRoster
                 'url' => $profileAllowed ? $this->profiles->url($person) : null,
                 'avatar_url' => $avatarAllowed ? ($person->profile?->avatarUrl() ?: $person->telegramAccount?->photo_url ?: $person->vkAccount?->avatar_url) : null,
                 'status' => $status->value,
-                'decision_at' => $decisionAt?->setTimezone($event->venue?->schedule?->timezone ?: config('app.timezone'))->format('d.m.Y H:i'),
+                'decision_at' => $decisionAt?->setTimezone(config('app.timezone'))->format('d.m.Y H:i'),
                 'organizer' => $isOrganizer,
                 'is_viewer' => $viewer !== null && (int) $id === (int) $viewer->id,
             ];

@@ -587,6 +587,67 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $assertInterval('2026-11-14 08:00', 60, 'Требуется обновление расписания');
     }
 
+    public function test_schedule_studio_inquiry_outside_source_coverage_is_not_a_booking(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', true);
+        config()->set('features.venue_rental.conversations', true);
+        $manager = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($manager, $venue);
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 500, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $manager->id, 'published_at' => now(),
+            'active_marker' => true,
+        ]);
+        $report = $this->report($source);
+        $report['days'][1]['slots'][2]['status'] = 'booked';
+        $report['days'][1]['counts']['available']--;
+        $report['days'][1]['counts']['booked']++;
+        $report['days'][1]['slots'][4]['status'] = 'unavailable';
+        $report['days'][1]['counts']['available']--;
+        $report['days'][1]['counts']['unavailable']++;
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $manager, $report);
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $manager);
+        $court = $venue->fresh()->courts()->firstOrFail();
+        $customer = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $this->actingAs($customer);
+        $day = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court, '2026-11-20');
+        $unknown = collect($day['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('unknown', $unknown['status']);
+        $this->assertTrue($unknown['inquiry_allowed']);
+        $this->assertFalse($unknown['selectable']);
+        $knownDay = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court, '2026-11-14');
+        $blocked = collect($knownDay['slots'])->firstWhere('starts_at', '09:00');
+        $this->assertSame('unavailable', $blocked['status']);
+        $this->assertFalse($blocked['inquiry_allowed']);
+        $url = route('venues.pre-requests.store', $venue->id);
+        $payload = ['venue_court_id' => $court->id, 'starts_at' => '2026-11-20T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid()];
+        $response = $this->postJson($url, $payload);
+        $response->assertCreated();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->postJson($url, [...$payload, 'starts_at' => '2026-11-14T08:00:00+03:00',
+            'idempotency_key' => (string) \Illuminate\Support\Str::uuid()])->assertConflict();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+        $start = CarbonImmutable::parse('2026-11-20 12:00', 'Europe/Moscow');
+        $this->expectException(\InvalidArgumentException::class);
+        app(VenueEventAvailability::class)->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court);
+    }
+
     public function test_day_occupancy_bar_becomes_fully_red_when_all_slots_are_booked(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);
@@ -688,6 +749,298 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->assertDatabaseCount('external_availability_snapshots', 1);
         $this->assertDatabaseCount('venue_court_external_schedule_imports', 1);
         $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
+    public function test_schedule_studio_reads_external_coverage_without_refresh_or_assuming_unknown_is_free(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
+            'family' => \App\Modules\Contract\Domain\Enums\ContractFamilyEnum::MEMBERSHIP,
+            'name' => 'Integration schedule manager',
+            'status' => \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE,
+            'assigner' => \App\Modules\Identity\Domain\Enums\UserParticipationRoleAssignerEnum::OTHER->value,
+            'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id, 'user_id' => $actor->id,
+            'access_level' => \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->value,
+        ]);
+        $contract->permissions()->createMany(array_map(fn ($permission) => ['permission' => $permission->value],
+            \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->defaultPermissions()));
+
+        $source = $this->source($actor, $venue);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
+        $court = $venue->courts()->firstOrFail();
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $url = route('account.venues.schedule-studio.read', ['venue' => $venue->id, 'court_id' => $court->id,
+            'from' => '2026-11-13', 'to' => '2026-11-20']);
+        $read = $this->actingAs($actor)->getJson($url)->assertOk()
+            ->assertJsonPath('integration.provider', 'FindSport')
+            ->assertJsonPath('integration.last_date', '2026-11-19')
+            ->assertJsonPath('days.0.slots.14.external_status', 'available')
+            ->assertJsonPath('days.0.slots.16.status', 'booked')
+            ->assertJsonPath('days.0.slots.16.protected', true)
+            ->assertJsonPath('days.7.slots.14.status', 'unknown')
+            ->assertJsonPath('days.7.slots.14.protected', true);
+        $read->assertJsonPath('permissions.hours', true)->assertJsonPath('permissions.occupancy', false)
+            ->assertJsonPath('days.0.slots.14.occupancy_editable', false)
+            ->assertJsonPath('days.7.slots.14.occupancy_editable', false);
+        $this->postJson(route('account.venues.schedule-studio.occupancy', $venue->id), [
+            'court_id' => $court->id, 'from' => '2026-11-13', 'to' => '2026-11-20',
+            'version' => $read->json('version'), 'operation' => 'available',
+            'slots' => [['date' => '2026-11-20', 'start' => 420]],
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('venue_manual_occupancy', 0);
+        $this->travel(20)->minutes();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('integration.stale', true)
+            ->assertJsonPath('days.0.slots.14.status', 'unknown')
+            ->assertJsonPath('days.0.slots.14.protected', true);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+    }
+
+    public function test_schedule_studio_scoped_apply_preserves_neighbor_and_global_freshness(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', true);
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
+            'family' => \App\Modules\Contract\Domain\Enums\ContractFamilyEnum::MEMBERSHIP,
+            'name' => 'Integration schedule manager',
+            'status' => \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE,
+            'assigner' => \App\Modules\Identity\Domain\Enums\UserParticipationRoleAssignerEnum::OTHER->value,
+            'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id, 'user_id' => $actor->id,
+            'access_level' => \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->value,
+        ]);
+        $contract->permissions()->createMany(array_map(fn ($permission) => ['permission' => $permission->value],
+            \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->defaultPermissions()));
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 100000, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $actor->id, 'published_at' => now(), 'active_marker' => true,
+        ]);
+        $source = $this->source($actor, $venue);
+        $report = $this->report($source);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $report);
+        $court = $venue->courts()->firstOrFail();
+        $import = app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $this->travel(1)->minutes();
+        $report = $this->report($source);
+        $report['days'][1]['slots'][0]['status'] = 'booked';
+        $report['days'][1]['slots'][0]['price_minor'] = 175000;
+        $report['days'][1]['slots'][1]['price_minor'] = 190000;
+        $report['days'][1]['counts']['available']--;
+        $report['days'][1]['counts']['booked']++;
+        $cacheKey = 'venue-integration:findsport:preview:'.$source->id.':2026-11-13';
+        Cache::put($cacheKey, $report, now()->addMinute());
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $preview = route('account.venues.schedule-studio.integration-preview', $venue->id);
+        $apply = route('account.venues.schedule-studio.integration-apply', $venue->id);
+        $payload = ['court_id' => $court->id, 'scope' => 'cell', 'date' => '2026-11-14', 'start' => 420];
+        $this->actingAs($actor);
+        $backofficePreview = route('backoffice.venues.schedule-studio.integration-preview', $venue->id);
+        $backofficeApply = route('backoffice.venues.schedule-studio.integration-apply', $venue->id);
+        $staff = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED,
+            'system_role' => UserSystemRoleEnum::ADMIN]);
+        foreach ([\App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_ACCESS,
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_MANAGE] as $permission) {
+            $staff->operationalPermissions()->updateOrCreate(['permission' => $permission->value], ['is_allowed' => true]);
+        }
+        $this->actingAs($staff)->postJson($backofficePreview, $payload)->assertForbidden();
+        $execute = \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_INTEGRATIONS_EXECUTE;
+        $staff->operationalPermissions()->updateOrCreate(['permission' => $execute->value], ['is_allowed' => true]);
+        $this->postJson($preview, $payload)->assertForbidden();
+        $staffToken = $this->postJson($backofficePreview, $payload)->assertOk()
+            ->assertJsonPath('apply_supported', true)->json('preview_token');
+        $staff->operationalPermissions()->where('permission', $execute->value)->update(['is_allowed' => false]);
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $staffToken])->assertForbidden();
+        $this->actingAs($actor);
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)
+            ->assertJsonPath('eligible_count', 1)->json('preview_token');
+        $this->assertNotNull($token);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+        $this->actingAs(User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]))
+            ->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertForbidden();
+        $this->actingAs($actor);
+        $manual = app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class);
+        $manual->write($court, [['date' => '2026-11-14', 'start' => 420, 'end' => 450]], 'unknown', $actor->id);
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertConflict();
+        $manual->write($court, [['date' => '2026-11-14', 'start' => 420, 'end' => 450]], 'clear', $actor->id);
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertForbidden();
+        $token = $this->postJson($backofficePreview, $payload)->assertOk()->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertForbidden();
+        $id = $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk()
+            ->assertJsonPath('changed', 1)->json('snapshot_id');
+        $this->postJson($backofficeApply, ['court_id' => $court->id, 'preview_token' => $token])->assertConflict();
+        $next = ExternalAvailabilitySnapshot::query()->findOrFail($id);
+        $this->assertSame($snapshot->observed_at->getTimestamp(), $next->observed_at->getTimestamp());
+        $this->assertCount(1, $next->diagnostic['scoped_observations']);
+        foreach ([$snapshot, $next] as $notFull) {
+            try {
+                app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $notFull, $actor);
+                $this->fail('Older or composite snapshot cannot replace current scoped import.');
+            } catch (RuntimeException $exception) {
+                $this->assertTrue(str_contains($exception->getMessage(), 'старше') || str_contains($exception->getMessage(), 'Составной'));
+            }
+        }
+
+        $this->assertSame($next->id, $import->fresh()->external_availability_snapshot_id);
+        $this->assertDatabaseCount('external_availability_snapshots', 2);
+        $day = fn () => collect(app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)
+            ->forDate($venue->fresh(), $court->fresh(), '2026-11-14')['slots'])->keyBy('starts_at');
+        $this->assertSame('booked', $day()['07:00']['status']);
+        $this->assertSame('available', $day()['07:30']['status']);
+        $this->assertSame(162500, $day()['07:30']['price_minor']);
+        $this->assertDatabaseHas('venue_court_calendar_slot_prices', ['venue_court_id' => $court->id, 'date' => '2026-11-14', 'starts_at' => '07:00:00', 'whole_price_per_step_minor' => 175000]);
+        $start = CarbonImmutable::parse('2026-11-14 07:00', 'Europe/Moscow');
+        try {
+            app(VenueEventAvailability::class)->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+            $this->fail('Scoped booked must block real rental.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('занято', $exception->getMessage());
+        }
+        // Reopening the exact same cell still does not refresh its neighbor.
+        $this->travel(1)->minutes();
+        $report = $this->report($source);
+        $report['days'][1]['slots'][0]['price_minor'] = 180000;
+        Cache::put($cacheKey, $report, now()->addMinute());
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk();
+        $this->assertSame('available', $day()['07:00']['status']);
+        $this->assertSame(180000, $day()['07:00']['price_minor']);
+        $this->assertSame(162500, $day()['07:30']['price_minor']);
+        app(VenueEventAvailability::class)->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseHas('venue_integration_audit_events', ['action' => 'source.scoped_snapshot_applied']);
+        $this->travel(20)->minutes();
+        $report = $this->report($source);
+        $report['days'][1]['slots'][0]['price_minor'] = 185000;
+        Cache::put($cacheKey, $report, now()->addMinute());
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('apply_supported', true)
+            ->assertJsonPath('rows.0.refresh_needed', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk();
+        $dayData = $day();
+        $this->assertFalse($dayData['07:00']['stale']);
+        $this->assertTrue($dayData['07:00']['selectable']);
+        $this->assertTrue($dayData['07:30']['stale']);
+        $this->assertFalse($dayData['07:30']['selectable']);
+        $this->assertTrue($dayData['07:30']['inquiry_allowed']);
+        $availability = app(VenueEventAvailability::class);
+        $availability->assertAvailable($venue->fresh(), $start, $start->addMinutes(30), court: $court->fresh());
+        try {
+            $availability->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+            $this->fail('A fresh cell cannot refresh its neighbor.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('обновление', $exception->getMessage());
+        }
+        $quotes = app(\App\Modules\VenueBooking\Application\UseCases\QuoteVenueBookingHandler::class);
+        $scope = \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::WHOLE;
+        try {
+            $quotes->preview($venue->fresh(), $start, 60, $scope, court: $court->fresh());
+            $this->fail('A quote must not accept a partly stale range.');
+        } catch (\App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException $exception) {
+            $this->assertStringContainsString('обновление', $exception->getMessage());
+        }
+        // Confirm unchanged neighboring source value independently.
+        $payload['start'] = 450;
+        $token = $this->postJson($preview, $payload)->assertOk()->assertJsonPath('rows.0.changed', false)
+            ->assertJsonPath('rows.0.refresh_needed', true)->assertJsonPath('apply_supported', true)->json('preview_token');
+        $this->postJson($apply, ['court_id' => $court->id, 'preview_token' => $token])->assertOk();
+        $availability->assertAvailable($venue->fresh(), $start, $start->addHour(), court: $court->fresh());
+        $this->assertTrue($day()['08:00']['stale']);
+        $this->assertFalse($day()['07:30']['stale']);
+        $this->assertDatabaseCount('external_availability_snapshots', 5);
+        $price = $quotes->preview($venue->fresh(), $start, 60, $scope, court: $court->fresh());
+        $this->assertSame(347500, $price['amount_minor']);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+
+
+    }
+
+    public function test_schedule_studio_integration_preview_is_scoped_and_never_imports(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
+            'family' => \App\Modules\Contract\Domain\Enums\ContractFamilyEnum::MEMBERSHIP,
+            'name' => 'Integration schedule manager',
+            'status' => \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE,
+            'assigner' => \App\Modules\Identity\Domain\Enums\UserParticipationRoleAssignerEnum::OTHER->value,
+            'starts_at' => now()->subDay(),
+        ]);
+        $contract->membership()->create([
+            'scope_type' => \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id, 'user_id' => $actor->id,
+            'access_level' => \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->value,
+        ]);
+        $contract->permissions()->createMany(array_map(fn ($permission) => ['permission' => $permission->value],
+            \App\Modules\Contract\Domain\Enums\VenueMembershipAccessLevelEnum::OWNER->defaultPermissions()));
+        $source = $this->source($actor, $venue);
+        $report = $this->report($source);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $report);
+        $court = $venue->courts()->firstOrFail();
+        $import = app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $read = route('account.venues.schedule-studio.read', ['venue' => $venue->id, 'court_id' => $court->id,
+            'from' => '2026-11-13', 'to' => '2026-11-19']);
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-11-13', 'start' => 420, 'end' => 450]], 'unknown', $actor->id);
+        $initial = $this->actingAs($actor)->getJson($read)->assertOk()->assertJsonPath('integration_preview_allowed', true)->json();
+        $report['days'][0]['slots'][0]['status'] = 'booked';
+        $report['days'][0]['slots'][0]['price_minor'] = 175000;
+        $report['days'][0]['counts']['available']--;
+        $report['days'][0]['counts']['booked']++;
+        $cacheKey = 'venue-integration:findsport:preview:'.$source->id.':2026-11-13';
+        Cache::put($cacheKey, $report, now()->addMinute());
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $url = route('account.venues.schedule-studio.integration-preview', $venue->id);
+        $payload = ['court_id' => $court->id, 'scope' => 'cell', 'date' => '2026-11-13', 'start' => 420];
+        $this->postJson($url, $payload)->assertOk()->assertJsonCount(1, 'rows')
+            ->assertJsonPath('rows.0.previous_source.status', 'available')
+            ->assertJsonPath('rows.0.incoming.status', 'booked')
+            ->assertJsonPath('rows.0.incoming.price_minor', 175000)
+            ->assertJsonPath('rows.0.changed', true)->assertJsonPath('rows.0.protected', true)
+            ->assertJsonPath('rows.0.protection', 'manual')->assertJsonPath('apply_supported', false);
+        $this->postJson($url, [...$payload, 'scope' => 'day'])->assertOk()->assertJsonCount(48, 'rows');
+        $this->postJson($url, [...$payload, 'scope' => 'coverage'])->assertOk()->assertJsonCount(336, 'rows');
+        $this->postJson($url, [...$payload, 'date' => '2026-11-20'])->assertOk()
+            ->assertJsonPath('rows.0.incoming.status', 'unknown')->assertJsonPath('rows.0.incoming.price_minor', null);
+        $this->postJson($url, [...$payload, 'start' => 421])->assertUnprocessable();
+        $this->assertSame($initial['version'], $this->getJson($read)->assertOk()->json('version'));
+        $this->assertDatabaseHas('venue_manual_occupancy', ['venue_court_id' => $court->id, 'start_minute' => 420, 'status' => 'unknown']);
+        $this->assertDatabaseCount('venue_manual_occupancy', 1);
+        $this->assertSame($snapshot->id, $import->fresh()->external_availability_snapshot_id);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->actingAs(User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]))
+            ->postJson($url, $payload)->assertForbidden();
+        $this->actingAs($actor);
+        $report['venue_court_id'] = $court->id + 9999;
+        Cache::put($cacheKey, $report, now()->addMinute());
+        $this->postJson($url, $payload)->assertStatus(503);
+        $this->assertDatabaseCount('external_availability_snapshots', 1);
+        $this->assertSame($snapshot->id, $import->fresh()->external_availability_snapshot_id);
     }
 
     public function test_public_imported_prices_use_native_manual_overrides_and_venue_minimum(): void

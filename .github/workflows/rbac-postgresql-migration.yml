@@ -14,6 +14,10 @@ on:
       - 'tests/Integration/StaffRbacPostgresUpgrade.php'
       - 'tests/Integration/UserDeletionPostgres.php'
       - 'tests/Integration/InvitationAttendancePostgres.php'
+      - 'tests/Integration/ScheduleStudioPostgres.php'
+      - 'app/Modules/Venue/**'
+      - 'app/Modules/VenueBooking/**'
+      - 'app/Modules/VenueIntegration/**'
       - 'app/Modules/Invitation/**'
       - 'tests/Feature/Invitation/**'
       - 'app/Modules/Event/Application/Services/GameHistoricalCorrectionService.php'
@@ -139,3 +143,8 @@ jobs:
           tests/Feature/SportsSection/SportsSectionDomainTest.php
           tests/Feature/Team/TeamPendingInvitationsTest.php
           tests/Feature/VenueBooking/VenueBookingLifecycleTest.php
+
+      - name: Verify schedule concurrency on PostgreSQL
+        env:
+          APP_TIMEZONE: Europe/Moscow
+        run: php tests/Integration/ScheduleStudioPostgres.php

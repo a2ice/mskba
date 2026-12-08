@@ -1,6 +1,6 @@
 @php
     $title = 'Редактирование мероприятия';
-    $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
 @section('content')

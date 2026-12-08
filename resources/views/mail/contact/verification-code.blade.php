@@ -2,4 +2,4 @@
 
 <p><strong>{{ $code }}</strong></p>
 
-<p>Код действует до {{ $verification->expires_at?->copy()->setTimezone('Europe/Moscow')->format('d.m.Y H:i') }} (МСК).</p>
+<p>Код действует до {{ $verification->expires_at?->copy()->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} ({{ config('app.timezone') === 'Europe/Moscow' ? 'МСК' : config('app.timezone') }}).</p>

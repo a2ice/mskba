@@ -1,5 +1,7 @@
 // Page and venue-popup adapters: navigation, auth, and host-specific counters only.
 import {mountEventDiscussion,bindBackdropDismiss} from '../../../js/event-social-wall.js';
+import {stageContextualAction} from './contextual-action.js';
+import {resolveEventPane,consumeEventPreviewIntent} from './schedule-studio/event-context.js';
 
 const deleteDialog=document.querySelector('[data-venue-play-delete-dialog]');
 const login=()=>{
@@ -41,6 +43,7 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         deleteDialog,
         authenticated:page.dataset.authenticated==='1',
         guestResponse:native?guestNative:login,
+        contextualAction:native?stageContextualAction:null,
         toast,
         onRosterUpdate:(_pane,roster,counts)=>{
             if(native){paintAudience(roster);syncCTA();}
@@ -80,6 +83,12 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);resume();});
         window.addEventListener('mskba:auth:cancel',()=>{try{sessionStorage.removeItem(resumeKey);}catch{}});
         if(controller.authenticated)queueMicrotask(resume);
+        let previewIntent=null;
+        try{previewIntent=consumeEventPreviewIntent(sessionStorage,location.pathname);}catch{}
+        if(previewIntent)queueMicrotask(()=>{
+            if(previewIntent==='discussion')controller.jumpToMessages(page);
+            else void controller.respond(page,previewIntent);
+        });
     }else if(page.hasAttribute('data-event-report-wall')){
         window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);void controller.refreshRoster(page);});
     }else window.addEventListener('mskba:auth:success',()=>window.location.reload());
@@ -119,11 +128,12 @@ function mountVenuePopup(dialog,authNotice){
     const getPane=id=>dialog.querySelector('[data-venue-play-pane="'+Number(id)+'"]');
     const saveResume=()=>{try{sessionStorage.setItem(resumeKey,JSON.stringify({id:selectedId,status:pendingResponse,at:Date.now()}));}catch{}};
     const clearResume=()=>{try{sessionStorage.removeItem(resumeKey);}catch{}};
-    const guestResponse=status=>{pendingResponse=status;saveResume();dialog.close();authNotice.showModal();};
+    const guestResponse=status=>{pendingResponse=status;dialog.close();authNotice.showModal();};
     const controller=mountEventDiscussion(dialog,{
         deleteDialog,
         authenticated:dialog.dataset.authenticated==='1',
         guestResponse,
+        contextualAction:stageContextualAction,
         toast:(message,failed)=>toast(message,failed,dialog),
         onRosterUpdate:(pane,_roster,counts)=>{
             const card=dialog.querySelector('[data-venue-play-preview="'+Number(pane.dataset.venuePlayPane)+'"] [data-venue-play-card-count]');
@@ -168,6 +178,21 @@ function mountVenuePopup(dialog,authNotice){
         if(!opener||opener.disabled)return;
         event.preventDefault();open();
     });
+    // Calendar entrypoints reuse this already-authorized public event pane.
+    // URL matching is exact; unknown events keep their normal page fallback.
+    dialog.addEventListener('mskba:venue-play-context',event=>{
+        const {eventUrl,intent}=event.detail||{};
+        if(controller.savingPane)return;
+        const pane=resolveEventPane(detail.querySelectorAll('[data-venue-play-pane]'),eventUrl,intent,location.href);
+        if(!pane)return;
+        const id=Number(pane.dataset.venuePlayPane);
+        if(getPane(id)!==pane)return;
+        if(!dialog.open)dialog.showModal();
+        showEvent(id);
+        event.preventDefault();
+        if(intent==='discussion')controller.jumpToMessages(pane);
+        else void controller.respond(pane,intent);
+    });
     dialog.querySelectorAll('[data-venue-play-preview]').forEach(button=>
         button.addEventListener('click',()=>showEvent(button.dataset.venuePlayPreview)));
     messagesJump.addEventListener('click',()=>{const pane=getPane(selectedId);if(pane)controller.jumpToMessages(pane);});
@@ -177,7 +202,7 @@ function mountVenuePopup(dialog,authNotice){
     authNotice.querySelectorAll('[data-venue-play-auth-close]').forEach(button=>
         button.addEventListener('click',()=>authNotice.close()));
     authNotice.querySelector('[data-venue-play-auth-login]')?.addEventListener('click',()=>{
-        authNotice.close();
+        saveResume();authNotice.close();
         window.dispatchEvent(new CustomEvent('mskba:auth:open',{detail:{mode:'login',stayOnPage:true}}));
         const legacy=document.querySelector('[data-venue-booking-auth], [data-modal-target="auth-entry-classic"]');
         if(legacy&&!document.querySelector('[data-app-auth-root]'))legacy.click();
@@ -186,6 +211,7 @@ function mountVenuePopup(dialog,authNotice){
         try{if(sessionStorage.getItem('mskba:auth:pending-flow')==='quick-event')return;}catch{}
         let saved=null;try{saved=JSON.parse(sessionStorage.getItem(resumeKey)||'null');}catch{}
         if(!saved || Date.now()-saved.at>20*60*1000){clearResume();return;}
+        clearResume();
         if(!getPane(saved.id))return;
         selectedId=Number(saved.id);pendingResponse=saved.status||null;
         open();
@@ -193,6 +219,7 @@ function mountVenuePopup(dialog,authNotice){
         else clearResume();
     };
     window.addEventListener('mskba:auth:success',()=>{controller.setAuthenticated(true);dialog.dataset.authenticated='1';resume();});
+    window.addEventListener('mskba:auth:cancel',()=>{pendingResponse=null;clearResume();});
     if(controller.authenticated)queueMicrotask(resume);
 
     bindBackdropDismiss(dialog);

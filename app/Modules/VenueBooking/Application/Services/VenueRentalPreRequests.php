@@ -3,6 +3,8 @@
 namespace App\Modules\VenueBooking\Application\Services;
 
 use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
+use App\Modules\Event\Application\Services\VenueEventAvailability;
+use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Domain\Models\Actor;
@@ -40,11 +42,11 @@ final readonly class VenueRentalPreRequests
     public function can(User $user, VenueRentalPreRequest $pre, string $action = 'view'): bool
     {
         $user = $user->canonical();
+        if ($user->id === $pre->requester_user_id && $action !== 'offer') {
+            return app(RentalInquiryCustomerAccess::class)->allows($user);
+        }
         if (! $user->isConfirmed() || $user->isBlocked() || $user->trashed()) {
             return false;
-        }
-        if ($user->id === $pre->requester_user_id && $action !== 'offer') {
-            return true;
         }
         if ($action === 'view' && app(VenueBookingBackofficeAccess::class)->canView($user)) {
             return true;
@@ -79,7 +81,7 @@ final readonly class VenueRentalPreRequests
     {
         app(FeatureFlags::class)->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
         $user = $actor->user?->canonical();
-        abort_unless($user !== null && $user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed(), 403);
+        abort_unless($user !== null && app(RentalInquiryCustomerAccess::class)->allows($user), 403);
         abort_unless($venue->isPubliclyVisible() && $court->venue_id === $venue->id && ! $court->trashed(), 404);
         $note = trim((string) $note) ?: null;
         $hash = hash('sha256', json_encode([$venue->id, $court->id, $start->utc()->toIso8601String(), $minutes, $scope->value, $note], JSON_THROW_ON_ERROR));
@@ -87,7 +89,7 @@ final readonly class VenueRentalPreRequests
         return DB::transaction(function () use ($actor, $user, $venue, $court, $start, $minutes, $scope, $key, $note, $hash): VenueRentalPreRequest {
             // Serialize all keys of one customer, including retries against a different venue.
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            abort_unless($user->isConfirmed() && ! $user->isBlocked() && ! $user->trashed(), 403);
+            abort_unless(app(RentalInquiryCustomerAccess::class)->allows($user), 403);
             $existing = VenueRentalPreRequest::query()->where('requester_user_id', $user->id)->where('idempotency_key', $key)->first();
             if ($existing !== null) {
                 abort_unless(hash_equals($existing->payload_hash, $hash), 409, 'Ключ уже использован с другими параметрами.');
@@ -100,13 +102,23 @@ final readonly class VenueRentalPreRequests
             if (app(VenueUserRestrictionService::class)->active($venue, $user, VenueUserRestrictionTypeEnum::RENTAL_REQUEST) !== null) {
                 abort(403, 'Подача заявок на эту площадку ограничена.');
             }
-            // Reuse canonical policy, court, time and scope validation. A quote never holds inventory.
-            $quote = app(QuoteVenueBookingHandler::class)->handle($venue, $start, $minutes, $scope, $user, $court);
+            // Inquiry is demand, not a quote. Reuse policy geometry but
+            // allow unknown evidence and missing tariff without relaxing any
+            // ordinary booking/offer/hold validation.
+            $interval = app(VenueRentalIntervalPolicy::class)->validate($venue, $start, $minutes, $scope, $court);
+            try {
+                app(VenueEventAvailability::class)->assertInquiryAllowed($venue,
+                    $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                    $interval['endsAt']->setTimezone($interval['databaseTimezone']), $scope, $court);
+            } catch (\InvalidArgumentException $exception) {
+                throw new VenueBookingPolicyException($exception->getMessage(), previous: $exception);
+            }
             $pre = VenueRentalPreRequest::query()->create([
                 'public_id' => (string) Str::uuid(), 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
                 'requester_user_id' => $user->id, 'created_by_actor_id' => $actor->id,
                 'idempotency_key' => $key, 'payload_hash' => $hash, 'scope' => $scope,
-                'starts_at' => $quote->startsAt, 'ends_at' => $quote->endsAt, 'note' => $note,
+                'starts_at' => $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                'ends_at' => $interval['endsAt']->setTimezone($interval['databaseTimezone']), 'note' => $note,
                 'status' => VenueRentalPreRequestStatus::ACTIVE,
             ]);
             app(RentalConversationChains::class)->recordInquiry($pre, $venue, $court, $user);
@@ -289,7 +301,10 @@ final readonly class VenueRentalPreRequests
                     if (! $inserted) { return; }
                     app(CreateUserNotificationHandler::class)->handle(new CreateUserNotificationDTO(
                         userId: $user->id, type: UserNotificationTypeEnum::MESSAGE,
-                        title: 'Уточнение аренды', body: 'Обновление переписки по площадке «'.$pre->venue->name.'».',
+                        title: $message->type === 'rental_info' && $user->id === $pre->requester_user_id
+                            ? 'Результат уточнения аренды' : 'Уточнение аренды',
+                        body: $message->type === 'rental_info' ? 'Поступила информация по аренде площадки «'.$pre->venue->name.'».'
+                            : 'Обновление переписки по площадке «'.$pre->venue->name.'».',
                         actionUrl: route('account.notifications.threads.pre-request', $pre, false), actionText: 'Переписка',
                         payload: ['source' => 'venue.rental.pre-request', 'delivery_category' => 'request', 'pre_request_id' => $pre->id, 'venue_id' => $pre->venue_id],
                     ));

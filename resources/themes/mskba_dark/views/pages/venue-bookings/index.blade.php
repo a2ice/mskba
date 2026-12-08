@@ -9,8 +9,8 @@
     <div aria-live="polite">
         @forelse($projection['data'] as $booking)
             @php
-                $startsAt = \Carbon\CarbonImmutable::parse($booking['starts_at'])->setTimezone(config('app.timezone'));
-                $endsAt = \Carbon\CarbonImmutable::parse($booking['ends_at'])->setTimezone(config('app.timezone'));
+                $startsAt = \Carbon\CarbonImmutable::parse($booking['starts_at'])->setTimezone($booking['venue_timezone'] ?? config('app.timezone'));
+                $endsAt = \Carbon\CarbonImmutable::parse($booking['ends_at'])->setTimezone($booking['venue_timezone'] ?? config('app.timezone'));
                 $durationMinutes = (int) $startsAt->diffInMinutes($endsAt);
                 $durationParts = array_filter([
                     intdiv($durationMinutes, 60) > 0 ? intdiv($durationMinutes, 60).' ч' : null,

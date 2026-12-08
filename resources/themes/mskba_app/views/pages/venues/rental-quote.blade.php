@@ -1,7 +1,12 @@
 @php
     $title = 'Аренда · '.$venue->name;
+    $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
-    $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
+    $publicCalendar = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
+    $calendarMaxDates = $courts->mapWithKeys(fn ($option) => [$option->id => $publicCalendar->maximumDisplayDate($venue, $option, $policy)->toDateString()]);
+    $calendarMaxDate = $calendarMaxDates->get($court->id) ?? $publicCalendar->maximumDisplayDate($venue, $court, $policy)->toDateString();
+    $calendarMaxDatePayload = (object) $calendarMaxDates->all();
     $quoteStartsLocal = $quote?->startsAt->setTimezone($timezone);
     $quoteEndsLocal = $quote?->endsAt->setTimezone($timezone);
     $quoteDuration = $quote ? (int) $quote->startsAt->diffInMinutes($quote->endsAt) : null;
@@ -19,7 +24,7 @@
 
 @section('content')
 <section class="container app-rental-pricing app-rental-pricing__public" data-rental-quote-page
-    data-rental-venue-id="{{ $venue->id }}" data-rental-current-court="{{ $court->id }}"
+    data-rental-venue-id="{{ $venue->id }}" data-rental-current-court="{{ $court->id }}" data-rental-timezone="{{ $timezone }}"
     data-rental-original-date="{{ $quoteStartsLocal?->toDateString() ?? '' }}"
     aria-labelledby="rental-quote-heading">
     <header class="app-account-overview__intro">
@@ -27,12 +32,30 @@
         <p>{{ $venue->name }}</p>
     </header>
 
+    @if(isset($rentalInformationPreview))
+        @php
+            $historical = $rentalInformationPreview['historical'];
+            $current = $rentalInformationPreview['current'];
+            $moneyFormatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
+        @endphp
+        <section class="panel card card-body mb-3">
+            <h2>Актуальные условия аренды</h2>
+            <p>Текущая стоимость: <strong>{{ $moneyFormatter->format($current['amount_minor'], $current['currency']) }} {{ $current['currency'] }}</strong></p>
+            @if($historical['amount_minor'] !== $current['amount_minor'] || $historical['currency'] !== $current['currency'])
+                <p role="status">Стоимость изменилась: ранее {{ $moneyFormatter->format($historical['amount_minor'], $historical['currency']) }} {{ $historical['currency'] }}. Проверьте новые условия.</p>
+            @endif
+            <p>Интервал не зарезервирован. Продолжите обычный расчёт и подтвердите актуальные условия перед арендой.</p>
+        </section>
+    @endif
     @if(isset($error))
         <p class="app-rental-pricing__error" role="alert">{{ $error['message'] }}</p>
     @endif
     @if($errors->any())<p class="app-rental-pricing__error" role="alert">{{ $errors->first() }}</p>@endif
     @if(session('error'))<p class="app-rental-pricing__error" role="alert">{{ session('error') }}</p>@endif
 
+    @if(($inquiryOnly ?? false) && !auth()->check())
+        @include('partials.venues.rental-inquiry-guest')
+    @else
     <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-form-heading">
         <h2 id="rental-quote-form-heading">Параметры аренды</h2>
         <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
@@ -49,6 +72,7 @@
                                     data-min="{{ $option->minimum_duration_minutes ?? $policy?->minimum_duration_minutes ?? 60 }}"
                                     data-max="{{ $option->maximum_duration_minutes ?? $policy?->maximum_duration_minutes ?? 480 }}"
                                     data-step="{{ $option->time_step_minutes ?? $policy?->time_step_minutes ?? 30 }}"
+                                    data-calendar-max-date="{{ $calendarMaxDates->get($option->id) }}"
                                     data-whole="{{ $option->allows_whole ? 1 : 0 }}"
                                     data-halves="{{ $option->supports_halves && $option->allows_halves ? 1 : 0 }}">
                                     {{ $option->publicName() }}
@@ -85,18 +109,36 @@
                     </span>
                 </label>
             </div>
+            <div data-rental-inline-calendar hidden
+                data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
+                data-timezone="{{ $timezone }}"
+                data-from="{{ \Carbon\CarbonImmutable::now(config('app.timezone'))->toDateString() }}"
+                data-to="{{ $calendarMaxDate }}">
+                <label class="field-group">Дата расписания
+                    <input type="date" data-quote-calendar-date disabled
+                        min="{{ \Carbon\CarbonImmutable::now(config('app.timezone'))->toDateString() }}"
+                        max="{{ $calendarMaxDate }}">
+                </label>
+                <div data-quote-calendar-host></div>
+                <p data-quote-calendar-status role="status" aria-live="polite"></p>
+                <div class="app-rental-pricing__actions">
+                    <button class="button secondary" type="button" data-quote-calendar-retry hidden>Повторить загрузку</button>
+                    <button class="button primary" type="button" data-quote-calendar-apply disabled>Применить выбранное время</button>
+                </div>
+            </div>
+            <p data-rental-calendar-note role="status" hidden></p>
             @if(config('features.venue_rental.special_terms'))
                 <label class="field-group">Промокод <input name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
             @endif
             <div class="app-rental-pricing__actions">
-                @if(!$venue->occupancy_requires_confirmation || !auth()->check())
-                    <button class="button primary" type="submit" data-rental-submit>{{ $venue->occupancy_requires_confirmation ? 'Уточнить аренду' : 'Рассчитать' }}</button>
+                @if(!$requestOnly || !auth()->check())
+                    <button class="button primary" type="submit" data-rental-submit>{{ $requestOnly ? 'Уточнить аренду' : 'Рассчитать' }}</button>
                 @endif
                 @auth
                     <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <button class="{{ $venue->occupancy_requires_confirmation ? 'button primary' : 'button secondary' }}" type="submit" @if($venue->occupancy_requires_confirmation) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                    <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
                 @else
-                    <a class="button secondary" href="{{ route('login') }}">Уточнить аренду · войти</a>
+                    <a class="button secondary" data-rental-guest-inquiry data-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}" href="{{ route('login') }}">Уточнить аренду</a>
                 @endauth
                 <button class="button secondary" type="button" data-rental-open-calendar>Выбрать время</button>
                 <a class="button secondary" href="{{ route('venues.show', $venue->routeIdentifier()) }}">К площадке</a>
@@ -108,7 +150,10 @@
         </form>
     </section>
 
-    @if($quote && !$venue->occupancy_requires_confirmation)
+    @endif
+    @include('partials.venues.public-manager-contacts')
+
+    @if($quote && !$requestOnly)
         <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-result-heading"
             data-rental-quote-monitor data-quote-id="{{ $quote->publicId }}"
             data-quote-status-url="{{ route('venues.rental.quote.status', $venue->id) }}"
@@ -151,6 +196,7 @@
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
     data-court-id="{{ $court->id }}"
     data-initial-calendar-court="{{ $court->id }}"
+    data-calendar-max-dates='@json($calendarMaxDatePayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     aria-labelledby="app-venue-day-dialog-title">
     <div class="app-venue-overlay__header">
         <h2 id="app-venue-day-dialog-title" data-venue-day-title>{{ $venue->name }}</h2>
@@ -159,13 +205,15 @@
         </button>
     </div>
     @include('theme::pages.venues.partials.day-calendar')
+    <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid" data-venue-day-slots aria-label="Интервалы бронирования"></div>
+    <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>
     <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
         class="app-venue-day-dialog__footer" data-venue-day-booking-form
         data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}">
+        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
+            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
         <input type="hidden" name="venue_court_id" data-venue-day-court>
@@ -178,12 +226,13 @@
         </div>
         <button type="submit" class="button primary" data-venue-day-book disabled>Выбрать это время</button>
     </form>
+    @include('partials.venues.schedule-inquiry-drawer')
 </dialog>
 @include('theme::pages.venues.partials.day-event-dialog')
 @auth
     @include('theme::pages.account.partials.direct-message-dialog')
 @endauth
-@if($quote && !$venue->occupancy_requires_confirmation)
+@if($quote && !$requestOnly)
     <dialog class="app-venue-overlay app-rental-pricing__conflict-dialog" data-rental-conflict-dialog
         aria-labelledby="rental-conflict-heading">
         <div class="app-venue-overlay__header">

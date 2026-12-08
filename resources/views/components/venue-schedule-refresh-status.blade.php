@@ -2,7 +2,7 @@
     @php
         $refreshStatus = $refreshState['state'];
         $refreshObserved = ($refreshState['observed_at'] ?? null)
-            ? \Carbon\CarbonImmutable::parse($refreshState['observed_at'])->setTimezone('Europe/Moscow')->format('d.m H:i')
+            ? \Carbon\CarbonImmutable::parse($refreshState['observed_at'])->setTimezone(config('app.timezone'))->format('d.m H:i')
             : null;
         $refreshLabel = match ($refreshStatus) {
             'updating' => 'Обновляем…',

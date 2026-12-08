@@ -154,8 +154,7 @@ final class UpdateEventHandler
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
             }
 
-            $timezone = $targetVenue->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $bookingDataProvided = array_key_exists('venue_id', $data)
                 || array_key_exists('venue_court_id', $data)
                 || array_key_exists('starts_at', $data)
@@ -183,7 +182,7 @@ final class UpdateEventHandler
                 $targetVenue->id !== $event->venue_id
                 || (! $eventTimeOnly && $targetCourt?->id !== ($booking?->venue_court_id ?? $event->venue_court_id))
                 || (! $eventTimeOnly && $bookingScope !== ($booking?->scope ?? $event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE))
-                || $localStart->format('Y-m-d H:i') !== $event->starts_at->setTimezone($timezone)->format('Y-m-d H:i')
+                || intdiv($localStart->getTimestamp(), 60) !== intdiv($event->starts_at->getTimestamp(), 60)
                 || $durationMinutes !== $currentDuration
             );
             // SQL timestamp bindings have no explicit offset. Persist wall

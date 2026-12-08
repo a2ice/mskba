@@ -342,7 +342,7 @@ final class PricingRulesRelationManager extends RelationManager
         $effective = app(EffectiveCourtPolicy::class)->resolve($venue, $court, $policy);
         $step = (int) $effective['time_step_minutes'];
         $duration = (int) $data['duration_minutes'];
-        $timezone = $venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+        $timezone = config('app.timezone');
         $start = CarbonImmutable::parse($data['date'].' '.$data['time'], $timezone);
         if ($step < 1 || $duration % $step !== 0
             || $duration < (int) $effective['minimum_duration_minutes']

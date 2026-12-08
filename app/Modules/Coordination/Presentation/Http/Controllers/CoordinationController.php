@@ -74,8 +74,7 @@ final class CoordinationController extends Controller
                 ->firstOrFail();
             abort_unless($eventAccess->canManage($contextEvent, $actor), 403);
         }
-        $contextTimezone = $contextEvent?->venue?->schedule()->value('timezone')
-            ?: config('app.timezone', 'Europe/Moscow');
+        $contextTimezone = config('app.timezone');
         $contextStart = $contextEvent?->starts_at?->setTimezone($contextTimezone);
         $contextEnd = $contextEvent?->ends_at?->setTimezone($contextTimezone);
 
@@ -254,7 +253,7 @@ final class CoordinationController extends Controller
                     ->find((int) $venueId);
 
                 if ($venue !== null) {
-                    $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+                    $timezone = config('app.timezone');
                     $startsAt = CarbonImmutable::parse($coordinatedStartsAt, $timezone)->utc();
 
                     if ($startsAt->isFuture()) {
@@ -285,8 +284,7 @@ final class CoordinationController extends Controller
 
         if ($contextEvent !== null) {
             $eventVotingVenue = $contextEvent->venue;
-            $eventTimezone = $eventVotingVenue?->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $eventTimezone = config('app.timezone');
             $eventVotingStartsAt = $contextEvent->starts_at?->setTimezone($eventTimezone);
             $eventVotingEndsAt = $contextEvent->ends_at?->setTimezone($eventTimezone);
         } elseif (in_array($coordination->flow_type, [
@@ -300,8 +298,7 @@ final class CoordinationController extends Controller
                     ->find((int) $venueId);
             }
 
-            $eventTimezone = $eventVotingVenue?->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $eventTimezone = config('app.timezone');
 
             if (is_string($coordinatedStartsAt) && $coordinatedStartsAt !== '') {
                 $eventVotingStartsAt = CarbonImmutable::parse($coordinatedStartsAt, $eventTimezone);

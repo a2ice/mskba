@@ -50,7 +50,7 @@
     </div>
     @include('theme::pages.venues.partials.day-calendar', ['court' => $calendarCourt])
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite" data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid" data-venue-day-slots aria-label="Интервалы бронирования"></div>
+    <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>
     <form method="POST" action="{{ route('events.booking.quote', $event->routeIdentifier()) }}" class="app-venue-day-dialog__footer" data-venue-day-booking-form>
         @csrf
         <input type="hidden" name="expected_version" value="{{ $event->participation_confirmation_version }}">

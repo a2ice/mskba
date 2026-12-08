@@ -9,7 +9,7 @@ final class TelegramVenueRentalMessageBuilder
 {
     public function text(VenueRentalCoordination $coordination): string
     {
-        $timezone = $coordination->venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $startsAt = $coordination->starts_at->setTimezone($timezone);
         $endsAt = $coordination->ends_at->setTimezone($timezone);
         $participants = $coordination->participants->whereNull('left_at')->count();

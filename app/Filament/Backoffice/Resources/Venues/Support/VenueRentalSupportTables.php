@@ -62,6 +62,7 @@ final class VenueRentalSupportTables
     public static function bookings(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->where('venue_bookings.flow', '!=', 'external'))
             ->columns([
                 TextColumn::make('public_id')->label('Заявка')->searchable()->copyable()->limit(12),
                 TextColumn::make('venue.name')->label('Площадка')->searchable(),
@@ -84,6 +85,13 @@ final class VenueRentalSupportTables
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('scheduleStudio')->label('В расписании')->icon('heroicon-o-calendar-days')
+                    ->visible(fn (VenueBooking|EventVenueInterest $record): bool => self::access()->canView(auth('web')->user())
+                        && auth('web')->user() !== null
+                        && app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true) !== null)
+                    ->url(fn (VenueBooking|EventVenueInterest $record): ?string => auth('web')->user() === null ? null
+                        : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true))
+                    ->openUrlInNewTab(),
                 Action::make('details')->label('История и переписка')
                     ->icon('heroicon-o-chat-bubble-left-right')
                     ->modalHeading(fn (VenueBooking $record): string => 'Заявка '.$record->public_id)
@@ -193,6 +201,13 @@ final class VenueRentalSupportTables
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
+                Action::make('scheduleStudio')->label('В расписании')->icon('heroicon-o-calendar-days')
+                    ->visible(fn (VenueBooking|EventVenueInterest $record): bool => self::access()->canView(auth('web')->user())
+                        && auth('web')->user() !== null
+                        && app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true) !== null)
+                    ->url(fn (VenueBooking|EventVenueInterest $record): ?string => auth('web')->user() === null ? null
+                        : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth('web')->user(), $record, backoffice: true))
+                    ->openUrlInNewTab(),
                 Action::make('details')->label('История и переписка')
                     ->icon('heroicon-o-chat-bubble-left-right')
                     ->modalHeading(fn (EventVenueInterest $record): string => 'Предзаявка #'.$record->id)

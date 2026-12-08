@@ -1016,8 +1016,7 @@ final class GameManagementService
             throw new InvalidArgumentException('Укажите и начало, и окончание либо оставьте оба поля пустыми.');
         }
 
-        $timezone = $parent->venue?->schedule?->timezone
-            ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $localDate = $parent->starts_at->setTimezone($timezone)->toDateString();
         $start = Carbon::parse($localDate.' '.$startsAt, $timezone);
         $end = Carbon::parse($localDate.' '.$endsAt, $timezone);

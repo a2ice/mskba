@@ -303,8 +303,8 @@ final class VenueCommissionPricingTest extends TestCase
             'scope' => VenueBookingScopeEnum::WHOLE,
             'payment_state' => VenueBookingPaymentState::NOT_STARTED,
             'optimistic_version' => 1,
-            'starts_at' => $date->setTime(12, 0),
-            'ends_at' => $date->setTime(13, 0),
+            'starts_at' => $date->setTime(12, 0)->setTimezone(config('app.timezone')),
+            'ends_at' => $date->setTime(13, 0)->setTimezone(config('app.timezone')),
             'requested_at' => now(),
             'hold_expires_at' => now()->addDays(2),
             'effective_protection_until' => now()->addDays(2),
@@ -396,8 +396,8 @@ final class VenueCommissionPricingTest extends TestCase
             'scope' => VenueBookingScopeEnum::WHOLE,
             'payment_state' => VenueBookingPaymentState::NOT_REQUIRED,
             'optimistic_version' => 1,
-            'starts_at' => $date->setTime(12, 0),
-            'ends_at' => $date->setTime(13, 0),
+            'starts_at' => $date->setTime(12, 0)->setTimezone(config('app.timezone')),
+            'ends_at' => $date->setTime(13, 0)->setTimezone(config('app.timezone')),
             'requested_at' => now(),
             'confirmed_at' => now(),
         ]);
@@ -541,6 +541,9 @@ final class VenueCommissionPricingTest extends TestCase
             'published_by_user_id' => $admin->id, 'published_at' => now(),
         ]);
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-08-26', 'start' => 0, 'end' => 1440]], 'available', $admin->id);
         return [$admin, $venue, $court];
     }
 

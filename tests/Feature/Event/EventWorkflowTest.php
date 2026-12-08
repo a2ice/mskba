@@ -247,8 +247,8 @@ final class EventWorkflowTest extends TestCase
     public function test_tentative_and_declined_participants_are_rendered_in_separate_sections(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create(['username' => 'event-organizer']);
-        $tentativeUser = User::factory()->create(['username' => 'thinking-player']);
-        $declinedUser = User::factory()->create(['username' => 'declined-player']);
+        $tentativeUser = User::factory()->withVerifiedContact()->create(['username' => 'thinking-player']);
+        $declinedUser = User::factory()->withVerifiedContact()->create(['username' => 'declined-player']);
         [$venue, $start, $end] = $this->availableVenue();
 
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end));
@@ -278,7 +278,7 @@ final class EventWorkflowTest extends TestCase
     public function test_full_event_keeps_response_changes_available_without_offering_a_new_place(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $participant = User::factory()->create();
+        $participant = User::factory()->withVerifiedContact()->create();
         $observer = User::factory()->create();
         [$venue, $start, $end] = $this->availableVenue();
 
@@ -555,8 +555,8 @@ final class EventWorkflowTest extends TestCase
     public function test_users_can_join_and_leave_until_capacity_is_reached(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $participant = User::factory()->create();
-        $lateUser = User::factory()->create();
+        $participant = User::factory()->withVerifiedContact()->create();
+        $lateUser = User::factory()->withVerifiedContact()->create();
         [$venue, $start, $end] = $this->availableVenue();
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end, 2));
         $event = $venue->events()->firstOrFail();
@@ -581,7 +581,7 @@ final class EventWorkflowTest extends TestCase
     public function test_user_can_switch_between_tentative_declined_and_confirmed_responses(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $participant = User::factory()->create();
+        $participant = User::factory()->withVerifiedContact()->create();
         [$venue, $start, $end] = $this->availableVenue();
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end, 2));
         $event = $venue->events()->firstOrFail();
@@ -628,8 +628,8 @@ final class EventWorkflowTest extends TestCase
     public function test_tentative_response_does_not_consume_last_available_place(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $tentativeUser = User::factory()->create();
-        $confirmedUser = User::factory()->create();
+        $tentativeUser = User::factory()->withVerifiedContact()->create();
+        $confirmedUser = User::factory()->withVerifiedContact()->create();
         [$venue, $start, $end] = $this->availableVenue();
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end, 2));
         $event = $venue->events()->firstOrFail();
@@ -890,8 +890,8 @@ final class EventWorkflowTest extends TestCase
     public function test_participant_limit_cannot_be_reduced_below_current_participants(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create();
-        $firstParticipant = User::factory()->create();
-        $secondParticipant = User::factory()->create();
+        $firstParticipant = User::factory()->withVerifiedContact()->create();
+        $secondParticipant = User::factory()->withVerifiedContact()->create();
         [$venue, $start, $end] = $this->availableVenue();
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end, 10));
         $event = $venue->events()->firstOrFail();
@@ -917,7 +917,7 @@ final class EventWorkflowTest extends TestCase
     {
         Storage::fake('public');
         $organizer = User::factory()->withVerifiedContact()->create();
-        $participant = User::factory()->create(['username' => 'tagged_player']);
+        $participant = User::factory()->withVerifiedContact()->create(['username' => 'tagged_player']);
         $participant->profile()->create(['first_name' => 'Илья', 'last_name' => 'Игроков']);
         [$venue, $start, $end] = $this->availableVenue();
         $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end));

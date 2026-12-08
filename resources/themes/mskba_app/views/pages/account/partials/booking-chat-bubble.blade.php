@@ -11,6 +11,10 @@
     @if($message->body !== null && $message->body !== '')
         <p class="app-messages__bubble-body">{{ $message->body }}</p>
     @endif
+    @if($isPreRequest && $message->type === 'rental_info')
+        @php($informationCard = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class)->card($message, $pre, $actor))
+        @include('partials.venues.rental-information-card')
+    @endif
     @if($message->type === 'invoice')
         @php($invoiceCard = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInvoiceCard::class)->forMessage($message, $actor))
         @include('theme::pages.account.partials.rental-invoice-chat-card')

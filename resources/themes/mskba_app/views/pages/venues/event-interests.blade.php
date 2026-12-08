@@ -23,7 +23,7 @@
     </section>
     @forelse($interests as $interest)
         @php
-            $timezone = $venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+            $timezone = config('app.timezone');
             $state = match($interest->status) {
                 'open' => 'Интерес', 'revised' => 'Изменена', 'booking_requested' => 'Создана заявка на аренду',
                 'withdrawn' => 'Отозвана', default => $interest->status,

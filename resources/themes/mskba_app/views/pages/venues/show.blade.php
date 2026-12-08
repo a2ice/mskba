@@ -201,7 +201,7 @@
                 <ul class="app-venue-activities__list">
                     @foreach($plannedVenueEvents as $planned)
                         @php
-                            $timeZone = $planned->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+                            $timeZone = config('app.timezone');
                             $localTime = $planned->starts_at->setTimezone($timeZone);
                         @endphp
                         <li class="app-venue-activities__item">

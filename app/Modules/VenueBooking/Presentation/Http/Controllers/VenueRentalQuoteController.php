@@ -43,25 +43,110 @@ final class VenueRentalQuoteController extends Controller
     }
 
     /** Resume a non-occupying request after authentication without posting a booking. */
-    public function prepareRequest(Request $request, Venue $venue): Response
+    public function prepareRequest(Request $request, Venue $venue): Response|JsonResponse
     {
-        abort_unless($venue->isPubliclyVisible() && $venue->occupancy_requires_confirmation, 404);
+        [$submitted, $court, $interval] = $this->validateInquiry($request, $venue);
+        $policy = $interval['policy'];
+        $publicManager = app(\App\Modules\Venue\Application\Services\PublicVenueManagerContacts::class)->forVenue($venue);
+        if ($request->expectsJson()) {
+            $user = $request->user()?->canonical();
+            abort_if($user !== null && ($user->isBlocked() || $user->trashed() || $user->isAnonymized()), 403);
+            $mode = $user === null ? 'guest' : (app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user) ? 'ready' : 'verify');
+
+            return response()->json([
+                'mode' => $mode,
+                'court_name' => $court->publicName(),
+                'venue_name' => $venue->name,
+                'public_manager' => $publicManager,
+            ])->header('Cache-Control', 'private, no-store');
+        }
+        return ThemeResolver::page('venues.rental-quote', [
+            'venue' => $venue,
+            'policy' => $policy,
+            'court' => $court,
+            'inquiryOnly' => true,
+            'publicManager' => $publicManager,
+            'courts' => $venue->courts()->published()->get(),
+            'quote' => null,
+            'submitted' => $submitted,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Preserve an explicitly submitted question, before login or contact confirmation. */
+    public function stageInquiry(Request $request, Venue $venue): RedirectResponse|JsonResponse
+    {
+        $user = $request->user()?->canonical();
+        // Keep the legacy HTML guest endpoint contract; inline clients explicitly
+        // identify the mode they saw, so an account switch does not submit silently.
+        abort_if($user !== null && ! $request->expectsJson(), 409);
+        abort_if($user !== null && ($user->isBlocked() || $user->trashed() || $user->isAnonymized()), 403);
+        if ($request->expectsJson()) {
+            $viewer = $request->validate(['viewer' => ['required', Rule::in(['guest', 'verify'])]])['viewer'];
+            abort_unless(($viewer === 'guest') === ($user === null), 409, 'Состояние входа изменилось. Откройте уточнение заново.');
+        }
+        [$data] = $this->validateInquiry($request, $venue);
+        $input = $request->validate([
+            'note' => ['nullable', 'string', 'max:4000'],
+            'idempotency_key' => ['nullable', 'uuid'],
+            'next' => ['nullable', Rule::in(['login', 'register'])],
+        ]);
+        $token = (string) \Illuminate\Support\Str::uuid();
+        $key = $input['idempotency_key'] ?? $token;
+        $payload = [
+            'venue_court_id' => (int) $data['venue_court_id'], 'starts_at' => $data['starts_at'],
+            'duration_minutes' => (int) $data['duration_minutes'], 'scope' => $data['scope'],
+            'note' => $input['note'] ?? null, 'idempotency_key' => $key,
+        ];
+        $existing = $request->session()->get('rental.inquiry_intent');
+        if (is_array($existing) && ($existing['expires_at'] ?? 0) >= now()->timestamp
+            && ($existing['payload']['idempotency_key'] ?? null) === $key) {
+            abort_unless((int) $existing['venue_id'] === (int) $venue->id
+                && ($existing['user_id'] ?? null) === $user?->id
+                && $existing['payload'] === $payload, 409, 'Вопрос уже сохранён с другими параметрами.');
+            $token = $existing['token'];
+        } else {
+            $request->session()->put('rental.inquiry_intent', [
+                'token' => $token, 'venue_id' => $venue->id, 'expires_at' => now()->addHour()->timestamp,
+                'payload' => $payload, ...($user === null ? [] : ['user_id' => $user->id]),
+            ]);
+        }
+        $resume = route('venues.pre-requests.resume', [$venue->id, $token]);
+        if ($user === null) {
+            app(\App\Modules\Identity\Presentation\Http\Support\SafeAuthenticationRedirectResolver::class)
+                ->rememberIntended($request, $resume);
+        }
+        $url = $user !== null ? $resume : (($input['next'] ?? 'login') === 'register'
+            ? route('venues.pre-requests.registration', [$venue->id, $token])
+            : route('login'));
+
+        return $request->expectsJson()
+            ? response()->json(['url' => $url])->header('Cache-Control', 'private, no-store')
+            : redirect()->to($url);
+    }
+
+    private function validateInquiry(Request $request, Venue $venue): array
+    {
+        abort_unless($venue->isPubliclyVisible(), 404);
         $submitted = $request->validate([
             'venue_court_id' => ['required', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', $venue->id)->whereNull('deleted_at')],
             'starts_at' => ['required', 'date'],
             'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'scope' => ['required', Rule::enum(VenueBookingScopeEnum::class)],
         ]);
-        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
-            ->where('active_marker', true)->where('is_enabled', true)->firstOrFail();
-        return ThemeResolver::page('venues.rental-quote', [
-            'venue' => $venue,
-            'policy' => $policy,
-            'court' => $venue->courts()->published()->findOrFail($submitted['venue_court_id']),
-            'courts' => $venue->courts()->published()->get(),
-            'quote' => null,
-            'submitted' => $submitted,
-        ])->header('Cache-Control', 'private, no-store');
+        $court = $venue->courts()->published()->findOrFail($submitted['venue_court_id']);
+        try {
+            $interval = app(\App\Modules\VenueBooking\Application\Services\VenueRentalIntervalPolicy::class)->validate(
+                $venue, CarbonImmutable::parse($submitted['starts_at'], config('app.timezone')),
+                (int) $submitted['duration_minutes'], VenueBookingScopeEnum::from($submitted['scope']), $court,
+            );
+            app(VenueEventAvailability::class)->assertInquiryAllowed($venue,
+                $interval['normalizedStart']->setTimezone($interval['databaseTimezone']),
+                $interval['endsAt']->setTimezone($interval['databaseTimezone']),
+                VenueBookingScopeEnum::from($submitted['scope']), $court);
+        } catch (VenueBookingPolicyException|InvalidArgumentException $exception) {
+            abort(409, $exception->getMessage());
+        }
+        return [$submitted, $court, $interval];
     }
 
     public function quote(
@@ -107,7 +192,7 @@ final class VenueRentalQuoteController extends Controller
             // the same guarded source lock as the day API, then let the
             // canonical quote availability service make the final decision.
             $refresh->forCourt($court);
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $quote = $quotes->handle(
                 $venue,
                 CarbonImmutable::parse($validated['starts_at'], $timezone),

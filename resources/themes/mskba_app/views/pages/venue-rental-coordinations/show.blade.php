@@ -1,7 +1,7 @@
 @extends('theme::layouts.app', ['title' => $coordination->title])
 
 @section('content')
-@php($venueTimezone = $coordination->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'))
+@php($venueTimezone = config('app.timezone'))
 <section class="section app-venue-interest-group" aria-labelledby="rental-gathering-heading">
     <div class="container">
         <header class="app-venue-interest-group__header">

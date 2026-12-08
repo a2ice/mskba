@@ -29,12 +29,21 @@ final class AppliedImportedCourtAvailability
             ->first();
     }
 
+    private function assertPortalTimezone(VenueCourtExternalScheduleImport $import): void
+    {
+        if ($import->snapshot->timezone !== config('app.timezone')) {
+            throw new InvalidArgumentException('Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.');
+        }
+    }
+
     /** @return Collection<int, ExternalAvailabilitySlot> */
     public function blockingSlots(
         VenueCourtExternalScheduleImport $import,
         CarbonImmutable $startsAt,
         CarbonImmutable $endsAt,
     ): Collection {
+        $this->assertPortalTimezone($import);
+
         return $import->snapshot->slots()
             ->where('starts_at', '<', $endsAt->utc()->toIso8601String())
             ->where('ends_at', '>', $startsAt->utc()->toIso8601String())
@@ -58,6 +67,7 @@ final class AppliedImportedCourtAvailability
             return;
         }
 
+        $this->assertPortalTimezone($import);
         $cursor = $startsAt->utc();
         $end = $endsAt->utc();
         $slots = $import->snapshot->slots()
@@ -88,21 +98,37 @@ final class AppliedImportedCourtAvailability
             return;
         }
 
-        $this->assertFresh($import, now());
+        $this->assertFreshSlots($import, $slots, now());
 
         throw new InvalidArgumentException($booked
             ? ($allBooked ? 'Выбранное время уже занято.' : 'Выбранное время уже занято частично.')
             : 'Выбранное время недоступно по расписанию FindSport.');
     }
 
-    private function assertFresh(VenueCourtExternalScheduleImport $import, CarbonInterface $reference): void
+    /** Missing, incomplete or stale coverage is not proof of freedom.
+     * An inquiry may ask about missing data but cannot bypass a recorded
+     * booked/unavailable interval, even if other parts lack coverage.
+     */
+    public function assertInquiryNotBlocked(VenueCourt $court, CarbonImmutable $startsAt, CarbonImmutable $endsAt): void
     {
-        $snapshot = $import->snapshot;
-        if ($snapshot->isStale($reference)
-            || (config('venue_integrations.public_schedule_refresh_enabled', false)
-                && $snapshot->observed_at->addSeconds(FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS)
-                    ->lessThan($reference))) {
-            throw new InvalidArgumentException('Требуется обновление расписания');
+        $import = $this->activeFor($court);
+        if ($import !== null) {
+            $this->assertPortalTimezone($import);
+        }
+        if ($import !== null && $import->snapshot->slots()
+            ->where('starts_at', '<', $endsAt->utc()->toIso8601String())
+            ->where('ends_at', '>', $startsAt->utc()->toIso8601String())
+            ->whereIn('status', ['booked', 'unavailable'])->exists()) {
+            throw new InvalidArgumentException('Выбранное время занято или недоступно по данным интеграции.');
+        }
+    }
+
+    private function assertFreshSlots(VenueCourtExternalScheduleImport $import, Collection $slots, CarbonInterface $reference): void
+    {
+        foreach ($slots as $slot) {
+            if ($import->snapshot->slotIsStale($slot, $reference)) {
+                throw new InvalidArgumentException('Требуется обновление расписания');
+            }
         }
     }
 
@@ -118,8 +144,9 @@ final class AppliedImportedCourtAvailability
         }
 
         $snapshot = $import->snapshot;
-        $this->assertFresh($import, $asOf ?? now());
 
+
+        $this->assertPortalTimezone($import);
         $cursor = $startsAt->utc();
         $end = $endsAt->utc();
         $slots = $snapshot->slots()
@@ -127,6 +154,12 @@ final class AppliedImportedCourtAvailability
             ->where('ends_at', '>', $cursor->toIso8601String())
             ->orderBy('starts_at')
             ->get();
+
+        $this->assertFreshSlots($import, $slots, $asOf ?? now());
+        // Preserve the historic error for a wholly missing stale selection.
+        if ($slots->isEmpty() && $snapshot->isStale($asOf ?? now())) {
+            throw new InvalidArgumentException('Требуется обновление расписания');
+        }
 
         foreach ($slots as $slot) {
             $from = $slot->starts_at->utc();

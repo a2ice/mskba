@@ -56,7 +56,7 @@ final readonly class MyRentalRequestsProvider implements DashboardDataProvider
 
         $bookingTotal = (clone $bookings)->count();
         $preTotal = (clone $preRequests)->count();
-        $bookingItems = $bookings->with('venue:id,name')->orderByDesc('updated_at')->orderByDesc('id')
+        $bookingItems = $bookings->with(['venue.schedule', 'court'])->orderByDesc('updated_at')->orderByDesc('id')
             ->limit($limit)->get()->map(static fn (VenueBooking $booking): array => [
                 'id' => $booking->public_id,
                 'kind' => 'booking',
@@ -67,8 +67,9 @@ final readonly class MyRentalRequestsProvider implements DashboardDataProvider
                 'ends_at' => $booking->ends_at->utc()->toIso8601String(),
                 'updated_at' => $booking->updated_at->utc()->toIso8601String(),
                 'url' => route('account.venue-bookings.show', $booking, false),
+                'schedule_url' => app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord($user, $booking),
             ]);
-        $preItems = $preRequests->with('venue:id,name')->orderByDesc('updated_at')->orderByDesc('id')
+        $preItems = $preRequests->with(['venue.schedule', 'court'])->orderByDesc('updated_at')->orderByDesc('id')
             ->limit($limit)->get()->map(static fn (VenueRentalPreRequest $pre): array => [
                 'id' => $pre->public_id,
                 'kind' => 'pre_request',
@@ -79,6 +80,7 @@ final readonly class MyRentalRequestsProvider implements DashboardDataProvider
                 'ends_at' => $pre->ends_at->utc()->toIso8601String(),
                 'updated_at' => $pre->updated_at->utc()->toIso8601String(),
                 'url' => route('account.venue-pre-requests.show', $pre, false),
+                'schedule_url' => app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord($user, $pre),
             ]);
 
         $items = $bookingItems->concat($preItems)->sortByDesc('updated_at')->take($limit)->values()->all();

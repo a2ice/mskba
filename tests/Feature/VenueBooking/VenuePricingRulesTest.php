@@ -103,6 +103,9 @@ final class VenuePricingRulesTest extends TestCase
             'name' => 'Зал 2', 'alias' => 'zal-2', 'sort_order' => 20,
             'supports_halves' => false, 'allows_whole' => true, 'allows_halves' => false,
         ]);
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($second,
+            [['date' => '2026-08-26', 'start' => 720, 'end' => 840]], 'available', $admin->id);
         $manager = app(VenuePricingRuleManager::class);
         $parent = $manager->publish($venue, $admin,
             $manager->saveDraft($venue, $admin, $this->formData())
@@ -306,6 +309,9 @@ final class VenuePricingRulesTest extends TestCase
             'published_by_user_id' => $admin->id, 'published_at' => now(),
         ]);
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-08-26', 'start' => 0, 'end' => 1440]], 'available', $admin->id);
         return [$admin, $venue, $court];
     }
 

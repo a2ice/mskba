@@ -56,7 +56,7 @@ final readonly class RentalConversationChains
             return $existing;
         }
 
-        $plan = $this->routing->plan($venue, $court, $customer);
+        $plan = $this->routing->plan($venue, $court, $customer, inquiry: isset($root['pre_request_id']));
         $chain = RentalConversationChain::query()->create([
             ...$root,
             'public_id' => (string) Str::uuid(),

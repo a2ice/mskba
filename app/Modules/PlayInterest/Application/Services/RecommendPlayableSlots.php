@@ -50,7 +50,7 @@ final readonly class RecommendPlayableSlots
         foreach ($venues as $venue) {
             /** @var Venue $venue */
             $candidate = $byVenue->get($venue->id);
-            $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
 
             // Without published operating intervals, a successful booking
             // conflict check is insufficient to claim the venue is free.

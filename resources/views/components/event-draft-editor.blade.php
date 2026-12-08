@@ -15,7 +15,7 @@
     $courts = $venues->mapWithKeys(fn($place)=>[(string)$place->id=>$place->courts->map(fn($court)=>['id'=>$court->id,'name'=>$court->name])->values()]);
     $priceVenueIds = $venues->filter(fn($place)=>$place->courts->isNotEmpty())->values()->modelKeys();
     $linkedBooking = $event->sourceBooking ?? $event->booking;
-    $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
+    $timezone = config('app.timezone');
     $duration = $event->starts_at && $event->ends_at ? (int)$event->starts_at->diffInMinutes($event->ends_at) : ($event->draft_duration_minutes ?? 90);
     $organizerParticipates = $event->participants->contains(fn($p)=>$p->role === \App\Modules\Event\Domain\Enums\EventParticipantRoleEnum::ORGANIZER && $p->status === \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED);
 @endphp

@@ -90,6 +90,9 @@
                             · <strong>{{ $delta > 0 ? '+' : '' }}{{ $money($delta) }}</strong>
                         @endif
                         @if ($detail !== '')<br>{{ $detail }}@endif
+                        @if (in_array($source, ['my_rental_requests', 'venue_rental_inbox'], true) && $validLink($item['schedule_url'] ?? null))
+                            <br><a href="{{ $item['schedule_url'] }}">В расписании</a>
+                        @endif
                         @if ($time !== '')
                             <br>{{ $time }}@if (array_key_exists('time_confirmed', $item) && ! $item['time_confirmed']) · Время предварительное@endif
                         @endif

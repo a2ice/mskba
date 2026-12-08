@@ -73,7 +73,7 @@ final class TournamentMatchSchedulingService
                 throw new InvalidArgumentException('Обе стороны матча должны иметь доступный состав.');
             }
 
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $startsAt = CarbonImmutable::parse($data['starts_at'], $timezone);
             $duration = (int) $data['duration_minutes'];
             $endsAt = $startsAt->addMinutes($duration);
@@ -207,7 +207,7 @@ final class TournamentMatchSchedulingService
                     ? (int) $reference->venue_court_id
                     : null);
             $court = $this->resolveCourt($venue, $requestedCourtId);
-            $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $startsAt = CarbonImmutable::parse($data['starts_at'], $timezone);
             $duration = (int) $data['duration_minutes'];
             $endsAt = $startsAt->addMinutes($duration);

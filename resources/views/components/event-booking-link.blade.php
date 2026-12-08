@@ -19,14 +19,14 @@
                 $event = $linkEvent ?? $candidate;
                 $booking = $linkBooking ?? $candidate;
                 $matches = $linker->matches($event,$booking);
-                $tz = $booking->venue->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
+                $tz = config('app.timezone');
             @endphp
             <article class="panel {{ $appTheme ? '' : 'card' }}" style="padding:16px">
                 <h2>{{ $linkEvent ? $booking->venue->name : $event->title }}</h2>
-                <p>{{ $candidate->status->label() }}</p>
+                <p>{{ $candidate->status->label() }} @if($booking->flow === 'external') · Внешняя аренда @endif</p>
                 <p>Аренда: {{ $booking->venue->name }} · {{ $booking->court?->publicName() ?? 'Вся площадка' }} · {{ $booking->starts_at->setTimezone($tz)->format('d.m.Y H:i') }}–{{ $booking->ends_at->setTimezone($tz)->format('H:i') }}</p>
                 @unless($matches)
-                    <p>Мероприятие: {{ $event->venue?->name ?? 'Место не указано' }} · {{ $event->court?->publicName() ?? 'Зал не указан' }} · {{ $event->starts_at?->setTimezone($event->venue?->schedule?->timezone ?: config('app.timezone'))->format('d.m.Y H:i') ?? 'Время не указано' }}</p>
+                    <p>Мероприятие: {{ $event->venue?->name ?? 'Место не указано' }} · {{ $event->court?->publicName() ?? 'Зал не указан' }} · {{ $event->starts_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'Время не указано' }}</p>
                 @endunless
                 @if($matches || $event->isPreparationDraft())
                     <form method="POST" action="{{ $linkEvent ? route('events.booking.attach',$event->routeIdentifier()) : route('account.venue-bookings.event.attach',$booking) }}">
@@ -47,4 +47,14 @@
         @endforelse
     </div>
     {{ $candidates->links() }}
+    @if($appTheme && $linkEvent && ($canRequestExternalLink ?? false))
+        <article class="panel" style="padding:16px">
+            <h2>Аренда оформлена напрямую у площадки?</h2>
+            <p>Попросите представителя подтвердить существующую внешнюю аренду на это время. Запрос не создаёт новую бронь.</p>
+            <form method="POST" action="{{ route('events.booking.request-external-link', $linkEvent->routeIdentifier()) }}">
+                @csrf
+                <button class="{{ $secondary }}" type="submit">Запросить подтверждение у площадки</button>
+            </form>
+        </article>
+    @endif
 </section>

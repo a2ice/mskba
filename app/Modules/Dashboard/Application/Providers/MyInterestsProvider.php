@@ -77,7 +77,7 @@ final readonly class MyInterestsProvider implements DashboardDataProvider
             }
 
             $direct = in_array((int) $venue->id, $directIds, true);
-            $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $windows = $this->schedule->candidateTimes($event, $timezone);
             $matching = $intents->filter(fn (PlayIntent $intent): bool =>
                 $this->venues->matchesVenue($intent, $venue) && collect($windows)->contains(

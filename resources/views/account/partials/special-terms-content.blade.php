@@ -59,7 +59,7 @@
                 <label class="field-group">{{ $label }} <input type="number" name="{{ $name }}" min="{{ $name === 'minimum_amount_minor' ? 0 : 1 }}" value="{{ old($name) }}"></label>
             @endforeach
         </div>
-        <p>Даты и время аренды — в часовом поясе площадки: {{ $venue->schedule()->value('timezone') ?: config('app.timezone') }}. Пустые ограничения означают отсутствие лимита.</p>
+        <p>Даты и время аренды — по времени портала: {{ config('app.timezone') }}. Пустые ограничения означают отсутствие лимита.</p>
         <fieldset><legend>Дни недели (пусто = все)</legend>
             @foreach([1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'] as $value => $label)
                 <label class="check-label"><input type="checkbox" name="weekdays[]" value="{{ $value }}" @checked(in_array($value, old('weekdays', [])))>{{ $label }}</label>

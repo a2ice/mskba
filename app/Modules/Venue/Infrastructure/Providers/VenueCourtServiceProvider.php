@@ -3,6 +3,7 @@
 namespace App\Modules\Venue\Infrastructure\Providers;
 
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtController;
+use App\Modules\Venue\Presentation\Http\Controllers\ManagementScheduleController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtSettingsController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtPhotoController;
 use App\Modules\Venue\Presentation\Http\Controllers\VenueCourtPublicController;
@@ -22,7 +23,34 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     ->name('venues.courts.show');
             });
 
+            Route::middleware(['web', 'auth'])->prefix('backoffice/venues/{venue}/schedule-studio-data')
+                ->where(['venue' => '[0-9]+'])->name('backoffice.venues.schedule-studio.')->group(function (): void {
+                    Route::get('/', ManagementScheduleController::class)->middleware('throttle:30,1')->name('read');
+                    Route::post('/tariffs', [ManagementScheduleController::class, 'applyTariff'])->middleware('throttle:15,1')->name('tariffs');
+                    Route::post('/hours', [ManagementScheduleController::class, 'applyHours'])->middleware('throttle:15,1')->name('hours');
+                    Route::post('/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])->middleware('throttle:15,1')->name('occupancy');
+                    Route::get('/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)->middleware('venue-rental-feature:rental_flow')->middleware('throttle:30,1')->name('requests');
+                    Route::get('/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'index'])->middleware('venue-rental-feature:rental_flow')->middleware('throttle:30,1')->name('external-rentals');
+                    Route::post('/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])->middleware('venue-rental-feature:rental_flow')->middleware('throttle:20,1')->name('external-rentals.store');
+                    Route::post('/integration-preview', [ManagementScheduleController::class, 'previewIntegration'])->middleware('throttle:10,1')->name('integration-preview');
+                    Route::post('/integration-apply', [ManagementScheduleController::class, 'applyIntegration'])->middleware('throttle:10,1')->name('integration-apply');
+                });
+
             Route::middleware(['web', 'auth'])->group(function (): void {
+                Route::get('/account/venues/{venue}/booking-schedule', [ManagementScheduleController::class, 'bookingWorkspace'])
+                    ->whereNumber('venue')->name('account.venues.booking-schedule');
+                Route::get('/account/venues/{venue}/schedule-studio', ManagementScheduleController::class)
+                    ->middleware('throttle:30,1')->whereNumber('venue')->name('account.venues.schedule-studio.read');
+                Route::post('/account/venues/{venue}/schedule-studio/tariffs', [ManagementScheduleController::class, 'applyTariff'])
+                    ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.tariffs');
+                Route::post('/account/venues/{venue}/schedule-studio/hours', [ManagementScheduleController::class, 'applyHours'])
+                    ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.hours');
+                Route::post('/account/venues/{venue}/schedule-studio/occupancy', [ManagementScheduleController::class, 'applyOccupancy'])
+                    ->middleware('throttle:15,1')->whereNumber('venue')->name('account.venues.schedule-studio.occupancy');
+                Route::post('/account/venues/{venue}/schedule-studio/integration-preview', [ManagementScheduleController::class, 'previewIntegration'])
+                    ->middleware('throttle:10,1')->whereNumber('venue')->name('account.venues.schedule-studio.integration-preview');
+                Route::post('/account/venues/{venue}/schedule-studio/integration-apply', [ManagementScheduleController::class, 'applyIntegration'])
+                    ->middleware('throttle:10,1')->whereNumber('venue')->name('account.venues.schedule-studio.integration-apply');
                 Route::get('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'edit'])
                     ->whereNumber('venue')->name('account.venues.tariff-grid.edit');
                 Route::post('/account/venues/{venue}/tariff-grid', [VenueTariffGridController::class, 'store'])

@@ -1,6 +1,6 @@
 @php
     $appTheme = app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app';
-    $tz = $booking->venue->schedule?->timezone ?: config('app.timezone','Europe/Moscow');
+    $tz = config('app.timezone');
 @endphp
 <section class="container app-account-section__inner" style="padding-block:24px">
     <a href="{{ route('account.venue-bookings.show',$booking) }}">← К аренде</a>

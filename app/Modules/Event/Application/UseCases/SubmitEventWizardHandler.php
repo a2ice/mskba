@@ -37,8 +37,7 @@ final readonly class SubmitEventWizardHandler
             ->exists();
 
         if (! $rentalPolicyExists && ! $venue->hasFreeAccess()) {
-            $timezone = $venue->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $startsAt = CarbonImmutable::parse((string) $data['starts_at'], $timezone);
             $this->availability->assertAvailable(
                 $venue,

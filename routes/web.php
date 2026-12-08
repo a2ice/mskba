@@ -270,6 +270,21 @@ Route::post('/site-summary/heartbeat', SiteSummaryController::class)
     ->middleware('throttle:30,1')
     ->name('site-summary.heartbeat');
 
+Route::post('/events/{event}/contextual-action', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class, 'stageEvent'])
+    ->middleware('throttle:10,1')->block(10, 10)->name('contextual.event.stage');
+Route::prefix('contextual-action/{intent}')->whereUuid('intent')->group(function (): void {
+    $controller = \App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class;
+    Route::get('/', [$controller, 'show'])->middleware('throttle:60,1')->name('contextual.show');
+    Route::post('/contact', [$controller, 'start'])->middleware('throttle:5,1')->block(10, 10)->name('contextual.contact.start');
+    Route::post('/verify', [$controller, 'verify'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.contact.verify');
+    Route::post('/complete', [$controller, 'complete'])->middleware(['auth', 'throttle:10,1'])->block(10, 10)->name('contextual.complete');
+    Route::post('/cancel', [$controller, 'cancel'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.cancel');
+});
+Route::get('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'show'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:10,1'])->name('contextual.password.show');
+Route::post('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'store'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:5,1'])->name('contextual.password.store');
+
 Route::get('/login', function () use ($themeResolver) {
     return $themeResolver->page('auth.login');
 })->name('login');
@@ -496,13 +511,13 @@ Route::prefix('admin')
         Route::put('/venues/{venue}', [AdminVenuesController::class, 'update'])
             ->middleware('can:edit-venues-as-superadmin')
             ->name('admin.venues.update');
-        Route::get('/venues/{venue}/schedule', [AdminVenuesController::class, 'editSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.edit')
-            ->defaults('breadcrumb', 'Расписание площадки');
-        Route::put('/venues/{venue}/schedule', [AdminVenuesController::class, 'updateSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.update');
+        // Keep old bookmarks working, without retaining a separate editor or write endpoint.
+        Route::get('/venues/{venue}/schedule', function (\App\Modules\Venue\Domain\Models\Venue $venue) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venue)
+                && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue), 403);
+
+            return redirect()->to(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice'));
+        })->middleware('can:edit-venues-as-superadmin')->name('admin.venues.schedule.edit');
         Route::post('/venues/{venue}/photos', [AdminVenuesController::class, 'storePhoto'])
             ->middleware('can:edit-venues-as-superadmin', 'throttle:10,1')->name('admin.venues.photos.store');
         Route::patch('/venues/{venue}/photos/{photo}/active', [AdminVenuesController::class, 'activatePhoto'])
@@ -678,11 +693,38 @@ Route::prefix('account/venue-ownership-claims')
             ->name('account.venue-ownership-claims.cancel');
     });
 
-Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
-    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+Route::middleware(['venue-rental-feature:rental_flow', 'throttle:20,1'])->group(function (): void {
     Route::get('/venues/{venue}/pre-requests/prepare', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'prepareRequest'])
         ->whereNumber('venue')->name('venues.pre-requests.prepare');
+    Route::post('/venues/{venue}/pre-requests/stage', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'stageInquiry'])
+        ->whereNumber('venue')->name('venues.pre-requests.stage');
+    Route::get('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'show'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.registration');
+    Route::post('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'register'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.store');
+});
+
+Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
+    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+    Route::get('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'resumeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.resume');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'completeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:20,1')->name('venues.pre-requests.complete');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/code', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'sendCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.code');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/verify', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'confirmCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:10,1')->name('venues.pre-requests.registration.verify');
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
+    Route::get('/account/venues/{venue}/schedule-studio/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)
+        ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.requests');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'index'])
+        ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])
+        ->whereNumber('venue')->middleware('throttle:20,1')->name('account.venues.schedule-studio.external-rentals.store');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'linkCandidates'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals.link');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'proposeLink'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:10,1')->name('account.venues.schedule-studio.external-rentals.propose-link');
     Route::get('/account/venue-pre-requests', [$controller, 'index'])->name('account.venue-pre-requests.index');
     Route::get('/account/venue-pre-requests/{preRequest}', [$controller, 'show'])->name('account.venue-pre-requests.show');
     Route::post('/account/venue-pre-requests/{preRequest}/offer', [$controller, 'offer'])->middleware('throttle:20,1')->name('account.venue-pre-requests.offer');
@@ -690,6 +732,8 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
     Route::post('/account/venue-pre-requests/{preRequest}/withdraw', [$controller, 'withdraw'])->name('account.venue-pre-requests.withdraw');
     Route::middleware('venue-rental-feature:conversations')->group(function () use ($controller): void {
         Route::post('/account/venue-pre-requests/{preRequest}/messages', [$controller, 'send'])->middleware('throttle:20,1')->name('account.venue-pre-requests.send');
+        Route::post('/account/venue-pre-requests/{preRequest}/information', [$controller, 'information'])->middleware('throttle:20,1')->name('account.venue-pre-requests.information');
+        Route::get('/account/venue-pre-requests/{preRequest}/information/{message}/{choice}', [$controller, 'reviewInformation'])->middleware('throttle:30,1')->name('account.venue-pre-requests.information.review');
         Route::get('/account/venue-pre-requests/{preRequest}/files/{message}', [$controller, 'download'])->name('account.venue-pre-requests.download');
     });
 });
@@ -881,6 +925,10 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
         Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
+        Route::post('/{event}/booking/request-external-link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'requestExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.request-external-link');
+        Route::post('/{event}/booking/detach-external', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach-external');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])
             ->middleware('throttle:20,1')->name('events.booking.quote');
         Route::post('/{event}/booking', [EventVenueBookingController::class, 'store'])

@@ -158,7 +158,8 @@ class AccountController extends Controller
             $request->gender(),
         );
 
-        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $updatedUser);
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $updatedUser)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $updatedUser);
 
         return redirect()
             ->to($returnTo ?? route($updatedUser->status === UserStatusEnum::CONFIRMED ? 'account' : 'account.confirmation'))
@@ -280,7 +281,8 @@ class AccountController extends Controller
                 : redirect()->route('account.confirmation')->withInput()->with('error', $e->getMessage());
         }
 
-        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user) ?? route('account.confirmation');
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $user) ?? route('account.confirmation');
 
         return $request->expectsJson()
             ? response()->json(['message' => 'Контакт подтверждён.', 'redirect_url' => $returnTo])
@@ -683,7 +685,8 @@ class AccountController extends Controller
                 ->with('contactVerificationFeedbackContactId', $contact->id);
         }
 
-        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user);
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $user);
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Контакт подтверждён.',
                 'contact_id' => $contact->id, 'verified' => $contact->refresh()->hasBeenVerified(),

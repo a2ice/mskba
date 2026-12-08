@@ -100,7 +100,7 @@ return [
             // Laravel serializes Carbon bindings without their UTC offset.
             // PostgreSQL must therefore interpret them in the same timezone
             // as the application before storing/comparing timestamptz values.
-            'timezone' => env('DB_TIMEZONE', env('APP_TIMEZONE', 'UTC')),
+            'timezone' => config('app.timezone'),
         ],
 
         'sqlsrv' => [

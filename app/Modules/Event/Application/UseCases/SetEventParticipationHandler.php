@@ -26,19 +26,25 @@ final class SetEventParticipationHandler
         string $identifier,
         User $user,
         EventParticipantStatusEnum $status,
+        bool $contextual = false,
     ): Event {
         $user = $user->canonical();
 
         $eventId = Event::query()->whereRouteIdentifier($identifier)->firstOrFail()->id;
         $changed = false;
         $event = $this->socialActions->run($user, 'event', $eventId, 'rsvp', function () use (
-            $identifier, $user, $status, &$changed
+            $identifier, $user, $status, $contextual, &$changed
         ): array {
             $event = Event::query()
                 ->whereRouteIdentifier($identifier)
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($contextual) {
+                abort_unless($event->visibility === EventVisibilityEnum::PUBLIC
+                    && $event->status === EventStatusEnum::PUBLISHED
+                    && app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($user->fresh()), 403);
+            }
             $isOrganizer = $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists();
             $participant = $this->identityParticipation->effectiveParticipant($event, $user);
             $native = $event->proposed_time_options !== null;

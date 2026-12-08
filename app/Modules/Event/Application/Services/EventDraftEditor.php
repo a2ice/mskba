@@ -75,7 +75,7 @@ final class EventDraftEditor
                 if ($venue !== null && $court === null && $venue->courts()->count() === 1) {
                     $court = $venue->courts()->first();
                 }
-                $tz = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+                $tz = config('app.timezone');
                 $dateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) ($data['starts_at'] ?? ''));
                 $draftDate = $dateOnly ? $data['starts_at'] : null;
                 if ($draftDate !== null && $draftDate < CarbonImmutable::now($tz)->toDateString()) {
@@ -243,7 +243,7 @@ final class EventDraftEditor
         return match ($section) {
             'base' => $draft->type->label().' · '.$draft->title,
             'schedule' => implode(' · ', array_filter([$draft->venue?->name, $draft->court?->name,
-                $draft->starts_at?->setTimezone($draft->venue?->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i') ?? $draft->draft_date?->format('d.m.Y')])) ?: 'Не указано',
+                $draft->starts_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? $draft->draft_date?->format('d.m.Y')])) ?: 'Не указано',
             'participants' => $draft->max_participants ? 'До '.$draft->max_participants.' участников' : 'Без ограничения',
             'pricing' => $draft->is_paid ? 'Платное мероприятие' : 'Бесплатное мероприятие',
             'rental' => ($draft->sourceBooking ?? $draft->booking)?->status?->label() ?? (isset($draft->draft_rental_estimate['minor'])

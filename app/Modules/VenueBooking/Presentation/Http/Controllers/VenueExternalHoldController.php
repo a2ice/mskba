@@ -27,7 +27,7 @@ final class VenueExternalHoldController extends Controller
             'note' => ['required', 'string', 'max:2000'],
             'version' => ['nullable', 'integer', 'min:0'],
         ]);
-        $timezone = $venueBooking->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $deadline = CarbonImmutable::parse(str_replace('T', ' ', $data['expires_at']), $timezone)->utc();
         try {
             $booking = $holds->confirm(

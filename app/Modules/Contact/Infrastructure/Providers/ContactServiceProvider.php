@@ -25,6 +25,7 @@ class ContactServiceProvider extends ServiceProvider
     {
         Relation::enforceMorphMap([
             'user' => User::class,
+            'contextual_action_intent' => \App\Modules\Identity\Domain\Models\ContextualActionIntent::class,
             'venue' => Venue::class,
             'sports_section' => SportsSection::class,
         ]);

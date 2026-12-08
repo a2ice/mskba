@@ -7,6 +7,8 @@ use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests;
+use App\Modules\VenueBooking\Application\Services\VenueRentalInformation;
+use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingMessage;
@@ -27,6 +29,11 @@ final class VenueRentalPreRequestController extends Controller
 
     public function store(Request $request, Venue $venue): JsonResponse|RedirectResponse
     {
+        if ($request->boolean('inline_inquiry')) {
+            abort_unless($request->user() !== null
+                && app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($request->user()), 403,
+                'Подтвердите аккаунт и контакт перед отправкой вопроса.');
+        }
         $data = $request->validate([
             'venue_court_id' => ['required', 'integer', Rule::exists('venue_courts', 'id')->where('venue_id', $venue->id)->whereNull('deleted_at')],
             'starts_at' => ['required', 'date'], 'duration_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
@@ -36,7 +43,7 @@ final class VenueRentalPreRequestController extends Controller
         try {
             $pre = $this->service->create($this->actors->resolveForRequest($request), $venue,
                 $venue->courts()->findOrFail($data['venue_court_id']),
-                CarbonImmutable::parse($data['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                CarbonImmutable::parse($data['starts_at'], config('app.timezone')),
                 (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']), $data['idempotency_key'], $data['note'] ?? null);
         } catch (VenueBookingPolicyException|VenueBookingTransitionException $exception) {
             return $this->error($request, $exception);
@@ -44,6 +51,58 @@ final class VenueRentalPreRequestController extends Controller
         return $request->expectsJson()
             ? response()->json(['pre_request_id' => $pre->public_id, 'url' => route('account.venue-pre-requests.show', $pre)], 201)
             : redirect()->route('account.venue-pre-requests.show', $pre);
+    }
+
+    private function inquiryIntent(Request $request, Venue $venue, string $token): array
+    {
+        $draft = $request->session()->get('rental.inquiry_intent');
+        abort_unless(is_array($draft) && hash_equals($draft['token'], $token)
+            && (int) $draft['venue_id'] === (int) $venue->id && $draft['expires_at'] >= now()->timestamp, 404);
+        abort_unless($venue->isPubliclyVisible(), 404);
+        if ($request->isMethod('GET')) {
+            app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)
+                ->bind($request, $request->user(), $draft);
+        } else {
+            abort_unless((int) ($draft['user_id'] ?? 0) === (int) $request->user()->canonical()->id, 403);
+        }
+        return $draft['payload'];
+    }
+
+    public function resumeInquiry(Request $request, Venue $venue, string $token): Response
+    {
+        $payload = $this->inquiryIntent($request, $venue, $token);
+        $user = $request->user()->canonical();
+        abort_if($user->isBlocked() || $user->trashed(), 403);
+        $court = $venue->courts()->published()->findOrFail($payload['venue_court_id']);
+        return ThemeResolver::page('venues.rental-inquiry-resume', [
+            'venue' => $venue, 'court' => $court, 'payload' => $payload, 'token' => $token,
+            'canSend' => app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user),
+            'needsPrivacy' => app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup($user),
+            'autoResume' => ! $request->session()->get('rental.inquiry_intent.manual_retry', false),
+            'contextualEmail' => $user->registration_channel === \App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum::SITE_CONTACT_FIRST
+                && $user->consents()->where('type', \App\Modules\Identity\Domain\Models\UserConsent::TYPE_PERSONAL_DATA_PROCESSING)
+                    ->where('source', \App\Modules\VenueBooking\Application\Services\RegisterRentalInquiryCustomer::CONSENT_SOURCE)
+                    ->whereNull('revoked_at')->exists()
+                && ! $user->hasVerifiedPrimaryContact() ? $user->primaryEmail() : null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function completeInquiry(Request $request, Venue $venue, string $token): RedirectResponse
+    {
+        $data = $this->inquiryIntent($request, $venue, $token);
+        $user = $request->user()->canonical();
+        abort_unless(app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($user), 403);
+        try {
+            $pre = $this->service->create($this->actors->resolveForRequest($request), $venue,
+                $venue->courts()->published()->findOrFail($data['venue_court_id']),
+                CarbonImmutable::parse($data['starts_at'], config('app.timezone')),
+                (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']), $data['idempotency_key'], $data['note']);
+        } catch (VenueBookingPolicyException|VenueBookingTransitionException $exception) {
+            $request->session()->put('rental.inquiry_intent.manual_retry', true);
+            return redirect()->route('venues.pre-requests.resume', [$venue->id, $token])->with('error', $exception->getMessage());
+        }
+        $request->session()->forget('rental.inquiry_intent');
+        return redirect()->route('account.venue-pre-requests.show', $pre);
     }
 
     public function index(Request $request): Response
@@ -75,10 +134,13 @@ final class VenueRentalPreRequestController extends Controller
                     ->whereHas('court', fn ($c) => $c->whereNull('deleted_at'))
                     ->where(fn ($q) => $q->whereIn('venue_id', $venues)->orWhereIn('venue_court_id', $courts))));
         }
+        if (! $user->isConfirmed()) {
+            $query->where('requester_user_id', $user->id);
+        }
         if ($request->filled('venue_id')) { $query->where('venue_id', $request->integer('venue_id')); }
         $preRequests = $query->paginate(20);
         // Blocked/unconfirmed accounts cannot inspect historical venue records.
-        abort_unless($user->isConfirmed() && ! $user->isBlocked(), 403);
+        abort_unless(app(\App\Modules\VenueBooking\Application\Services\RentalInquiryCustomerAccess::class)->allows($user), 403);
         return ThemeResolver::page('venue-pre-requests.index', compact('preRequests'));
     }
 
@@ -100,6 +162,7 @@ final class VenueRentalPreRequestController extends Controller
             'canWrite' => $this->service->can($request->user(), $preRequest, 'write'),
             'canOffer' => $this->service->can($request->user(), $preRequest, 'offer'),
             'isCustomer' => $actor->user?->canonical()->id === $preRequest->requester_user_id,
+            'actor' => $actor,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -122,6 +185,71 @@ final class VenueRentalPreRequestController extends Controller
     {
         $this->service->withdraw($preRequest, $this->actors->resolveForRequest($request));
         return redirect()->route('account.venue-pre-requests.show', $preRequest);
+    }
+
+    public function information(Request $request, VenueRentalPreRequest $preRequest, VenueRentalInformation $information): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'client_id' => ['required', 'uuid'], 'outcome' => ['required', Rule::in(['available', 'booked', 'unknown'])],
+            'comment' => ['nullable', 'string', 'max:2000'], 'alternatives' => ['nullable', 'array', 'max:3'],
+            'alternatives.*' => ['nullable', 'date'],
+            'alternative_court_ids' => ['nullable', 'array', 'max:3'],
+            'alternative_court_ids.*' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $alternatives = [];
+        foreach ($data['alternatives'] ?? [] as $index => $date) {
+            if ($date !== null && $date !== '') {
+                $alternatives[] = ['starts_at' => $date, 'court_id' => $data['alternative_court_ids'][$index] ?? $preRequest->venue_court_id];
+            }
+        }
+        try {
+            $message = $information->send($preRequest, $this->actors->resolveForRequest($request), $data['client_id'],
+                $data['outcome'], $data['comment'] ?? null, $alternatives);
+        } catch (VenueBookingPolicyException $exception) {
+            return $this->error($request, $exception);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if (! $request->expectsJson() && in_array($exception->getStatusCode(), [409, 422], true)) {
+                return back()->withInput()->with('error', $exception->getMessage());
+            }
+            throw $exception;
+        }
+        return $request->expectsJson() ? response()->json(['message_id' => $message->public_id], 201)
+            : redirect()->route('account.venue-pre-requests.show', $preRequest);
+    }
+
+    public function reviewInformation(Request $request, VenueRentalPreRequest $preRequest, VenueBookingMessage $message,
+        string $choice, VenueRentalInformation $information): Response|RedirectResponse
+    {
+        try {
+            $result = $information->review($preRequest, $message, $this->actors->resolveForRequest($request), $choice);
+        } catch (VenueBookingPolicyException $exception) {
+            return redirect()->route('account.venue-pre-requests.show', $preRequest)->with('error', $exception->getMessage());
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if (in_array($exception->getStatusCode(), [409, 422], true)) {
+                return redirect()->route('account.venue-pre-requests.show', $preRequest)->with('error', $exception->getMessage());
+            }
+            throw $exception;
+        }
+        $venue = $preRequest->venue;
+        if ($venue->occupancy_requires_confirmation) {
+            if ($choice === 'original') {
+                return redirect()->route('account.venue-pre-requests.show', $preRequest)
+                    ->with('status', 'Время проверено. Продолжите согласование в этой переписке.');
+            }
+            return redirect()->route('venues.pre-requests.prepare', ['venue' => $venue->id, ...$result['submitted']]);
+        }
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->firstOrFail();
+        return ThemeResolver::page('venues.rental-quote', [
+            'venue' => $venue, 'policy' => $policy, 'court' => $venue->courts()->published()->findOrFail($result['submitted']['venue_court_id']),
+            'courts' => $venue->courts()->published()->get(), 'quote' => null,
+            'submitted' => $result['submitted'], 'rentalInformationPreview' => $result,
+            'breadcrumbs' => [
+                ['label' => 'Аккаунт', 'url' => route('account')],
+                ['label' => 'Запросы на аренду', 'url' => route('account.venue-pre-requests.index')],
+                ['label' => 'Уточнение аренды', 'url' => route('account.venue-pre-requests.show', $preRequest)],
+                ['label' => 'Актуальные условия аренды', 'url' => null],
+            ],
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function send(Request $request, VenueRentalPreRequest $preRequest): RedirectResponse

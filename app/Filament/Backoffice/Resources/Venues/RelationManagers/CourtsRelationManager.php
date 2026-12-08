@@ -340,7 +340,7 @@ final class CourtsRelationManager extends RelationManager
                 ->requiresConfirmation()
                 ->schema($this->syncFormSchema())
                 ->fillForm(function (VenueCourt $record): array {
-                    $zone = $this->getOwnerRecord()->schedule?->timezone ?: 'Europe/Moscow';
+                    $zone = config('app.timezone');
                     $today = CarbonImmutable::now($zone)->startOfDay();
                     $period = max(1, min(90, (int) ($record->sync_period_days ?: 7)));
                     return [
@@ -398,6 +398,13 @@ final class CourtsRelationManager extends RelationManager
                     abort_unless(VenueResource::authorized(), 403);
                     app(VenueCourtGalleryManager::class)->delete($record, (int) $data['media_id']);
                 }),
+            Action::make('courtScheduleStudio')->label('Расписание по датам')->icon('heroicon-o-calendar-days')
+                ->visible(fn (VenueCourt $record): bool => auth('web')->user() instanceof \App\Modules\Identity\Domain\Models\User
+                    && (int) $record->venue_id === (int) $this->getOwnerRecord()->id
+                    && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $this->getOwnerRecord()))
+                ->url(fn (VenueCourt $record): string => VenueResource::getUrl('schedule-studio', [
+                    'record' => $this->getOwnerRecord()->id, 'court' => $record->id,
+                ], panel: 'backoffice'))->openUrlInNewTab(),
             Action::make('editCourtSchedule')->label('Расписание')->icon('heroicon-o-clock')
                 ->schema([
                     Toggle::make('override')->label('Индивидуальный график зала')
@@ -481,7 +488,7 @@ final class CourtsRelationManager extends RelationManager
     /** @return array<int, mixed> */
     private function syncFormSchema(): array
     {
-        $zone = $this->getOwnerRecord()->schedule?->timezone ?: 'Europe/Moscow';
+        $zone = config('app.timezone');
         $today = CarbonImmutable::now($zone)->startOfDay();
 
         return [

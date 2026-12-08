@@ -61,7 +61,7 @@ final class EventTimeComment
         $previousStart = $event->starts_at;
         $previousEnd = $event->ends_at;
         $databaseTimezone = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
-        $localTimezone = $event->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $localTimezone = config('app.timezone');
         $event->forceFill([
             'starts_at' => $start->copy()->setTimezone($databaseTimezone),
             'ends_at' => $end->copy()->setTimezone($databaseTimezone),

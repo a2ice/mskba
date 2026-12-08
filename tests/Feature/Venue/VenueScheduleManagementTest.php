@@ -65,7 +65,7 @@ class VenueScheduleManagementTest extends TestCase
         $this
             ->actingAs($user)
             ->put(route('account.venues.schedule.update', $venue->alias), [
-                'timezone' => 'Europe/Moscow',
+                'timezone' => 'UTC',
                 'operational_status' => VenueOperationalStatusEnum::TEMPORARILY_CLOSED->value,
                 'intervals' => [
                     1 => [
@@ -81,7 +81,7 @@ class VenueScheduleManagementTest extends TestCase
 
         $schedule = $venue->schedule()->firstOrFail();
 
-        $this->assertSame('Europe/Moscow', $schedule->timezone);
+        $this->assertSame(config('app.timezone'), $schedule->timezone);
         $this->assertSame(VenueOperationalStatusEnum::TEMPORARILY_CLOSED, $venue->refresh()->operational_status);
         $this->assertDatabaseHas('venue_schedule_intervals', [
             'venue_schedule_id' => $schedule->id,

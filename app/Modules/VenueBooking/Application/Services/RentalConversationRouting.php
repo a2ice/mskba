@@ -26,10 +26,10 @@ final readonly class RentalConversationRouting
     ) {}
 
     /** @return array{nodes: list<array{role:string,user_ids:list<int>}>, edges:list<array{from:string,to:string}>, ready:bool} */
-    public function plan(Venue $venue, ?VenueCourt $court, User $requester): array
+    public function plan(Venue $venue, ?VenueCourt $court, User $requester, bool $inquiry = false): array
     {
         $requester = $requester->canonical();
-        if (! $this->eligible($requester) || ($court !== null
+        if ((! $this->eligible($requester) && ! ($inquiry && app(RentalInquiryCustomerAccess::class)->allows($requester))) || ($court !== null
             && ((int) $court->venue_id !== (int) $venue->id || $court->trashed()))) {
             throw new VenueBookingTransitionException('Недоступный участник или зал аренды.', 'RENTAL_ROUTING_INVALID');
         }

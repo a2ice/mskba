@@ -11,7 +11,7 @@ use LogicException;
 #[Fillable([
     'public_id', 'conversation_id', 'author_actor_id', 'client_id', 'type', 'body',
     'attachment_disk', 'attachment_path', 'attachment_name', 'attachment_mime', 'attachment_size',
-    'rental_invoice_id',
+    'rental_invoice_id', 'rental_information',
 ])]
 class VenueBookingMessage extends Model
 {
@@ -45,6 +45,6 @@ class VenueBookingMessage extends Model
 
     protected function casts(): array
     {
-        return ['attachment_size' => 'integer', 'created_at' => 'immutable_datetime'];
+        return ['rental_information' => 'array', 'attachment_size' => 'integer', 'created_at' => 'immutable_datetime'];
     }
 }

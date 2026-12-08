@@ -761,6 +761,7 @@ final class EventController extends Controller
 
     public function join(Request $request, string $event, JoinEventHandler $events): RedirectResponse
     {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         try {
             $events->handle($event, $request->user());
         } catch (InvalidArgumentException|SocialActionRateLimitException $exception) {
@@ -772,6 +773,7 @@ final class EventController extends Controller
 
     public function leave(Request $request, string $event, LeaveEventHandler $events): RedirectResponse
     {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         try {
             $events->handle($event, $request->user());
         } catch (InvalidArgumentException|SocialActionRateLimitException $exception) {
@@ -787,6 +789,7 @@ final class EventController extends Controller
         SetEventParticipationHandler $events,
         SocialWallService $wall,
     ): RedirectResponse|JsonResponse {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         $validated = $request->validate([
             'status' => [
                 'required',
