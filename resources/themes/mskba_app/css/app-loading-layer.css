@@ -1,6 +1,6 @@
 /* Reusable, theme-owned full-screen loading/error state. */
 .app-loading-layer {
-    position:fixed; inset:0; z-index:200; box-sizing:border-box;
+    position:fixed; inset:0 0 auto; height:var(--app-viewport-height,100dvh); z-index:200; box-sizing:border-box;
     display:grid; place-items:center; overflow:auto;
     padding:calc(24px + var(--app-safe-area-inset-top, 0px)) calc(20px + var(--app-safe-area-inset-right, 0px))
         calc(24px + var(--app-safe-area-inset-bottom, 0px)) calc(20px + var(--app-safe-area-inset-left, 0px));
