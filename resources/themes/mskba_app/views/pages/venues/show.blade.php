@@ -59,6 +59,11 @@
         ->where('booking_deferred', true)->whereNull('booking_id')
         ->where('ends_at', '>', now())
         ->orderBy('starts_at')->limit(15)->get();
+    $sidebarVenueEvents = \App\Modules\Event\Domain\Models\Event::query()
+        ->where('venue_id', $venue->id)
+        ->where('status', 'published')->where('visibility', 'public')
+        ->where('ends_at', '>', now())->whereNotNull('starts_at')
+        ->orderBy('starts_at')->orderBy('id')->limit(3)->get();
     $activityDays = collect($venue->occupancyDays)
         ->map(function (array $day): array {
             $day['slots'] = collect($day['slots'] ?? [])
@@ -73,6 +78,8 @@
     $venueAboutPromotions = collect($venuePromotionResolver->forVenueDetails(
         (int) $venue->id, $venue->courtSchedules,
     ));
+    $cashbackPromotion = $venueAboutPromotions->firstWhere('reward_code', 'venue_rental_completed');
+    $venueAboutPromotions = $venueAboutPromotions->reject(fn ($promotion) => $promotion['reward_code'] === 'venue_rental_completed');
 @endphp
 @php
     $bannerVenue = \App\Modules\Venue\Domain\Models\Venue::query()->find($venue->id);
@@ -270,7 +277,7 @@
                             </div>
                         @endforeach
                     </div>
-                <a href="{{ route('events.index') }}" class="button secondary app-venue-activities__all">Смотреть мероприятия <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+                <a href="{{ route('events.index', ['venue_id' => $venue->id]) }}" class="button secondary app-venue-activities__all">Смотреть мероприятия <svg aria-hidden="true"><use href="#arrow"/></svg></a>
             </section>
             @endif
             <section class="panel app-venue-block" id="app-venue-interest" @if($activeVenueInterestCount === 0) hidden @endif>
@@ -335,17 +342,50 @@
                     </div>
                 @else
                     @if(count($venue->courts))
-                        <ul class="app-venue-court-overview">
-                            @foreach($venue->courts as $court)
-                                <li>
-                                    <a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $court['routeIdentifier']]) }}">{{ $court['name'] }}</a>
-                                    <span class="app-venue-court-overview__separator" aria-hidden="true">|</span>
-                                    <span>{{ \App\Modules\Venue\Domain\Enums\VenueCourtEnvironmentEnum::tryFrom($court['environment'] ?? '')?->label() ?? 'Тип не указан' }}</span>
-                                    <span class="app-venue-court-overview__separator" aria-hidden="true">|</span>
-                                    <span class="app-venue-court-overview__status" data-operational="{{ $court['isOpen'] ? 'active' : 'inactive' }}"><svg aria-hidden="true"><use href="#{{ $court['isOpen'] ? 'check' : 'close' }}"/></svg>{{ $court['isOpen'] ? 'Работает' : 'Не работает' }}</span>
-                                </li>
+                        @php
+                            $courtGroups = collect($venue->courts)->groupBy(fn ($court) => $court['environment'] ?? 'unknown');
+                            $courtWord = static function (int $count, array $forms): string {
+                                return $forms[($count % 100 >= 11 && $count % 100 <= 14) ? 2 : match ($count % 10) {
+                                    1 => 0, 2, 3, 4 => 1, default => 2,
+                                }];
+                            };
+                            $activeCourtCount = collect($venue->courts)->where('isOpen', true)->count();
+                            $courtCount = count($venue->courts);
+                            $openNowCount = collect($venue->courts)->where('isOpenNow', true)->count();
+                            $hasUnknownHours = collect($venue->courts)->contains(fn ($court) => !$court['hasWorkingHours']);
+                        @endphp
+                        <p class="app-venue-court-summary-text">
+                            На площадке «{{ $venue->name }}»
+                            @foreach($courtGroups as $environment => $courts)
+                                @php
+                                    $forms = match ($environment) {
+                                        'indoor' => ['крытый зал', 'крытых зала', 'крытых залов'],
+                                        'outdoor' => ['уличный корт', 'уличных корта', 'уличных кортов'],
+                                        default => ['игровая зона', 'игровые зоны', 'игровых зон'],
+                                    };
+                                    $groupLabel = $courts->count().' '.$courtWord($courts->count(), $forms);
+                                @endphp
+                                @if(!$loop->first) и @endif
+                                @if($courts->count() === 1)
+                                    <a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $courts->first()['routeIdentifier']]) }}">{{ $groupLabel }}</a>
+                                @else
+                                    {{ $groupLabel }} (@foreach($courts as $court)<a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $court['routeIdentifier']]) }}">{{ $court['name'] }}</a>@if(!$loop->last), @endif @endforeach)
+                                @endif
+                                @if($loop->last).@endif
                             @endforeach
-                        </ul>
+                            @if($activeCourtCount === 0)
+                                Сейчас игровые зоны временно не работают.
+                            @elseif($hasUnknownHours)
+                                @if($activeCourtCount < $courtCount) Часть игровых зон временно не работает. @endif
+                                Часы работы {{ $courtCount === 1 ? 'не указаны' : 'указаны не для всех игровых зон' }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                            @elseif($openNowCount === $courtCount)
+                                {{ $courtCount === 1 ? 'Сейчас работает' : 'Сейчас работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
+                            @elseif($openNowCount === 0)
+                                Сейчас {{ $courtCount === 1 ? 'игровая зона закрыта' : 'игровые зоны закрыты' }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                            @else
+                                Сейчас открыто {{ $openNowCount }} из {{ $courtCount }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                            @endif
+                        </p>
                     @endif
                 @endif
                 @if(trim((string) $venue->fullDescription) !== '')
@@ -479,13 +519,7 @@
                 @endif
             @endif
         </div>
-        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives)) data-venue-side-empty @endif>
-            <aside class="app-venue-page__aside panel" aria-label="Быстрые действия">
-                <strong>Хочешь здесь играть?</strong>
-                <p>Посмотри ближайшие игры и присоединяйся к участникам или создай своё мероприятие.</p>
-                <button type="button" class="button primary full" data-venue-play-open>Хочу здесь играть</button>
-                <a class="button secondary full" href="#app-venue-schedule">{{ count($bookableCourtIds) ? 'Расписание и аренда' : 'Режим работы' }}</a>
-            </aside>
+        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives) && $sidebarVenueEvents->isEmpty()) data-venue-side-empty @endif>
             @if(!empty($venue->publicContacts))
                 <section class="panel app-venue-block app-venue-public-contacts" aria-labelledby="venue-public-contacts-title">
                     <header class="app-venue-block__header"><h2 id="venue-public-contacts-title">Контакты площадки</h2></header>
@@ -498,6 +532,28 @@
                     @include('components.venue-public-representatives', ['representatives' => $venue->publicRepresentatives])
                 </section>
             @endif
+            @if($sidebarVenueEvents->isNotEmpty())
+                <section class="panel app-venue-block app-venue-side-events" aria-labelledby="venue-side-events-title">
+                    <header class="app-venue-block__header"><h2 id="venue-side-events-title">Ближайшие мероприятия</h2></header>
+                    <ul class="app-venue-activities__list">
+                        @foreach($sidebarVenueEvents as $event)
+                            <li class="app-venue-activities__item">
+                                <a class="app-venue-activity" href="{{ route('events.show', $event->routeIdentifier()) }}">
+                                    <span class="app-venue-activity__meta">{{ $event->starts_at->setTimezone(config('app.timezone'))->format('d.m H:i') }} · {{ $event->type->label() }}</span>
+                                    <strong class="app-venue-activity__title">{{ $event->title }}</strong>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <a class="button secondary full" href="{{ route('events.index', ['venue_id' => $venue->id]) }}">Все мероприятия</a>
+                </section>
+            @endif
+            <aside class="app-venue-page__aside panel" aria-label="Быстрые действия">
+                <strong>Хочешь здесь играть?</strong>
+                <p>Посмотри ближайшие игры и присоединяйся к участникам или создай своё мероприятие.</p>
+                <button type="button" class="button primary full" data-venue-play-open>Хочу здесь играть</button>
+                <a class="button secondary full" href="#app-venue-schedule">{{ count($bookableCourtIds) ? 'Расписание и аренда' : 'Режим работы' }}</a>
+            </aside>
         </div>
     </div>
 </section>
@@ -515,6 +571,17 @@
                 ['minimum_lead_time_minutes', 'time_step_minutes']) ?? []);
 @endphp
 @include('theme::pages.venues.partials.rental-search-dialog')
+@if($cashbackPromotion && count($rentalSearchCourts))
+    <dialog class="app-venue-overlay app-venue-cashback-dialog" data-venue-cashback="{{ $venue->id }}" aria-labelledby="venue-cashback-title">
+        <h2 id="venue-cashback-title">{{ $cashbackPromotion['title'] }}</h2>
+        @if($cashbackPromotion['description'])<p>{{ $cashbackPromotion['description'] }}</p>@endif
+        @if($cashbackPromotion['amount_caption'])<strong>{{ $cashbackPromotion['amount_caption'] }}</strong>@endif
+        <div class="app-venue-overlay__actions">
+            <button type="button" class="button secondary" data-venue-cashback-ack>Понятно</button>
+            <button type="button" class="button primary" data-venue-cashback-ack data-venue-rental-open>Арендовать</button>
+        </div>
+    </dialog>
+@endif
 <dialog class="app-venue-overlay app-venue-choice-dialog" data-venue-choice-dialog aria-labelledby="app-venue-choice-title">
     <div class="app-venue-overlay__header">
         <h2 id="app-venue-choice-title">{{ $venue->isCourtPage ? ($isOutdoorCourt ? 'Арендовать корт' : 'Арендовать зал') : 'Арендовать площадку' }}</h2>
