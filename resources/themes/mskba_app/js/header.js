@@ -44,15 +44,16 @@ if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());
 const siteHeader = document.querySelector('[data-app-header]');
 if (siteHeader) {
     const contextBar = document.querySelector('[data-app-context-bar]');
+    let safeTop = 0;
     let headerHeight = 0;
     let contextHeight = 0;
     let previousState = '';
     let scrollFrame = null;
 
     const updateVisibility = () => {
-        const visibleHeight = Math.max(0, Math.min(headerHeight, Math.ceil(siteHeader.getBoundingClientRect().bottom)));
-        const stickyOffset = visibleHeight + contextHeight;
-        const state = `${visibleHeight}:${contextHeight}`;
+        const visibleHeight = Math.max(0, Math.min(headerHeight, Math.ceil(siteHeader.getBoundingClientRect().bottom - safeTop)));
+        const stickyOffset = safeTop + visibleHeight + contextHeight;
+        const state = `${safeTop}:${visibleHeight}:${contextHeight}`;
         if (state === previousState) return;
         previousState = state;
         const root = document.documentElement;
@@ -63,6 +64,7 @@ if (siteHeader) {
         }));
     };
     const updateDimensions = () => {
+        safeTop = Math.max(0, Number.parseFloat(window.getComputedStyle?.(document.body)?.paddingTop) || 0);
         headerHeight = Math.ceil(siteHeader.offsetHeight);
         contextHeight = Math.ceil(contextBar?.offsetHeight || 0);
         updateVisibility();
@@ -75,6 +77,7 @@ if (siteHeader) {
         });
     }, { passive: true, signal });
     window.addEventListener('resize', updateDimensions, { passive: true, signal });
+    window.addEventListener('mskba:viewport-change', updateDimensions, { signal });
     if ('ResizeObserver' in window) {
         const observer = new ResizeObserver(updateDimensions);
         observer.observe(siteHeader);
