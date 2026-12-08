@@ -148,6 +148,17 @@ final class VenueRentalPreRequestTest extends TestCase
             ->assertJsonPath('days.0.slots.0.selectable', false)
             ->assertJsonPath('days.0.slots.0.inquiry_allowed', true)
             ->assertJsonMissingPath('days.0.slots.0.booking_group');
+        $calendar = ['venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => $later,
+            'calendar_until' => $today->addDays(23)->toDateString()];
+        $batch = $this->getJson(route('venues.schedule.day', $calendar))->assertOk()
+            ->assertJsonCount(9, 'days')->assertJsonPath('days.0.date', $later)
+            ->assertJsonPath('days.8.date', $today->addDays(23)->toDateString())->json();
+        $batchCell = collect($batch['days'][0]['slots'])->firstWhere('starts_at', '12:00');
+        $this->assertSame('unknown', $batchCell['status']);
+        $this->assertTrue($batchCell['inquiry_allowed']);
+        $this->assertFalse($batchCell['selectable']);
+        $this->assertArrayNotHasKey('pricing_breakdown', $batchCell);
+        $this->getJson(route('venues.schedule.day', [...$calendar, 'calendar_until' => $today->addDays(24)->toDateString()]))->assertUnprocessable();
         $this->getJson(route('venues.schedule.day', [...$search, 'search_until' => $today->addDays(24)->toDateString()]))->assertUnprocessable();
         $this->getJson(route('venues.schedule.day', [...$search, 'date' => $today->addDays(91)->toDateString(),
             'search_until' => $today->addDays(91)->toDateString()]))->assertUnprocessable();

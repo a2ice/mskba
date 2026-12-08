@@ -1032,3 +1032,9 @@ dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer{mi
   dialog.app-venue-day-dialog.has-studio-calendar.has-studio-selection .schedule-studio-selection__header{grid-column:1/-1;min-width:0;width:100%;display:flex;justify-content:space-between}
   dialog.app-venue-day-dialog.has-studio-calendar .schedule-studio-selection__header>.button{width:36px;height:36px;min-width:36px;padding:0}
 }
+
+dialog.app-venue-day-dialog.has-studio-calendar.is-studio-loading .app-venue-day-dialog__grid{display:flex;align-items:center;justify-content:center;flex:1;min-height:0}
+.schedule-studio-loading-layer{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.schedule-studio-loading-layer::before{content:'';width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:studio-loading .8s linear infinite}
+@keyframes studio-loading{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.schedule-studio-loading-layer::before{animation:none}}

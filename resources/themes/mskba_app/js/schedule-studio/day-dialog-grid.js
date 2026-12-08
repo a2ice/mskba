@@ -8,9 +8,9 @@ const clock = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' +
 
 // The existing controller owns the authoritative quote, selection, auth resume
 // and booking/event actions. This presentation bridge does not submit commands.
-export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null }) {
+export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null }) {
     const day = projectDayDialog(payload, {readOnly,allowInquiry,showOccupiedDetails});
-    const dates=scheduleDates(range??{from:day.date,to:day.date},9);
+    const dates=scheduleDates(range??{from:day.date,to:day.date},31);
     if(!dates.includes(day.date))throw new Error('Invalid active calendar date');
     const starts = [...day.slots.keys()].sort((a,b) => a-b);
     const groups = groupDayBookingSlots(payload.slots);
@@ -22,7 +22,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         }
     }
     const rawIndexes = new Map(payload.slots.map((slot,index) => [slot.starts_at,index]));
-    const state = shallowReactive({ selectedStarts: [],days:new Map([[day.date,day]]),errors:new Map(),pendingDates:loadDay?dates.filter(date=>date!==day.date):[],timeRange:starts.length?{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)}:{from:'00:00',to:'24:00'} });
+    const state = shallowReactive({ selectedStarts: [],days:new Map([[day.date,day]]),errors:new Map(),pendingDates:(loadDay||loadDays)?dates.filter(date=>date!==day.date):[],timeRange:starts.length?{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)}:{from:'00:00',to:'24:00'} });
     const host = document.createElement('div');
     host.className = 'schedule-studio-day-host';
     let failed = false, disposed = false;
@@ -41,29 +41,43 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         // Defer cleanup until Vue has finished the current render.
         queueMicrotask(() => { if (!disposed) { dispose(); onError?.(error); } });
     };
-    let loadGeneration=0;
+    let loadGeneration=0,minStart=starts[0]??Infinity,maxEnd=starts.length?starts.at(-1)+day.step:0;
     async function loadNeighbors(){
-        if(!loadDay||disposed||signal?.aborted)return;
+        if((!loadDay&&!loadDays)||disposed||signal?.aborted)return;
         const generation=++loadGeneration;
         const pending=dates.filter(date=>date!==day.date&&!state.days.has(date));
         state.pendingDates=pending;
+        const active=()=>!disposed&&!signal?.aborted&&generation===loadGeneration;
+        function accept(date,raw){
+            if(!active())return;
+            if(raw.date!==date||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.step_minutes!==day.step||raw.scope!==payload.scope||raw.timezone!==payload.timezone)throw new Error('Calendar context changed');
+            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
+            state.days=new Map([...state.days,[date,projected]]);
+            const previousMin=minStart,previousMax=maxEnd;
+            for(const slot of projected.slots.values()){minStart=Math.min(minStart,slot.start);maxEnd=Math.max(maxEnd,slot.end);}
+            if(Number.isFinite(minStart)&&(minStart!==previousMin||maxEnd!==previousMax))state.timeRange={from:clock(minStart),to:clock(maxEnd)};
+            const errors=new Map(state.errors);errors.delete(date);state.errors=errors;
+            state.pendingDates=state.pendingDates.filter(value=>value!==date);
+        }
+        function fail(date){
+            if(!active())return;
+            state.errors=new Map([...state.errors,[date,'Не удалось загрузить расписание']]);
+            state.pendingDates=state.pendingDates.filter(value=>value!==date);
+        }
+        if(loadDays){
+            try{
+                await loadDays(dates.filter(date=>!pending.includes(date)),(date,raw)=>{
+                    try{accept(date,raw);}catch{fail(date);}
+                });
+                if(active())for(const date of pending)if(!state.days.has(date))fail(date);
+            }catch{for(const date of pending)fail(date);}
+            return;
+        }
         let next=0;
         async function worker(){
-            while(next<pending.length&&!disposed&&!signal?.aborted&&generation===loadGeneration){
+            while(next<pending.length&&active()){
                 const date=pending[next++];
-                try{
-                    const raw=await loadDay(date);
-                    if(disposed||signal?.aborted||generation!==loadGeneration)return;
-                    if(raw.date!==date||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.step_minutes!==day.step||raw.scope!==payload.scope||raw.timezone!==payload.timezone)throw new Error('Calendar context changed');
-                    const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
-                    state.days=new Map([...state.days,[date,projected]]);
-                    const all=[...state.days.values()].flatMap(d=>[...d.slots.values()]);
-                    if(all.length)state.timeRange={from:clock(Math.min(...all.map(s=>s.start))),to:clock(Math.max(...all.map(s=>s.end)))};
-                    const errors=new Map(state.errors);errors.delete(date);state.errors=errors;
-                }catch(error){
-                    if(disposed||signal?.aborted||generation!==loadGeneration)return;
-                    state.errors=new Map([...state.errors,[date,'Не удалось загрузить расписание']]);
-                }finally{if(!disposed&&generation===loadGeneration)state.pendingDates=state.pendingDates.filter(value=>value!==date);}
+                try{accept(date,await loadDay(date));}catch{fail(date);}
             }
         }
         await Promise.all([worker(),worker()]);

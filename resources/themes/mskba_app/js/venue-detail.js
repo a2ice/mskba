@@ -3,6 +3,7 @@ import { displayClock } from './venue-time-label.js';
 import { renderVenueMapInfoCard } from '../../../js/components/venue-map-info-card.js';
 import { stageEventPreviewIntent } from './schedule-studio/event-context.js';
 import { groupDayBookingSlots } from './venue-day-booking-groups.js';
+import { loadCalendarDays } from './schedule-studio/public-projection.js';
 import { studioWindow } from './schedule-studio/calendar.js';
 import { mountDayDialogGrid } from './schedule-studio/day-dialog-grid.js';
 import { initPublicScheduleOverview } from './schedule-studio/public-overview.js';
@@ -335,6 +336,8 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const status = dayBookingDialog.querySelector('[data-venue-day-status]');
     const heading = dayBookingDialog.querySelector('[data-venue-day-title]');
     const grid = dayBookingDialog.querySelector('[data-venue-day-slots]');
+    const studioOnly=grid.dataset.scheduleStudio==='1';
+    if(studioOnly)dayBookingDialog.classList.add('has-studio-calendar');
     const eventInfoDialog = previewOnly ? null : document.querySelector('[data-venue-day-event-dialog]');
     const form = dayBookingDialog.querySelector('[data-venue-day-booking-form]');
     const bookingButton = dayBookingDialog.querySelector('[data-venue-day-book]');
@@ -648,6 +651,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 busy.dataset.slotStatus = 'booked';
                 busy.setAttribute('role','img');
                 busy.setAttribute('aria-label','Занято: '+displayClock(slot.starts_at)+'–'+displayClock(group.last.ends_at));
+                if(studioOnly)busy.hidden=true;
                 grid.appendChild(busy);
                 continue;
             }
@@ -867,6 +871,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                         ?.focus?.({ preventScroll: true });
                 });
             }
+            if(studioOnly)cell.hidden=true;
             cell.append(times, state, price);
             grid.appendChild(cell);
         }
@@ -882,15 +887,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 const signal=loading?.signal;
                 scheduleGrid = mountDayDialogGrid(grid, data, {
                     range:studioRange,navigation:{from,to},signal,scroll:studioScroll,
-                    loadDay:async date=>{
-                        const url=new URL(dayBookingDialog.dataset.dayUrl,window.location.href);
-                        url.searchParams.set('date',date);
-                        url.searchParams.set('venue_court_id',court);
-                        if(previewOnly)url.searchParams.set('price_preview_only','1');
-                        const result=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal});
-                        if(!result.ok)throw new Error('HTTP '+result.status);
-                        return filterDayData(await result.json());
-                    },
+                    loadDays:(excludeDates,onDay)=>loadCalendarDays({
+                        dayUrl:dayBookingDialog.dataset.dayUrl,courtId:court,dateRange:studioRange,
+                        excludeDates,signal,pricePreviewOnly:previewOnly,scope:data.scope,timezone:data.timezone,
+                        onDay:(date,raw)=>onDay(date,filterDayData(raw)),
+                    }),
                     onNavigate:(date,options)=>{
                         if(options?.window){studioRange=null;studioScroll=null;}
                         void showDay(date);
@@ -903,10 +904,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                     onSelect: index => toggleSlot(index),
                     onOccupied: startsAt => Array.from(grid.children).find(cell =>
                         cell.dataset.bookingStartsAt === startsAt && cell.dataset.slotStatus === 'booked')?.click(),
-                    onError: () => {scheduleGrid=null;dayBookingDialog.classList.toggle('has-studio-calendar',false);},
+                    onError: () => {scheduleGrid=null;studioLoadError(data.date);},
                 });
-                dayBookingDialog.classList.toggle('has-studio-calendar',!!scheduleGrid);
-            } catch { clearScheduleGrid();dayBookingDialog.classList.toggle('has-studio-calendar',false); }
+                if(!scheduleGrid){studioLoadError(data.date);return;}
+            } catch { clearScheduleGrid();studioLoadError(data.date);return; }
         }
         // Keep the update timestamp available on hover/focus, without
         // taking space from the future day-info / promotion area.
@@ -1006,7 +1007,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     });
     dayBookingDialog.addEventListener('pointercancel', () => {dayOutside = false;});
     dayBookingDialog.addEventListener('close', () => {
-        clearScheduleGrid();studioRange=null;studioCourt=null;studioScroll=null;dayBookingDialog.classList.toggle('has-studio-calendar',false);
+        clearScheduleGrid();studioRange=null;studioCourt=null;studioScroll=null;
         loading?.abort();
         loading = null;
         response = null;
@@ -1056,6 +1057,13 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         else if (right > strip.left + calendar.clientWidth - padding) calendar.scrollLeft += right - strip.left - calendar.clientWidth + padding;
     }
 
+    function studioLoadError(date,message='Не удалось загрузить расписание.'){
+        grid.replaceChildren();grid.removeAttribute('aria-busy');
+        dayBookingDialog.classList.toggle('is-studio-loading',false);
+        bookingButton.disabled=true;status.hidden=false;status.textContent=message;
+        const retry=document.createElement('button');retry.type='button';retry.className='button secondary';
+        retry.textContent='Повторить';retry.addEventListener('click',()=>void showDay(date));grid.appendChild(retry);
+    }
     async function showDay(date, resumeBooking = null) {
         if (inquiryDrawer?.isOpen() || !date || !allowedDate(date)) return;
         // The venue overview may have many halls with different free slots.
@@ -1083,7 +1091,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         grid.setAttribute('aria-busy', 'true');
         // Reuse the branded UI Kit skeleton, never ad-hoc grey rectangles.
         // The loading shapes are decorative; the live status announces progress.
-        for (let i = 0; i < 4; i++) {
+        if(studioOnly){
+            dayBookingDialog.classList.toggle('is-studio-loading',true);
+            const layer=document.createElement('div');layer.className='schedule-studio-loading-layer';
+            layer.textContent='Загружаем расписание…';layer.setAttribute('role','status');grid.appendChild(layer);
+        }else for (let i = 0; i < 4; i++) {
             const placeholder = document.createElement('div');
             placeholder.className = 'skeleton app-venue-day-dialog__slot-skeleton';
             placeholder.setAttribute('aria-hidden', 'true');
@@ -1125,6 +1137,8 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             if (!result.ok) throw new Error(data.message || 'Не удалось загрузить расписание');
             if (signal.aborted || !dayBookingDialog.open) return;
             renderSlots(data);
+            dayBookingDialog.classList.toggle('is-studio-loading',false);
+            if(studioOnly&&!scheduleGrid)return;
             if (resumeBooking?.intent) {
                 // An overview selection is only a navigation intent. Re-read
                 // the fresh slot before selecting or opening its booking.
@@ -1150,6 +1164,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             }
         } catch (error) {
             if (signal.aborted || !dayBookingDialog.open) return;
+            if(studioOnly){studioLoadError(date,error.message||'Не удалось получить расписание.');return;}
             status.textContent = error.message || 'Не удалось получить расписание.';
             status.hidden = false;
             grid.replaceChildren();

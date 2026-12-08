@@ -74,13 +74,24 @@ test('browse horizon supports later dates without enlarging a request beyond nin
 
 test('studio windows keep a selected date visible, shift without gaps, and stop at policy horizon',async()=>{
     const {studioWindow,shiftStudioWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
-    const bounds={from:'2026-12-08',to:'2027-01-03'};
+    const bounds={from:'2026-12-08',to:'2027-03-03'};
     const range=studioWindow(bounds.from,bounds.to,'2026-12-10');
-    assert.deepEqual(range,{from:'2026-12-08',to:'2026-12-16'});
+    assert.deepEqual(range,{from:'2026-12-08',to:'2027-01-07'});
     assert.deepEqual(studioWindow(bounds.from,bounds.to,'2026-12-15',range),range);
     assert.equal(shiftStudioWindow(bounds,range,-1),null);
     const next=studioWindow(bounds.from,bounds.to,shiftStudioWindow(bounds,range,1));
-    assert.deepEqual(next,{from:'2026-12-17',to:'2026-12-25'});
+    assert.deepEqual(next,{from:'2027-01-08',to:'2027-02-07'});
     assert.equal(shiftStudioWindow(bounds,next,-1),bounds.from);
-    assert.throws(()=>studioWindow(bounds.from,bounds.to,'2027-01-04'));
+    assert.throws(()=>studioWindow(bounds.from,bounds.to,'2027-03-04'));
+});
+
+test('dense public row window keeps full scroll geometry and bounded overscan',async()=>{
+    const {studioRowWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
+    assert.deepEqual(studioRowWindow(288,0,518,37),{from:0,to:24,top:0,bottom:9768});
+    const middle=studioRowWindow(288,3700,518,37);
+    assert.deepEqual(middle,{from:90,to:124,top:3330,bottom:6068});
+    const end=studioRowWindow(288,10138,518,37);
+    assert.equal(end.to,288);assert.equal(end.bottom,0);
+    for(const window of [middle,end])assert.equal(window.top+(window.to-window.from)*37+window.bottom,288*37);
+    assert.throws(()=>studioRowWindow(288,0,500,0));
 });

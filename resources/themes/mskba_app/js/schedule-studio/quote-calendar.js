@@ -90,7 +90,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
                 dateRange:state.dateRange,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
                 loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:true,openInquiry:allowInquiry,navigation:bounds(),activeDate:state.activeDate,
-                selectedStarts:state.selected.map(s=>state.activeDate+'|'+s),onSelectSlot:choose,onRetry:load,onNavigate:chosen=>{if(allowed(chosen)){date.value=chosen;void load();}},
+                selectedStarts:state.selected.map(s=>state.activeDate+'|'+s),onSelectSlot:choose,onRetry:load,onNavigate:chosen=>{if(allowed(chosen)){date.value=chosen;state.dateRange=studioWindow(bounds().from,bounds().to,chosen);void load();}},
             });}});
             app.config.errorHandler=()=>queueMicrotask(()=>{failed=true;close();onUnavailable?.();});
             app.mount(host);void load();return true;
