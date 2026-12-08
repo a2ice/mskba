@@ -56,16 +56,42 @@ final class EventParticipationManagementController
         $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
             ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
 
+        $link = null;
+        $telegramLink = null;
+        $issued = $request->session()->get('participation_invitation_issued');
+        if (is_array($issued) && ($issued['event_id'] ?? null) === $record->id
+            && ($issued['issuer_id'] ?? null) === $issuer->id && is_string($issued['token'] ?? null)) {
+            $fresh = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                ->whereKey($issued['id'] ?? 0)->where('token_hash', hash('sha256', $issued['token']))->first();
+            if ($fresh !== null && $fresh->recipient_mode === 'single_use_link' && $fresh->canManageLink() && ! $fresh->isExpired()) {
+                $link = route('event-invitations.show', $issued['token']);
+                $bot = ltrim(trim((string) config('telegram.bot_username')), '@');
+                if (config('features.invitations.mini_app') && preg_match('/^[A-Za-z0-9_]{5,32}$/D', $bot)) {
+                    $telegramLink = 'https://t.me/'.$bot.'?startapp=event_invite_'.$issued['token'];
+                }
+            }
+        }
+
         return response()->view('invitations.event-participation-management', [
-            'event' => $record, 'query' => $query, 'candidates' => $candidates, 'records' => $records,
+            'event' => $record, 'friendMode' => ! $this->invitations->canIssue($record, $issuer), 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
         ])->withHeaders(self::HEADERS);
     }
 
     public function store(Request $request, string $event, SearchDiscoverableUsers $search): RedirectResponse
     {
         [$record, $issuer] = $this->context($request, $event);
-        $data = $request->validate(['user_id' => ['required', 'integer', 'min:1'], 'days' => ['required', 'integer', 'between:1,30']]);
-        $recipient = $search->findVisibleById($issuer, (int) $data['user_id'],
+        $data = $request->validate(['user_id' => ['required_without:external', 'nullable', 'integer', 'min:1'], 'external' => ['nullable', 'boolean'], 'days' => ['required', 'integer', 'between:1,30']]);
+        if ($request->boolean('external')) {
+            abort_if(isset($data['user_id']), 422);
+            [$invitation, $token] = $this->invitations->issue($record, $issuer, null, (int) $data['days']);
+
+            return redirect()->route('events.participation-invitations.index', $record->routeIdentifier())
+                ->with('participation_invitation_issued', [
+                    'event_id' => $record->id, 'issuer_id' => $issuer->id,
+                    'id' => $invitation->id, 'token' => $token,
+                ])->withHeaders(self::HEADERS);
+        }
+        $recipient = $search->findVisibleById($issuer, (int) ($data['user_id'] ?? 0),
             UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED);
         abort_unless($recipient !== null, 403);
         [$invitation] = $this->invitations->issue($record, $issuer, $recipient, (int) $data['days']);
@@ -80,7 +106,7 @@ final class EventParticipationManagementController
         abort_unless(config('features.invitations.event_participation'), 404);
         $record = Event::query()->whereRouteIdentifier($event)->firstOrFail();
         $issuer = $request->user()?->canonical();
-        abort_unless($issuer !== null && $this->invitations->canIssue($record, $issuer), 403);
+        abort_unless($issuer !== null && $this->invitations->canOpenInvitationWorkspace($record, $issuer), 403);
 
         return [$record, $issuer];
     }

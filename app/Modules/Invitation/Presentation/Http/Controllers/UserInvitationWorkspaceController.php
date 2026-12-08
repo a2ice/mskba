@@ -84,6 +84,10 @@ final class UserInvitationWorkspaceController
     private function apiData(AccountInvitation $record, User $user): array
     {
         $incoming = $this->isIncoming($record, $user);
+        $preview = $record->isEventParticipation() ? $this->participation->preview($record, $user) : null;
+        $costTerms = $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            ? $this->participation->participationTerms($preview) : null;
+        $reconfirmation = $record->isEventParticipation() ? $this->participation->reconfirmation($record, $user) : null;
         return [
             'id' => $record->public_id,
             'purpose' => $record->purpose,
@@ -96,6 +100,9 @@ final class UserInvitationWorkspaceController
             'requires_friend_acknowledgement' => $record->isPersonalFriend(),
             'requires_trust_acknowledgement' => ($record->isEventAttendance() || $record->isEventParticipation())
                 && (bool) config('features.invitations.event_trust_recording'),
+            'participation_cost_terms' => $costTerms,
+            'game_participation_result' => $this->participation->gameResult($record, $user),
+            'participation_reconfirmation' => $reconfirmation,
             'web_url' => route('account.invitations.show', $record->public_id),
         ];
     }
@@ -174,11 +181,32 @@ final class UserInvitationWorkspaceController
             $record->refresh();
         }
         $event = $record->scope_type === 'event' ? $this->publicEvents([(int) $record->scope_id])->get($record->scope_id) : null;
+        $preview = $record->isEventParticipation() ? $this->participation->preview($record, $user) : null;
+        $event = $preview ?? $event;
+        $costTerms = $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            ? $this->participation->participationTerms($preview) : null;
+        $reconfirmation = $record->isEventParticipation() ? $this->participation->reconfirmation($record, $user) : null;
         $section = $record->isSectionTrainee() ? $this->activeSections([(int) $record->scope_id])->get($record->scope_id) : null;
         $this->conversation->markRead($record, $user);
+        $telegramLink = null;
+        $bot = ltrim(trim((string) config('telegram.bot_username')), '@');
+        if (! $incoming && $record->isEventParticipation() && $record->recipient_user_id !== null
+            && $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            && config('features.invitations.mini_app') && preg_match('/^[A-Za-z0-9_]{5,32}$/D', $bot)) {
+            // The UUID is a locator, not a bearer grant. The recipient still
+            // has to authenticate to the addressed portal identity.
+            $telegramLink = 'https://t.me/'.$bot.'?startapp=invitation_'.$record->public_id;
+        }
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
+            'canInviteFriend' => $incoming && $record->isEventParticipation() && $record->status === 'completed'
+                && $preview !== null && $this->participation->canInviteFriend($preview, $user),
+            'participationCostTerms' => $costTerms,
+            'telegramLink' => $telegramLink,
+            'participationReconfirmation' => $reconfirmation,
+            'gameParticipationResult' => $this->participation->gameResult($record, $user),
+            'standaloneAdmission' => $preview !== null && $this->participation->standaloneGame($preview) !== null,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
             'types' => $this->types(),
             'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
@@ -224,9 +252,18 @@ final class UserInvitationWorkspaceController
         }
         $user = $this->user($request);
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
-        $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'decline', 'interested', 'revoke'])]]);
+        $data = $request->validate(['decision' => ['required', Rule::in(['accept', 'decline', 'interested', 'revoke', 'reconfirm', 'decline_reconfirmation'])]]);
         $decision = $data['decision'];
-        if ($record->isExternalRentalEventLink()) {
+        if (in_array($decision, ['reconfirm', 'decline_reconfirmation'], true)) {
+            abort_unless($record->isEventParticipation() && $this->isIncoming($record, $user), 403);
+            $confirmation = $request->validate([
+                'confirmation_version' => ['required', 'integer', 'min:1'],
+                'cost_terms_version' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
+                'cost_acknowledged' => ['nullable', 'boolean'],
+            ]);
+            $this->participation->reconfirm($record, $user, (int) $confirmation['confirmation_version'],
+                $request->boolean('cost_acknowledged') ? ($confirmation['cost_terms_version'] ?? null) : null, $decision === 'reconfirm');
+        } elseif ($record->isExternalRentalEventLink()) {
             $choice = $request->validate(['rental_choice' => ['nullable', 'regex:/^[a-f0-9-]{36}:[1-9][0-9]*$/i']]);
             [$key, $version] = isset($choice['rental_choice']) ? explode(':', $choice['rental_choice'], 2) : [null, null];
             $this->rentalLinks->respond($record, $user, $decision, $key, $version === null ? null : (int) $version);
@@ -251,8 +288,13 @@ final class UserInvitationWorkspaceController
                 $request->validate(['trust_acknowledged' => ['accepted']]);
             }
             if ($record->isEventParticipation()) {
+                $cost = $decision === 'accept' ? $request->validate([
+                    'cost_terms_version' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
+                    'cost_acknowledged' => ['nullable', 'boolean'],
+                ]) : [];
                 match ($decision) {
-                    'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged')),
+                    'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged'),
+                        $request->boolean('cost_acknowledged') ? ($cost['cost_terms_version'] ?? null) : null),
                     'decline' => $this->participation->decline($record, $user),
                     'interested' => $this->participation->interested($record, $user),
                 };
@@ -276,6 +318,8 @@ final class UserInvitationWorkspaceController
         return redirect()->route('account.invitations.show', $record->public_id)
             ->with('status', match ($decision) {
                 'accept' => 'Приглашение принято.',
+                'reconfirm' => 'Участие повторно подтверждено.',
+                'decline_reconfirmation' => 'Отказ от участия сохранён.',
                 'decline' => 'Приглашение отклонено.',
                 'interested' => 'Ваш интерес отмечен.',
                 'revoke' => 'Приглашение аннулировано.',
@@ -283,9 +327,13 @@ final class UserInvitationWorkspaceController
     }
 
     /** Bearer entry never exposes event or recipient data, and never accepts. */
-    public function entry(string $token): RedirectResponse
+    public function entry(Request $request, string $token): RedirectResponse
     {
         $record = $this->participation->findByToken($token);
+        $user = $request->user()?->canonical();
+        if ($record->recipient_user_id === null || $user === null || ! $user->isSameIdentity((int) $record->recipient_user_id)) {
+            return app(EventParticipationLinkController::class)->entry($request, $token);
+        }
 
         return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
     }
@@ -326,7 +374,7 @@ final class UserInvitationWorkspaceController
             ->whereNull('role')->whereNull('granted_membership_id')->whereNull('contact_type')->whereNull('contact_value')
             ->where(function (Builder $query): void {
                 $query->where(fn (Builder $q) => $q->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id'))
-                    ->orWhere(fn (Builder $q) => $q->where('purpose', 'event_attendance')
+                    ->orWhere(fn (Builder $q) => $q->whereIn('purpose', ['event_attendance', 'event_participation'])
                         ->where('recipient_mode', 'single_use_link')->whereNull('recipient_user_id'));
             });
     }
@@ -374,6 +422,6 @@ final class UserInvitationWorkspaceController
     {
         // Invitation provenance alone does not grant access to a private event.
         return Event::query()->whereIn('id', $ids)->where('visibility', EventVisibilityEnum::PUBLIC->value)
-            ->whereIn('status', ['published', 'completed'])->get(['id', 'title'])->keyBy('id');
+            ->whereIn('status', ['published', 'completed'])->get(['id', 'title', 'starts_at', 'ends_at', 'status', 'venue_id', 'venue_court_id'])->keyBy('id');
     }
 }

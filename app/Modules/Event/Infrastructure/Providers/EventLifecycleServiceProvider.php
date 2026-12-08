@@ -7,6 +7,8 @@ use App\Modules\Event\Domain\Events\EventChanged;
 use App\Modules\Event\Domain\Models\GameRosterEntry;
 use App\Modules\Event\Infrastructure\Http\Middleware\EnsureGameLifecycleState;
 use App\Modules\Event\Infrastructure\Listeners\BroadcastChangedGames;
+use App\Modules\Event\Infrastructure\Listeners\FinalizeGameInvitationTrust;
+use App\Modules\Event\Infrastructure\Listeners\NotifyEventInvitationReconfirmation;
 use App\Modules\Event\Infrastructure\Observers\GameRosterEntryObserver;
 use App\Modules\Event\Presentation\Http\Controllers\EventDeletionController;
 use App\Modules\Event\Presentation\Http\Controllers\EventManagementController;
@@ -21,6 +23,8 @@ final class EventLifecycleServiceProvider extends ServiceProvider
     {
         GameRosterEntry::observe(GameRosterEntryObserver::class);
         Event::listen(EventChanged::class, BroadcastChangedGames::class);
+        Event::listen(EventChanged::class, FinalizeGameInvitationTrust::class);
+        Event::listen(EventChanged::class, NotifyEventInvitationReconfirmation::class);
         $this->app['router']->pushMiddlewareToGroup('web', EnsureGameLifecycleState::class);
 
         Route::middleware(['web', 'auth'])

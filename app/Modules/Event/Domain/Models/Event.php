@@ -42,6 +42,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'description',
     'result_description',
     'discussion_enabled',
+    'participant_invitation_policy',
     'report_comments_enabled',
     'starts_at',
     'ends_at',

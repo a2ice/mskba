@@ -388,7 +388,14 @@ final class EventController extends Controller
             $availableVenues = $availableVenues->sortBy('name')->values();
         }
 
+        $invoiceService = app(\App\Modules\Event\Application\Services\EventParticipationInvoiceService::class);
+        $invoiceOverview = $invoiceService->canManage($item, $actor) && ($item->is_paid
+            || \App\Modules\Event\Domain\Models\EventParticipationInvoice::query()->where('event_id', $item->id)->exists())
+            ? $invoiceService->overview($item) : null;
+
         return ThemeResolver::page('events.edit', [
+            'invoiceOverview' => $invoiceOverview,
+            'canIssueParticipationInvoices' => $invoiceOverview !== null && $invoiceService->canIssue($item),
             'event' => $item,
             'venues' => $availableVenues,
             'types' => EventTypeEnum::cases(),

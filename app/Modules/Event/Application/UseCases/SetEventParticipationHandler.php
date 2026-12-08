@@ -48,8 +48,12 @@ final class SetEventParticipationHandler
             $isOrganizer = $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists();
             $participant = $this->identityParticipation->effectiveParticipant($event, $user);
             $native = $event->proposed_time_options !== null;
+            $acceptedInvitation = $participant !== null && config('features.invitations.event_participation')
+                && \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()
+                    ->where('scope_id', $event->id)->whereIn('accepted_user_id', $user->identityIds())->where('status', 'completed')->exists();
             $isPublished = $event->status === EventStatusEnum::PUBLISHED
-                && ($event->visibility === EventVisibilityEnum::PUBLIC || $isOrganizer || ($native && $participant !== null));
+                && ($event->visibility === EventVisibilityEnum::PUBLIC || $isOrganizer || ($native && $participant !== null)
+                    || ($acceptedInvitation && $participant->status === EventParticipantStatusEnum::CONFIRMED));
             $ownDraft = $native && $isOrganizer && $event->status === EventStatusEnum::DRAFT && $event->starts_at === null;
             if (! $isPublished && ! $ownDraft) {
                 throw new InvalidArgumentException('Для этого мероприятия сейчас нельзя изменить участие.');
@@ -68,6 +72,11 @@ final class SetEventParticipationHandler
                 return ['changed' => false, 'value' => $event];
             }
 
+            if ($status === EventParticipantStatusEnum::CONFIRMED
+                && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)
+                    ->pendingReconfirmationInvitation($event, $user) !== null) {
+                throw new InvalidArgumentException('Подтвердите обновлённые условия в разделе «Мои приглашения».');
+            }
             $previousStatus = $participant?->status;
             $roles = $participant?->participation_roles ?: ['player'];
             $hadPlayerSeat = $participant?->status === EventParticipantStatusEnum::CONFIRMED
