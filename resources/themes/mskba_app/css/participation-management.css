@@ -23,3 +23,23 @@
 .participation-management__issued img{max-width:100%;height:auto;border-radius:12px;background:#fff}
 .participation-management__issued input{width:100%;min-width:0}
 .participation-management__record-actions form{margin:0}
+
+/* Account invitation cards use current theme tokens rather than the older fixed light palette. */
+.invitation-workspace .account-contracts-workspace__card{background:var(--surface);color:var(--text);border-color:var(--line);border-radius:var(--radius-card);padding:24px;gap:14px}
+.invitation-workspace .account-contracts-workspace__card-head h2,.invitation-workspace .account-contracts-workspace__text-link{color:var(--text)}
+.invitation-workspace .account-contracts-workspace__eyebrow,.invitation-workspace .account-contracts-workspace__count{color:var(--muted)}
+.invitation-workspace .account-contracts-workspace__text-link{color:var(--accent);justify-self:start}
+.invitation-workspace .account-contracts-workspace__card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
+.invitation-workspace .account-contracts-workspace__card form>p,.invitation-workspace__conversation form>.field-group{flex:1 1 100%;min-width:0}
+.invitation-workspace__conversation form textarea{width:100%;min-width:0}
+.invitation-workspace__message{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-block:12px}
+.invitation-workspace .account-contracts-workspace__primary,.invitation-workspace .account-contracts-workspace__secondary{border-radius:var(--radius-control,12px);min-height:44px}
+.invitation-workspace .account-contracts-workspace__primary{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+.invitation-workspace .account-contracts-workspace__secondary{background:var(--surface);border-color:var(--control-line,var(--line));color:var(--text)}
+.invitation-workspace .account-contracts-workspace__filters{background:var(--surface);border-color:var(--line);color:var(--text)}
+.invitation-workspace .account-contracts-workspace__filters select{background:var(--surface-raised);color:var(--text);border-color:var(--control-line,var(--line))}
+.invitation-workspace .account-contracts-workspace__tabs{border-color:var(--line)}
+.invitation-workspace .account-contracts-workspace__tabs a{background:var(--surface);border-color:var(--line);color:var(--text)}
+.invitation-workspace .account-contracts-workspace__tabs a.is-current{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+.invitation-workspace .account-contracts-workspace__reset{color:var(--muted)}
+@media(max-width:767px){.invitation-workspace .account-contracts-workspace__card{padding:16px}}
