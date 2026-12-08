@@ -357,11 +357,6 @@ if (root) {
         }catch(e){showError(e.message);}
         finally{busy=false;send.disabled=Boolean(input.disabled);}
     });
-    input?.addEventListener('keydown',event=>{
-        if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)&&!event.isComposing){
-            event.preventDefault();form.requestSubmit();
-        }
-    });
 
     const runCommand=async(action,reason='')=>{
         if(busy||!allowed[action])return;

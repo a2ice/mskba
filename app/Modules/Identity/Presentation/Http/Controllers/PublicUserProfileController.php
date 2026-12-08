@@ -65,7 +65,11 @@ final class PublicUserProfileController
         $user = $this->resolve($user, (bool) $request->route('by_id'));
         abort_if($user->isBlocked(), 404);
 
-        return response()->json(['user' => $profiles->preview($user, $request->user())])->header('Cache-Control', 'private, no-store');
+        $data = $request->query('details') === 'participant'
+            ? $profiles->participantPreview($user, $request->user())
+            : $profiles->preview($user, $request->user());
+
+        return response()->json(['user' => $data])->header('Cache-Control', 'private, no-store');
     }
 
     private function resolve(string $identifier, bool $byId): User

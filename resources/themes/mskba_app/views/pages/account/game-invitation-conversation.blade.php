@@ -24,7 +24,8 @@
         <form class="panel app-messages__compose" data-game-chat-compose method="POST" action="{{ route('account.notifications.threads.game-invitation.messages', $context) }}">
             @csrf
             <label class="sr-only" for="game-invitation-message">Сообщение</label>
-            <textarea id="game-invitation-message" name="body" rows="3" maxlength="2000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
+            <textarea data-message-submit-shortcut id="game-invitation-message" name="body" rows="3" maxlength="2000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
+    @include('components.message-submit-hint')
             @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
             <div class="app-messages__compose-footer"><button class="button primary" type="submit">Отправить</button></div>
         </form>
