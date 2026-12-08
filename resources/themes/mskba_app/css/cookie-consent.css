@@ -4,7 +4,7 @@
     inset-inline:0;
     bottom:0;
     z-index:110;
-    padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));
+    padding-block:10px calc(10px + var(--app-safe-area-inset-bottom, 0px));
     opacity:.9;
     transition:opacity 160ms ease;
     background:var(--surface,#141618);
@@ -92,7 +92,7 @@ body.theme-shell .mskba-cookie-consent .container {
     .mskba-cookie-consent__button {flex:1 1 0;white-space:normal}
 }
 @media(max-width:540px) {
-    .mskba-cookie-consent {padding-block:8px calc(8px + env(safe-area-inset-bottom,0px))}
+    .mskba-cookie-consent {padding-block:8px calc(8px + var(--app-safe-area-inset-bottom, 0px))}
     .mskba-cookie-consent__copy strong {font-size:13px;line-height:18px}
     .mskba-cookie-consent__copy p {font-size:12px;line-height:16px}
     .mskba-cookie-consent__actions {flex-direction:column;align-items:stretch;gap:8px}
