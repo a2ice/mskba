@@ -336,8 +336,9 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->get(route('venues.show', $venue->routeIdentifier()))
             ->assertOk()
             ->assertSee('Школа: крытый зал и уличный корт')
-            ->assertSee('Крытая площадка')
-            ->assertSee('Уличная площадка');
+            ->assertSee('app-venue-court-summary-text', false)
+            ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]).'">1 крытый зал</a>', false)
+            ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $primary->routeIdentifier()]).'">1 уличный корт</a>', false);
 
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]))
             ->assertOk()
