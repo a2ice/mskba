@@ -22,23 +22,12 @@ final class VenuePricingRuleEvaluator
     public function evaluate(
         Venue $venue, VenueCourt $court, CarbonImmutable $localStart,
         int $durationMinutes, int $stepMinutes, VenueBookingScopeEnum $scope,
-        int $baseMinor,
+        int $baseMinor, ?array $context = null,
     ): array {
         if ($baseMinor <= 0) {
             return ['base_minor' => $baseMinor, 'total_minor' => $baseMinor, 'adjustments' => []];
         }
-        $excluded = VenueCourtPricingRuleOverride::query()
-            ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)
-            ->where('is_excluded', true)->pluck('rule_key')->all();
-
-        $rules = VenuePricingRule::query()
-            ->where('venue_id', $venue->id)->where('status', 'published')
-            ->where('is_enabled', true)
-            ->where(function ($query) use ($court): void {
-                $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
-            })
-            ->orderBy('priority')->orderByRaw('venue_court_id IS NOT NULL ASC')
-            ->orderBy('id')->get();
+        ['excluded' => $excluded, 'rules' => $rules] = $context ?? $this->prepare($venue, $court);
 
         $total = $baseMinor;
         $adjustments = [];
@@ -72,6 +61,25 @@ final class VenuePricingRuleEvaluator
         }
 
         return ['base_minor' => $baseMinor, 'total_minor' => $total, 'adjustments' => $adjustments];
+    }
+
+    /** Request-local immutable pricing inputs; never cached across writes. */
+    public function prepare(Venue $venue, VenueCourt $court): array
+    {
+        $excluded = VenueCourtPricingRuleOverride::query()
+            ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)
+            ->where('is_excluded', true)->pluck('rule_key')->all();
+
+        $rules = VenuePricingRule::query()
+            ->where('venue_id', $venue->id)->where('status', 'published')
+            ->where('is_enabled', true)
+            ->where(function ($query) use ($court): void {
+                $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
+            })
+            ->orderBy('priority')->orderByRaw('venue_court_id IS NOT NULL ASC')
+            ->orderBy('id')->get();
+
+        return compact('excluded', 'rules');
     }
 
     private function matches(

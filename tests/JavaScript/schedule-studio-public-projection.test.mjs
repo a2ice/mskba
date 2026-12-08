@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectPublicDay, cellCategory, cellAt, isJoinable, matchesVisibility, loadPublicDays} from '../../resources/themes/mskba_app/js/schedule-studio/public-projection.js';
+import {projectPublicDay, cellCategory, cellAt, isJoinable, matchesVisibility, loadPublicDays, loadCalendarDays} from '../../resources/themes/mskba_app/js/schedule-studio/public-projection.js';
 
 const date='2026-12-07', court=42;
 const payload=(slots,extra={})=>({date,venue_court_id:court,step_minutes:30,minimum_minutes:60,maximum_minutes:480,booking_enabled:true,slots,...extra});
@@ -46,21 +46,26 @@ test('projection validates exact court, date, slot geometry and midnight',()=>{
     assert.equal(result.slots.get(1410).end,1440);
 });
 
-test('bounded two-worker public loading, partial failures stay errors',async()=>{
-    let active=0, peak=0;
+test('month uses bounded batches and cache expires after five minutes',async()=>{
+    let active=0,peak=0,calls=0,time=0;
+    const cache=new Map();
     const fetcher=async url=>{
-        active++;peak=Math.max(active,peak);
-        const d=url.searchParams.get('date');
+        calls++;active++;peak=Math.max(active,peak);
+        const first=url.searchParams.get('date'),last=url.searchParams.get('calendar_until');
         assert.equal(url.searchParams.get('venue_court_id'),'42');
         assert.equal(url.searchParams.get('price_preview_only'),'1');
+        const dates=[];for(let t=Date.parse(first);t<=Date.parse(last);t+=86400000)dates.push(new Date(t).toISOString().slice(0,10));
+        assert(dates.length<=9);
         await new Promise(resolve=>setTimeout(resolve,5));active--;
-        return d==='2026-12-08'?{ok:false,status:422}:{ok:true,json:async()=>payload([raw()],{date:d})};
+        return {ok:true,json:async()=>({venue_court_id:court,scope:'whole',days:dates.filter(d=>d!=='2026-12-08').map(d=>payload([raw()],{date:d,scope:'whole',display_cache_seconds:300}))})};
     };
-    const args={dayUrl:'/venues/1/schedule/day',courtId:court,dateRange:{from:date,to:'2026-12-10'},baseUrl:'https://dev.mskba.ru/venues/test',fetcher,pricePreviewOnly:true};
+    const args={dayUrl:'/venues/1/schedule/day',courtId:court,dateRange:{from:date,to:'2027-01-06'},baseUrl:'https://dev.mskba.ru/venues/test',fetcher,pricePreviewOnly:true,cache,now:()=>time};
     const result=await loadPublicDays(args);
-    assert.equal(result.days.size,3);assert.equal(result.errors.size,1);assert.equal(peak,2);
+    assert.equal(result.days.size,30);assert.equal(result.errors.size,1);assert.equal(peak,2);assert.equal(calls,4);
     assert(!result.days.has('2026-12-08'));
-    await assert.rejects(loadPublicDays({...args,dateRange:{from:date,to:'2026-12-16'}}),RangeError);
+    time=1000;await loadPublicDays(args);assert.equal(calls,5);
+    time=301000;await loadPublicDays(args);assert.equal(calls,9);
+    await assert.rejects(loadPublicDays({...args,dateRange:{from:date,to:'2027-01-07'}}),RangeError);
     await assert.rejects(loadPublicDays({...args,dayUrl:'https://other.example/day'}));
 });
 
@@ -110,7 +115,7 @@ test('half picker rejects a whole or other half projection including a missing s
     const result=await loadPublicDays({dayUrl:'/day',courtId:court,scope:'half_b',dateRange:{from:date,to:date},
         baseUrl:'https://dev.mskba.ru',fetcher:async url=>{
             assert.equal(url.searchParams.get('scope'),'half_b');
-            return {ok:true,json:async()=>payload([raw()],{scope:'half_b'})};
+            return {ok:true,json:async()=>({venue_court_id:court,scope:'half_b',days:[payload([raw()],{scope:'half_b'})]})};
         }});
     assert.equal(result.days.get(date).scope,'half_b');
     assert.equal(result.errors.size,0);

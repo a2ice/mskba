@@ -27,6 +27,7 @@ use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
 use App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh;
 use App\Modules\VenueIntegration\Application\Services\FindSportGrid;
+use App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -75,11 +76,28 @@ final readonly class PublicVenueDaySchedule
     {
         $policy ??= VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
         $effective = $this->policies->resolve($venue, $court, $policy);
-        // Keep the existing nine-day informational window even for short/disabled
-        // policies. Slot selection separately checks the exact policy lead time.
-        $days = $policy?->is_enabled ? max(8, (int) ($effective['maximum_advance_days'] ?? 8)) : 8;
+        // Informational display is at least 31 dates, independent of the
+        // booking policy. Selection and inquiry still check the actual policy.
+        $days = $policy?->is_enabled ? max(30, (int) ($effective['maximum_advance_days'] ?? 30)) : 30;
 
         return CarbonImmutable::now(config('app.timezone'))->startOfDay()->addDays(min(365, $days));
+    }
+
+    /** Reuse the visit queue when configured, never wait on another visitor's external fetch. */
+    public function refreshForCourt(Venue $venue, VenueCourt $court): array
+    {
+        if (VisitScheduleRefresh::enabled() && config('queue.default') !== 'sync') {
+            $state = app(VisitScheduleRefresh::class)->forVenue((int) $venue->id, (int) $court->id, true)[$court->id]['state'] ?? null;
+            if ($state !== null) {
+                return ['state' => $state, 'message' => match ($state) {
+                    'updating' => 'Расписание обновляется в фоне.',
+                    'failed' => 'Обновление пока недоступно, показаны последние сохранённые данные.',
+                    default => null,
+                }];
+            }
+        }
+
+        return $this->refresher->forCourt($court);
     }
 
     /** @return array<string, mixed> */
@@ -90,6 +108,7 @@ final readonly class PublicVenueDaySchedule
         ?Actor $viewerActor = null,
         bool $pricePreviewOnly = false,
         VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
+        ?array $refreshContext = null,
     ): array
     {
         if ($court->venue_id !== $venue->id || $court->trashed()) {
@@ -110,7 +129,7 @@ final readonly class PublicVenueDaySchedule
         if ($day->addDay()->getTimestamp() - $day->getTimestamp() !== 86400) {
             throw new InvalidArgumentException('Календарная дата включает перевод часов. Выберите другой день.');
         }
-        $refresh = $this->refresher->forCourt($court);
+        $refresh = $refreshContext ?? $this->refreshForCourt($venue, $court);
         $import = $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
         if ($snapshot !== null && $snapshot->timezone !== config('app.timezone')) {
@@ -235,6 +254,8 @@ final readonly class PublicVenueDaySchedule
         $endIndex = (int) ceil($maxMinute / $step);
         $slots = [];
         $publicEventCache = [];
+        $ruleContext = null;
+        $commissionContext = null;
         $publicLocationCards = null;
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
@@ -368,10 +389,11 @@ final readonly class PublicVenueDaySchedule
                 $basePriceMinor = $effective['requires_payment'] ? (int) $basePriceMinor : 0;
                 $adjusted = $this->pricingRules->evaluate(
                     $venue, $court, $start, $step, $step,
-                    $scope, $basePriceMinor,
+                    $scope, $basePriceMinor, $ruleContext ??= $this->pricingRules->prepare($venue, $court),
                 );
                 $priceBreakdown = $this->commissions->calculate(
                     $venue, $court, $adjusted['total_minor'], $policy?->currency ?? 'RUB',
+                    $commissionContext ??= $this->commissions->prepare($venue, $court),
                 );
                 $priceMinor = $priceBreakdown['total_minor'];
             }
@@ -612,6 +634,18 @@ final readonly class PublicVenueDaySchedule
             ];
         }
 
+        // A display cache must not extend an imported observation's freshness.
+        $displayCacheSeconds = FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS;
+        if ($snapshot !== null) {
+            $ttl = min($displayCacheSeconds, $snapshot->freshness_ttl_seconds);
+            $oldest = $sourceSlots->isEmpty() ? $snapshot->observed_at->getTimestamp()
+                : $sourceSlots->map(fn ($row) => $snapshot->slotObservedAt($row)->getTimestamp())->min();
+            $displayCacheSeconds = max(0, min($ttl, $oldest + $ttl - now()->getTimestamp()));
+        }
+        if (in_array($refresh['state'], ['updating', 'failed', 'stale'], true)) {
+            $displayCacheSeconds = min($displayCacheSeconds, 15);
+        }
+
         return [
             'viewer_authenticated' => $viewer !== null,
             'price_preview' => $preview,
@@ -629,6 +663,7 @@ final readonly class PublicVenueDaySchedule
             'occupancy_evidence_required' => $evidenceRequired,
             'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
+            'display_cache_seconds' => $displayCacheSeconds,
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,

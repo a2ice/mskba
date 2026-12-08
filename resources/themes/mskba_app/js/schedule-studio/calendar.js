@@ -103,20 +103,21 @@ export function selectionSlots(dates, rows, selection, scope = 'slot', effect = 
 }
 
 // Keep the window stable while the visitor chooses slots on another visible day.
-export function studioWindow(from,to,wanted,previous=null,size=9){
+export function studioWindow(from,to,wanted,previous=null,size=31){
     const bounds=calendarBounds(from,to);
-    if(!Number.isInteger(size)||size<1||size>9)throw new RangeError('Invalid window size');
+    if(!Number.isInteger(size)||size<1||size>31)throw new RangeError('Invalid window size');
     if(!isScheduleDate(wanted)||wanted<from||wanted>to)throw new RangeError('Invalid calendar date');
     if(previous&&previous.from>=bounds.from&&previous.to<=bounds.to&&wanted>=previous.from&&wanted<=previous.to){
         scheduleDates(previous,size);return {...previous};
     }
     const offset=Math.floor((Date.parse(wanted+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/DAY_MS);
     const anchor=addDays(from,Math.floor(offset/size)*size);
-    return calendarWindow(from,to,anchor,size);
+    const end=addDays(anchor,size-1);
+    return {from:anchor,to:end<to?end:to};
 }
 export function shiftStudioWindow(bounds,range,offset){
-    scheduleDates(range,9);
+    scheduleDates(range,31);
     if(![-1,1].includes(offset))throw new RangeError('Invalid window direction');
-    const wanted=offset<0?addDays(range.from,-9):addDays(range.to,1);
+    const wanted=offset<0?addDays(range.from,-31):addDays(range.to,1);
     return wanted<bounds.from?(range.from>bounds.from?bounds.from:null):wanted>bounds.to?null:wanted;
 }
