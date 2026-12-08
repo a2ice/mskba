@@ -63,6 +63,8 @@
 @import './site-search.css';
 @import './participants-catalog.css';
 @import '../../../css/native-datetime-controls.css';
+@import './app-viewport.css';
+@import './app-loading-layer.css';
 
 .app-shell { min-height: 100dvh; }
 
