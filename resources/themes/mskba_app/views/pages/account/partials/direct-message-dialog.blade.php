@@ -24,7 +24,8 @@
             <p role="status" data-direct-check>Проверяем возможность отправки сообщения…</p>
             <form data-direct-form hidden>
                 <label class="field-group">Сообщение
-                    <textarea name="body" rows="4" maxlength="500" placeholder="Введите текст сообщения…" required></textarea>
+                    <textarea data-message-submit-shortcut name="body" rows="4" maxlength="500" placeholder="Введите текст сообщения…" required></textarea>
+    @include('components.message-submit-hint')
                     <small class="app-messages__char-count" data-direct-char-count>0 / 500</small>
                 </label>
                 <button type="submit" class="button primary">Отправить сообщение</button>

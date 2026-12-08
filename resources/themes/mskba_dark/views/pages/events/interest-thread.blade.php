@@ -160,7 +160,8 @@
                 @csrf
                 <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                 <label for="interestMessageBody" class="form-label">Сообщение</label>
-                <textarea id="interestMessageBody" class="form-control mb-2" rows="3" name="body" maxlength="4000" required></textarea>
+                <textarea data-message-submit-shortcut id="interestMessageBody" class="form-control mb-2" rows="3" name="body" maxlength="4000" required></textarea>
+    @include('components.message-submit-hint')
                 <button type="submit" class="btn btn--primary btn--sm">Отправить</button>
             </form>
         </div>

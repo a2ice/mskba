@@ -526,7 +526,8 @@
                     @csrf
                     <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                     <label class="form-label" for="booking-message-body">Сообщение</label>
-                    <textarea class="form-control" id="booking-message-body" name="body" maxlength="4000" required></textarea>
+                    <textarea data-message-submit-shortcut class="form-control" id="booking-message-body" name="body" maxlength="4000" required></textarea>
+    @include('components.message-submit-hint')
                     <button class="btn btn--primary btn--sm" type="submit">Отправить</button>
                 </form>
                 <form method="POST" enctype="multipart/form-data" action="{{ route('account.venue-bookings.conversation.attach', $booking) }}" class="venue-booking-conversation-modal__attachment" data-booking-conversation-attachment>

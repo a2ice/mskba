@@ -76,8 +76,9 @@
             <form class="panel app-messages__compose" method="POST" action="{{ route('account.notifications.threads.profile.messages', $changeRequest->id) }}" data-chat-compose>
                 @csrf
                 <label class="sr-only" for="profile-thread-body">Сообщение</label>
-                <textarea id="profile-thread-body" name="body" rows="3" maxlength="2000" required
+                <textarea data-message-submit-shortcut id="profile-thread-body" name="body" rows="3" maxlength="2000" required
                     @disabled(!$canWrite) placeholder="{{ $canWrite ? 'Введите сообщение…' : 'Сначала возьмите заявку в работу' }}"></textarea>
+    @include('components.message-submit-hint')
                 <div class="app-messages__compose-footer">
                     <details class="app-context-actions app-messages__actions" data-chat-actions>
                         @include('theme::pages.account.partials.chat-actions-trigger', ['ariaLabel' => 'Действия с заявкой'])
