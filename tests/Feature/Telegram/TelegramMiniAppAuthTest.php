@@ -244,6 +244,11 @@ class TelegramMiniAppAuthTest extends TestCase
         $this->get(route('welcome'))->assertOk()->assertDontSee('data-telegram-auth-bootstrap', false);
         $this->get(route('integrations.telegram.main'))->assertOk()
             ->assertSee('data-telegram-auth-bootstrap', false)->assertSee('data-telegram-auth-fallback', false)
+            ->assertSee('data-app-loading-layer', false)
+            ->assertSee('data-loading-retry', false)
+            ->assertSee('Проверяем данные Telegram')
+            ->assertDontSee('data-app-header', false)
+            ->assertDontSee('id="mskba-app"', false)
             ->assertSee('https://telegram.org/js/telegram-web-app.js', false);
         $this->get(route('welcome'))->assertOk()->assertSee('data-telegram-mini-app', false)
             ->assertDontSee('data-telegram-auth-bootstrap', false);
