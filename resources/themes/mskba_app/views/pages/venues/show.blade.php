@@ -355,7 +355,7 @@
                             $hasUnknownHours = collect($venue->courts)->contains(fn ($court) => !$court['hasWorkingHours']);
                         @endphp
                         <p class="app-venue-court-summary-text">
-                            На площадке «{{ $venue->name }}»
+                            На площадке «{{ $venue->name }}» есть
                             @foreach($courtGroups as $environment => $courts)
                                 @php
                                     $forms = match ($environment) {
@@ -365,25 +365,23 @@
                                     };
                                     $groupLabel = $courts->count().' '.$courtWord($courts->count(), $forms);
                                 @endphp
-                                @if(!$loop->first) и @endif
                                 @if($courts->count() === 1)
-                                    <a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $courts->first()['routeIdentifier']]) }}">{{ $groupLabel }}</a>
+                                    <a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $courts->first()['routeIdentifier']]) }}">{{ $groupLabel }}</a>@if($loop->last).@else{{ $loop->remaining === 1 ? ' и ' : ', ' }}@endif
                                 @else
-                                    {{ $groupLabel }} (@foreach($courts as $court)<a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $court['routeIdentifier']]) }}">{{ $court['name'] }}</a>@if(!$loop->last), @endif @endforeach)
+                                    {{ $groupLabel }} (@foreach($courts as $court)<a class="app-venue-court-link" href="{{ route('venues.courts.show', [$venue->routeIdentifier(), $court['routeIdentifier']]) }}">{{ $court['name'] }}</a>@if(!$loop->last), @endif @endforeach)@if($loop->last).@else{{ $loop->remaining === 1 ? ' и ' : ', ' }}@endif
                                 @endif
-                                @if($loop->last).@endif
                             @endforeach
                             @if($activeCourtCount === 0)
-                                Сейчас игровые зоны временно не работают.
+                                {{ $courtCount === 1 ? 'Сейчас площадка временно не работает.' : 'Сейчас все игровые зоны временно не работают.' }}
                             @elseif($hasUnknownHours)
                                 @if($activeCourtCount < $courtCount) Часть игровых зон временно не работает. @endif
-                                Часы работы {{ $courtCount === 1 ? 'не указаны' : 'указаны не для всех игровых зон' }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                                Часы работы {{ $courtCount === 1 ? 'не указаны' : 'указаны не для всех игровых зон' }}. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
                             @elseif($openNowCount === $courtCount)
                                 {{ $courtCount === 1 ? 'Сейчас работает' : 'Сейчас работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
                             @elseif($openNowCount === 0)
-                                Сейчас {{ $courtCount === 1 ? 'игровая зона закрыта' : 'игровые зоны закрыты' }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                                Сейчас закрыто. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
                             @else
-                                Сейчас открыто {{ $openNowCount }} из {{ $courtCount }}. См. <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                                Сейчас открыто {{ $openNowCount }} из {{ $courtCount }} игровых зон. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
                             @endif
                         </p>
                     @endif
