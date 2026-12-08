@@ -55,7 +55,7 @@
 @if($allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS) && $event->is_paid)
     <section class="section-card mb-4">
         <h2>Расчёты с участниками</h2>
-        <a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Счета за участие</a>
+        <a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a>
     </section>
 @endif
 

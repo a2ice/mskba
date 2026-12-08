@@ -111,7 +111,7 @@
                 <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
             @endif
             @if(!$isEmbeddedGame && !$tournament && $event->is_paid && $managementMode && $allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS))
-                <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Счета за участие</a></p>
+                <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
             @endif
 
             @if($game->status_comment)

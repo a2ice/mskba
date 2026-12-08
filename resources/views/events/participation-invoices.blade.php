@@ -17,22 +17,11 @@
             <p>Ожидается: {{ number_format($summary['outstanding'] / 100, 2, ',', ' ') }} ₽</p>
         </div>
         @if($manage && $candidates->isNotEmpty())
-            <div class="panel app-invitation__panel">
-                <h2>Выставить счёт</h2>
-                <form method="POST" action="{{ route('events.participation-invoices.store', $event->routeIdentifier()) }}">
-                    @csrf
-                    <label class="field-group">Участник
-                        <select name="payer_user_id" required>
-                            <option value="">Выберите участника</option>
-                            @foreach($candidates as $payer)
-                                <option value="{{ $payer->id }}">{{ $payer->nickname ?: $payer->username ?: 'Участник №'.$payer->id }}</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <p>Сумма соответствует согласованной стоимости участия или текущей стоимости, если участник присоединился самостоятельно.</p>
-                    <button class="button primary" type="submit">Выставить счёт</button>
-                </form>
-            </div>
+            <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}#invoice-composer">Выставить счета</a>
+            <a class="button secondary" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(),'mode'=>'reissue']) }}#invoice-composer">Перевыставить все</a></p>
+            @include('events.partials.invoice-composer')
+        @elseif($manage)
+            <p>Нет участников, которым можно выставить счёт по актуальным условиям.</p>
         @endif
         @forelse($invoices as $invoice)
             <article class="panel app-invitation__panel">
@@ -40,9 +29,17 @@
                 @if($manage)<p>Участник: {{ $invoice->payer?->nickname ?: $invoice->payer?->username ?: 'Участник №'.$invoice->payer_user_id }}</p>@endif
                 <p><strong>{{ number_format($invoice->amount_minor / 100, 2, ',', ' ') }} ₽</strong> · {{ $invoice->status->label() }}</p>
                 <p>Выставлен {{ $invoice->issued_at->format('d.m.Y H:i') }}@if($invoice->settled_at) · Обновлён {{ $invoice->settled_at->format('d.m.Y H:i') }}@endif</p>
+                @if($document = $invoice->terms_snapshot['document'] ?? null)
+                    <h3>{{ $document['title'] }}</h3>
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $document['description'] }}</p>
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $document['payment_instructions'] }}</p>
+                @endif
                 @if($invoice->settlement_note)<p>{{ $invoice->settlement_note }}</p>@endif
                 @if($invoice->status->value === 'paid')<p>Оплата вне портала подтверждена организатором.</p>@endif
                 @if($manage && $invoice->status->value === 'issued')
+                    @if($candidates->contains('id', $invoice->payer?->canonical()->id ?? $invoice->payer_user_id))
+                        <p><a class="button secondary" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(), 'mode'=>'reissue','payer'=>$invoice->payer?->canonical()->id ?? $invoice->payer_user_id]) }}#invoice-composer">Перевыставить</a></p>
+                    @endif
                     <form method="POST" action="{{ route('events.participation-invoices.settle', [$event->routeIdentifier(), $invoice->public_id]) }}">
                         @csrf
                         <label><input type="checkbox" name="received" value="1" required> Подтверждаю получение всей суммы вне портала</label>

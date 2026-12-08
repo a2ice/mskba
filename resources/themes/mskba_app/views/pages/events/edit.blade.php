@@ -136,6 +136,7 @@
                 <a class="button secondary" href="{{ route('events.show', $event->routeIdentifier()) }}">Назад</a>
             </div>
         </form>
+        @include('events.partials.invoice-overview', ['invoiceOverview' => $invoiceOverview ?? null])
     </div>
 </section>
 @endsection

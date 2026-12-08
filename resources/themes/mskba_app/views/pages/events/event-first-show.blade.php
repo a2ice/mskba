@@ -195,7 +195,7 @@
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
                 <section class="panel app-venue-block" id="event-participants">
                     @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
-    <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Счета за участие</a></p>
+    <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
 @endif
 @if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
     <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>

@@ -111,4 +111,5 @@
             >Согласовать перенос</a>
         @endif
     </form>
+        @include('events.partials.invoice-overview', ['invoiceOverview' => $invoiceOverview ?? null])
 @endsection
