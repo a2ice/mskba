@@ -205,6 +205,7 @@ final class UserInvitationWorkspaceController
             'canInviteFriend' => $incoming && $record->isEventParticipation() && $record->status === 'completed'
                 && $preview !== null && $this->participation->canInviteFriend($preview, $user),
             'participationCostTerms' => $costTerms,
+            'landingCostTerms' => $preview !== null ? $this->participation->participationTerms($preview) : null,
             'telegramLink' => $telegramLink,
             'participationReconfirmation' => $reconfirmation,
             'gameParticipationResult' => $this->participation->gameResult($record, $user),
