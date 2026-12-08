@@ -1,3 +1,4 @@
+import '../../../js/message-submit-shortcut.js';
 import './header.js';
 import '../../../js/rental-conversation-read.js';
 import { bindRentalInvoiceActions, bindInvoiceIssuanceFields } from '../../../js/rental-invoice-card.js';
