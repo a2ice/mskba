@@ -29,6 +29,11 @@
     $formats = $event->games->map(fn ($game) => $game->formatLabel())->filter()->unique();
     $formatLabel = $formats->isEmpty() ? $event->type->label() : $formats->join(' / ');
     $priceLabel = $costTerms ? number_format($costTerms['amount_minor'] / 100, $costTerms['amount_minor'] % 100 ? 2 : 0, ',', ' ').' ₽' : ($event->is_paid ? 'Стоимость уточняется' : 'Бесплатно');
+    $priceHint = $costTerms
+        ? ($event->participant_cost_auto
+            ? 'Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников. Итоговая сумма может измениться.'
+            : 'Стоимость указана за одного участника. Принятие приглашения не является оплатой.')
+        : null;
     $publicQuestion = $wall->canAskQuestion($event);
     $owner = $viewer && $event->organizerActor?->user?->canonical()?->id === $viewer->canonical()->id;
 @endphp
@@ -47,7 +52,7 @@
             <div class="event-invitation-landing__facts">
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><span><strong>{{ $dateLabel }}</strong><small>{{ $timeLabel ?: 'Время уточняется' }}</small></span></div>
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#people"/></svg></span><span><strong>{{ $formatLabel }}</strong><small>Участники: {{ $confirmedCount }}@if($event->max_participants) / {{ $event->max_participants }}@endif</small></span></div>
-                <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#currency-ruble"/></svg></span><span><strong>{{ $priceLabel }}</strong>@if($costTerms)<small>с участника</small>@endif</span></div>
+                <div class="event-invitation-landing__price-fact"><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#currency-ruble"/></svg></span><div><div class="event-invitation-landing__price-line"><strong>{{ $priceLabel }}</strong>@include('components.event-comment-tooltip', ['commentText' => $priceHint, 'commentLabel' => 'Как рассчитана стоимость участия'])</div>@if($costTerms)<small>с участника</small>@endif</div></div>
             </div>
         </div>
         <svg class="event-invitation-landing__wave" viewBox="0 0 1440 108" preserveAspectRatio="none" aria-hidden="true"><path class="event-invitation-landing__wave-accent" d="M0 74C240 40 400 112 800 99C1150 92 1300 42 1440 0V108H0Z"/><path class="event-invitation-landing__wave-surface" d="M0 75C180 53 372 100 650 104C1010 115 1290 39 1440 23V108H0Z"/></svg>
