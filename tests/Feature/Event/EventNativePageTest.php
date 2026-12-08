@@ -525,6 +525,33 @@ final class EventNativePageTest extends TestCase
         $this->assertSame(VenueBookingStatusEnum::CANCELLED, $booking->fresh()->status);
     }
 
+    public function test_event_revision_history_shows_changed_duration_not_unchanged_venue(): void
+    {
+        $owner = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $venue = $this->venue();
+        $start = CarbonImmutable::now(config('app.timezone'))->addDays(3)->setTime(18, 0);
+        $event = $this->createEvent($owner, $venue, [
+            'slots' => [['starts_at' => $start->format('Y-m-d\\TH:i'), 'duration_minutes' => 90]],
+        ]);
+
+        $this->put(route('events.update', $event->routeIdentifier()), [
+            'title' => $event->title, 'venue_id' => $venue->id,
+            'type' => 'training', 'visibility' => 'public',
+            'starts_at' => $start->format('Y-m-d\\TH:i'), 'duration_minutes' => 120,
+        ])->assertSessionHasNoErrors();
+
+        $revision = $event->venueRevisions()->sole();
+        $this->assertSame($revision->previous_venue_id, $revision->next_venue_id);
+        $this->assertSame(90, (int) $revision->previous_starts_at->diffInMinutes($revision->previous_ends_at));
+        $this->assertSame(120, (int) $revision->next_starts_at->diffInMinutes($revision->next_ends_at));
+
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertSee('id="event-revision-history"', false)
+            ->assertSee('Длительность: 90 мин. → 120 мин.')
+            ->assertSee('Окончание: '.$start->addMinutes(90)->format('d.m.Y H:i').' → '.$start->addMinutes(120)->format('d.m.Y H:i'))
+            ->assertDontSee($venue->name.' → '.$venue->name);
+    }
+
     public function test_epilogue_is_visible_only_after_event_ends(): void
     {
         $owner = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
