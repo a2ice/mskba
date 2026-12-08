@@ -1,6 +1,7 @@
 @php
     $pendingResponse = $ready && $selected->canManageLink() && !$selected->isExpired();
-    $wallVisible = app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user());
+    $wallVisible = app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user())
+        || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), $selected->public_id);
     $questionTarget = $wallVisible ? '#event-discussion' : ($dialogVisible ? '#invitation-private-discussion' : null);
     $needsReconfirmation = ($participationReconfirmation ?? null) !== null;
     $gameReceipt = $gameParticipationResult ?? null;
@@ -8,7 +9,7 @@
         && ($gameReceipt === null || $gameReceipt['participation_confirmed']);
     $preliminary = $event->status->value === 'draft' || !$event->starts_at || !$event->venue_id;
 @endphp
-<x-event-invitation-landing :event="$event" :cost-terms="$landingCostTerms ?? $participationCostTerms ?? ($participationReconfirmation['cost_terms'] ?? null)">
+<x-event-invitation-landing :event="$event" :cost-terms="$landingCostTerms ?? $participationCostTerms ?? ($participationReconfirmation['cost_terms'] ?? null)" :invitation-context="$selected->public_id">
     @if($pendingResponse)
         <x-slot:actions>
             <button type="button" class="button primary" data-invitation-open="invitation-accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
