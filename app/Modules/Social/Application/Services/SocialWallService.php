@@ -142,9 +142,9 @@ final class SocialWallService
         return $this->postEventComment($event, $user, $body, $requestId, false, true);
     }
 
-    public function postEventComment(Event $event, User $user, string $body, string $requestId, bool $report = false, bool $question = false): SocialWallEntry
+    public function postEventComment(Event $event, User $user, string $body, string $requestId, bool $report = false, bool $question = false, ?callable $invitationQuestion = null): SocialWallEntry
     {
-        if (! ($question ? (! $report && $this->canAskQuestion($event, $user)) : $this->canCommentOnEvent($event, $user, $report))) {
+        if (! ($question ? (! $report && ($this->canAskQuestion($event, $user) || ($invitationQuestion && $invitationQuestion($event, $user)))) : $this->canCommentOnEvent($event, $user, $report))) {
             abort(403, 'Комментировать могут организатор и подтверждённые участники мероприятия.');
         }
 
@@ -158,9 +158,9 @@ final class SocialWallService
 
         $user = $user->canonical();
 
-        return $this->limiter->run($user, 'event', $event->id, 'comment', function () use ($event, $user, $body, $requestId, $report, $question): array {
+        return $this->limiter->run($user, 'event', $event->id, 'comment', function () use ($event, $user, $body, $requestId, $report, $question, $invitationQuestion): array {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
-            abort_unless($question ? $this->canAskQuestion($lockedEvent, $user->fresh()) : $this->canCommentOnEvent($lockedEvent, $user, $report), 403);
+            abort_unless($question ? (! $report && ($this->canAskQuestion($lockedEvent, $user->fresh()) || ($invitationQuestion && $invitationQuestion($lockedEvent, $user->fresh())))) : $this->canCommentOnEvent($lockedEvent, $user, $report), 403);
             $existing = SocialWallEntry::query()
                 ->where('scope_type', $report ? 'event_report' : 'event')->where('scope_id', $event->id)
                 ->where('actor_user_id', $user->id)
@@ -183,7 +183,7 @@ final class SocialWallService
         });
     }
 
-    public function editOwnEventComment(Event $event, User $user, int $id, string $body, int $version, bool $report = false): SocialWallEntry
+    public function editOwnEventComment(Event $event, User $user, int $id, string $body, int $version, bool $report = false, ?callable $invitationQuestion = null): SocialWallEntry
     {
         $body = trim($body);
         if ($body === '' || mb_strlen($body) > 200) {
@@ -191,9 +191,9 @@ final class SocialWallService
         }
 
         $user = $user->canonical();
-        abort_unless($this->canCommentOnEvent($event, $user, $report) || (! $report && $this->canAskQuestion($event, $user)), 403);
+        abort_unless($this->canCommentOnEvent($event, $user, $report) || (! $report && ($this->canAskQuestion($event, $user) || ($invitationQuestion && $invitationQuestion($event, $user)))), 403);
 
-        return $this->limiter->run($user, 'event', $event->id, 'comment_edit', function () use ($event, $user, $id, $body, $version, $report): array {
+        return $this->limiter->run($user, 'event', $event->id, 'comment_edit', function () use ($event, $user, $id, $body, $version, $report, $invitationQuestion): array {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
             $entry = SocialWallEntry::query()
                 ->where('scope_type', $report ? 'event_report' : 'event')->where('scope_id', $event->id)
@@ -201,7 +201,7 @@ final class SocialWallService
                 ->whereNull('deleted_at')->whereNull('hidden_at')
                 ->lockForUpdate()->find($id);
             abort_unless($this->canCommentOnEvent($lockedEvent, $user, $report)
-                || (! $report && data_get($entry?->metadata, 'contextual_question') === true && $this->canAskQuestion($lockedEvent, $user->fresh())), 403);
+                || (! $report && data_get($entry?->metadata, 'contextual_question') === true && ($this->canAskQuestion($lockedEvent, $user->fresh()) || ($invitationQuestion && $invitationQuestion($lockedEvent, $user->fresh())))), 403);
 
             abort_if($entry === null, 404);
             $metadata = $entry->metadata ?? [];
@@ -228,18 +228,18 @@ final class SocialWallService
         });
     }
 
-    public function deleteOwnEventComment(Event $event, User $user, int $id, bool $report = false): SocialWallEntry
+    public function deleteOwnEventComment(Event $event, User $user, int $id, bool $report = false, ?callable $invitationQuestion = null): SocialWallEntry
     {
         $user = $user->canonical();
 
-        return $this->limiter->run($user, 'event', $event->id, 'comment_delete', function () use ($event, $user, $id, $report): array {
+        return $this->limiter->run($user, 'event', $event->id, 'comment_delete', function () use ($event, $user, $id, $report, $invitationQuestion): array {
             $lockedEvent = Event::query()->lockForUpdate()->findOrFail($event->id);
             $entry = SocialWallEntry::query()
                 ->where('scope_type', $report ? 'event_report' : 'event')->where('scope_id', $event->id)
                 ->where('kind', 'comment')->where('actor_user_id', $user->id)
                 ->lockForUpdate()->findOrFail($id);
             abort_unless($this->canCommentOnEvent($lockedEvent, $user, $report)
-                || (! $report && data_get($entry->metadata, 'contextual_question') === true && $this->canAskQuestion($lockedEvent, $user->fresh())), 403);
+                || (! $report && data_get($entry->metadata, 'contextual_question') === true && ($this->canAskQuestion($lockedEvent, $user->fresh()) || ($invitationQuestion && $invitationQuestion($lockedEvent, $user->fresh())))), 403);
 
             if ($entry->deleted_at !== null) {
                 return ['changed' => false, 'value' => $entry->load(['actor', 'target'])];
