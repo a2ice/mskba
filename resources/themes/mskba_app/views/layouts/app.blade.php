@@ -16,7 +16,7 @@
         @include('partials.seo.app-head')
         @stack('meta')
         @include('partials.branding.favicon')
-        @vite(['resources/themes/mskba_app/css/app.css', 'resources/themes/mskba_app/js/app.js'])
+        @vite(['resources/themes/mskba_app/css/app.css', $shouldBootstrapTelegramAuth ? 'resources/themes/mskba_app/js/telegram-bootstrap.js' : 'resources/themes/mskba_app/js/app.js'])
         <link id="mskba-appearance-css" rel="stylesheet" href="{{ app(\App\Presentation\Theming\DesignThemeManager::class)->cssUrl($appearanceTheme) }}">
         @if ($themeScript = app(\App\Presentation\Theming\DesignThemeManager::class)->jsUrl($appearanceTheme))
             <script defer src="{{ $themeScript }}"></script>
@@ -26,17 +26,14 @@
         @endif
         @stack('styles')
     </head>
-    <body @if($isTelegramMiniApp) data-telegram-mini-app data-account-url="{{ route('account') }}"
+    <body data-mskba-app-layout @if($isTelegramMiniApp) data-telegram-mini-app data-account-url="{{ route('account') }}"
         @if($shouldBootstrapTelegramAuth) data-telegram-auth-bootstrap data-telegram-auth-url="{{ route('integrations.telegram.auth') }}"
             data-telegram-auth-fallback="{{ route('welcome', [], false) }}" @endif
         @endif>
+        <div class="app-viewport-probe" id="app-viewport-probe" aria-hidden="true"></div>
         @if($shouldBootstrapTelegramAuth)
-            <section class="container panel" data-telegram-bootstrap-screen role="status" aria-live="polite">
-                <strong>Открываем MSKBA</strong>
-                <p data-telegram-bootstrap-status>Проверяем данные Telegram…</p>
-                <a class="button secondary" href="{{ route('welcome') }}">Перейти на сайт</a>
-            </section>
-        @endif
+            <x-app-loading-layer title="Открываем MSKBA" message="Проверяем данные Telegram…" :fallback-url="route('welcome')" />
+        @else
         @if(in_array(strtolower(request()->getHost()), array_map('strtolower', (array) config('seo.indexable_hosts', ['mskba.ru'])), true))
             @include('partials.analytics.yandex-metrika-noscript')
         @endif
@@ -83,5 +80,6 @@
         @endauth
         @stack('scripts')
         @include('components.favorite-action-dialog')
+        @endif
     </body>
 </html>
