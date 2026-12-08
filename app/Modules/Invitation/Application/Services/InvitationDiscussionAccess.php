@@ -38,7 +38,7 @@ final class InvitationDiscussionAccess
 
     public function canWrite(Event $event, ?User $viewer, ?string $context, ?string $token = null): bool
     {
-        return $viewer !== null && ! $event->hasEnded() && ($event->discussion_enabled ?? true)
+        return $viewer !== null && $viewer->canonical()->isConfirmed() && ! $event->hasEnded() && ($event->discussion_enabled ?? true)
             && app(ContextualActionIntents::class)->ready($viewer)
             && $this->allows($event, $viewer, $context, $token);
     }
