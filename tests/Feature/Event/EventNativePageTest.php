@@ -547,8 +547,8 @@ final class EventNativePageTest extends TestCase
 
         $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
             ->assertSee('id="event-revision-history"', false)
-            ->assertSee('Длительность: 90 мин. → 120 мин.')
-            ->assertSee('Окончание: '.$start->addMinutes(90)->format('d.m.Y H:i').' → '.$start->addMinutes(120)->format('d.m.Y H:i'))
+            ->assertSeeText('Длительность: 90 мин. → 120 мин.')
+            ->assertSeeText('Окончание: '.$start->addMinutes(90)->format('d.m.Y H:i').' → '.$start->addMinutes(120)->format('d.m.Y H:i'))
             ->assertDontSee($venue->name.' → '.$venue->name);
     }
 
