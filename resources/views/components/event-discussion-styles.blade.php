@@ -98,7 +98,7 @@
 .venue-play-dialog__edit svg,.venue-play-dialog__edit-cancel svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .venue-play-dialog__edit:hover,.venue-play-dialog__edit:focus-visible,.venue-play-dialog__edit-cancel:hover,.venue-play-dialog__edit-cancel:focus-visible{color:var(--accent,#ea7628)}
 .venue-play-dialog__edit-cancel{margin-left:auto}
-.venue-play-dialog__wall form.is-editing{border-color:var(--accent,#ea7628)}
+.venue-play-dialog__wall form.is-editing .chat-composer__surface{border-color:var(--accent,#ea7628)}
 .venue-play-dialog__messages time{font-size:12px;opacity:.65;margin-left:9px}
 .venue-play-dialog__messages li.is-system{opacity:.8}
 .venue-play-dialog__messages li[data-rsvp-status]{opacity:1}
@@ -109,8 +109,8 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
 html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-status="left"] p{color:#b91c1c}
 html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-status="tentative"] p{color:#1e3a8a}
 .venue-play-dialog__messages li.is-deleted{text-decoration:line-through;opacity:.6}
-.venue-play-dialog__wall form{display:grid;gap:4px;padding:10px;border:1px solid var(--line,#cbd0d5);border-radius:5px;background:#fff;color:#18212b;min-width:0}
-.venue-play-dialog__wall form:focus-within{border-color:var(--accent,#ea7628)}
+.venue-play-dialog__wall form:not([data-chat-composer]),.venue-play-dialog__wall .chat-composer__surface{display:grid;gap:4px;padding:10px;border:1px solid var(--line,#cbd0d5);border-radius:5px;background:#fff;color:#18212b;min-width:0}
+.venue-play-dialog__wall form:not([data-chat-composer]):focus-within,.venue-play-dialog__wall .chat-composer__surface:focus-within{border-color:var(--accent,#ea7628)}
 .venue-play-dialog__wall textarea{width:100%;box-sizing:border-box;padding:0;min-height:56px;border:0;border-radius:0;outline:none;box-shadow:none;background:#fff;color:#18212b;resize:vertical}
 .venue-play-dialog__wall textarea:focus{outline:none;box-shadow:none}
 .venue-play-dialog__wall textarea::placeholder{color:#69717c}
@@ -142,8 +142,13 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
 
 /* One visible focus boundary: the composer; no nested textarea outline. */
 .venue-play-dialog__wall [data-chat-composer] {
-    gap:5px;
+    display:grid;gap:5px;min-width:0;padding:0;border:0;background:transparent;box-shadow:none;
 }
+.venue-play-dialog__wall [data-chat-composer][hidden]{display:none!important}
+.venue-play-dialog__wall [data-chat-composer] .chat-composer__surface{background:var(--surface,#fff);color:var(--text,#18212b)}
+.venue-play-dialog__wall [data-chat-composer] .chat-composer__surface textarea{background:transparent;color:inherit}
+.venue-play-dialog__wall [data-chat-composer] > .mskba-message-submit-hint{margin:0;padding-inline:2px}
+.venue-play-dialog__wall [data-chat-composer][data-chat-can-post="false"] > .mskba-message-submit-hint{display:none!important}
 .venue-play-dialog__wall [data-chat-composer] textarea {
     border-radius:5px;
     border:0;
@@ -157,7 +162,7 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
     outline:none !important;
     box-shadow:none !important;
 }
-.venue-play-dialog__wall [data-chat-composer]:has(textarea:focus-visible) {
+.venue-play-dialog__wall [data-chat-composer] .chat-composer__surface:has(textarea:focus-visible) {
     outline:1px solid var(--accent);
     outline-offset:2px;
 }
