@@ -8,7 +8,7 @@
         && ($gameReceipt === null || $gameReceipt['participation_confirmed']);
     $preliminary = $event->status->value === 'draft' || !$event->starts_at || !$event->venue_id;
 @endphp
-<x-event-invitation-landing :event="$event" :cost-terms="$participationCostTerms ?? ($participationReconfirmation['cost_terms'] ?? null)">
+<x-event-invitation-landing :event="$event" :cost-terms="$landingCostTerms ?? $participationCostTerms ?? ($participationReconfirmation['cost_terms'] ?? null)">
     @if($pendingResponse)
         <x-slot:actions>
             <button type="button" class="button primary" data-invitation-open="invitation-accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
@@ -67,7 +67,7 @@
             <header class="mskba-modal__header"><h2 id="invitation-success-title">Вы участвуете!</h2><button type="button" class="icon-button" data-invitation-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
             <div class="mskba-modal__body mskba-scroll">
                 <p>Вы успешно присоединились к мероприятию.</p>
-                @if($canInviteFriend ?? false)<div class="event-invitation-landing__friend"><svg aria-hidden="true"><use href="#person"/></svg><div><strong>Пригласить друга?</strong><p>Вместе играть ещё интереснее.</p></div></div>@endif
+                @if($canInviteFriend ?? false)<div class="event-invitation-landing__friend"><svg aria-hidden="true"><use href="#user"/></svg><div><strong>Пригласить друга?</strong><p>Вместе играть ещё интереснее.</p></div></div>@endif
             </div>
             <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Закрыть</button>@if($canInviteFriend ?? false)<a class="button primary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Пригласить</a>@endif</footer>
         </dialog>
