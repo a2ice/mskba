@@ -389,6 +389,12 @@ final class EventParticipationInvitationTest extends TestCase
     {
         [$event, $owner, $service] = $this->fixture();
         $event->update(['max_participants' => 4]);
+        $event->venue->location->address->update([
+            'city' => 'Москва',
+            'street' => 'Лобненская улица',
+            'building' => '13к2',
+            'full_address' => '127644, Россия, Москва, Лобненская улица, 13к2',
+        ]);
         $recipient = $this->user();
         [$record] = $service->issue($event, $owner, $recipient);
         config()->set('themes.active', 'mskba_app');
@@ -398,6 +404,11 @@ final class EventParticipationInvitationTest extends TestCase
         $this->actingAs($recipient)->get($url)->assertOk()
             ->assertSee('data-event-invitation-landing', false)
             ->assertSee($event->title)
+            ->assertSee('Москва, Лобненская улица, 13к2')
+            ->assertDontSee('127644, Россия, Москва, Лобненская улица, 13к2')
+            ->assertSee('data-venue-id="'.$event->venue_id.'"', false)
+            ->assertSee('data-venue-map-open', false)
+            ->assertSee('data-venue-map-dialog', false)
             ->assertSee('id="invitation-decline"', false)
             ->assertDontSee('data-invitation-auto-open', false);
         $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'accept'])->assertRedirect($url);
