@@ -277,6 +277,8 @@ if (venueSidebar && venueAnchors) {
         const fixedHeaderBottom = Math.max(contextBottom, headerBottom, 0);
         const top = Math.ceil(Math.max(navBottom, fixedHeaderBottom) + 15);
         venueSidebar.style.setProperty('--venue-sidebar-sticky-top', top + 'px');
+        const availableHeight = (window.visualViewport?.height || window.innerHeight) - top - 15;
+        venueSidebar.classList.toggle('is-sticky-fit', venueSidebar.offsetHeight <= availableHeight);
         venueAnchors.closest('.app-venue-page')?.style.setProperty('--app-venue-nav-height', venueAnchors.offsetHeight + 'px');
         venueAnchors.classList.toggle('is-stuck',
             Math.abs(venueAnchors.getBoundingClientRect().top - fixedHeaderBottom) <= 2
@@ -305,7 +307,12 @@ if (venueSidebar && venueAnchors) {
     });
     window.addEventListener('scroll', scheduleSidebarUpdate, { passive: true });
     window.addEventListener('resize', scheduleSidebarUpdate);
-    if ('ResizeObserver' in window) new ResizeObserver(scheduleSidebarUpdate).observe(venueAnchors);
+    if ('ResizeObserver' in window) {
+        const observer = new ResizeObserver(scheduleSidebarUpdate);
+        observer.observe(venueAnchors);
+        observer.observe(venueSidebar);
+    }
+    window.visualViewport?.addEventListener('resize', scheduleSidebarUpdate);
     scheduleSidebarUpdate();
 }
 
@@ -1321,3 +1328,23 @@ document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
     },{rootMargin:'160px'});
     observer.observe(root);
 });
+
+
+// Acknowledge the cashback offer per venue, including anonymous visitors.
+const cashbackDialog = document.querySelector('[data-venue-cashback]');
+if (cashbackDialog) {
+    const key = 'mskba:venue-cashback:ack:' + cashbackDialog.dataset.venueCashback;
+    let acknowledged = false;
+    try { acknowledged = localStorage.getItem(key) === '1'; } catch { /* storage unavailable */ }
+    if (!acknowledged) {
+        window.setTimeout(() => {
+            if (!document.querySelector('dialog[open]') && !cashbackDialog.open) cashbackDialog.showModal();
+        }, 700);
+    }
+    cashbackDialog.querySelectorAll('[data-venue-cashback-ack]').forEach(button => {
+        button.addEventListener('click', () => {
+            try { localStorage.setItem(key, '1'); } catch { /* storage unavailable */ }
+            cashbackDialog.close();
+        });
+    });
+}
