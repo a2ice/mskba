@@ -1266,3 +1266,12 @@ test('unknown slot plus adjacent known slot opens inquiry preparation without re
     assert.equal(url.searchParams.get('duration_minutes'),'60');
     assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
 });
+
+test('shared calendar footer keeps both event price actions visible without crushing the summary',()=>{
+    const css=readFileSync(new URL('../../resources/themes/mskba_app/css/venue-detail.css',import.meta.url),'utf8');
+    const template=readFileSync(new URL('../../resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php',import.meta.url),'utf8');
+    assert.match(css,/@media\(min-width:1000px\)\{[\s\S]*?\.app-venue-day-dialog__selection\{flex:1 1 0;min-width:0;text-align:start\}[\s\S]*?\.button\{flex:0 0 auto;width:auto;min-width:130px/);
+    assert.match(css,/\.app-venue-day-dialog__footer>\[hidden\]\{display:none!important\}/);
+    assert.match(template,/data-rental-result-back hidden/);
+    assert.match(template,/data-venue-day-book disabled>[\s\S]*?Применить цену и время/);
+});
