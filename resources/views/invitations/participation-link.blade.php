@@ -4,17 +4,17 @@
 @if(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' && $pending && $addressed)
     <x-event-invitation-landing :event="$event" :cost-terms="$costTerms" invitation-context="external">
         <x-slot:actions>
-            <form method="POST" action="{{ route('event-invitations.begin') }}">
-                @csrf
-                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                <button class="button primary" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
-                <button class="button secondary" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
+                <button class="button primary" type="submit" form="external-invitation-response" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
+                <button class="button secondary" type="submit" form="external-invitation-response" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
                 <button class="button secondary" type="button" data-invitation-open="external-invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
                 @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()) || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), 'external', request()->session()->get('account_invitation_token')))
                     <a class="button secondary" href="#event-discussion" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>
                 @endif
-            </form>
         </x-slot:actions>
+        <form id="external-invitation-response" method="POST" action="{{ route('event-invitations.begin') }}" hidden>
+            @csrf
+            <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+        </form>
         <dialog class="mskba-modal app-event-dialog" id="external-invitation-decline" aria-labelledby="external-invitation-decline-title">
             <header class="mskba-modal__header"><h2 id="external-invitation-decline-title">Отклонить приглашение?</h2><button type="button" class="icon-button" data-invitation-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
             <form method="POST" action="{{ route('event-invitations.begin') }}">
