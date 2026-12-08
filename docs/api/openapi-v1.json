@@ -76,7 +76,8 @@
                           "requires_friend_acknowledgement",
                           "requires_trust_acknowledgement",
                           "web_url",
-                          "participation_cost_terms"
+                          "participation_cost_terms",
+                          "game_participation_result"
                         ],
                         "properties": {
                           "id": {
@@ -188,6 +189,25 @@
                               "version": {
                                 "type": "string",
                                 "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "game_participation_result": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                            "required": [
+                              "admission_active",
+                              "participation_confirmed"
+                            ],
+                            "properties": {
+                              "admission_active": {
+                                "type": "boolean"
+                              },
+                              "participation_confirmed": {
+                                "type": "boolean"
                               }
                             }
                           }
@@ -385,7 +405,8 @@
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
                         "web_url",
-                        "participation_cost_terms"
+                        "participation_cost_terms",
+                        "game_participation_result"
                       ],
                       "properties": {
                         "id": {
@@ -499,6 +520,25 @@
                               "pattern": "^[a-f0-9]{64}$"
                             }
                           }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
+                            }
+                          }
                         }
                       }
                     }
@@ -609,7 +649,8 @@
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
                         "web_url",
-                        "participation_cost_terms"
+                        "participation_cost_terms",
+                        "game_participation_result"
                       ],
                       "properties": {
                         "id": {
@@ -721,6 +762,25 @@
                             "version": {
                               "type": "string",
                               "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
                             }
                           }
                         }

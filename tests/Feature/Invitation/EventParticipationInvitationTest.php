@@ -165,6 +165,81 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $outsider->id]);
     }
 
+    public function test_event_first_game_without_games_accepts_normal_participation(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'proposed_time_options' => []]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('games', 0);
+    }
+
+    public function test_event_first_games_do_not_assign_sporting_rosters(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'proposed_time_options' => []]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\Services\EventGamePlanningService::class)->initialize($event, $actor, [
+            ['title' => 'Первая игра', 'format' => 'streetball_1x1', 'recruitment_mode' => 'individual_draft'],
+            ['title' => 'Вторая игра', 'format' => 'streetball_1x1', 'recruitment_mode' => 'individual_draft'],
+        ]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertSame(2, $event->games()->count());
+        $this->assertDatabaseCount('game_admissions', 0);
+        $this->assertDatabaseCount('game_roster_entries', 0);
+    }
+
+    public function test_standalone_game_uses_native_admission_not_confirmed_participation(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'max_participants' => 10]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $game = app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->initialize(
+            $event, $actor, null, null, 1, 1, recruitmentMode: \App\Modules\Event\Domain\Enums\GameRecruitmentModeEnum::INDIVIDUAL_DRAFT);
+        $recipient = $this->user();
+        config()->set('features.invitations.event_trust_recording', true);
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient, true)->status);
+        $this->assertSame('completed', $service->accept($record, $recipient, true)->status);
+        $this->assertDatabaseHas('game_admissions', ['game_id' => $game->id, 'user_id' => $recipient->id, 'status' => 'accepted']);
+        $this->assertDatabaseCount('game_admissions', 1);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertDatabaseCount('game_roster_entries', 0);
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $this->assertSame(['admission_active' => true, 'participation_confirmed' => false], $service->gameResult($record->fresh(), $recipient));
+        $this->actingAs($recipient)->get(route('account.invitations.show', $record->public_id))
+            ->assertOk()->assertSee('Вы включены в пул игроков');
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+        $other = $this->user();
+        [$second] = $service->issue($event, $owner, $other);
+        $service->accept($second, $other, true);
+        app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->confirmIndividuals(
+            $game, $actor, [$recipient->id], [$other->id]);
+        $this->assertDatabaseCount('user_trust_connections', 4);
+        $service->finalizeGameTrust($event->id);
+        $service->finalizeGameTrust($event->id);
+        $this->assertSame(['admission_active' => true, 'participation_confirmed' => true], $service->gameResult($record->fresh(), $recipient));
+        $this->assertDatabaseCount('user_trust_connections', 4);
+        $this->assertSame(1, $record->events()->where('event', 'trust_recording_result')->count());
+    }
+
+    public function test_standalone_team_recruitment_cannot_be_bypassed_by_personal_player_invite(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->initialize(
+            $event, $actor, null, null, 1, 1, recruitmentMode: \App\Modules\Event\Domain\Enums\GameRecruitmentModeEnum::PREFORMED_TEAMS);
+        $this->assertFalse($service->canIssue($event, $owner));
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $this->user()));
+        $this->assertDatabaseCount('game_admissions', 0);
+    }
+
     public function test_organizer_send_creates_one_internal_notification_without_reserving_seat(): void
     {
         [$event, $owner] = $this->fixture();

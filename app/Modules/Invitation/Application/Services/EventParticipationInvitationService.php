@@ -3,13 +3,20 @@
 namespace App\Modules\Invitation\Application\Services;
 
 use App\Modules\Event\Application\Services\EventIdentityParticipationService;
+use App\Modules\Event\Application\Services\GameAdmissionService;
 use App\Modules\Event\Application\Services\EventManagementAccess;
 use App\Modules\Event\Application\UseCases\JoinEventHandler;
 use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
 use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventTypeEnum;
+use App\Modules\Event\Domain\Enums\GameAdmissionStatusEnum;
+use App\Modules\Event\Domain\Enums\GameRecruitmentModeEnum;
+use App\Modules\Event\Domain\Enums\GameStatusEnum;
+use App\Modules\Event\Domain\Enums\GameRosterStatusEnum;
+use App\Modules\Event\Domain\Models\Game;
 use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Event\Domain\Events\EventChanged;
 use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService;
 use App\Modules\Identity\Application\Services\UserPrivacyAccessService;
@@ -35,6 +42,7 @@ final class EventParticipationInvitationService
         private readonly PersonalDataDistributionConsentService $consents,
         private readonly JoinEventHandler $join,
         private readonly UserTrustConnectionLifecycle $trust,
+        private readonly GameAdmissionService $gameAdmissions,
     ) {}
 
     /** Read-only entry point; issue() repeats all checks under locks. */
@@ -75,6 +83,11 @@ final class EventParticipationInvitationService
             abort_if(AccountInvitation::query()->eventParticipation()
                 ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
                 ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
+            $standalone = $this->standaloneGame($event);
+            if ($standalone !== null) {
+                abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
+                    ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
+            }
             $expires = now()->addDays($days)->min($event->starts_at);
             $record = AccountInvitation::query()->create([
                 'public_id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token),
@@ -84,7 +97,8 @@ final class EventParticipationInvitationService
                 'title' => 'Приглашение на мероприятие', 'status' => 'pending', 'progress' => 'created',
                 'created_by_user_id' => $issuer->id, 'expires_at' => $expires,
             ]);
-            $this->lifecycle->event($record, 'created', ['issuer_id' => $issuer->id, 'organizer_user_id' => $owner->id]);
+            $this->lifecycle->event($record, 'created', ['issuer_id' => $issuer->id, 'organizer_user_id' => $owner->id,
+                'standalone_game_id' => $standalone?->id]);
             // The notification and invitation are committed together; no raw
             // token, private profile or external delivery is stored in the notice.
             $notification = app(\App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler::class)
@@ -129,7 +143,7 @@ final class EventParticipationInvitationService
             return null;
         }
         if ($invitation->status === 'completed') {
-            return $this->confirmed($event, $viewer) ? $event : null;
+            return ($this->confirmed($event, $viewer) || ($this->gameResult($invitation, $viewer)['admission_active'] ?? false)) ? $event : null;
         }
         if (! $invitation->canManageLink() || $invitation->isExpired()) {
             return null;
@@ -279,6 +293,30 @@ final class EventParticipationInvitationService
             abort_if($recordTrust && ! $trustAcknowledged, 422);
             // An independent public RSVP is not an invitation-derived result.
             abort_if($this->confirmed($event, $recipient), 409);
+            $standalone = $this->standaloneGame($event);
+            $created = $record->events()->where('event', 'created')->first()?->details ?? [];
+            abort_unless(($created['standalone_game_id'] ?? null) === $standalone?->id, 409,
+                'Формат мероприятия изменился. Необходимо новое приглашение.');
+            if ($standalone !== null) {
+                $issuerActor = $this->actors->resolve($issuer, null);
+                $recipientActor = $this->actors->resolve($recipient, null);
+                abort_unless($issuerActor !== null && $recipientActor !== null, 403);
+                try {
+                    $admission = $this->gameAdmissions->acceptPersonalInvitation($standalone, $issuerActor, $recipientActor, $record);
+                } catch (InvalidArgumentException $exception) {
+                    throw ValidationException::withMessages(['participation' => $exception->getMessage()]);
+                }
+                $record->forceFill(['accepted_user_id' => $recipient->id, 'accepted_at' => now()])->save();
+                $this->lifecycle->event($record, 'accepted', ['recipient_user_id' => $recipient->id,
+                    'game_id' => $standalone->id, 'game_admission_id' => $admission->id,
+                    'participation_terms' => $terms, 'trust_acknowledged' => $recordTrust && $trustAcknowledged]);
+                $this->lifecycle->event($record, 'game_admission_accepted', ['game_id' => $standalone->id,
+                    'game_admission_id' => $admission->id]);
+                $result = $this->lifecycle->complete($record);
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+
+                return $result;
+            }
             $previous = $this->participants->effectiveParticipant($event, $recipient);
             abort_if($previous !== null && ($previous->responsibility_contract_membership_id !== null
                 || $previous->responsibility_status !== null || ! $previous->hasPlayerRole()), 409);
@@ -330,18 +368,135 @@ final class EventParticipationInvitationService
     private function assertContext(Event $event): void
     {
         // Private access is granted only by the validated addressed invitation.
-        // Standalone sports admissions still require their own adapter.
+        // Legacy standalone games use the native admission pool instead of an RSVP.
         abort_unless($this->eligible($event), 409);
     }
 
     private function eligible(Event $event): bool
     {
         return $event->status === EventStatusEnum::PUBLISHED
-            && $event->type !== EventTypeEnum::GAME && $event->primary_game_id === null
+            && $this->supportsParticipationContext($event)
             && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
                 || ($event->is_paid && (int) $event->participant_cost_minor > 0))
             && $event->starts_at !== null && $event->starts_at->isFuture()
             && $event->ends_at !== null && $event->ends_at->isFuture();
+    }
+
+    /**
+     * A primary game in an event-first container is not the event's admission
+     * boundary. Only the legacy standalone sporting flow owns the whole pool.
+     */
+    public function standaloneGame(Event $event): ?Game
+    {
+        if ($event->type !== EventTypeEnum::GAME || $event->primary_game_id === null) {
+            return null;
+        }
+        $game = $event->primaryGame()->first();
+
+        return $game !== null && ! $game->uses_event_planning && $game->hasSportConfiguration() ? $game : null;
+    }
+
+    private function supportsParticipationContext(Event $event): bool
+    {
+        $game = $this->standaloneGame($event);
+        if ($game === null) {
+            return true;
+        }
+
+        return $game->recruitment_mode === GameRecruitmentModeEnum::INDIVIDUAL_DRAFT
+            && $game->status === GameStatusEnum::SCHEDULED && $game->actual_started_at === null
+            && $game->sides_confirmed_at === null
+            && ! $game->tournamentMatch()->exists();
+    }
+
+    /** Read current sporting outcome; acceptance alone is not roster confirmation. */
+    public function gameResult(AccountInvitation $record, User $viewer): ?array
+    {
+        if (! $record->isEventParticipation() || $record->status !== 'completed'
+            || (! $viewer->isSameIdentity((int) $record->accepted_user_id)
+                && ! $viewer->isSameIdentity((int) $record->created_by_user_id))) {
+            return null;
+        }
+        $accepted = $record->events()->where('event', 'accepted')->first()?->details ?? [];
+        if (! is_int($accepted['game_admission_id'] ?? null) || ! is_int($accepted['game_id'] ?? null)) {
+            return null;
+        }
+        $event = Event::query()->find($record->scope_id);
+        $game = $event?->games()->find($accepted['game_id']);
+        $recipient = User::query()->find($record->accepted_user_id)?->canonical();
+        $admission = $game?->admissions()->find($accepted['game_admission_id']);
+        $active = $event !== null && $game !== null && $recipient !== null
+            && $recipient->isSameIdentity((int) $admission?->user_id)
+            && $admission?->status === GameAdmissionStatusEnum::ACCEPTED
+            && $event->status !== EventStatusEnum::CANCELLED && $game->status !== GameStatusEnum::CANCELLED;
+        $confirmed = $active && $this->confirmed($event, $recipient) && $game->rosterEntries()
+            ->whereIn('user_id', $recipient->identityIds())->where('status', '!=', GameRosterStatusEnum::EXCLUDED->value)->exists();
+
+        return ['admission_active' => $active, 'participation_confirmed' => $confirmed];
+    }
+
+    /**
+     * Called on the event's native sporting transition after formation.
+     * Acceptance of an admission is not enough: require the actual roster
+     * and confirmed event participant, original consent and current identity/ACL.
+     */
+    public function finalizeGameTrust(int $eventId): void
+    {
+        if (! config('features.invitations.event_participation') || ! config('features.invitations.event_trust_recording')) {
+            return;
+        }
+        $event = Event::query()->find($eventId);
+        $game = $event === null ? null : $this->standaloneGame($event);
+        if ($game === null || $game->sides_confirmed_at === null || $event->status !== EventStatusEnum::PUBLISHED) {
+            return;
+        }
+        AccountInvitation::query()->eventParticipation()->where('scope_id', $eventId)->where('status', 'completed')
+            ->whereHas('events', fn ($query) => $query->where('event', 'game_admission_accepted'))
+            ->whereDoesntHave('events', fn ($query) => $query->where('event', 'trust_recording_result'))
+            ->chunkById(50, function ($records) use ($eventId): void {
+                foreach ($records as $record) {
+                    $this->finalizeOneGameTrust($eventId, $record);
+                }
+            });
+    }
+
+    private function finalizeOneGameTrust(int $eventId, AccountInvitation $record): void
+    {
+        $accepted = $record->events()->where('event', 'accepted')->first()?->details ?? [];
+        if (($accepted['trust_acknowledged'] ?? false) !== true) {
+            return;
+        }
+        $created = $record->events()->where('event', 'created')->first()?->details ?? [];
+        $owner = User::query()->find($created['organizer_user_id'] ?? 0);
+        $recipient = User::query()->find($record->accepted_user_id);
+        $issuer = User::query()->find($record->created_by_user_id);
+        if ($owner === null || $recipient === null || $issuer === null) {
+            return;
+        }
+        try {
+            DB::transaction(function () use ($eventId, $record, $owner, $recipient, $issuer): void {
+                [$owner, $recipient, $issuer] = $this->lockUsers($owner, $recipient, $issuer);
+                $event = Event::query()->lockForUpdate()->findOrFail($eventId);
+                $record = $this->lockInvitation($record, $event);
+                if ($record->status !== 'completed' || $record->events()->where('event', 'trust_recording_result')->exists()
+                    || $event->status !== EventStatusEnum::PUBLISHED) {
+                    return;
+                }
+                $this->assertRecipient($record, $recipient);
+                $this->assertIssuer($event, $issuer, $owner);
+                $this->assertPair($issuer, $recipient, $owner);
+                $this->assertPrivacy($recipient, $issuer, false);
+                $game = $this->standaloneGame($event);
+                if ($game === null || $game->sides_confirmed_at === null
+                    || ! ($this->gameResult($record, $recipient)['participation_confirmed'] ?? false)) {
+                    return;
+                }
+                $outcome = $this->trust->recordValidatedEventAcceptance($owner, $recipient, (int) $record->id);
+                $this->lifecycle->event($record, 'trust_recording_result', ['result' => $outcome->value]);
+            }, 3);
+        } catch (HttpExceptionInterface) {
+            // Current ACL, identity, or privacy no longer permits the grant.
+        }
     }
 
     private function assertIssuer(Event $event, User $issuer, User $owner): void

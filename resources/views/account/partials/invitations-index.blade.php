@@ -22,7 +22,15 @@
                 <p>{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['starts_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['ends_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($rentalLinkContext['scope'])->label() }}</p>
                 <p>Принятие связывает существующие записи. Публикация, участники, условия аренды и платежи не меняются.</p>
             @endif
-            @if($selected->status === 'completed')
+            @if($selected->status === 'completed' && ($gameParticipationResult ?? null) !== null)
+                @if($gameParticipationResult['participation_confirmed'])
+                    <p>Приглашение принято. Участие в игре подтверждено.</p>
+                @elseif($gameParticipationResult['admission_active'])
+                    <p>Приглашение принято. Вы включены в пул игроков; участие в составе подтвердится после формирования сторон.</p>
+                @else
+                    <p>Приглашение было принято, но игровой допуск больше не действует.</p>
+                @endif
+            @elseif($selected->status === 'completed')
                 <p>{{ $selected->isExternalRentalEventLink() ? 'Связь была подтверждена.' : ($selected->isPersonalFriend() ? 'Приглашение в друзья было принято.' : ($selected->isSectionTrainee() ? 'Приглашение принято. Членство было активировано при принятии.' : ($selected->isEventAttendance() ? 'Фактическое участие подтверждено.' : 'Приглашение принято. Участие было подтверждено при принятии.'))) }}</p>
             @elseif($incoming && $selected->canManageLink() && !$selected->isExpired())
                 @if($ready)
@@ -35,6 +43,9 @@
                             @if($participationCostTerms['comment'])<p>{{ $participationCostTerms['comment'] }}</p>@endif
                             <input type="hidden" name="cost_terms_version" value="{{ $participationCostTerms['version'] }}">
                             <p><label><input type="checkbox" name="cost_acknowledged" value="1"> Согласен со стоимостью. Принятие приглашения не является оплатой; расчёт производится отдельно.</label></p>
+                        @endif
+                        @if($selected->isEventParticipation() && ($standaloneAdmission ?? false))
+                            <p>Принятие добавляет вас в пул игроков. Составы и участие утверждаются отдельно.</p>
                         @endif
                         @if($trustRecording)
                             <p><label><input type="checkbox" name="trust_acknowledged" value="1"> При принятии приглашения вы и организатор добавляетесь в доверенные списки друг друга, если связь не удалена и не заблокирована.</label></p>

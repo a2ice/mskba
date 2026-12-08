@@ -100,6 +100,7 @@ final class UserInvitationWorkspaceController
             'requires_trust_acknowledgement' => ($record->isEventAttendance() || $record->isEventParticipation())
                 && (bool) config('features.invitations.event_trust_recording'),
             'participation_cost_terms' => $costTerms,
+            'game_participation_result' => $this->participation->gameResult($record, $user),
             'web_url' => route('account.invitations.show', $record->public_id),
         ];
     }
@@ -188,6 +189,8 @@ final class UserInvitationWorkspaceController
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
             'participationCostTerms' => $costTerms,
+            'gameParticipationResult' => $this->participation->gameResult($record, $user),
+            'standaloneAdmission' => $preview !== null && $this->participation->standaloneGame($preview) !== null,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
             'types' => $this->types(),
             'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
