@@ -16,12 +16,13 @@ test('ordinary browsers and old/new Telegram clients remain distinct', () => {
 test('viewport values follow live SDK events and clear on ordinary browser context', () => {
     const vars = new Map(), handlers = new Map(), root = { dataset: {}, style: { setProperty: (k,v) => vars.set(k,v) } };
     const doc = { documentElement: root, body: { hasAttribute: () => true }, querySelector: () => null };
-    const webApp = { platform: 'ios', initData: 'signed-data', safeAreaInset: { top: 44, bottom: 34 }, contentSafeAreaInset: { top: 48 }, onEvent: (k,v) => handlers.set(k,v) };
+    const webApp = { platform: 'ios', initData: 'signed-data', viewportStableHeight: 744, safeAreaInset: { top: 44, bottom: 34 }, contentSafeAreaInset: { top: 48 }, onEvent: (k,v) => handlers.set(k,v) };
     const host = { Telegram: { WebApp: webApp }, addEventListener: (k,v) => handlers.set(k,v), dispatchEvent: () => {} };
     initializeAppViewport(doc,host);
     assert.equal(root.dataset.appViewport, 'telegram-mini-app');
     assert.equal(vars.get('--app-telegram-safe-top'), '44px');
     assert.equal(vars.get('--app-telegram-content-top'), '48px');
+    assert.equal(vars.get('--app-telegram-stable-height'), '744px');
     webApp.contentSafeAreaInset.top = 22;
     handlers.get('contentSafeAreaChanged')();
     assert.equal(vars.get('--app-telegram-content-top'), '22px');
@@ -29,6 +30,7 @@ test('viewport values follow live SDK events and clear on ordinary browser conte
     handlers.get('pageshow')();
     assert.equal(root.dataset.appViewport, 'browser');
     assert.equal(vars.get('--app-telegram-safe-top'), '0px');
+    assert.equal(vars.get('--app-telegram-stable-height'), '100dvh');
 });
 
 test('modal movement intersects visual viewport and safe area instead of adding overlapping insets', () => {
