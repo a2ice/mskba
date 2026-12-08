@@ -135,9 +135,16 @@ final class ShowVenueHandler
         $parentHoops = (int) ($venue->characteristics?->hoops_count ?? 0);
         $parentHoops = in_array($parentHoops, [1, 2], true) ? $parentHoops : null;
         $courtPayloads = $courts
-            ->map(fn (VenueCourt $court): array => $this->courtPayload($court, $parentHoops) + [
-                'isOpen' => $this->courtPolicies->resolve($venue, $court)['is_open'],
-            ])
+            ->map(function (VenueCourt $court) use ($venue, $parentHoops): array {
+                $operational = $this->courtPolicies->resolve($venue, $court)['is_open'];
+                $opening = $this->openingState($venue, $court);
+
+                return $this->courtPayload($court, $parentHoops) + [
+                    'isOpen' => $operational,
+                    'isOpenNow' => $operational && $opening['isOpen'],
+                    'hasWorkingHours' => $opening['todayHours'] !== 'Не установлено',
+                ];
+            })
             ->all();
 
         $address = $venue->location?->address;
