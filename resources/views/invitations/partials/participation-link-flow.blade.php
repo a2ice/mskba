@@ -63,6 +63,7 @@
                             @if($intent === 'accept' && $trustRecording)
                                 <label class="check-label"><input type="checkbox" name="trust_acknowledged" value="1" required> Согласен на взаимную доверенную связь после подтверждения участия, если она разрешена.</label>
                             @endif
+                            @if($intent === 'decline')<label class="field-group">Причина отказа (необязательно)<textarea name="decline_reason" rows="3" maxlength="300">{{ old('decline_reason', $declineReason ?? '') }}</textarea></label>@endif
                             <label class="check-label"><input type="checkbox" name="confirm_decision" value="1" required> Подтверждаю свой выбор.</label>
                             <button class="button primary">Подтвердить</button>
                         </form>
