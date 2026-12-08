@@ -253,6 +253,7 @@ final class EventParticipationLinkController
             && $this->matchesAddress($record, $user), 403);
         $data = $request->validate([
             'confirm_decision' => ['accepted'],
+            'decline_reason' => ['nullable', 'string', 'max:300'],
             'cost_acknowledged' => ['nullable', 'boolean'],
             'cost_terms_version' => ['nullable', 'regex:/^[a-f0-9]{64}$/D'],
         ]);
@@ -263,11 +264,16 @@ final class EventParticipationLinkController
             (string) $request->session()->get('account_invitation_token'), $user, $intent,
             $request->boolean('trust_acknowledged'),
             $request->boolean('cost_acknowledged') ? ($data['cost_terms_version'] ?? null) : null,
+            $intent === 'decline' ? ($data['decline_reason'] ?? null) : null,
         );
         $this->intents->clear($request);
         $request->session()->forget(['account_invitation_token', 'telegram_participation_identity']);
         if ($request->session()->get('url.intended') === route('event-invitations.continue')) {
             $request->session()->forget('url.intended');
+        }
+
+        if ($intent === 'accept' && $result->status === 'completed') {
+            $request->session()->flash('event_invitation_success', $result->public_id);
         }
 
         return redirect()->route('account.invitations.show', $result->public_id)->withHeaders(self::HEADERS);
