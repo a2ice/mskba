@@ -153,6 +153,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            // MSKBA App renders its account state on the server. Reload the
+            // ordinary home, not the bootstrap route, after a default launch.
+            const fallback = root.dataset.telegramAuthFallback;
+            if (fallback?.startsWith('/') && !fallback.startsWith('//')) {
+                window.location.replace(fallback);
+                return;
+            }
+
             finishAuthBootstrap();
 
             if (dashboard) {

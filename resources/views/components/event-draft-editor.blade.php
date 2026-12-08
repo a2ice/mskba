@@ -25,6 +25,9 @@
     <header class="app-account-section__heading">
         <p><a href="{{ route('account.my-events') }}">← Мои мероприятия</a></p>
         <h1>{{ $creating ? 'Создать мероприятие' : $event->title }}</h1>
+        @if(!$creating && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+            <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+        @endif
         <div class="event-draft-notice" data-draft-notice data-state="info" role="status" aria-live="polite">
             <p data-draft-notice-text>{{ $creating ? 'Заполните данные мероприятия. Можно сохранить черновик или сразу опубликовать.' : 'Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.' }}</p>
             <ul data-draft-notice-errors hidden></ul>
@@ -81,6 +84,7 @@
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" class="form-control" name="visibility" required>
                 @foreach(\App\Modules\Event\Domain\Enums\EventVisibilityEnum::cases() as $visibility)<option value="{{ $visibility->value }}" @selected(($event->draft_visibility ?? \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC) === $visibility)>{{ $visibility->label() }}</option>@endforeach
                 </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
+            @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
             @include('components.event-feedback-fields',['feedbackEvent'=>$event])
             @include('components.event-social-publication-fields',['socialEvent'=>$event])
         </x-event-draft-panel>

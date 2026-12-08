@@ -75,7 +75,10 @@
                           "expires_at",
                           "requires_friend_acknowledgement",
                           "requires_trust_acknowledgement",
-                          "web_url"
+                          "web_url",
+                          "participation_cost_terms",
+                          "game_participation_result",
+                          "participation_reconfirmation"
                         ],
                         "properties": {
                           "id": {
@@ -143,6 +146,134 @@
                           "web_url": {
                             "type": "string",
                             "format": "uri"
+                          },
+                          "participation_cost_terms": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                            "required": [
+                              "amount_minor",
+                              "confirmation_version",
+                              "currency",
+                              "comment",
+                              "inclusions",
+                              "version"
+                            ],
+                            "properties": {
+                              "amount_minor": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "confirmation_version": {
+                                "type": "integer"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "RUB"
+                                ]
+                              },
+                              "comment": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "inclusions": {
+                                "type": [
+                                  "object",
+                                  "array"
+                                ]
+                              },
+                              "version": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "game_participation_result": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                            "required": [
+                              "admission_active",
+                              "participation_confirmed"
+                            ],
+                            "properties": {
+                              "admission_active": {
+                                "type": "boolean"
+                              },
+                              "participation_confirmed": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "participation_reconfirmation": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                            "required": [
+                              "version",
+                              "cost_terms"
+                            ],
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "cost_terms": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                                "required": [
+                                  "amount_minor",
+                                  "confirmation_version",
+                                  "currency",
+                                  "comment",
+                                  "inclusions",
+                                  "version"
+                                ],
+                                "properties": {
+                                  "amount_minor": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "confirmation_version": {
+                                    "type": "integer"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "RUB"
+                                    ]
+                                  },
+                                  "comment": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "inclusions": {
+                                    "type": [
+                                      "object",
+                                      "array"
+                                    ]
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  }
+                                }
+                              }
+                            }
                           }
                         }
                       }
@@ -337,7 +468,10 @@
                         "expires_at",
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
-                        "web_url"
+                        "web_url",
+                        "participation_cost_terms",
+                        "game_participation_result",
+                        "participation_reconfirmation"
                       ],
                       "properties": {
                         "id": {
@@ -405,6 +539,134 @@
                         "web_url": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "participation_reconfirmation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                          "required": [
+                            "version",
+                            "cost_terms"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cost_terms": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                              "required": [
+                                "amount_minor",
+                                "confirmation_version",
+                                "currency",
+                                "comment",
+                                "inclusions",
+                                "version"
+                              ],
+                              "properties": {
+                                "amount_minor": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "confirmation_version": {
+                                  "type": "integer"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "RUB"
+                                  ]
+                                },
+                                "comment": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "inclusions": {
+                                  "type": [
+                                    "object",
+                                    "array"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -514,7 +776,10 @@
                         "expires_at",
                         "requires_friend_acknowledgement",
                         "requires_trust_acknowledgement",
-                        "web_url"
+                        "web_url",
+                        "participation_cost_terms",
+                        "game_participation_result",
+                        "participation_reconfirmation"
                       ],
                       "properties": {
                         "id": {
@@ -582,6 +847,134 @@
                         "web_url": {
                           "type": "string",
                           "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "participation_reconfirmation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                          "required": [
+                            "version",
+                            "cost_terms"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cost_terms": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                              "required": [
+                                "amount_minor",
+                                "confirmation_version",
+                                "currency",
+                                "comment",
+                                "inclusions",
+                                "version"
+                              ],
+                              "properties": {
+                                "amount_minor": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "confirmation_version": {
+                                  "type": "integer"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "RUB"
+                                  ]
+                                },
+                                "comment": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "inclusions": {
+                                  "type": [
+                                    "object",
+                                    "array"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                }
+                              }
+                            }
+                          }
                         }
                       }
                     }
@@ -688,7 +1081,9 @@
                       "accept",
                       "decline",
                       "interested",
-                      "revoke"
+                      "revoke",
+                      "reconfirm",
+                      "decline_reconfirmation"
                     ]
                   },
                   "friend_acknowledged": {
@@ -696,6 +1091,19 @@
                   },
                   "trust_acknowledged": {
                     "type": "boolean"
+                  },
+                  "cost_acknowledged": {
+                    "type": "boolean",
+                    "description": "Explicit acceptance of the current participation cost."
+                  },
+                  "cost_terms_version": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "confirmation_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Required for reconfirm decision."
                   }
                 }
               }

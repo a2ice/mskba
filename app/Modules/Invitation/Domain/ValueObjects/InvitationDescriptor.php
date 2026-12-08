@@ -26,8 +26,8 @@ final readonly class InvitationDescriptor
             throw new InvalidArgumentException('Rental link invitations require an identified recipient.');
         }
         if ($recipient->mode === InvitationRecipientModeEnum::SINGLE_USE_LINK
-            && $context->purpose !== InvitationPurposeEnum::EVENT_ATTENDANCE) {
-            throw new InvalidArgumentException('This single-use link is reserved for attendance invitations.');
+            && ! in_array($context->purpose, [InvitationPurposeEnum::EVENT_ATTENDANCE, InvitationPurposeEnum::EVENT_PARTICIPATION], true)) {
+            throw new InvalidArgumentException('This single-use link is reserved for event participation or attendance invitations.');
         }
     }
 }

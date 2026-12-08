@@ -21,6 +21,28 @@ final readonly class TelegramMiniAppStartDestinationResolver
             return null;
         }
 
+        if (preg_match('/\Aevent_invite_([a-f0-9]{64})\z/D', $startParam, $matches) === 1) {
+            if (! config('features.invitations.mini_app') || ! config('features.invitations.event_participation') || $userId === null) {
+                return null;
+            }
+            $user = User::query()->find($userId)?->canonical();
+            if ($user === null || $user->isBlocked() || $user->trashed() || $user->isAnonymized()) {
+                return null;
+            }
+            $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()
+                ->where('token_hash', hash('sha256', $matches[1]))->first();
+            if ($record === null) {
+                return null;
+            }
+
+            // Preview even when private, expired, or addressed to another
+            // account. The same link controller enforces all response guards.
+            app(\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class)
+                ->installToken(request(), $matches[1]);
+
+            return route('event-invitations.continue', [], false);
+        }
+
         if (preg_match('/\Ainvitation_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\z/D', $startParam, $matches) === 1) {
             $user = $userId === null ? null : User::query()->find($userId);
 

@@ -41,6 +41,7 @@ final class UpdateEventRequest extends FormRequest
                 Rule::exists('telegram_chats', 'id')->where('is_active', true)->where('publishes_events', true),
             ],
             'description' => ['nullable', 'string', 'max:5000'],
+            'participant_invitation_policy' => ['sometimes', Rule::in(['auto', 'allow', 'deny'])],
             'discussion_enabled' => ['sometimes', 'boolean'],
             'report_comments_enabled' => ['sometimes', 'boolean'],
             'event_time_only' => ['sometimes', 'boolean'],

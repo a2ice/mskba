@@ -97,6 +97,9 @@
         </div>
         @include('components.event-time-comment-fields', ['timeCommentEvent' => $event])
         @include('components.event-participation-pricing-fields', ['pricingEvent' => $event])
+        @if($event->canManageFeedback(auth()->user()))
+            @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
+        @endif
         @include('components.event-social-publication-fields', ['socialEvent' => $event])
         <div class="form-group field mb-4">
             <label class="form-label" for="eventDescription">Описание</label>
@@ -111,4 +114,5 @@
             >Согласовать перенос</a>
         @endif
     </form>
+        @include('events.partials.invoice-overview', ['invoiceOverview' => $invoiceOverview ?? null])
 @endsection
