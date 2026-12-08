@@ -326,6 +326,37 @@ final class EventParticipationInvitationService
         return $event;
     }
 
+    /** Read the prologue in an active external invitation without claiming the link. */
+    public function externalDiscussionContext(AccountInvitation $record, ?User $viewer): ?Event
+    {
+        if (! config('features.invitations.event_participation')) {
+            return null;
+        }
+        $event = $this->externalContext($record);
+        if ($event === null || $viewer === null) {
+            return $event;
+        }
+        $viewer = $viewer->canonical();
+        if ($viewer->isBlocked() || $viewer->trashed() || $viewer->isAnonymized()) {
+            return null;
+        }
+        if ($record->recipient_user_id !== null) {
+            return $viewer->isSameIdentity((int) $record->recipient_user_id) ? $this->preview($record, $viewer) : null;
+        }
+        $issuer = User::query()->find($record->created_by_user_id)?->canonical();
+        $owner = $event->organizerActor()->with('user')->first()?->user?->canonical();
+        if ($issuer === null || $owner === null) {
+            return null;
+        }
+        try {
+            $this->assertPair($issuer, $viewer, $owner);
+        } catch (HttpExceptionInterface) {
+            return null;
+        }
+
+        return $event;
+    }
+
     public function accept(AccountInvitation $invitation, User $recipient, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
     {
         return $this->respond($invitation, $recipient, 'accept', $trustAcknowledged, $costTermsVersion);
