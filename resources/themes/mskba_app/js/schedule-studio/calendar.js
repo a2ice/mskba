@@ -121,3 +121,13 @@ export function shiftStudioWindow(bounds,range,offset){
     const wanted=offset<0?addDays(range.from,-31):addDays(range.to,1);
     return wanted<bounds.from?(range.from>bounds.from?bounds.from:null):wanted>bounds.to?null:wanted;
 }
+
+// Fixed-height row window for dense public grids. Keep generous overscan
+// for fast scrolling; spacer rows preserve the complete scroll geometry.
+export function studioRowWindow(total,scrollTop,height,rowHeight,overscan=10){
+    if(!Number.isInteger(total)||total<0||!Number.isFinite(rowHeight)||rowHeight<=0)throw new RangeError('Invalid row window');
+    const first=Math.min(total,Math.max(0,Math.floor(Math.max(0,scrollTop)/rowHeight)));
+    const from=Math.max(0,first-overscan);
+    const to=Math.min(total,Math.max(from,first+Math.ceil(Math.max(0,height)/rowHeight)+overscan));
+    return {from,to,top:from*rowHeight,bottom:(total-to)*rowHeight};
+}

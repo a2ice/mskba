@@ -81,6 +81,17 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
     if(endpoint.origin!==origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
     const key=date=>JSON.stringify([endpoint.href,String(courtId),scope??'whole',pricePreviewOnly,timezone,date]);
     const days=new Map(),errors=new Map(),missing=[];
+    // Cap actual cached slot volume as well as days (5-minute courts have
+    // six times more slots than 30-minute courts). Drop expired entries.
+    for(const [key,entry] of cache)if(entry.expires<=now())cache.delete(key);
+    function remember(key,entry){
+        cache.delete(key);cache.set(key,entry);
+        let cachedSlots=[...cache.values()].reduce((sum,value)=>sum+value.raw.slots.length,0);
+        while(cache.size>93||cachedSlots>20000){
+            const oldest=cache.keys().next().value;
+            cachedSlots-=cache.get(oldest).raw.slots.length;cache.delete(oldest);
+        }
+    }
     const assertActive=()=>{if(signal?.aborted)throw signal.reason??new Error('Cancelled');};
     const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);onDay?.(date,raw);days.set(date,raw);};
     assertActive();
@@ -115,8 +126,7 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
                         const raw=byDate.get(date);accept(date,raw);
                         const ttl=Number.isFinite(raw.display_cache_seconds)?Math.max(0,Math.min(300,raw.display_cache_seconds)):0;
                         if(started+ttl*1000>now()){
-                            cache.set(key(date),{raw,expires:started+ttl*1000});
-                            while(cache.size>400)cache.delete(cache.keys().next().value);
+                            remember(key(date),{raw,expires:started+ttl*1000});
                         }
                     }catch{errors.set(date,'Не удалось загрузить расписание');}
                 }

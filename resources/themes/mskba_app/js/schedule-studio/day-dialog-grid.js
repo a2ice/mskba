@@ -41,7 +41,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         // Defer cleanup until Vue has finished the current render.
         queueMicrotask(() => { if (!disposed) { dispose(); onError?.(error); } });
     };
-    let loadGeneration=0;
+    let loadGeneration=0,minStart=starts[0]??Infinity,maxEnd=starts.length?starts.at(-1)+day.step:0;
     async function loadNeighbors(){
         if((!loadDay&&!loadDays)||disposed||signal?.aborted)return;
         const generation=++loadGeneration;
@@ -53,8 +53,9 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
             if(raw.date!==date||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.step_minutes!==day.step||raw.scope!==payload.scope||raw.timezone!==payload.timezone)throw new Error('Calendar context changed');
             const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
             state.days=new Map([...state.days,[date,projected]]);
-            const all=[...state.days.values()].flatMap(d=>[...d.slots.values()]);
-            if(all.length)state.timeRange={from:clock(Math.min(...all.map(s=>s.start))),to:clock(Math.max(...all.map(s=>s.end)))};
+            const previousMin=minStart,previousMax=maxEnd;
+            for(const slot of projected.slots.values()){minStart=Math.min(minStart,slot.start);maxEnd=Math.max(maxEnd,slot.end);}
+            if(Number.isFinite(minStart)&&(minStart!==previousMin||maxEnd!==previousMax))state.timeRange={from:clock(minStart),to:clock(maxEnd)};
             const errors=new Map(state.errors);errors.delete(date);state.errors=errors;
             state.pendingDates=state.pendingDates.filter(value=>value!==date);
         }

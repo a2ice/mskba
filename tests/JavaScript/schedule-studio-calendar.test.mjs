@@ -84,3 +84,14 @@ test('studio windows keep a selected date visible, shift without gaps, and stop 
     assert.equal(shiftStudioWindow(bounds,next,-1),bounds.from);
     assert.throws(()=>studioWindow(bounds.from,bounds.to,'2027-03-04'));
 });
+
+test('dense public row window keeps full scroll geometry and bounded overscan',async()=>{
+    const {studioRowWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
+    assert.deepEqual(studioRowWindow(288,0,518,37),{from:0,to:24,top:0,bottom:9768});
+    const middle=studioRowWindow(288,3700,518,37);
+    assert.deepEqual(middle,{from:90,to:124,top:3330,bottom:6068});
+    const end=studioRowWindow(288,10138,518,37);
+    assert.equal(end.to,288);assert.equal(end.bottom,0);
+    for(const window of [middle,end])assert.equal(window.top+(window.to-window.from)*37+window.bottom,288*37);
+    assert.throws(()=>studioRowWindow(288,0,500,0));
+});
