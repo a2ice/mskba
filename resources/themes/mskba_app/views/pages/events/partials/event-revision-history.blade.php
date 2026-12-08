@@ -1,13 +1,23 @@
 @if($event->venueRevisions->isNotEmpty())
     <section class="panel app-venue-block" id="event-revision-history" aria-labelledby="event-revision-history-heading">
-        <header class="app-venue-block__header"><h2 id="event-revision-history-heading">История изменений места и времени</h2></header>
+        <header class="app-venue-block__header"><h2 id="event-revision-history-heading">История изменений</h2></header>
         @foreach($event->venueRevisions->sortByDesc('revision') as $revision)
             @php
                 $oldStart = $revision->previous_starts_at?->setTimezone($timezone);
                 $oldEnd = $revision->previous_ends_at?->setTimezone($timezone);
                 $newStart = $revision->next_starts_at?->setTimezone($timezone);
                 $newEnd = $revision->next_ends_at?->setTimezone($timezone);
-                $formatTime = fn ($value) => $value?->format('d.m.Y H:i') ?? 'Не определено';
+                $months = [1 => 'янв.', 'фев.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сен.', 'окт.', 'ноя.', 'дек.'];
+                $formatDateTime = fn ($value, $withYear = false) => $value
+                    ? $value->day.' '.$months[$value->month].($withYear ? ' '.$value->year : '').', '.$value->format('H:i')
+                    : 'Не определено';
+                $formatTimeChange = function ($before, $after) use ($formatDateTime) {
+                    if ($before && $after && $before->format('Y-m-d') === $after->format('Y-m-d')) {
+                        return [$formatDateTime($before), $after->format('H:i')];
+                    }
+                    $withYear = $before && $after && $before->year !== $after->year;
+                    return [$formatDateTime($before, $withYear), $formatDateTime($after, $withYear)];
+                };
                 $duration = fn ($start, $end) => $start && $end ? (int) round(($end->getTimestamp() - $start->getTimestamp()) / 60) : null;
                 $oldDuration = $duration($oldStart, $oldEnd);
                 $newDuration = $duration($newStart, $newEnd);
@@ -27,17 +37,17 @@
                     $changes['Игровая зона'] = [$formatScope($revision->previous_scope), $formatScope($revision->next_scope)];
                 }
                 if ($oldStart?->getTimestamp() !== $newStart?->getTimestamp()) {
-                    $changes['Начало'] = [$formatTime($oldStart), $formatTime($newStart)];
+                    $changes['Начало'] = $formatTimeChange($oldStart, $newStart);
                 }
                 if ($oldEnd?->getTimestamp() !== $newEnd?->getTimestamp()) {
-                    $changes['Окончание'] = [$formatTime($oldEnd), $formatTime($newEnd)];
+                    $changes['Окончание'] = $formatTimeChange($oldEnd, $newEnd);
                 }
                 if ($oldDuration !== $newDuration) {
                     $changes['Длительность'] = [$formatDuration($oldDuration), $formatDuration($newDuration)];
                 }
             @endphp
             <article class="app-event-revision" data-event-revision="{{ $revision->revision }}">
-                <p class="muted"><time datetime="{{ $revision->created_at?->toIso8601String() }}">{{ $revision->created_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</time></p>
+                <p class="muted"><time datetime="{{ $revision->created_at?->toIso8601String() }}">{{ $formatDateTime($revision->created_at?->setTimezone($timezone)) }}</time></p>
                 @foreach($changes as $label => [$before, $after])
                     <p><strong>{{ $label }}:</strong> {{ $before }} → {{ $after }}</p>
                 @endforeach

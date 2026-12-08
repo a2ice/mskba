@@ -529,7 +529,8 @@ final class EventNativePageTest extends TestCase
     {
         $owner = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
         $venue = $this->venue();
-        $start = CarbonImmutable::now(config('app.timezone'))->addDays(3)->setTime(18, 0);
+        $this->travelTo(CarbonImmutable::parse('2026-12-08 12:00', config('app.timezone')));
+        $start = CarbonImmutable::parse('2026-12-13 18:00', config('app.timezone'));
         $event = $this->createEvent($owner, $venue, [
             'slots' => [['starts_at' => $start->format('Y-m-d\\TH:i'), 'duration_minutes' => 90]],
         ]);
@@ -548,8 +549,20 @@ final class EventNativePageTest extends TestCase
         $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
             ->assertSee('id="event-revision-history"', false)
             ->assertSeeText('Длительность: 90 мин. → 120 мин.')
-            ->assertSeeText('Окончание: '.$start->addMinutes(90)->format('d.m.Y H:i').' → '.$start->addMinutes(120)->format('d.m.Y H:i'))
+            ->assertSeeText('История изменений')
+            ->assertDontSeeText('История изменений места и времени')
+            ->assertSeeText('Окончание: 13 дек., 19:30 → 20:00')
+            ->assertDontSeeText('13 дек., 19:30 → 13 дек.')
             ->assertDontSee($venue->name.' → '.$venue->name);
+
+        $revision->forceFill(['next_ends_at' => $start->addDay()->setTime(20, 0)])->save();
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertSeeText('Окончание: 13 дек., 19:30 → 14 дек., 20:00');
+
+        $revision->forceFill(['next_ends_at' => $start->addYear()->setTime(20, 0)])->save();
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertSeeText('Окончание: 13 дек. 2026, 19:30 → 13 дек. 2027, 20:00');
+        $this->travelBack();
     }
 
     public function test_epilogue_is_visible_only_after_event_ends(): void
