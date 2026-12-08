@@ -322,6 +322,11 @@ final class EventParticipationInvitationTest extends TestCase
 
         $this->actingAs($owner)->get($index.'?query=invite_search_player')
             ->assertOk()->assertSee('invite_search_player');
+        $this->getJson($index.'?query=invite_search_player')
+            ->assertOk()->assertJsonPath('candidates.0.id', $recipient->id)
+            ->assertJsonPath('candidates.0.name', $recipient->nickname ?: $recipient->username);
+        $this->actingAs($recipient)->getJson($index.'?query=invite_search_player')->assertForbidden();
+        $this->actingAs($owner);
         $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertRedirect();
         $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()->sole();
         $notification = \App\Modules\Notification\Domain\Models\UserNotification::query()

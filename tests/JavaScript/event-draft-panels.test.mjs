@@ -202,3 +202,34 @@ test('draft footer does not override global FAQ positioning',()=>{
     assert.doesNotMatch(source('resources/views/components/event-draft-panel-styles.blade.php'),/draft-help-clearance|app-context-help-launcher/);
     assert.match(source('resources/themes/mskba_app/css/context-dialogs.css'),/bottom: var\(--app-help-bottom\)/);
 });
+
+test('reapplying an independent section skips the already applied next section',async()=>{
+    const f=fixture();
+    try{
+        const [first,second,third]=f.parts;
+        await first.apply.listeners.click();
+        await second.apply.listeners.click();
+        third.panel.open=false;
+        first.panel.open=true;
+        first.field.value='changed';
+        first.panel.listeners.input({target:first.field});
+        await first.apply.listeners.click();
+        assert.equal(second.saved.hidden,false);
+        assert.equal(second.panel.open,false);
+        assert.equal(third.panel.open,true);
+    }finally{f.restore();}
+});
+test('a server-invalidated section is reopened instead of skipped',async()=>{
+    let invalidate=false;
+    const f=fixture(false,async()=>({summary:'Saved',invalidated:invalidate?['schedule']:[]}));
+    try{
+        const [first,second,third]=f.parts;
+        await first.apply.listeners.click();
+        await second.apply.listeners.click();
+        third.panel.open=false;
+        invalidate=true;
+        await first.apply.listeners.click();
+        assert.equal(second.saved.hidden,true);
+        assert.equal(second.panel.open,true);
+    }finally{f.restore();}
+});

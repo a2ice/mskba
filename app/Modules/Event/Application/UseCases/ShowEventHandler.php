@@ -30,7 +30,9 @@ final class ShowEventHandler
                     ->orderByDesc('is_featured')
                     ->orderBy('sort_order')
                     ->orderBy('id'),
-                'court.media' => fn ($query) => $query->where('collection', 'gallery')->orderByDesc('is_featured')->orderBy('sort_order'),
+                'court.media' => fn ($query) => $query->where('collection', 'gallery')->orderByDesc('is_featured')->orderBy('sort_order')->orderBy('id'),
+                'venue.courts' => fn ($query) => $query->published()->orderBy('sort_order')->orderBy('id'),
+                'venue.courts.media' => fn ($query) => $query->where('collection', 'gallery')->orderByDesc('is_featured')->orderBy('sort_order')->orderBy('id'),
                 'booking.court.media',
                 'sourceBooking.court.media',
                 'venueInterests',
