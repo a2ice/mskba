@@ -28,3 +28,4 @@
 - Secondary hero hover/active surfaces retain readable white text; sticky controls keep theme variants.
 - Shared chat composer has a separate bordered editor surface; shortcut hint is below it, with existing form, actions and keyboard bindings retained.
 - Invitation venue address uses AddressDisplayFormatter with structured city/street/building and the existing venue-map-dialog trigger/context; no parallel map implementation. Added app recipient regression assertions.
+- Price explanation: shared event-comment-tooltip beside participant price, hover/tap/keyboard; estimated share wording only for participant_cost_auto, fixed-price wording otherwise, no hint for free or unspecified cost. Financial calculation unchanged.
