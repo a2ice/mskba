@@ -6,7 +6,7 @@
     :root { --app-mobile-primary-height: 72px; }
 
     body {
-        padding-bottom: calc(var(--app-mobile-primary-height) + 22px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(var(--app-mobile-primary-height) + 22px + var(--app-safe-area-inset-bottom, 0px));
     }
 
     /* Account navigation moves into the dock's context menu on phones.
@@ -26,7 +26,7 @@
 
     .app-mobile-primary {
         position: fixed;
-        bottom: calc(6px + env(safe-area-inset-bottom, 0px) + var(--app-mobile-keyboard-offset, 0px));
+        bottom: calc(6px + max(var(--app-safe-area-inset-bottom, 0px), var(--app-mobile-keyboard-offset, 0px)));
         left: 50%;
         z-index: 90;
         display: block;
@@ -45,7 +45,7 @@
         position: absolute;
         z-index: -1;
         top: 0;
-        bottom: calc(-6px - env(safe-area-inset-bottom, 0px));
+        bottom: calc(-6px - var(--app-safe-area-inset-bottom, 0px));
         left: 50%;
         width: 100vw;
         transform: translateX(-50%);
