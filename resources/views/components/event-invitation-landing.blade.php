@@ -1,10 +1,15 @@
-@props(['event', 'costTerms' => null, 'invitationLabel' => 'Личное приглашение на мероприятие'])
+@props(['event', 'costTerms' => null, 'invitationLabel' => 'Личное приглашение на мероприятие', 'invitationContext' => null])
 @php
     $timezone = config('app.timezone');
     $viewer = auth()->user();
     $wall = app(\App\Modules\Social\Application\Services\SocialWallService::class);
     $participation = app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class);
-    $wallCanView = $wall->canViewEvent($event, $viewer);
+    $scope = app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class);
+    $token = request()->session()->get('account_invitation_token');
+    $token = is_string($token) ? $token : null;
+    $invitationWallAccess = $scope->allows($event, $viewer, $invitationContext, $token);
+    $wallCanView = $wall->canViewEvent($event, $viewer) || $invitationWallAccess;
+    $wallRouteParams = ['event' => $event->routeIdentifier()] + ($invitationWallAccess ? ['invitation_context' => $invitationContext] : []);
     $currentParticipant = $viewer ? $participation->effectiveParticipant($event, $viewer) : null;
     $confirmedCount = $participation->confirmedIdentityCount($event);
     $venue = $event->venue;
@@ -59,6 +64,13 @@
                     @else <strong>Место уточняется</strong>@endif
                     @if($court)<p>{{ $court->name }}</p>@endif
                     @if($address)<p class="event-invitation-landing__address"><svg aria-hidden="true"><use href="#pin"/></svg>{{ $address }}</p>@endif
+                    @if($venue?->location?->metroStations?->isNotEmpty())
+                        <div class="app-venue-intro__metro" aria-label="Ближайшие станции метро">
+                            @foreach($venue->location->metroStations->loadMissing('line') as $station)
+                                <span class="app-venue-intro__station"><span class="app-venue-intro__metro-dot" style="--metro-color: {{ preg_match('/\\A#?[0-9A-Fa-f]{6}\\z/D', (string) $station->line?->color) ? '#'.ltrim((string) $station->line->color, '#') : '#758392' }}" aria-hidden="true"></span>{{ $station->name }}</span>
+                            @endforeach
+                        </div>
+                    @endif
                 </div>
             </div>
             <div class="event-invitation-landing__people">
@@ -80,10 +92,11 @@
                     data-contextual-contact-required="{{ !$viewer || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($viewer) ? '1' : '0' }}"
                     @endif
                     data-event-participation-url="{{ route('events.participation', $event->routeIdentifier()) }}"
-                    data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
-                    data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
+                    data-event-wall-url="{{ route('events.wall.index', $wallRouteParams) }}"
+                    data-event-post-url="{{ route('events.wall.store', $wallRouteParams) }}">
                     <section class="panel event-invitation-landing__panel" id="event-discussion">
                         <h2>Обсуждение</h2>
+                        @if($invitationWallAccess && !$viewer && !$publicQuestion)<p>Чтобы написать сообщение, <a href="{{ route('login', ['redirect_to' => route('event-invitations.continue')]) }}">войдите в аккаунт</a>. После входа вернитесь к обсуждению.</p>@endif
                         @include('components.event-discussion', ['chatEvent'=>$event, 'chatCanRespond'=>false, 'chatShowRoster'=>false, 'primaryButton'=>'button primary', 'secondaryButton'=>'button secondary'])
                     </section>
                 </div>
