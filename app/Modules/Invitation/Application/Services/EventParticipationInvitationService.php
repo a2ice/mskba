@@ -268,7 +268,7 @@ final class EventParticipationInvitationService
     }
 
     /** A link can be bound only by a confirmed explicit response, never by GET or registration. */
-    public function respondExternal(string $token, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
+    public function respondExternal(string $token, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null, ?string $declineReason = null): AccountInvitation
     {
         $invitation = $this->findByToken($token);
         abort_unless(in_array($action, ['accept', 'decline', 'interested'], true), 422);
@@ -277,14 +277,14 @@ final class EventParticipationInvitationService
         $owner = $event->organizerActor()->with('user')->first()?->user;
         abort_unless($issuer !== null && $owner !== null, 403);
 
-        return DB::transaction(function () use ($invitation, $recipient, $issuer, $owner, $event, $action, $trustAcknowledged, $costTermsVersion): AccountInvitation {
+        return DB::transaction(function () use ($invitation, $recipient, $issuer, $owner, $event, $action, $trustAcknowledged, $costTermsVersion, $declineReason): AccountInvitation {
             [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             $record = $this->lockInvitation($invitation, $event);
             if ($record->recipient_user_id !== null) {
                 $this->assertRecipient($record, $recipient);
 
-                return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion);
+                return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion, $declineReason);
             }
             abort_unless($record->recipient_mode === 'single_use_link' && $record->canManageLink() && ! $record->isExpired(), 410);
             $this->assertContext($event);
@@ -303,7 +303,7 @@ final class EventParticipationInvitationService
             $record->forceFill(['recipient_mode' => 'canonical_user', 'recipient_user_id' => $recipient->id])->save();
             $this->lifecycle->event($record, 'recipient_bound', ['recipient_user_id' => $recipient->id, 'source' => 'single_use_link']);
 
-            return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion);
+            return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion, $declineReason);
         }, 3);
     }
 
@@ -331,9 +331,9 @@ final class EventParticipationInvitationService
         return $this->respond($invitation, $recipient, 'accept', $trustAcknowledged, $costTermsVersion);
     }
 
-    public function decline(AccountInvitation $invitation, User $recipient): AccountInvitation
+    public function decline(AccountInvitation $invitation, User $recipient, ?string $declineReason = null): AccountInvitation
     {
-        return $this->respond($invitation, $recipient, 'decline');
+        return $this->respond($invitation, $recipient, 'decline', declineReason: $declineReason);
     }
 
     public function interested(AccountInvitation $invitation, User $recipient): AccountInvitation
@@ -361,13 +361,13 @@ final class EventParticipationInvitationService
         }, 3);
     }
 
-    private function respond(AccountInvitation $invitation, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
+    private function respond(AccountInvitation $invitation, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null, ?string $declineReason = null): AccountInvitation
     {
         $this->assertEnabled();
         abort_unless($invitation->isEventParticipation(), 404);
         abort_unless($recipient->canonical()->isSameIdentity((int) $invitation->recipient_user_id), 403);
 
-        return DB::transaction(function () use ($invitation, $recipient, $action, $trustAcknowledged, $costTermsVersion): AccountInvitation {
+        return DB::transaction(function () use ($invitation, $recipient, $action, $trustAcknowledged, $costTermsVersion, $declineReason): AccountInvitation {
             // Terminal receipts do not require a still-active organizer and
             // never repeat the RSVP/trust mutation.
             if ($action === 'decline' || in_array($invitation->status, ['completed', 'declined'], true)) {
@@ -382,7 +382,12 @@ final class EventParticipationInvitationService
                 abort_unless($action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
                 $record->forceFill(['status' => 'declined', 'declined_at' => now(),
                     'declined_by_user_id' => $recipient->id])->save();
-                $this->lifecycle->event($record, 'declined', ['recipient_user_id' => $recipient->id]);
+                $reason = trim((string) $declineReason);
+                if (mb_strlen($reason) > 300) {
+                    throw ValidationException::withMessages(['decline_reason' => 'Причина отказа не должна превышать 300 символов.']);
+                }
+                $this->lifecycle->event($record, 'declined', ['recipient_user_id' => $recipient->id]
+                    + ($reason !== '' ? ['reason' => $reason] : []));
 
                 return $record;
             }
