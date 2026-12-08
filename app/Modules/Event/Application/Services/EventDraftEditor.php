@@ -40,6 +40,7 @@ final class EventDraftEditor
                 'estimate_starts_at' => ['required_with:estimated_rental_minor', 'nullable', 'date_format:Y-m-d\\TH:i'],
                 'estimate_duration_minutes' => ['required_with:estimated_rental_minor', 'nullable', 'integer', 'between:5,1440']],
             'settings' => ['visibility' => ['required', Rule::enum(EventVisibilityEnum::class)],
+                'participant_invitation_policy' => ['sometimes', Rule::in(['auto', 'allow', 'deny'])],
                 'discussion_enabled' => ['required', 'boolean'], 'report_comments_enabled' => ['required', 'boolean'],
                 'publish_to_telegram' => ['sometimes', 'boolean'],
                 'telegram_chat_ids' => ['required_if:publish_to_telegram,1,true', 'array', 'min:1'],
@@ -146,7 +147,8 @@ final class EventDraftEditor
                     throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
                 }
                 $draft->fill(['draft_visibility' => $data['visibility'], 'discussion_enabled' => $data['discussion_enabled'],
-                    'report_comments_enabled' => $data['report_comments_enabled'], 'draft_telegram_chat_ids' => $ids]);
+                    'report_comments_enabled' => $data['report_comments_enabled'], 'draft_telegram_chat_ids' => $ids,
+                    'participant_invitation_policy' => $data['participant_invitation_policy'] ?? $draft->participant_invitation_policy ?? 'auto']);
                 break;
         }
         $sections = $draft->draft_applied_sections ?? [];
@@ -219,7 +221,14 @@ final class EventDraftEditor
             throw ValidationException::withMessages($errors);
         }
         $visibility = $draft->draft_visibility ?? EventVisibilityEnum::PUBLIC;
-        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null])->save();
+        $hasPreliminaryParticipants = $draft->participants()->where('role', EventParticipantRoleEnum::PARTICIPANT->value)
+            ->whereIn('status', [EventParticipantStatusEnum::CONFIRMED->value, EventParticipantStatusEnum::TENTATIVE->value])->exists();
+        $draft->forceFill(['status' => EventStatusEnum::PUBLISHED, 'visibility' => $visibility, 'draft_date' => null, 'draft_duration_minutes' => null,
+            'participation_confirmation_version' => $draft->participation_confirmation_version + (int) $hasPreliminaryParticipants])->save();
+        if ($hasPreliminaryParticipants) {
+            $draft->participants()->where('role', EventParticipantRoleEnum::ORGANIZER->value)
+                ->update(['confirmation_version' => $draft->participation_confirmation_version]);
+        }
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {

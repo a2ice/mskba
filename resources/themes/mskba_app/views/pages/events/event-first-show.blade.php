@@ -94,7 +94,10 @@
             </div>
             @endif
             <div class="app-venue-intro__actions">
-                @if($canJoin)<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
+                @if(auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
+                    <a class="button primary large" href="{{ route('account.invitations.show', $reconfirmationInvite->public_id) }}">Подтвердить новые условия</a>
+                @endif
+                @if($canJoin && empty($reconfirmationInvite))<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
                 @if($event->visibility->value === 'public')<button type="button" class="button secondary large" data-event-dialog-open="event-share">Поделиться</button>@endif
             </div>
         </div>
@@ -194,7 +197,10 @@
                 data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
                 <section class="panel app-venue-block" id="event-participants">
-                    @if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+                    @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
+    <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
+@endif
+@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
     <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
 @endif
 @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
@@ -292,12 +298,12 @@
     <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invite-choices">
         @if($canPersonalInvite)
             <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Пригласить пользователя MSKBA</button>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Создать индивидуальную ссылку</button>
             <a class="button secondary full" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Отправленные приглашения</a>
         @else
-            <p>Персональные приглашения нового формата пока недоступны для этого мероприятия.</p>
+            <p>Персональные приглашения недоступны для этого мероприятия или текущих полномочий.</p>
             <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Добавить в список «Подумаю»</button>
         @endif
-        <p class="muted">Приглашения по контакту и по открытой ссылке пока недоступны.</p>
     </div>
     <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-close>Закрыть</button></footer>
 </dialog>
@@ -328,6 +334,20 @@
         <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary" data-entity-predictive-submit disabled>{{ $canPersonalInvite ? 'Отправить приглашение' : 'Добавить' }}</button></footer>
     </form>
 </dialog>
+@if($canPersonalInvite)
+<dialog class="mskba-modal app-event-dialog" id="event-invite-link" aria-labelledby="event-invite-link-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-link-title">Приглашение по ссылке</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">@csrf
+        <input type="hidden" name="external" value="1">
+        <div class="mskba-modal__body mskba-scroll app-event-panel">
+            <p>Создай индивидуальную ссылку для человека, чей логин неизвестен. После подтверждённого ответа она закрепляется за одним аккаунтом.</p>
+            <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
+            <p class="muted">После создания откроется страница приглашений, где можно скопировать ссылку.</p>
+        </div>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary">Создать ссылку</button></footer>
+    </form>
+</dialog>
+@endif
 @endif
 @endsection
 @push('styles')

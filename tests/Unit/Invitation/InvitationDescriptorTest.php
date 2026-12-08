@@ -66,9 +66,20 @@ final class InvitationDescriptorTest extends TestCase
         new InvitationDescriptor($context, InvitationRecipient::openLink());
     }
 
-    public function test_single_use_attendance_link_cannot_enter_ordinary_participation(): void
+    public function test_single_use_participation_descriptor_keeps_its_own_purpose_and_one_recipient(): void
     {
         $context = new InvitationContext(Category::USER, Kind::EVENT, 7, Purpose::EVENT_PARTICIPATION);
+        $descriptor = new InvitationDescriptor($context, InvitationRecipient::singleUseLink());
+        $this->assertSame(Purpose::EVENT_PARTICIPATION, $descriptor->context->purpose);
+        $this->assertSame(Mode::SINGLE_USE_LINK, $descriptor->recipient->mode);
+        $this->assertNull($descriptor->recipient->userId);
+        $this->assertNull($descriptor->recipient->contactValue);
+        $this->assertSame(Mode::CANONICAL_USER, (new InvitationDescriptor($context, InvitationRecipient::user(5)))->recipient->mode);
+    }
+
+    public function test_single_use_link_remains_unavailable_for_personal_connection(): void
+    {
+        $context = new InvitationContext(Category::USER, Kind::PERSONAL, null, Purpose::PERSONAL_CONNECTION);
         $this->expectException(InvalidArgumentException::class);
         new InvitationDescriptor($context, InvitationRecipient::singleUseLink());
     }

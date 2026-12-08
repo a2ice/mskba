@@ -9,6 +9,21 @@ return [
     'user' => env('UI_STUDIO_USER'),
     'password_hash' => env('UI_STUDIO_PASSWORD_HASH'),
     'cases' => [
+        'event-participation-invoices' => [
+            'title' => 'Мероприятие — счета за участие',
+            'issue' => 1202,
+            'revision' => 1,
+            'sources' => [
+                'resources/views/ui-studio/cases/event-participation-invoices.blade.php',
+                'resources/views/events/partials/invoice-composer.blade.php',
+                'resources/views/events/partials/invoice-batch-preview.blade.php',
+                'resources/views/events/partials/invoice-overview.blade.php',
+            ],
+            'kit_changes' => [],
+            'status' => 'Кандидат к визуальной приёмке',
+            'templates' => ['mskba_app'],
+            'states' => ['normal' => 'Новые счета', 'reissue' => 'Перевыставление', 'preview' => 'Предпросмотр'],
+        ],
         'schedule-studio' => [
             'title' => 'Schedule Studio — публичная сетка',
             'issue' => 1284,

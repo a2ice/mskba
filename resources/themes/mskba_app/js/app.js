@@ -1,3 +1,4 @@
+import '../../mskba_dark/js/features/telegram-mini-app.js';
 import '../../../js/message-submit-shortcut.js';
 import './header.js';
 import '../../mskba_dark/js/features/entity-predictive-search.js';

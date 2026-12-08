@@ -20,12 +20,12 @@ final class InvitationIntentSession
             return null;
         }
 
-        return in_array($intent['action'] ?? null, ['accept', 'decline'], true) ? $intent['action'] : null;
+        return in_array($intent['action'] ?? null, $invitation->isEventParticipation() ? ['accept', 'decline', 'interested'] : ['accept', 'decline'], true) ? $intent['action'] : null;
     }
 
     public function remember(Request $request, AccountInvitation $invitation, string $action): void
     {
-        abort_unless(in_array($action, ['accept', 'decline'], true), 422);
+        abort_unless(in_array($action, $invitation->isEventParticipation() ? ['accept', 'decline', 'interested'] : ['accept', 'decline'], true), 422);
         $request->session()->put(self::KEY, [
             'revision' => $this->formKey($invitation),
             'action' => $action,
@@ -87,7 +87,7 @@ final class InvitationIntentSession
             ? AccountInvitation::query()->where('token_hash', hash('sha256', $token))->first()
             : null;
 
-        if ($invitation === null || (! $invitation->isVenueAdministration() && ! $invitation->isEventAttendance())
+        if ($invitation === null || (! $invitation->isVenueAdministration() && ! $invitation->isEventAttendance() && ! $invitation->isEventParticipation())
             || ($marker['revision'] ?? null) !== $this->formKey($invitation)
             || ($marker['user_id'] ?? null) !== $user->id
             || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
@@ -96,6 +96,17 @@ final class InvitationIntentSession
             $request->session()->forget(self::CONFIRMATION);
 
             return null;
+        }
+
+        if ($invitation->isEventParticipation()) {
+            if (! config('features.invitations.event_participation') || ! $invitation->canManageLink()
+                || ! $user->isConfirmed() || $this->current($request, $invitation) === null
+                || ($invitation->recipient_user_id !== null && ! $user->isSameIdentity((int) $invitation->recipient_user_id))) {
+                return null;
+            }
+            $request->session()->forget(self::CONFIRMATION);
+
+            return route('event-invitations.continue');
         }
 
         if ($invitation->isEventAttendance()) {
