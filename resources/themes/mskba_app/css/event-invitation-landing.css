@@ -1,9 +1,9 @@
 /* #1301: approved UI Studio r1 composition. Shared theme controls remain canonical. */
-.event-invitation-landing{--invitation-strip:color-mix(in srgb,var(--accent) 8%,var(--bg));min-width:0}
-.event-invitation-landing__hero{position:relative;isolation:isolate;overflow:hidden;background:#292321;color:#fff;min-height:510px;padding-block:52px 150px}
+.event-invitation-landing{--invitation-action-height:80px;--invitation-wave-reserve:44px;--invitation-strip:color-mix(in srgb,var(--accent) 8%,var(--bg));min-width:0}
+.event-invitation-landing__hero{position:relative;isolation:isolate;overflow:hidden;background:#292321;color:#fff;min-height:510px;padding-block:52px 100px}
 .event-invitation-landing__art{position:absolute;inset:0;z-index:-1;pointer-events:none}
 .event-invitation-landing__art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#292321 5%,#292321e8 26%,#29232144 58%,transparent 80%),linear-gradient(0deg,#292321aa,transparent 35%)}
-.event-invitation-landing__photo{position:absolute;right:0;top:0;height:100%;width:73%;object-fit:cover;object-position:center}
+.event-invitation-landing__photo{position:absolute;right:0;top:0;height:100%;width:73%;object-fit:contain;object-position:right center}
 .event-invitation-landing__gym,.event-invitation-landing__hoop,.event-invitation-landing__player{display:none}
 .event-invitation-landing__hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(130deg,#ff982c 0 4%,#e96a06 4% 7%,#ae4c0c44 7% 10%,transparent 10%);mask-image:linear-gradient(#000,transparent 85%);pointer-events:none}
 .event-invitation-landing__hero-content{display:grid;gap:20px;align-content:start;position:relative}
@@ -19,9 +19,9 @@
 .event-invitation-landing .event-invitation-landing__wave{position:absolute;bottom:-1px;left:0;width:100%;height:88px;stroke:none;pointer-events:none}
 .event-invitation-landing__wave-accent{fill:#df701d}
 .event-invitation-landing__wave-surface{fill:var(--invitation-strip)}
-.event-invitation-landing__action-band{position:sticky;top:var(--app-sticky-offset,calc(var(--header-height) + var(--context-bar-height)));z-index:8;margin-top:-125px;min-height:80px;color:#fff}
-.event-invitation-landing__action-inner{min-height:80px;display:flex;align-items:center;gap:20px;justify-content:space-between}
-.event-invitation-landing__actions,.event-invitation-landing__actions form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.event-invitation-landing__action-band{position:sticky;top:var(--app-sticky-offset,136px);z-index:18;margin-top:calc(-1 * (var(--invitation-action-height) + var(--invitation-wave-reserve)));min-height:var(--invitation-action-height);color:#fff;transition:top .28s cubic-bezier(.22,.61,.36,1)}
+.event-invitation-landing__action-inner{min-height:var(--invitation-action-height);display:flex;align-items:center;gap:20px;justify-content:space-between}
+.event-invitation-landing__actions,.event-invitation-landing__actions form{display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:nowrap;min-width:0}.event-invitation-landing__actions form{width:auto}.event-invitation-landing__actions>.button{flex:0 0 auto}
 .event-invitation-landing__actions .button{margin:0;white-space:nowrap;min-height:48px}
 .event-invitation-landing__action-band:not(.is-stuck) .button.secondary{color:#fff;background:#292321b8;border-color:#fff}
 .event-invitation-landing__action-band:not(.is-stuck) .button{border-radius:999px}
@@ -30,7 +30,7 @@
 .event-invitation-landing__action-band.is-stuck{background:var(--surface);color:var(--text);border-bottom:1px solid var(--line);box-shadow:0 4px 16px var(--shadow-card)}
 .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary{display:grid;gap:2px;text-align:right}
 .event-invitation-landing__action-band.is-stuck .button{min-height:44px}
-.event-invitation-landing__after{padding-block:45px 40px;background:linear-gradient(var(--invitation-strip),var(--bg) 260px)}
+.event-invitation-landing__after{padding-block:var(--invitation-wave-reserve) 40px;background:linear-gradient(var(--invitation-strip),var(--bg) 260px)}
 .event-invitation-landing__venue-strip{display:grid;grid-template-columns:1.15fr .85fr;gap:24px;padding-block:18px 30px}
 .event-invitation-landing__venue{display:flex;align-items:center;gap:22px;min-width:0}
 .event-invitation-landing__venue>img{width:40%;max-width:283px;aspect-ratio:2.08;object-fit:cover;border-radius:var(--radius-card)}
@@ -49,8 +49,9 @@
 .event-invitation-landing__content [id]{scroll-margin-top:100px}
 .event-invitation-landing__short{display:none}
 @media(min-width:901px){.event-invitation-landing__action-band.is-stuck .event-invitation-landing__long{display:none}.event-invitation-landing__action-band.is-stuck .event-invitation-landing__short{display:inline}}
-@media(max-width:900px){
-.event-invitation-landing__hero{min-height:500px;padding-block:34px 145px}
+@media(max-width:1100px){
+.event-invitation-landing{--invitation-action-height:96px;--invitation-wave-reserve:36px}
+.event-invitation-landing__hero{min-height:500px;padding-block:34px 88px}
 .event-invitation-landing__photo{display:none}
 .event-invitation-landing__gym{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .event-invitation-landing__player{display:block;position:absolute;bottom:0;right:-1%;width:49%;max-height:85%;object-fit:contain}
@@ -59,11 +60,12 @@
 .event-invitation-landing__description{max-width:54%}
 .event-invitation-landing__facts{max-width:67%;gap:12px 16px}
 .event-invitation-landing__action-inner{min-height:96px;align-items:flex-start;padding-block:12px;flex-direction:column;justify-content:center;gap:5px}
-.event-invitation-landing__action-band{margin-top:-132px;min-height:96px}
+.event-invitation-landing__action-band{min-height:var(--invitation-action-height)}
 .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary{text-align:left}
-.event-invitation-landing__after{padding-top:36px}
+
 }
-@media(max-width:599px){
+@media(max-width:639px){
+.event-invitation-landing{--invitation-action-height:104px;--invitation-wave-reserve:0px}
 .event-invitation-landing__hero{min-height:400px;padding-block:24px 48px}
 .event-invitation-landing__hero-content{gap:16px}
 .event-invitation-landing__hero h1{font-size:clamp(32px,10.5vw,47px);max-width:100%}
@@ -81,7 +83,7 @@
 .event-invitation-landing__action-band{margin-top:0;min-height:104px;background:var(--invitation-strip);color:var(--text)}
 .event-invitation-landing__action-inner{min-height:104px;align-items:stretch}
 .event-invitation-landing__actions,.event-invitation-landing__actions form{width:100%;display:flex;gap:4px;justify-content:space-between;align-items:flex-start;flex-wrap:nowrap}
-.event-invitation-landing__actions .button:not(.primary){flex:1;min-width:0;display:grid;justify-items:center;gap:3px;padding:0;min-height:64px;background:transparent!important;color:var(--text)!important;border:0;border-radius:0;font-size:10px;box-shadow:none}
+.event-invitation-landing__actions .button:not(.primary){flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:3px;padding:0;min-height:64px;background:transparent!important;color:var(--text)!important;border:0;border-radius:0;font-size:10px;box-shadow:none}
 .event-invitation-landing__actions .button:not(.primary) svg{width:44px;height:44px;padding:11px;border:1px solid var(--control-line);border-radius:50%;background:var(--surface)}
 .event-invitation-landing__actions .button.primary{flex:0 0 112px;padding-inline:8px;min-height:44px;font-size:13px;border-radius:999px}
 .event-invitation-landing__long{display:none}
@@ -94,3 +96,64 @@
 .event-invitation-landing__people{border-left:0;border-top:1px solid var(--line);padding:12px 0 0}
 .event-invitation-landing__panel{padding:16px}
 }
+
+/* #1301 DEV acceptance: keep the wave, toolbar and facts in the same rhythm.
+   Reserve the full toolbar height even for long real event titles. */
+.event-invitation-landing .event-invitation-landing__hero--with-actions {
+    padding-bottom:calc(var(--invitation-action-height) + var(--invitation-wave-reserve) + 32px);
+}
+.event-invitation-landing .event-invitation-landing__hero h1 {
+    font-style:italic; font-synthesis:style; color:#fff;
+}
+.event-invitation-landing .event-invitation-landing__hero h1.event-invitation-landing__title--long {
+    font-size:clamp(34px,4vw,60px); max-width:59%;
+}
+.event-invitation-landing__hero:not(.event-invitation-landing__hero--with-actions)+.event-invitation-landing__after{padding-top:18px}
+.event-invitation-landing .event-invitation-landing__action-band.is-stuck {border-bottom:0;box-shadow:0 1px 0 var(--line),0 4px 16px #0001}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary{background:linear-gradient(100deg,#c65300,#bd4500);color:#fff}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary:hover:not(:disabled){background:#ac4100;color:#fff}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary:active:not(:disabled){background:#963700;color:#fff}
+.event-invitation-landing__summary {overflow-wrap:anywhere}
+.event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary {max-width:30%}
+.event-invitation-landing__content #event-discussion,
+.event-invitation-landing__content #invitation-private-discussion {scroll-margin-top:calc(var(--invitation-action-height) + 16px)}
+@media(min-width:640px) and (max-width:1100px){
+    .event-invitation-landing__actions .button{padding-inline:12px;font-size:13px}
+    .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary{max-width:100%;display:flex;gap:6px;flex-wrap:wrap}
+}
+@media(max-width:639px){
+    .event-invitation-landing .event-invitation-landing__hero--with-actions{padding-bottom:48px}
+    .event-invitation-landing .event-invitation-landing__hero h1.event-invitation-landing__title--long{font-size:clamp(30px,8.5vw,39px);max-width:100%}
+    .event-invitation-landing .event-invitation-landing__actions{align-items:flex-start}
+    .event-invitation-landing .event-invitation-landing__actions .button:not(.primary){flex:1 1 0;padding-inline:0;white-space:nowrap;line-height:1.2;font-size:10px;display:grid;justify-items:center;align-content:start}
+    .event-invitation-landing .event-invitation-landing__actions .button.primary{flex:0 0 112px;min-width:0}
+    .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary{max-width:100%}
+}
+@media(max-width:375px){.event-invitation-landing .event-invitation-landing__actions .button.primary{flex-basis:104px}}
+
+/* Explicit hero interaction pairs: never inherit a light hover surface with
+   white hero text. Sticky controls keep the regular theme button variants. */
+@media(min-width:640px){
+    .event-invitation-landing .event-invitation-landing__action-band:not(.is-stuck) .button.secondary:hover:not(:disabled){
+        background:#47372e;color:#fff;border-color:#ffc59a;
+    }
+    .event-invitation-landing .event-invitation-landing__action-band:not(.is-stuck) .button.secondary:active:not(:disabled){
+        background:#382b24;color:#fff;border-color:#ffab70;
+    }
+}
+@media(max-width:639px){
+    .event-invitation-landing .event-invitation-landing__actions .button.secondary:hover:not(:disabled) svg{
+        background:var(--surface-raised);color:var(--text);border-color:var(--muted);
+    }
+    .event-invitation-landing .event-invitation-landing__actions .button.secondary:active:not(:disabled) svg{
+        background:var(--surface-raised);color:var(--accent);border-color:var(--accent);
+    }
+}
+
+/* Native price tooltip: anchor to the full price fact, above the action row. */
+.event-invitation-landing__price-fact{position:relative}
+.event-invitation-landing__price-line{display:flex;align-items:center;gap:4px}
+.event-invitation-landing__price-line .event-comment-tooltip summary{min-width:28px!important;height:24px!important}
+.event-invitation-landing__price-line .event-comment-tooltip summary>span{width:17px!important;height:17px!important;font-size:12px}
+.event-invitation-landing__price-line .event-comment-tooltip summary:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
+.event-invitation-landing__price-line .event-comment-tooltip [role="note"]{top:auto!important;bottom:calc(100% + 6px);left:0!important;width:min(280px,calc(100vw - 64px))!important;z-index:12!important;line-height:1.45}

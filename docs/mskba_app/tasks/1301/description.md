@@ -22,3 +22,10 @@
 - Причина отказа (до 300 символов) сохраняется в истории отказа транзакционно, не меняется при повторном отказе; внешняя причина привязана к ревизии session intent и подтверждается после онбординга.
 - Пролог доступен в контексте действующего приглашения: адресное — только получателю; внешнее — по проверенной серверной сессии с токеном. Гостю только чтение; запись с подтверждённой идентичностью и контактом. Проверки доступа выполняются повторно при записи; отчёты, участие и управление не открываются этим грантом. Личный диалог остаётся отдельным.
 - Добавлены регрессионные тесты на реальный app-лендинг, доступ к приватному прологу, отзыв и отказ с причиной. PHP lint и diff check пройдены; CI и визуальная проверка ещё не подтверждены.
+
+## DEV visual acceptance fixes
+- External response actions use explicit form association, no inherited column layout. Responsive action row and hero reserve for long event titles.
+- Secondary hero hover/active surfaces retain readable white text; sticky controls keep theme variants.
+- Shared chat composer has a separate bordered editor surface; shortcut hint is below it, with existing form, actions and keyboard bindings retained.
+- Invitation venue address uses AddressDisplayFormatter with structured city/street/building and the existing venue-map-dialog trigger/context; no parallel map implementation. Added app recipient regression assertions.
+- Price explanation: shared event-comment-tooltip beside participant price, hover/tap/keyboard; estimated share wording only for participant_cost_auto, fixed-price wording otherwise, no hint for free or unspecified cost. Financial calculation unchanged.

@@ -1,4 +1,13 @@
 for (const landing of document.querySelectorAll('[data-event-invitation-landing]')) {
+    // The shared details control also works by tap and keyboard without hover.
+    landing.querySelectorAll('.event-invitation-landing__price-line [data-event-comment-tooltip]').forEach(details => {
+        details.addEventListener('pointerenter', event => {
+            if (event.pointerType === 'mouse') details.open = true;
+        });
+        details.addEventListener('pointerleave', event => {
+            if (event.pointerType === 'mouse' && !details.contains(document.activeElement)) details.open = false;
+        });
+    });
     const toolbar = landing.querySelector('[data-invitation-sticky]');
     if (toolbar) {
         let pending = null;

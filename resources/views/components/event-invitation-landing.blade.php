@@ -15,7 +15,13 @@
     $venue = $event->venue;
     $court = $event->court;
     $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery') ?? $venue?->media?->first();
-    $address = $venue?->location?->address?->full_address ?: $venue?->raw_address;
+    $venueAddress = $venue?->location?->address;
+    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format(
+        $venueAddress?->full_address ?: $venue?->raw_address,
+        $venueAddress?->city,
+        $venueAddress?->street,
+        $venueAddress?->building,
+    );
     $dateLabel = $event->starts_at?->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y')
         ?? ($event->draft_date ? $event->draft_date->format('d.m.Y') : 'Дата уточняется');
     $timeLabel = $event->starts_at?->setTimezone($timezone)->format('H:i');
@@ -23,11 +29,16 @@
     $formats = $event->games->map(fn ($game) => $game->formatLabel())->filter()->unique();
     $formatLabel = $formats->isEmpty() ? $event->type->label() : $formats->join(' / ');
     $priceLabel = $costTerms ? number_format($costTerms['amount_minor'] / 100, $costTerms['amount_minor'] % 100 ? 2 : 0, ',', ' ').' ₽' : ($event->is_paid ? 'Стоимость уточняется' : 'Бесплатно');
+    $priceHint = $costTerms
+        ? ($event->participant_cost_auto
+            ? 'Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников. Итоговая сумма может измениться.'
+            : 'Стоимость указана за одного участника. Принятие приглашения не является оплатой.')
+        : null;
     $publicQuestion = $wall->canAskQuestion($event);
     $owner = $viewer && $event->organizerActor?->user?->canonical()?->id === $viewer->canonical()->id;
 @endphp
 <div class="event-invitation-landing" data-event-invitation-landing data-native-event-page>
-    <section class="event-invitation-landing__hero" aria-labelledby="invitation-heading">
+    <section @class(['event-invitation-landing__hero', 'event-invitation-landing__hero--with-actions' => isset($actions)]) aria-labelledby="invitation-heading">
         <div class="event-invitation-landing__art" aria-hidden="true">
             <img class="event-invitation-landing__photo" src="{{ asset('images/event-invitations/hero.jpg') }}" alt="">
             <img class="event-invitation-landing__gym" src="{{ asset('images/event-invitations/gym.jpg') }}" alt="">
@@ -36,12 +47,12 @@
         </div>
         <div class="container event-invitation-landing__hero-content">
             <span class="event-invitation-landing__eyebrow"><svg aria-hidden="true"><use href="#contact-mail"/></svg>{{ $invitationLabel }}</span>
-            <h1 id="invitation-heading">{{ $event->title ?: $event->type->label() }}</h1>
+            <h1 id="invitation-heading" @class(['event-invitation-landing__title--long' => mb_strlen($event->title ?? '') > 24])>{{ $event->title ?: $event->type->label() }}</h1>
             @if(filled($event->description))<p class="event-invitation-landing__description">{{ $event->description }}</p>@endif
             <div class="event-invitation-landing__facts">
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><span><strong>{{ $dateLabel }}</strong><small>{{ $timeLabel ?: 'Время уточняется' }}</small></span></div>
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#people"/></svg></span><span><strong>{{ $formatLabel }}</strong><small>Участники: {{ $confirmedCount }}@if($event->max_participants) / {{ $event->max_participants }}@endif</small></span></div>
-                <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#currency-ruble"/></svg></span><span><strong>{{ $priceLabel }}</strong>@if($costTerms)<small>с участника</small>@endif</span></div>
+                <div class="event-invitation-landing__price-fact"><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#currency-ruble"/></svg></span><div><div class="event-invitation-landing__price-line"><strong>{{ $priceLabel }}</strong>@include('components.event-comment-tooltip', ['commentText' => $priceHint, 'commentLabel' => 'Как рассчитана стоимость участия'])</div>@if($costTerms)<small>с участника</small>@endif</div></div>
             </div>
         </div>
         <svg class="event-invitation-landing__wave" viewBox="0 0 1440 108" preserveAspectRatio="none" aria-hidden="true"><path class="event-invitation-landing__wave-accent" d="M0 74C240 40 400 112 800 99C1150 92 1300 42 1440 0V108H0Z"/><path class="event-invitation-landing__wave-surface" d="M0 75C180 53 372 100 650 104C1010 115 1290 39 1440 23V108H0Z"/></svg>
@@ -56,14 +67,18 @@
     @endisset
     <div class="event-invitation-landing__after">
         <div class="container event-invitation-landing__venue-strip">
-            <div class="event-invitation-landing__venue">
+            <div class="event-invitation-landing__venue" @if($venue) data-venue-id="{{ $venue->id }}" @endif>
                 @if($photo)<img src="{{ $photo->publicUrl() }}" alt="{{ $venue?->name ?? 'Площадка' }}">@endif
                 <div>
                     <span class="muted">Где играем</span>
                     @if($venue)<a class="event-invitation-landing__venue-link" href="{{ route('venues.show', $venue->routeIdentifier()) }}">{{ $venue->name }} <svg aria-hidden="true"><use href="#arrow-up-right"/></svg></a>
                     @else <strong>Место уточняется</strong>@endif
                     @if($court)<p>{{ $court->name }}</p>@endif
-                    @if($address)<p class="event-invitation-landing__address"><svg aria-hidden="true"><use href="#pin"/></svg>{{ $address }}</p>@endif
+                    @if($venue && $address)
+                        <button type="button" class="app-venue-intro__address" data-venue-map-open aria-label="Показать {{ $address }} на Яндекс Картах"><svg aria-hidden="true"><use href="#pin"/></svg><span>{{ $address }}</span></button>
+                    @elseif($venue)
+                        <button type="button" class="app-venue-intro__address" data-venue-map-open><svg aria-hidden="true"><use href="#pin"/></svg><span>Посмотреть на карте</span></button>
+                    @endif
                     @if($venue?->location?->metroStations?->isNotEmpty())
                         <div class="app-venue-intro__metro" aria-label="Ближайшие станции метро">
                             @foreach($venue->location->metroStations->loadMissing('line') as $station)
@@ -106,3 +121,6 @@
         </div>
     </div>
 </div>
+@if($venue)
+    @include('theme::partials.venue-map-dialog', ['mapVenue' => null, 'mapShowCurrentVenueLink' => true])
+@endif
