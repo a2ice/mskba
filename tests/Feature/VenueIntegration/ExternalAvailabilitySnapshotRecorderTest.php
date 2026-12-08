@@ -1333,7 +1333,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         ]))->assertUnprocessable();
 
         $this->getJson(route('venues.schedule.day', [
-            'venue' => $venue->id, 'date' => '2026-12-30',
+            'venue' => $venue->id, 'date' => '2027-02-01',
         ]))->assertUnprocessable();
     }
 

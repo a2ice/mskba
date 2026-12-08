@@ -22,17 +22,14 @@ final class VenueCommissionCalculator
      *   total_minor:int,basis:string,portal:array<string,mixed>,agent:array<string,mixed>|null
      * }
      */
-    public function calculate(Venue $venue, VenueCourt $court, int $subtotalMinor, string $currency): array
+    public function calculate(Venue $venue, VenueCourt $court, int $subtotalMinor, string $currency, ?array $context = null): array
     {
         if ($subtotalMinor < 0 || $subtotalMinor > 1000000000000) {
             throw new VenueBookingPolicyException('Некорректная исходная стоимость аренды.');
         }
 
-        $resolved = PortalCommissionScopes::resolve('venue', 'rental');
+        ['resolved' => $resolved, 'venuePolicy' => $venuePolicy, 'courtPolicy' => $courtPolicy, 'assignment' => $assignment] = $context ?? $this->prepare($venue, $court);
         $global = $resolved['policy'];
-        $venuePolicy = VenueCommissionPolicy::query()->where('venue_id', $venue->id)->first();
-        $courtPolicy = VenueCourtCommissionPolicy::query()
-            ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)->first();
 
         $portal = [
             'source' => $resolved['source'],
@@ -76,7 +73,6 @@ final class VenueCommissionCalculator
         $agentFee = 0;
 
         if (! $allFeesDisabled && $venuePolicy?->selected_agent_id !== null) {
-            $assignment = $venuePolicy->selectedAgent()->with('user')->first();
             if ($assignment !== null && (int) $assignment->venue_id === (int) $venue->id
                 && $assignment->is_active && $assignment->user !== null
                 && $assignment->user->isConfirmed() && ! $assignment->user->isBlocked()
@@ -113,6 +109,20 @@ final class VenueCommissionCalculator
                 'court_policy_version' => $courtPolicy?->version,
             ],
         ];
+    }
+
+    /** Reuse one policy read across the cells of a read-only day projection. */
+    public function prepare(Venue $venue, VenueCourt $court): array
+    {
+        $resolved = PortalCommissionScopes::resolve('venue', 'rental');
+        $venuePolicy = VenueCommissionPolicy::query()->where('venue_id', $venue->id)->first();
+        $courtPolicy = VenueCourtCommissionPolicy::query()
+            ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)->first();
+
+        $assignment = $venuePolicy?->selected_agent_id !== null
+            ? $venuePolicy->selectedAgent()->with('user')->first() : null;
+
+        return compact('resolved', 'venuePolicy', 'courtPolicy', 'assignment');
     }
 
     /** @param array<string,mixed> $rule */

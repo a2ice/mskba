@@ -120,7 +120,8 @@
                     @csrf
                     <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                     <label for="venue-ownership-message">Сообщение</label>
-                    <textarea id="venue-ownership-message" name="body" maxlength="4000" rows="3" required></textarea>
+                    <textarea data-message-submit-shortcut id="venue-ownership-message" name="body" maxlength="4000" rows="3" required></textarea>
+    @include('components.message-submit-hint')
                     <button class="venue-contract-case__button is-primary" type="submit">Отправить сообщение</button>
                 </form>
                 @if($claim->conversation)

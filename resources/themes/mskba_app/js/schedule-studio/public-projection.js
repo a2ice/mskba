@@ -70,34 +70,99 @@ export function cellAt(day, row) {
     return day.slots.get(row.start) || null;
 }
 
-// Keep the existing nine-day public server horizon. A failed day stays unknown,
-// rather than turning a failed request into an empty/free calendar.
-export async function loadPublicDays({ dayUrl, courtId, dateRange, signal, pricePreviewOnly = false, scope = null, timezone = null, fetcher = globalThis.fetch, baseUrl = globalThis.location?.href }) {
-    const dates = scheduleDates(dateRange, 9);
-    const endpoint = new URL(dayUrl, baseUrl);
-    const origin = new URL(baseUrl).origin;
-    if (endpoint.origin !== origin || !['http:', 'https:'].includes(endpoint.protocol)) throw new Error('Invalid schedule endpoint');
-    const days = new Map(), errors = new Map();
-    let next = 0;
-    async function worker() {
-        while (next < dates.length) {
-            if (signal?.aborted) throw signal.reason;
-            const date = dates[next++];
-            const url = new URL(endpoint);
-            url.searchParams.set('date', date);
-            url.searchParams.set('venue_court_id', String(courtId));
-            if (pricePreviewOnly) url.searchParams.set('price_preview_only', '1');
-            if (scope !== null) url.searchParams.set('scope', scope);
-            try {
-                const response = await fetcher(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal });
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                days.set(date, projectPublicDay(await response.json(), date, courtId, scope, timezone));
-            } catch (error) {
-                if (signal?.aborted) throw signal.reason ?? error;
-                errors.set(date, 'Не удалось загрузить расписание');
+// Page-local display cache. Authoritative selection/quote reads stay uncached.
+const calendarCache=new Map();
+export function invalidateCalendarCache(){calendarCache.clear();}
+if(typeof document!=='undefined')document.addEventListener('mskba:venue-schedule-replaced',invalidateCalendarCache);
+if(typeof window!=='undefined'){window.addEventListener('pagehide',invalidateCalendarCache);window.addEventListener('mskba:auth:success',invalidateCalendarCache);}
+function calendarKey({dayUrl,courtId,scope='whole',pricePreviewOnly=false,timezone=null,date,baseUrl=globalThis.location?.href}){
+    const endpoint=new URL(dayUrl,baseUrl);
+    if(endpoint.origin!==new URL(baseUrl).origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
+    return JSON.stringify([endpoint.href,String(courtId),scope??'whole',pricePreviewOnly,timezone,date]);
+}
+function rememberCalendarEntry(cache,key,raw,started,now){
+    const ttl=Number.isFinite(raw.display_cache_seconds)?Math.max(0,Math.min(300,raw.display_cache_seconds)):0;
+    if(started+ttl*1000<=now())return;
+    cache.delete(key);cache.set(key,{raw,expires:started+ttl*1000});
+    let count=[...cache.values()].reduce((sum,value)=>sum+value.raw.slots.length,0);
+    while(cache.size>93||count>20000){
+        const oldest=cache.keys().next().value;
+        count-=cache.get(oldest).raw.slots.length;cache.delete(oldest);
+    }
+}
+export function readCachedCalendarDay(options,{cache=calendarCache,now=Date.now}={}){
+    const key=calendarKey(options),entry=cache.get(key);
+    if(!entry||entry.expires<=now()){cache.delete(key);return null;}
+    return entry.raw;
+}
+// Seed the same public display cache from the initial single-day response.
+// Never store private booking details, owner links, notes, or a quote.
+export function rememberPublicCalendarDay(options,raw,{cache=calendarCache,now=Date.now,started=now()}={}){
+    projectPublicDay(raw,options.date,options.courtId,options.scope??'whole',options.timezone??null);
+    const copy=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]]));
+    const safe=copy(raw,['date','venue_court_id','scope','venue_court_name','timezone','step_minutes','minimum_minutes','maximum_minutes','booking_enabled','price_preview_enabled','occupancy_requires_confirmation','occupancy_evidence_required','last_updated_at','refresh_interval_seconds','display_cache_seconds','refresh_state','refresh_message','stale','freshness_mode']);
+    safe.slots=raw.slots.map(slot=>{
+        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','price_minor']);
+        const group=slot.booking_group,event=group?.event;
+        item.booking_group=group?{key:group.key,event:event?.public===true?{...copy(event,['public','title','description','type','status','url','confirmed_count','max_participants']),participation:copy(event.participation??{},['can_join','can_tentative','state'])}:null}:null;
+        return item;
+    });
+    rememberCalendarEntry(cache,calendarKey(options),safe,started,now);
+}
+export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay}){
+    const dates=scheduleDates(dateRange,31).filter(date=>!excludeDates.includes(date));
+    const endpoint=new URL(dayUrl,baseUrl),origin=new URL(baseUrl).origin;
+    if(endpoint.origin!==origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
+    const key=date=>JSON.stringify([endpoint.href,String(courtId),scope??'whole',pricePreviewOnly,timezone,date]);
+    const days=new Map(),errors=new Map(),missing=[];
+    // Cap actual cached slot volume as well as days (5-minute courts have
+    // six times more slots than 30-minute courts). Drop expired entries.
+    for(const [key,entry] of cache)if(entry.expires<=now())cache.delete(key);
+    const assertActive=()=>{if(signal?.aborted)throw signal.reason??new Error('Cancelled');};
+    const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);onDay?.(date,raw);days.set(date,raw);};
+    assertActive();
+    for(const date of dates){
+        const hit=cache.get(key(date));
+        if(hit&&hit.expires>now()){accept(date,hit.raw);}
+        else{cache.delete(key(date));missing.push(date);}
+    }
+    const chunks=[];
+    for(const date of missing){
+        const last=chunks.at(-1),previous=last?.at(-1);
+        if(last&&last.length<9&&Date.parse(date+'T00:00:00Z')-Date.parse(previous+'T00:00:00Z')===86400000)last.push(date);
+        else chunks.push([date]);
+    }
+    let next=0;
+    async function worker(){
+        while(next<chunks.length){
+            assertActive();
+            const chunk=chunks[next++],url=new URL(endpoint),started=now();
+            url.searchParams.set('date',chunk[0]);url.searchParams.set('calendar_until',chunk.at(-1));
+            url.searchParams.set('venue_court_id',String(courtId));
+            if(pricePreviewOnly)url.searchParams.set('price_preview_only','1');
+            if(scope!==null)url.searchParams.set('scope',scope);
+            try{
+                const response=await fetcher(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal});
+                if(!response.ok)throw new Error('HTTP '+response.status);
+                const payload=await response.json();assertActive();
+                if(String(payload.venue_court_id)!==String(courtId)||payload.scope!==(scope??'whole')||!Array.isArray(payload.days))throw new Error('Invalid calendar response');
+                const byDate=new Map(payload.days.map(raw=>[raw.date,raw]));
+                for(const date of chunk){
+                    try{
+                        const raw=byDate.get(date);accept(date,raw);
+                        rememberCalendarEntry(cache,key(date),raw,started,now);
+                    }catch{errors.set(date,'Не удалось загрузить расписание');}
+                }
+            }catch(error){
+                assertActive();
+                for(const date of chunk)if(!days.has(date))errors.set(date,'Не удалось загрузить расписание');
             }
         }
     }
-    await Promise.all([worker(), worker()]);
-    return {days, errors};
+    await Promise.all([worker(),worker()]);
+    return {days,errors};
+}
+export async function loadPublicDays(options){
+    const result=await loadCalendarDays(options);
+    return {days:new Map([...result.days].map(([date,raw])=>[date,projectPublicDay(raw,date,options.courtId,options.scope??null,options.timezone??null)])),errors:result.errors};
 }

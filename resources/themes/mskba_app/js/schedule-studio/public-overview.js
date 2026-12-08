@@ -19,7 +19,7 @@ function bindOverview(root) {
     const maxDate=root.dataset.maxDate||range.to;
     try { scheduleDates(range,9);calendarWindow(range.from,maxDate,range.from); } catch { return; }
     if(dateField)dateField.value=range.from;
-    const state = shallowReactive({range,days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'}});
+    const state = shallowReactive({range:studioWindow(range.from,maxDate,range.from),days:new Map(),errors:new Map(),loading:false,step:30,timeRange:{from:'07:00',to:'24:00'}});
     let controller=null,app=null,expanded=false;
     function openSlot(slot,intent) {
         if(!expanded || state.loading)return;
@@ -51,7 +51,7 @@ function bindOverview(root) {
             if(slots.length)state.timeRange={from:clock(Math.min(...slots.map(s=>s.start))),to:clock(Math.max(...slots.map(s=>s.end)))};
         }catch(error){
             if(active.signal.aborted||!expanded)return;
-            state.errors=new Map(scheduleDates(requestedRange,9).map(date=>[date,'Не удалось загрузить расписание']));
+            state.errors=new Map(scheduleDates(requestedRange,31).map(date=>[date,'Не удалось загрузить расписание']));
         }finally{if(!active.signal.aborted&&expanded)state.loading=false;}
     }
     function toggle(){
@@ -71,7 +71,7 @@ function bindOverview(root) {
     }
     function changeDate(){
         if(!expanded||!dateField)return;
-        try{state.range=calendarWindow(range.from,maxDate,dateField.value);}
+        try{state.range=studioWindow(range.from,maxDate,dateField.value);}
         catch{dateField.value=state.range.from;return;}
         void load();
     }

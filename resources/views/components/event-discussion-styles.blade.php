@@ -205,8 +205,17 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
     line-height:inherit;
 }
 /* Roster link remains a profile link when posting is unavailable. */
-[data-venue-play-pane]:has([data-chat-can-post="true"]) [data-chat-mention] {cursor:pointer;}
-[data-venue-play-pane]:has([data-chat-can-post="true"]) [data-chat-mention]:hover .venue-play-dialog__participant-name {text-decoration:underline;}
+[data-venue-play-pane] [data-participant-preview] {cursor:pointer;}
+[data-venue-play-pane] [data-participant-preview]:hover .venue-play-dialog__participant-name {text-decoration:underline;}
+.venue-play-participant-dialog{width:min(520px,calc(100vw - 24px))}
+.venue-play-participant-dialog [hidden]{display:none!important}
+.venue-play-participant-dialog [data-participant-details]{display:grid;gap:16px}
+.venue-play-participant-dialog .participant-preview__identity{display:flex;gap:12px;align-items:center}
+.venue-play-participant-dialog .participant-preview__identity img{width:64px;height:64px;object-fit:cover;border-radius:50%}
+.venue-play-participant-dialog .participant-preview__identity p{margin:0;color:var(--muted)}
+.venue-play-participant-dialog h3{margin:0 0 8px;font-size:16px}
+.venue-play-participant-dialog dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
+.venue-play-participant-dialog dd{margin:0;text-align:right;overflow-wrap:anywhere}
 [data-venue-play-messages-jump] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .venue-play-dialog__participation-link{color:var(--accent);text-decoration:none}
 .venue-play-dialog__participation-link:hover{text-decoration:underline}

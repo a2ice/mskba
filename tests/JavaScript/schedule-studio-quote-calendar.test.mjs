@@ -60,7 +60,7 @@ test('half selection ignores aborted old scope and never applies across scope ch
 test('selecting another date clears previous selection and applies the exact day and scope',async()=>{
     const page=mount(),other='2026-12-08';
     assert(page.api.open());
-    assert.equal(page.requests[0].args.dateRange.to,'2026-12-15');
+    assert.equal(page.requests[0].args.dateRange.to,'2026-12-20');
     page.resolve(0,'half_a',other);await tick();
     page.render().onSelectSlot({date:dayDate,start:600});
     page.render().onSelectSlot({date:other,start:630});

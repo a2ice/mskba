@@ -34,6 +34,7 @@ final class VenueScheduleDayController extends Controller
         $data = $request->validate([
             'coupon_code' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9_-]+$/'],
             'date' => ['required', 'date_format:Y-m-d'],
+            'calendar_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date', 'prohibits:search_until,preview_start,preview_duration_minutes,coupon_code'],
             'search_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date'],
             'search_from_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
             'search_to_time' => ['required_with:search_until', 'nullable', 'date_format:H:i'],
@@ -55,6 +56,36 @@ final class VenueScheduleDayController extends Controller
             $scope = VenueBookingScopeEnum::from($data['scope'] ?? 'whole');
             if (isset($data['scope']) && ! $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE)) {
                 throw new InvalidArgumentException('Выбранный вариант аренды зала недоступен.');
+            }
+            if (isset($data['calendar_until'])) {
+                $first = CarbonImmutable::createFromFormat('!Y-m-d', $data['date'], config('app.timezone'));
+                $last = CarbonImmutable::createFromFormat('!Y-m-d', $data['calendar_until'], config('app.timezone'));
+                if ($first->lt(CarbonImmutable::now(config('app.timezone'))->startOfDay())
+                    || $last->gt($days->maximumDisplayDate($venue, $court)) || $first->diffInDays($last) > 8) {
+                    throw new InvalidArgumentException('Выбери корректный диапазон не более девяти дней в пределах доступного периода.');
+                }
+                $refresh = $days->refreshForCourt($venue, $court);
+                $calendar = [];
+                for ($day = $first; $day->lte($last); $day = $day->addDay()) {
+                    $result = $days->forDate($venue, $court, $day->toDateString(), null, null,
+                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope, $refresh);
+                    // The browsing projection contains no private booking details,
+                    // identifiers or links; these require a fresh single-day read.
+                    $result['slots'] = array_map(static function (array $slot): array {
+                        $group = $slot['booking_group'];
+                        $event = $group['event'] ?? null;
+                        $publicEvent = ($event['public'] ?? false) === true
+                            ? array_intersect_key($event, array_flip(['public', 'title', 'description', 'type', 'status', 'url', 'confirmed_count', 'max_participants']))
+                                + ['participation' => array_intersect_key($event['participation'] ?? [], array_flip(['can_join', 'can_tentative', 'state']))]
+                            : null;
+                        return array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable', 'future', 'stale', 'inquiry_allowed', 'price_minor']))
+                            + ['booking_group' => $group === null ? null : ['key' => $group['key'], 'event' => $publicEvent]];
+                    }, $result['slots']);
+                    $calendar[] = $result;
+                }
+
+                return response()->json(['days' => $calendar, 'venue_court_id' => $court->id, 'scope' => $scope->value])
+                    ->header('Cache-Control', 'private, no-store');
             }
             // One bounded request per court. Return only the data needed to
             // summarize the search; detailed booking information is fetched

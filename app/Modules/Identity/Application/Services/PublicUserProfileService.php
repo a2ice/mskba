@@ -223,6 +223,44 @@ final class PublicUserProfileService
         ];
     }
 
+    /** On-demand roster card: only explicitly visible fields, no contact or account data. */
+    public function participantPreview(User $subject, ?User $viewer): array
+    {
+        $subject = $subject->canonical();
+        $viewer = $viewer?->canonical();
+        abort_unless($this->privacy->allows($subject, $viewer, Privacy::PROFILE), 404);
+        abort_if($viewer !== null && app(\App\Modules\Notification\Application\Services\DirectMessageBlockService::class)
+            ->blockedBetween($subject, $viewer), 404);
+        $data = $this->preview($subject, $viewer);
+        $subject->loadMissing(['profile', 'playerProfile.positions']);
+        $general = array_filter([
+            'Пол' => $this->privacy->allows($subject, $viewer, Privacy::PROFILE_GENDER) ? $subject->profile?->gender?->label() : null,
+            'Возраст' => $this->privacy->allows($subject, $viewer, Privacy::PROFILE_AGE) ? $subject->profile?->age : null,
+        ], static fn ($value) => $value !== null);
+        $physical = [];
+        $game = [];
+        if ($subject->hasActiveRole('player') && $this->privacy->allows($subject, $viewer, Privacy::ROLE_PLAYER)
+            && $this->privacy->allows($subject, $viewer, Privacy::PLAYER_CHARACTERISTICS)) {
+            $player = $subject->playerProfile;
+            $physical = array_filter([
+                'Рост' => $player?->height_cm !== null ? $player->height_cm.' см' : null,
+                'Вес' => $player?->weight_kg !== null ? $player->weight_kg.' кг' : null,
+                'Телосложение' => $player?->body_type?->label(),
+            ]);
+            $game = array_filter([
+                'Стаж' => $player?->experience_years !== null ? $player->experience_years.' лет' : null,
+                'Позиции' => $player?->positions->map(fn ($position) => $position->position->label())->implode(', '),
+            ]);
+        }
+
+        return [
+            'name' => $data['name'], 'avatar_url' => $data['avatar_url'], 'url' => $data['url'],
+            'role_label' => $data['role_label'],
+            'mention' => $subject->nickname ?: $subject->username,
+            'general' => (object) $general, 'physical' => (object) $physical, 'game' => (object) $game,
+        ];
+    }
+
     public function page(User $subject, ?User $viewer, ?string $role): array
     {
         $subject = $subject->canonical();
