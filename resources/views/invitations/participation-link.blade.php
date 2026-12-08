@@ -1,4 +1,4 @@
-@extends('theme::layouts.app')
+@extends('theme::layouts.app', ['title' => 'Приглашение на мероприятие'])
 
 @section('content')
 @if(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' && $pending && $addressed)
@@ -9,12 +9,21 @@
                 <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
                 <button class="button primary" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
                 <button class="button secondary" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
-                <button class="button secondary" name="decision" value="decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
+                <button class="button secondary" type="button" data-invitation-open="external-invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
                 @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()))
                     <a class="button secondary" href="#event-discussion" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>
                 @endif
             </form>
         </x-slot:actions>
+        <dialog class="mskba-modal app-event-dialog" id="external-invitation-decline" aria-labelledby="external-invitation-decline-title">
+            <header class="mskba-modal__header"><h2 id="external-invitation-decline-title">Отклонить приглашение?</h2><button type="button" class="icon-button" data-invitation-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
+            <form method="POST" action="{{ route('event-invitations.begin') }}">
+                @csrf
+                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                <div class="mskba-modal__body mskba-scroll"><label class="field-group">Причина (необязательно)<textarea name="decline_reason" rows="3" maxlength="300">{{ old('decline_reason', $declineReason ?? '') }}</textarea></label><p class="muted">Причину увидит отправитель после подтверждения отказа.</p></div>
+                <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="decline">Продолжить</button></footer>
+            </form>
+        </dialog>
         @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id || $intent !== null || $errors->any() || ($costTerms['comment'] ?? null))
             <section class="panel event-invitation-landing__panel">
                 @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
