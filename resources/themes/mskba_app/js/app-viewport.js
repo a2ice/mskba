@@ -20,6 +20,8 @@ export function initializeAppViewport(doc = document, host = window) {
         const mini = isTelegramMiniApp(telegram);
         root.dataset.appViewport = mini ? 'telegram-mini-app' : 'browser';
         root.style.setProperty('--app-telegram-legacy-top', legacyTelegramTop(telegram) + 'px');
+        const stableHeight = Number(telegram?.viewportStableHeight);
+        root.style.setProperty('--app-telegram-stable-height', mini && Number.isFinite(stableHeight) && stableHeight > 0 ? stableHeight + 'px' : '100dvh');
         for (const [prefix, inset] of [['safe', telegram?.safeAreaInset], ['content', telegram?.contentSafeAreaInset]]) {
             for (const side of ['top', 'right', 'bottom', 'left']) {
                 const value = Number(inset?.[side]);
