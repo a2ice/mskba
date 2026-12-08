@@ -1083,6 +1083,14 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         // Local manual price wins over the previously imported tariff.
         $this->getJson($path)->assertOk()->assertJsonMissingPath('slots.0.pricing_breakdown')->assertJsonPath('slots.0.price_minor', 250000);
 
+        // A parent calendar value is inherited only when the court has
+        // no individual tariff. It is not a new minimum for this date.
+        $venue->calendarSlotPrices()->create([
+            'date' => '2026-11-13', 'starts_at' => '07:00:00',
+            'whole_price_per_step_minor' => 777700,
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonPath('slots.0.price_minor', 250000);
+
         // Schedule Studio writes its independent manual overlay, not the
         // imported calendar. Verify the actual public cell and neighbor.
         \Illuminate\Support\Facades\DB::table('venue_court_manual_slot_prices')->insert([
