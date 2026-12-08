@@ -482,13 +482,13 @@ final class VenueTariffGridTest extends TestCase
 
     public function test_schedule_studio_occupancy_is_independent_of_hours_and_blocks_real_booking(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         [$owner, $venue] = $this->ownedVenue();
         $this->policy($venue, $owner);
         $court = $venue->primaryCourt()->firstOrFail();
         $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
             'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
         ]);
-        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         $this->actingAs($owner);
         $date = '2026-12-14';
         $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
@@ -787,6 +787,7 @@ final class VenueTariffGridTest extends TestCase
 
     public function test_schedule_studio_hours_inherit_live_parent_and_clear_only_selected_minutes(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         [$owner, $venue] = $this->ownedVenue();
         $this->policy($venue, $owner);
         $court = $venue->primaryCourt()->firstOrFail();
@@ -794,7 +795,6 @@ final class VenueTariffGridTest extends TestCase
         $monday = $schedule->intervals()->create([
             'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
         ]);
-        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         $this->actingAs($owner);
         $date = '2026-12-14';
         $params = ['venue' => $venue->id, 'court_id' => $court->id, 'from' => $date, 'to' => $date];
@@ -1008,13 +1008,13 @@ final class VenueTariffGridTest extends TestCase
     /** @return array{User, Venue} */
     public function test_schedule_studio_every_rental_court_requires_complete_occupancy_evidence(): void
     {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         [$owner, $venue] = $this->ownedVenue();
         $this->policy($venue, $owner);
         $court = $venue->primaryCourt()->firstOrFail();
         $venue->schedule()->create(['timezone' => 'Europe/Moscow'])->intervals()->create([
             'day_of_week' => 1, 'starts_at' => '09:00', 'ends_at' => '22:00', 'sort_order' => 0,
         ]);
-        $this->travelTo(CarbonImmutable::parse('2026-12-07 08:00:00', 'Europe/Moscow'));
         $this->actingAs($owner);
         $date = '2026-12-14';
         $start = CarbonImmutable::parse($date.' 10:00', 'Europe/Moscow');
