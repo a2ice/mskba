@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectPublicDay, cellCategory, cellAt, isJoinable, matchesVisibility, loadPublicDays, loadCalendarDays} from '../../resources/themes/mskba_app/js/schedule-studio/public-projection.js';
+import {projectPublicDay, cellCategory, cellAt, isJoinable, matchesVisibility, loadPublicDays, loadCalendarDays, rememberPublicCalendarDay, readCachedCalendarDay} from '../../resources/themes/mskba_app/js/schedule-studio/public-projection.js';
 
 const date='2026-12-07', court=42;
 const payload=(slots,extra={})=>({date,venue_court_id:court,step_minutes:30,minimum_minutes:60,maximum_minutes:480,booking_enabled:true,slots,...extra});
@@ -119,4 +119,16 @@ test('half picker rejects a whole or other half projection including a missing s
         }});
     assert.equal(result.days.get(date).scope,'half_b');
     assert.equal(result.errors.size,0);
+});
+
+test('initial day is reused by warm opening without caching owner permissions or private details',()=>{
+    const cache=new Map(),options={dayUrl:'/venues/1/schedule/day',courtId:court,date,scope:'whole',timezone:'Europe/Moscow',baseUrl:'https://dev.mskba.ru/'};
+    const input=payload([raw('18:00','18:30','booked',{booking_group:{key:'group',request_url:'/private',requester_login:'secret',event:{public:false,title:'secret'}}})],{scope:'whole',timezone:'Europe/Moscow',display_cache_seconds:300,price_preview:{total_minor:1}});
+    rememberPublicCalendarDay(options,input,{cache,started:0,now:()=>1});
+    const cached=readCachedCalendarDay(options,{cache,now:()=>1000});
+    assert(cached);assert.equal(cached.price_preview,undefined);
+    assert.deepEqual(cached.slots[0].booking_group,{key:'group',event:null});
+    assert.equal(readCachedCalendarDay({...options,courtId:999},{cache,now:()=>1000}),null);
+    assert.equal(readCachedCalendarDay({...options,pricePreviewOnly:true},{cache,now:()=>1000}),null);
+    assert.equal(readCachedCalendarDay(options,{cache,now:()=>300000}),null);
 });

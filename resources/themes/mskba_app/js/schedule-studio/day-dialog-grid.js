@@ -8,33 +8,41 @@ const clock = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' +
 
 // The existing controller owns the authoritative quote, selection, auth resume
 // and booking/event actions. This presentation bridge does not submit commands.
-export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null }) {
+export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, onClearSelection, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null, compact=false }) {
     const day = projectDayDialog(payload, {readOnly,allowInquiry,showOccupiedDetails});
     const dates=scheduleDates(range??{from:day.date,to:day.date},31);
     if(!dates.includes(day.date))throw new Error('Invalid active calendar date');
     const starts = [...day.slots.keys()].sort((a,b) => a-b);
-    const groups = groupDayBookingSlots(payload.slots);
-    const bookedIndexes = new Map();
-    for (const group of groups) {
-        if (group.first.status !== 'booked') continue;
-        for (let index = group.firstIndex; index <= group.lastIndex; index++) {
-            bookedIndexes.set(payload.slots[index].starts_at, group.first.starts_at);
-        }
+    const rawDays=new Map([[day.date,payload]]);
+    let activePayload=payload,detailDate=compact?null:day.date,savedScroll=null;
+    const state = shallowReactive({ activeDate:day.date, selectionInfo:null, selectedStarts: [],days:new Map([[day.date,day]]),errors:new Map(),pendingDates:(loadDay||loadDays)?dates.filter(date=>date!==day.date):[],timeRange:starts.length?{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)}:{from:'00:00',to:'24:00'} });
+    function activateDate(date){
+        const raw=rawDays.get(date);
+        if(!raw)return null;
+        activePayload=raw;state.activeDate=date;state.selectedStarts=[];
+        return raw;
     }
-    const rawIndexes = new Map(payload.slots.map((slot,index) => [slot.starts_at,index]));
-    const state = shallowReactive({ selectedStarts: [],days:new Map([[day.date,day]]),errors:new Map(),pendingDates:(loadDay||loadDays)?dates.filter(date=>date!==day.date):[],timeRange:starts.length?{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)}:{from:'00:00',to:'24:00'} });
     const host = document.createElement('div');
     host.className = 'schedule-studio-day-host';
     let failed = false, disposed = false;
     const app = createApp({setup() { return () => h(ScheduleStudio,{
         dateRange:{from:dates[0],to:dates.at(-1)},timeRange:state.timeRange,
-        days:state.days,errors:state.errors,pendingDates:state.pendingDates,step:day.step,layout:'dialog',navigation,activeDate:day.date,
+        days:state.days,errors:state.errors,pendingDates:state.pendingDates,step:day.step,layout:'dialog',navigation,activeDate:state.activeDate,selectionInfo:state.selectionInfo,
         showHeader:false,showDayHeaders:true,showLegend:true, openOccupied:showOccupiedDetails&&!readOnly, openInquiry:allowInquiry&&!readOnly,
         showKnownUnknownPrices,
         selectedStarts:state.selectedStarts,
-        onNavigate,onRetry:loadNeighbors,
-        onSelectSlot:slot=>{if(slot.date!==day.date){onOtherDate?.(slot,'select');return;}const index=rawIndexes.get(clock(slot.start));if(index!==undefined)onSelect(index);},
-        onOpenEvent:slot=>{if(slot.date!==day.date){onOtherDate?.(slot,'occupied');return;}const first=bookedIndexes.get(clock(slot.start));if(first!==undefined)onOccupied(first);},
+        onNavigate,onRetry:loadNeighbors,onClearSelection,
+        onSelectSlot:slot=>{
+            if(slot.date!==state.activeDate){onOtherDate?.(slot,'select',rawDays.get(slot.date));return;}
+            const index=activePayload.slots.findIndex(raw=>raw.starts_at===clock(slot.start));if(index>=0)onSelect(index);
+        },
+        onOpenEvent:slot=>{
+            if(slot.date!==detailDate){onOtherDate?.(slot,'occupied',rawDays.get(slot.date));return;}
+            const raw=rawDays.get(slot.date);
+            const index=raw.slots.findIndex(item=>item.starts_at===clock(slot.start));
+            const group=groupDayBookingSlots(raw.slots).find(g=>index>=g.firstIndex&&index<=g.lastIndex);
+            if(group?.first.status==='booked')onOccupied(group.first.starts_at,slot.date);
+        },
     });}});
     app.config.errorHandler = error => {
         failed = true;
@@ -51,7 +59,9 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         function accept(date,raw){
             if(!active())return;
             if(raw.date!==date||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.step_minutes!==day.step||raw.scope!==payload.scope||raw.timezone!==payload.timezone)throw new Error('Calendar context changed');
+            if(rawDays.has(date)){state.pendingDates=state.pendingDates.filter(value=>value!==date);return;}
             const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
+            rawDays.set(date,raw);
             state.days=new Map([...state.days,[date,projected]]);
             const previousMin=minStart,previousMax=maxEnd;
             for(const slot of projected.slots.values()){minStart=Math.min(minStart,slot.start);maxEnd=Math.max(maxEnd,slot.end);}
@@ -90,6 +100,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         for(const {child,hidden} of previous)child.hidden=hidden;
     }
     try {
+        void loadNeighbors();
         grid.append(host);
         app.mount(host);
         if(failed){dispose();return null;}
@@ -104,16 +115,46 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
                 if(header&&axis)scroller.scrollLeft=Math.max(0,header.offsetLeft-axis.offsetWidth);
             }
         }
-        void loadNeighbors();
     }catch(error){dispose();onError?.(error);return null;}
     return {
+        activateDate,
+        containsDate(date){return dates.includes(date);},
+        hasDay(date){return rawDays.has(date);},
+        replaceDay(raw){
+            if(!dates.includes(raw.date)||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.scope!==payload.scope||raw.timezone!==payload.timezone||raw.step_minutes!==day.step)throw new Error('Calendar context changed');
+            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
+            rawDays.set(raw.date,raw);detailDate=raw.date;
+            state.days=new Map([...state.days,[raw.date,projected]]);
+            state.pendingDates=state.pendingDates.filter(value=>value!==raw.date);
+            const errors=new Map(state.errors);errors.delete(raw.date);state.errors=errors;
+            activateDate(raw.date);
+        },
+        revealDate(date){
+            requestAnimationFrame(()=>{
+                if(disposed)return;
+                const scroller=host.querySelector('.schedule-studio__scroll'),header=host.querySelector('[data-day-header="'+date+'"]'),axis=host.querySelector('.schedule-studio__axis');
+                if(scroller&&header&&axis)scroller.scrollLeft=Math.max(0,header.offsetLeft-axis.offsetWidth);
+            });
+        },
         scrollPosition(){const el=host.querySelector('.schedule-studio__scroll');return el?{left:el.scrollLeft,top:el.scrollTop}:null;},
         updateSelection(indexes) {
             state.selectedStarts = indexes.map(index => {
-                const slot=payload.slots[index];if(!slot)return '';
+                const slot=activePayload.slots[index];if(!slot)return '';
                 const [hour,minute]=slot.starts_at.split(':').map(Number);
-                return day.date+'|'+(hour*60+minute);
+                return state.activeDate+'|'+(hour*60+minute);
             });
+            const first=activePayload.slots[indexes[0]],last=activePayload.slots[indexes.at(-1)];
+            const scroller=host.querySelector('.schedule-studio__scroll');
+            if(first&&last&&!savedScroll&&scroller)savedScroll={left:scroller.scrollLeft,top:scroller.scrollTop};
+            if(!first&&savedScroll){
+                const restore=savedScroll;savedScroll=null;
+                requestAnimationFrame(()=>{if(!disposed&&!state.selectedStarts.length&&scroller){scroller.scrollLeft=restore.left;scroller.scrollTop=restore.top;}});
+            }
+            state.selectionInfo=first&&last?{
+                date:new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(state.activeDate+'T00:00:00Z')),
+                time:first.starts_at+'–'+last.ends_at,duration:indexes.length*day.step,court:activePayload.venue_court_name||'',
+                status:activePayload.occupancy_requires_confirmation||indexes.some(index=>{const raw=activePayload.slots[index];const slot=state.days.get(state.activeDate)?.slots.get(Number(raw.starts_at.slice(0,2))*60+Number(raw.starts_at.slice(3,5)));return slot?.status!=='available'||slot.stale||!slot.selectable;})?'Занятость требует уточнения':'Свободные интервалы по расписанию',
+            }:null;
             // Opening the contextual drawer changes the viewport. Keep the
             // selected slot visible without moving the outer dialog or page.
             if(state.selectedStarts.length)requestAnimationFrame(()=>{

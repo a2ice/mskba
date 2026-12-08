@@ -40,6 +40,7 @@
     </footer>
 </dialog>
 <dialog class="app-venue-overlay app-venue-day-dialog" data-venue-day-dialog data-event-rental-calendar
+    data-studio-timezone="{{ config('app.timezone') }}"
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
     data-court-id="{{ $calendarCourt?->id }}" data-court-name="{{ $calendarCourt?->publicName() }}"
     data-event-calendar-court="{{ $calendarCourt?->id }}" data-event-free="{{ !$policy && $venue->hasFreeAccess() ? '1' : '0' }}"
@@ -59,10 +60,6 @@
         <input type="hidden" name="starts_at" data-venue-day-start>
         <input type="hidden" name="duration_minutes" data-venue-day-duration>
         <input type="hidden" name="scope" value="whole">
-        <div class="schedule-studio-selection__header">
-            <div><strong>Выбранный интервал</strong><small class="muted" data-studio-selection-date style="display:block"></small></div>
-            <button type="button" class="button secondary" data-studio-clear-selection aria-label="Снять выделение">×</button>
-        </div>
         <div class="app-venue-day-dialog__selection">
             <strong data-venue-day-summary>Выберите время</strong>
             <span data-venue-day-minimum></span>
