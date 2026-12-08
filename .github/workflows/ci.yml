@@ -210,6 +210,26 @@ jobs:
             exit 1
           fi
 
+      # Blade feature tests must use the current commit's Vite manifest, not tracked legacy assets.
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build frontend
+        # Do not bake localhost:8000 and sample Reverb credentials from .env.example
+        # into assets shipped to https://dev.mskba.ru. The app theme reads the
+        # actual (public) Reverb key from server-rendered HTML at runtime.
+        env:
+          VITE_REVERB_APP_KEY: ''
+          VITE_REVERB_PUBLIC_HOST: ''
+          VITE_REVERB_PUBLIC_PORT: ''
+          VITE_REVERB_PUBLIC_SCHEME: ''
+        run: |
+          npm run build
+          if grep -l -E 'mskba-local-key|localhost' public/build/assets/realtime-*.js; then
+            echo 'Unsafe local Reverb defaults leaked into the dev bundle'
+            exit 1
+          fi
+
       - name: Preflight system update production smoke
         if: steps.change_scope.outputs.full_suite == 'true'
         run: php artisan test tests/Feature/Content/FirstSystemUpdateProductionSmokeTest.php tests/Feature/Content/ProjectUpdatesTest.php
@@ -217,9 +237,6 @@ jobs:
       - name: Run PHP tests
         if: steps.change_scope.outputs.full_suite == 'true'
         run: php artisan test
-
-      - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
 
       - name: Check DEV Page Builder bridge and personal widget ordering
         run: node --test tests/JavaScript/page-builder-agent-bridge.test.mjs tests/JavaScript/editorial-news-agent-bridge.test.mjs tests/JavaScript/dashboard-widget-order.test.mjs
@@ -245,22 +262,6 @@ jobs:
         run: |
           node --check resources/page-builder/venues-map.js
           node --check resources/themes/mskba_app/presets/mskba-classic.js
-
-      - name: Build frontend
-        # Do not bake localhost:8000 and sample Reverb credentials from .env.example
-        # into assets shipped to https://dev.mskba.ru. The app theme reads the
-        # actual (public) Reverb key from server-rendered HTML at runtime.
-        env:
-          VITE_REVERB_APP_KEY: ''
-          VITE_REVERB_PUBLIC_HOST: ''
-          VITE_REVERB_PUBLIC_PORT: ''
-          VITE_REVERB_PUBLIC_SCHEME: ''
-        run: |
-          npm run build
-          if grep -l -E 'mskba-local-key|localhost' public/build/assets/realtime-*.js; then
-            echo 'Unsafe local Reverb defaults leaked into the dev bundle'
-            exit 1
-          fi
 
       - name: Preserve verified dev frontend bundle
         if: github.ref == 'refs/heads/dev'
