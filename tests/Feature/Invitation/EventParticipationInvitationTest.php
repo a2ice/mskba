@@ -377,10 +377,11 @@ final class EventParticipationInvitationTest extends TestCase
         app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
         \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
 
-        $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
+        $html = $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
             ->assertOk()
-            ->assertSee('aria-current="page">Персональные приглашения</span>', false)
             ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
-            ->assertDontSee('aria-current="page">Страница</span>', false);
+            ->getContent();
+        $this->assertMatchesRegularExpression('~<span\s+aria-current="page"\s*>Персональные приглашения</span>~u', $html);
+        $this->assertDoesNotMatchRegularExpression('~<span\s+aria-current="page"\s*>Страница</span>~u', $html);
     }
 }
