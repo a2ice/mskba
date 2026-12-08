@@ -63,3 +63,27 @@ test('cached booked cells require a detailed read before opening owner or event 
     assert.deepEqual(page.occupied,[{time:'10:00',date:from}]);
     page.api.dispose();
 });
+
+test('drawer displays immediate sum, authoritative total and failed verification without altering selection',async()=>{
+    const initial=makeDay(from,{slots:[
+        {starts_at:'10:00',ends_at:'10:30',status:'available',selectable:true,price_minor:181500},
+        {starts_at:'10:30',ends_at:'11:00',status:'available',selectable:true,price_minor:181500},
+        {starts_at:'11:00',ends_at:'11:30',status:'unknown',selectable:false,inquiry_allowed:true,price_minor:null},
+    ]});
+    const page=mount(async date=>makeDay(date),{initial});
+    page.api.updateSelection([0]);assert.equal(page.render().selectionInfo.totalMinor,181500);
+    assert.equal(page.render().selectionInfo.priceState,'estimate');
+    page.api.updateSelection([0,1],{priceState:'checking'});
+    assert.equal(page.render().selectionInfo.totalMinor,363000);
+    page.api.updatePrice({totalMinor:350000,priceState:'confirmed',status:'Доступность проверена'});
+    assert.equal(page.render().selectionInfo.totalMinor,350000);assert.equal(page.render().selectionInfo.priceState,'confirmed');
+    assert.equal(page.render().selectedStarts.length,2);
+    page.api.updateSelection([0,1],{priceState:'checking'});
+    page.api.updatePrice({priceState:'error',status:'Доступность не подтверждена'});
+    assert.equal(page.render().selectionInfo.totalMinor,363000);assert.equal(page.render().selectionInfo.priceState,'error');
+    page.api.updateSelection([2],{priceState:'inquiry'});
+    assert.equal(page.render().selectionInfo.totalMinor,null);
+    page.api.updateSelection([0],{free:true});assert.equal(page.render().selectionInfo.totalMinor,0);
+    page.api.updateSelection([]);page.api.updatePrice({totalMinor:100000,priceState:'confirmed'});
+    assert.equal(page.render().selectionInfo,null);page.api.dispose();
+});

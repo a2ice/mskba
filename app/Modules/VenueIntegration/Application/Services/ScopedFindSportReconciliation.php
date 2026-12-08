@@ -24,7 +24,7 @@ final class ScopedFindSportReconciliation
         return $row->starts_at->utc()->toIso8601String();
     }
 
-    private function exceptions(string $date, Collection $rows): array
+    public static function importedExceptions(string $date, Collection $rows): array
     {
         $runs = [];
         foreach ($rows as $row) {
@@ -80,7 +80,7 @@ final class ScopedFindSportReconciliation
                 $existing = collect($schedule->exceptions ?? [])->where('date', $date)->values()->all();
                 // Legacy exceptions have no source provenance. Require the exact
                 // imported free runs, never overwrite a separately edited day.
-                $validDates[$date] = $day->isNotEmpty() && $existing == $this->exceptions($date, $day);
+                $validDates[$date] = $day->isNotEmpty() && $existing == self::importedExceptions($date, $day);
             }
             if (! $validDates[$date]) {
                 continue;
@@ -168,7 +168,7 @@ final class ScopedFindSportReconciliation
         $dates = array_values(array_unique(array_column($plan, 'date')));
         $exceptions = collect($schedule->exceptions ?? [])->reject(fn ($row) => in_array($row['date'], $dates, true))->values()->all();
         foreach ($dates as $date) {
-            array_push($exceptions, ...$this->exceptions($date, collect($days[$date])));
+            array_push($exceptions, ...self::importedExceptions($date, collect($days[$date])));
         }
         $schedule->update(['exceptions' => $exceptions]);
         foreach ($plan as $cell) {

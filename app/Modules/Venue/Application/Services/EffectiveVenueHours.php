@@ -16,7 +16,7 @@ final class EffectiveVenueHours
     public function __construct(private readonly ManualVenueHours $manual) {}
 
     /** @return Collection<int, object>|null Null means opening hours are unrestricted/unknown. */
-    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true, bool $includeManual = true): ?Collection
+    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true, bool $includeManual = true, bool $ignoreImportedCourtException = false): ?Collection
     {
         $parent = $venue->relationLoaded('schedule') ? $venue->schedule
             : $venue->schedule()->with(['intervals', 'exceptions.intervals'])->first();
@@ -61,7 +61,7 @@ final class EffectiveVenueHours
         }
 
         $dateString = $date->toDateString();
-        $exceptionRows = collect($includeExceptions ? ($courtSchedule->exceptions ?? []) : [])
+        $exceptionRows = collect($includeExceptions && ! $ignoreImportedCourtException ? ($courtSchedule->exceptions ?? []) : [])
             ->filter(fn ($row): bool => ($row['date'] ?? null) === $dateString);
         if ($exceptionRows->isNotEmpty()
             && $exceptionRows->contains(fn ($row): bool => (bool) ($row['is_closed'] ?? false))) {
@@ -96,7 +96,7 @@ final class EffectiveVenueHours
         return $this->manual->compose($ownIntervals, $parentManual->filter(fn ($row) => ! (bool) $row->is_open));
     }
 
-    public function isException(Venue $venue, ?VenueCourt $court, CarbonInterface $date): bool
+    public function isException(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $ignoreImportedCourtException = false): bool
     {
         $parent = $venue->relationLoaded('schedule') ? $venue->schedule
             : $venue->schedule()->with('exceptions')->first();
@@ -106,7 +106,7 @@ final class EffectiveVenueHours
             || ($court !== null && $this->manual->rows($venue, $court, $dateString)->isNotEmpty())
             || ($parent?->exceptions->contains(
             fn ($item): bool => $item->date->toDateString() === $dateString
-        ) ?? false) || ($court !== null && collect(($court->schedule?->exceptions ?? []))
+        ) ?? false) || ($court !== null && ! $ignoreImportedCourtException && collect(($court->schedule?->exceptions ?? []))
             ->contains(fn ($row): bool => ($row['date'] ?? null) === $dateString));
     }
 

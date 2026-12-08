@@ -34,7 +34,6 @@
                   action="{{ route('account.notifications.threads.support.messages', $ticket) }}">
                 @csrf
                 <textarea data-message-submit-shortcut name="body" required maxlength="2000" aria-label="Новое сообщение" placeholder="Введите сообщение..."></textarea>
-    @include('components.message-submit-hint')
                 <div class="app-messages__compose-footer">
                     @if ($isAgent)
                         <details class="app-context-actions app-messages__actions" data-chat-actions>
@@ -63,6 +62,7 @@
                     <button type="submit" data-chat-send class="button primary">Отправить</button>
                 </div>
             </form>
+            @include('components.message-submit-hint')
             @if ($isAgent && ! $thread->lead_user_id)
                 <form id="support-claim-{{ $ticket->id }}" method="POST" action="{{ route('account.notifications.threads.support.claim', $ticket) }}">@csrf</form>
             @endif

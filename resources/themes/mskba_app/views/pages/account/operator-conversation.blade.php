@@ -45,7 +45,6 @@
             @csrf
             <textarea data-message-submit-shortcut name="body" rows="3" maxlength="2000" required
                 aria-label="Сообщение" placeholder="Введите сообщение…" @disabled(! $canSend) {{ $canSend ? '' : 'hidden' }}></textarea>
-    @include('components.message-submit-hint')
             <p class="app-messages__direct-status" data-chat-operator-status role="status"
                 {{ $canSend ? 'hidden' : '' }}>Отправка сообщений недоступна.</p>
             <div class="app-messages__compose-footer">
@@ -53,6 +52,7 @@
             </div>
             <p class="app-messages__read-error" data-chat-error role="alert" hidden></p>
         </form>
+        @include('components.message-submit-hint')
         <div data-conversation-read-url="{{ route('account.notifications.threads.operator.read', $conversation->id) }}"
             data-unread-count="{{ $unread }}"></div>
     </section>

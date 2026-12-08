@@ -47,7 +47,7 @@
     }
 @endphp
 
-@extends('theme::layouts.account', ['title' => $title, 'breadcrumbs' => $breadcrumbs])
+@extends('theme::layouts.account', ['title' => $title, 'breadcrumbs' => $breadcrumbs, 'compactSidebar' => $tab === 'schedule'])
 
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [

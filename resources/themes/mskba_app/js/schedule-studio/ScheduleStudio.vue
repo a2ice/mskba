@@ -203,6 +203,11 @@ async function keyboardTraversal(event){
                 <span class="muted">{{ selectionInfo.court }}</span>
                 <span class="muted">{{ selectionInfo.status }}</span>
             </div>
+            <div class="schedule-studio__selection-total" aria-live="polite">
+                <small class="muted">Итого</small>
+                <strong>{{ selectionInfo.totalMinor===null?'—':money.format(selectionInfo.totalMinor/10**currencyExponent) }}</strong>
+                <small :class="{'is-price-error':selectionInfo.priceState==='error'}">{{ {estimate:'Предварительная стоимость',checking:'Проверяем цену и доступность…',confirmed:'Стоимость подтверждена',inquiry:'Стоимость требует уточнения',error:'Не удалось подтвердить стоимость'}[selectionInfo.priceState] }}</small>
+            </div>
         </aside>
         </div>
         <div v-if="showLegend" class="schedule-studio__legend">
@@ -212,7 +217,7 @@ async function keyboardTraversal(event){
 </template>
 
 <style>
-.schedule-studio{--ss-day:118px;--ss-row:36px;--ss-axis:66px;--ss-week:30px;--ss-bg:var(--surface,#fff);--ss-free:color-mix(in srgb,var(--success,#388b50) 13%,var(--ss-bg));--ss-busy:color-mix(in srgb,var(--accent,#e86b20) 15%,var(--ss-bg));--ss-request:color-mix(in srgb,var(--info,#3975b7) 15%,var(--ss-bg));--ss-join-low:color-mix(in srgb,var(--accent,#e86b20) 10%,var(--ss-bg));--ss-join-high:color-mix(in srgb,var(--accent,#e86b20) 31%,var(--ss-bg));min-width:0;color:var(--text);background:var(--ss-bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.schedule-studio{--ss-day:118px;--ss-row:36px;--ss-axis:66px;--ss-week:30px;--ss-bg:var(--surface,#fff);--ss-free:color-mix(in srgb,var(--success,#388b50) 13%,var(--ss-bg));--ss-busy:color-mix(in srgb,var(--danger,#dc5660) 16%,var(--ss-bg));--ss-busy-text:var(--danger,#dc5660);--ss-request:color-mix(in srgb,var(--info,#3975b7) 15%,var(--ss-bg));--ss-join-low:color-mix(in srgb,var(--accent,#e86b20) 10%,var(--ss-bg));--ss-join-high:color-mix(in srgb,var(--accent,#e86b20) 31%,var(--ss-bg));min-width:0;color:var(--text);background:var(--ss-bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .schedule-studio--compact{--ss-day:104px;--ss-row:32px;--ss-axis:56px}
 .schedule-studio__header,.schedule-studio__navigation,.schedule-studio__filters,.schedule-studio__legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px}
 .schedule-studio__header{justify-content:space-between;border-bottom:1px solid var(--line)}
@@ -258,11 +263,12 @@ button.schedule-studio__cell:focus-visible{outline:2px solid var(--accent);outli
 .schedule-studio--edit td.is-inherited{border:1px dashed var(--muted)}
 .schedule-studio--edit td.is-protected{background-image:repeating-linear-gradient(135deg,transparent 0,transparent 8px,color-mix(in srgb,var(--muted) 10%,transparent) 8px,color-mix(in srgb,var(--muted) 10%,transparent) 10px)}
 .schedule-studio--edit td.is-selected{outline:2px solid var(--accent);outline-offset:-2px}
+.schedule-studio--edit td[data-category=busy].is-selected{background:var(--ss-busy)}
 
 /* The accepted v4.4 geometry and segmented visibility control. The light
    palette follows the prototype; the dark palette keeps portal theme tokens. */
 .schedule-studio{--ss-day:126px;--ss-row:37px;--ss-axis:76px;--ss-week:29px;--ss-axis-bg:var(--surface-raised,var(--ss-bg));--ss-week-bg:var(--field,var(--ss-bg));--ss-divider:color-mix(in srgb,var(--muted) 30%,var(--line));--ss-closed-line:color-mix(in srgb,var(--muted) 11%,var(--field,var(--ss-bg)));font-variant-numeric:tabular-nums}
-html[data-appearance-mode=light] .schedule-studio{--ss-axis-bg:#fafbf8;--ss-week-bg:#f6f7f4;--ss-free:#f5faf2;--ss-busy:#fbe9d8;--ss-request:#e8edf9;--ss-join-low:#fff4e8;--ss-join-high:#ffdbb4;--ss-divider:#cfd3cc;--ss-closed-line:#e9ebe7;--ss-closed-bg:#f3f4f2}
+html[data-appearance-mode=light] .schedule-studio{--ss-axis-bg:#fafbf8;--ss-week-bg:#f6f7f4;--ss-free:#f5faf2;--ss-busy:#fbe5e7;--ss-busy-text:#963a44;--ss-request:#e8edf9;--ss-join-low:#fff4e8;--ss-join-high:#ffdbb4;--ss-divider:#cfd3cc;--ss-closed-line:#e9ebe7;--ss-closed-bg:#f3f4f2}
 .schedule-studio--compact{--ss-day:104px;--ss-row:32px;--ss-axis:56px}
 .schedule-studio__filter-segments{display:flex;flex-wrap:wrap;gap:2px;background:var(--field,var(--surface-raised));padding:3px;border-radius:10px}
 .schedule-studio__filters{padding:7px 12px;gap:8px;font-size:11px}
@@ -282,7 +288,7 @@ html[data-appearance-mode=light] .schedule-studio{--ss-axis-bg:#fafbf8;--ss-week
 .schedule-studio__table td[data-category=closed]{background:repeating-linear-gradient(135deg,var(--ss-closed-bg,var(--field)) 0px,var(--ss-closed-bg,var(--field)) 5px,var(--ss-closed-line) 5px,var(--ss-closed-line) 6px)}
 .schedule-studio__table td[data-category=free] .schedule-studio__cell{font-weight:600;color:var(--success)}
 html[data-appearance-mode=light] .schedule-studio__table td[data-category=free] .schedule-studio__cell{color:#486944}
-html[data-appearance-mode=light] .schedule-studio__table td[data-category=busy] .schedule-studio__cell{color:#8e501e}
+.schedule-studio__table td[data-category=busy]:not(.is-joinable) .schedule-studio__cell{color:var(--ss-busy-text)}
 html[data-appearance-mode=light] .schedule-studio__table td[data-category=request] .schedule-studio__cell{color:#52629a}
 .schedule-studio__cell{white-space:normal;overflow-wrap:anywhere}
 .schedule-studio__cell span{white-space:normal;max-width:100%}
@@ -319,4 +325,9 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 @keyframes studio-drawer-enter{from{transform:translateX(-100%)}to{transform:translateX(0)}}
 @media(max-width:640px){.schedule-studio__selection-info{width:clamp(150px,44%,220px);padding:10px}.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:clamp(150px,44%,220px)}.schedule-studio__selection-heading h3{font-size:13px}.schedule-studio__selection-facts{padding:8px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.schedule-studio__selection-info{animation:none}}
+
+.schedule-studio__selection-total{display:grid;gap:4px;margin-top:12px;padding:12px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.schedule-studio__selection-total strong{font-size:clamp(18px,2vw,25px);line-height:1.2;color:var(--text);overflow-wrap:anywhere}
+.schedule-studio__selection-total small{font-size:11px;color:var(--muted)}
+.schedule-studio__selection-total .is-price-error{color:var(--danger,#b42318)}
 </style>

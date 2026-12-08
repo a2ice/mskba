@@ -30,7 +30,6 @@
         <label class="sr-only" for="direct-thread-message">Сообщение</label>
         <textarea data-message-submit-shortcut id="direct-thread-message" name="body" rows="3" maxlength="500" required
             @disabled(!$canSend) {{ $canSend ? '' : 'hidden' }} placeholder="Введите сообщение…"></textarea>
-    @include('components.message-submit-hint')
         <p class="app-messages__direct-status" data-chat-direct-status role="status" aria-live="polite" {{ $canSend ? 'hidden' : '' }}>{{ $blockedByMe ? 'Вы заблокировали пользователя.' : 'Отправка личных сообщений недоступна.' }}</p>
         <div class="app-messages__compose-footer">
             <span class="app-messages__char-count" data-direct-char-count {{ $canSend ? '' : 'hidden' }}>0 / 500</span>
@@ -47,6 +46,7 @@
         </div>
         <p class="app-messages__read-error" data-chat-error role="alert" hidden></p>
     </form>
+    @include('components.message-submit-hint')
     <form id="direct-thread-unblock" method="POST" action="{{ route('account.notifications.direct.unblock', $recipient->id) }}" data-direct-block-form>
         @csrf @method('DELETE')
     </form>

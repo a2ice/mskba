@@ -25,10 +25,10 @@
             @csrf
             <label class="sr-only" for="game-invitation-message">Сообщение</label>
             <textarea data-message-submit-shortcut id="game-invitation-message" name="body" rows="3" maxlength="2000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
-    @include('components.message-submit-hint')
             @foreach($errors->all() as $error)<p role="alert">{{ $error }}</p>@endforeach
             <div class="app-messages__compose-footer"><button class="button primary" type="submit">Отправить</button></div>
         </form>
+        @include('components.message-submit-hint')
     </section>
 </div>
 <style>

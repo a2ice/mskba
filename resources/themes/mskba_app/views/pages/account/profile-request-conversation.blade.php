@@ -78,7 +78,6 @@
                 <label class="sr-only" for="profile-thread-body">Сообщение</label>
                 <textarea data-message-submit-shortcut id="profile-thread-body" name="body" rows="3" maxlength="2000" required
                     @disabled(!$canWrite) placeholder="{{ $canWrite ? 'Введите сообщение…' : 'Сначала возьмите заявку в работу' }}"></textarea>
-    @include('components.message-submit-hint')
                 <div class="app-messages__compose-footer">
                     <details class="app-context-actions app-messages__actions" data-chat-actions>
                         @include('theme::pages.account.partials.chat-actions-trigger', ['ariaLabel' => 'Действия с заявкой'])
@@ -107,6 +106,7 @@
                 </div>
                 <p class="app-messages__read-error" data-chat-error role="alert" hidden></p>
             </form>
+            @include('components.message-submit-hint')
             @if ($canReview && !$isMember && $changeRequest->status === 'pending')
                 <form id="profile-thread-claim" method="POST" action="{{ route('account.notifications.threads.profile.claim', $changeRequest->id) }}">@csrf</form>
             @endif
