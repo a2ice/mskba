@@ -333,12 +333,19 @@ final class VenueCourtPublicContextTest extends TestCase
             'allows_halves' => false,
         ]);
 
-        $this->get(route('venues.show', $venue->routeIdentifier()))
+        $response = $this->get(route('venues.show', $venue->routeIdentifier()))
             ->assertOk()
             ->assertSee('Школа: крытый зал и уличный корт')
             ->assertSee('app-venue-court-summary-text', false)
             ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]).'">1 крытый зал</a>', false)
             ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $primary->routeIdentifier()]).'">1 уличный корт</a>', false);
+
+        $summary = explode('<p class="app-venue-court-summary-text">', $response->getContent(), 2)[1] ?? '';
+        $summary = explode('</p>', $summary, 2)[0];
+        $text = trim(preg_replace('/\s+/u', ' ', strip_tags($summary)));
+        $this->assertMatchesRegularExpression('/^На площадке «Школа тестовая» есть 1 (?:крытый зал и 1 уличный корт|уличный корт и 1 крытый зал)\. /u', $text);
+        $css = file_get_contents(resource_path('themes/mskba_app/css/venue-detail.css'));
+        $this->assertMatchesRegularExpression('/#app-venue-about \.app-venue-court-summary-text\{[^}]*white-space:normal/', $css);
 
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]))
             ->assertOk()

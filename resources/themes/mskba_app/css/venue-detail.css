@@ -823,7 +823,7 @@ dialog.app-venue-day-dialog>.app-venue-overlay__header h2{
 /* Public venue directory: shared sticky stack, independent panels and mobile flow. */
 .app-venue-page__side-stack{min-width:0;display:grid;gap:20px;align-self:start;position:static;overflow:visible}
 @media(min-width:901px){.app-venue-page__side-stack.is-sticky-fit{position:sticky;top:var(--venue-sidebar-sticky-top,calc(var(--app-sticky-offset,124px) + 15px))}}
-.app-venue-court-summary-text{line-height:1.55;margin:0}
+#app-venue-about .app-venue-court-summary-text{display:block;width:100%;min-width:0;line-height:1.55;margin:0;white-space:normal;text-align:start;overflow-wrap:anywhere;color:var(--text);font-size:15px}
 .app-venue-side-events .app-venue-activities__list{margin:0 0 12px}
 .app-venue-side-events .app-venue-activity{padding:10px;overflow-wrap:anywhere}
 .app-venue-cashback-dialog{width:min(440px,calc(100% - 32px))}
