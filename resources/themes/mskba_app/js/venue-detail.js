@@ -3,6 +3,7 @@ import { displayClock } from './venue-time-label.js';
 import { renderVenueMapInfoCard } from '../../../js/components/venue-map-info-card.js';
 import { stageEventPreviewIntent } from './schedule-studio/event-context.js';
 import { groupDayBookingSlots } from './venue-day-booking-groups.js';
+import { studioWindow } from './schedule-studio/calendar.js';
 import { mountDayDialogGrid } from './schedule-studio/day-dialog-grid.js';
 import { initPublicScheduleOverview } from './schedule-studio/public-overview.js';
 import { mountInquiryDrawer } from './schedule-studio/inquiry-drawer.js';
@@ -389,7 +390,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const currency = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
     let response = null;
     let selection = [];
-    let scheduleGrid = null;
+    let scheduleGrid = null,studioRange=null,studioCourt=null,studioScroll=null;
     const clearScheduleGrid = () => {scheduleGrid?.dispose();scheduleGrid=null;};
     let loading = null;
     let previewSequence = 0, previewMinor = null;
@@ -455,6 +456,9 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             button.setAttribute('aria-pressed', String(active));
         });
         scheduleGrid?.updateSelection(selection);
+        dayBookingDialog.classList.toggle('has-studio-selection',!!scheduleGrid&&selection.length>0);
+        const selectedDateLabel=form.querySelector('[data-studio-selection-date]');
+        if(selectedDateLabel)selectedDateLabel.textContent=selection.length&&response?.date?new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(response.date+'T00:00:00Z')):'';
         if (selection.length === 0) {
             summary.textContent = requestOnly || (priceOnly && response?.occupancy_requires_confirmation) ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
         } else {
@@ -589,7 +593,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         }
     }
 
-    function renderSlots(data) {
+    function filterDayData(data) {
         if (rentalSearch) {
             const eligible = new Set(rentalSearch.eligibleSlots(data));
             const inquiry = new Set(directInquiryEnabled() ? rentalSearch.inquirySlots(data) : []);
@@ -612,6 +616,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 price_minor: slot.status === 'available' ? 0 : slot.price_minor,
             }))};
         }
+        return data;
+    }
+
+    function renderSlots(data) {
+        data=filterDayData(data);
         clearScheduleGrid();
         response = data;
         selection = [];
@@ -858,7 +867,28 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         // quote, search restrictions and event actions remain authoritative.
         if (grid.dataset.scheduleStudio === '1') {
             try {
+                const from=dateValues[0]||data.date;
+                const to=extraDate?.max||dateValues.at(-1)||data.date;
+                const court=String(data.venue_court_id);
+                if(studioCourt!==court){studioRange=null;studioScroll=null;studioCourt=court;}
+                studioRange=studioWindow(from,to,data.date,studioRange);
+                const signal=loading?.signal;
                 scheduleGrid = mountDayDialogGrid(grid, data, {
+                    range:studioRange,navigation:{from,to},signal,scroll:studioScroll,
+                    loadDay:async date=>{
+                        const url=new URL(dayBookingDialog.dataset.dayUrl,window.location.href);
+                        url.searchParams.set('date',date);
+                        url.searchParams.set('venue_court_id',court);
+                        if(previewOnly)url.searchParams.set('price_preview_only','1');
+                        const result=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store',signal});
+                        if(!result.ok)throw new Error('HTTP '+result.status);
+                        return filterDayData(await result.json());
+                    },
+                    onNavigate:(date,options)=>{
+                        if(options?.window){studioRange=null;studioScroll=null;}
+                        void showDay(date);
+                    },
+                    onOtherDate:(slot,intent)=>void showDay(slot.date,{startsAt:String(Math.floor(slot.start/60)).padStart(2,'0')+':'+String(slot.start%60).padStart(2,'0'),intent:intent==='select'&&slot.inquiryAllowed&&!slot.selectable?'inquiry':intent,bookingKey:slot.groupKey?.slice(slot.date.length+1)||null}),
                     readOnly:!!rentalSearch?.readOnly,
                     allowInquiry:directInquiryEnabled(),
                     showOccupiedDetails:!rentalSearch&&!previewOnly,
@@ -866,9 +896,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                     onSelect: index => toggleSlot(index),
                     onOccupied: startsAt => Array.from(grid.children).find(cell =>
                         cell.dataset.bookingStartsAt === startsAt && cell.dataset.slotStatus === 'booked')?.click(),
-                    onError: () => {scheduleGrid=null;},
+                    onError: () => {scheduleGrid=null;dayBookingDialog.classList.toggle('has-studio-calendar',false);},
                 });
-            } catch { clearScheduleGrid(); }
+                dayBookingDialog.classList.toggle('has-studio-calendar',!!scheduleGrid);
+            } catch { clearScheduleGrid();dayBookingDialog.classList.toggle('has-studio-calendar',false); }
         }
         // Keep the update timestamp available on hover/focus, without
         // taking space from the future day-info / promotion area.
@@ -899,6 +930,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         redrawSelection();
     }
 
+    form.querySelector('[data-studio-clear-selection]')?.addEventListener('click',()=>{selection=[];redrawSelection();});
     grid.addEventListener('click', event => {
         const button = event.target.closest('button[data-slot-index]');
         if (!button || button.disabled || !response) return;
@@ -967,11 +999,12 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     });
     dayBookingDialog.addEventListener('pointercancel', () => {dayOutside = false;});
     dayBookingDialog.addEventListener('close', () => {
-        clearScheduleGrid();
+        clearScheduleGrid();studioRange=null;studioCourt=null;studioScroll=null;dayBookingDialog.classList.toggle('has-studio-calendar',false);
         loading?.abort();
         loading = null;
         response = null;
         selection = [];
+        dayBookingDialog.classList.toggle('has-studio-selection',false);
         ++previewSequence;
         bookingButton.disabled = true;
         resetSearch();
@@ -1032,10 +1065,12 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         const signal = loading.signal;
         response = null;
         selection = [];
+        dayBookingDialog.classList.toggle('has-studio-selection',false);
         bookingButton.disabled = true;
         bookingButton.textContent = defaultBookingLabel;
         previewMinor = null;
         bookingButton.removeAttribute('formaction');
+        if(scheduleGrid&&studioRange)studioScroll=scheduleGrid.scrollPosition();
         clearScheduleGrid();
         grid.replaceChildren();
         grid.setAttribute('aria-busy', 'true');
@@ -1111,6 +1146,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             status.textContent = error.message || 'Не удалось получить расписание.';
             status.hidden = false;
             grid.replaceChildren();
+            dayBookingDialog.classList.toggle('has-studio-calendar',false);
             grid.removeAttribute('aria-busy');
             bookingButton.disabled = true;
         }

@@ -1,7 +1,7 @@
 import { createApp, h, shallowReactive } from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import { loadPublicDays } from './public-projection.js';
-import { scheduleDates,calendarWindow } from './calendar.js';
+import { scheduleDates,calendarWindow,studioWindow } from './calendar.js';
 
 const clock = minute => String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 const mounts = new Map();
@@ -56,14 +56,14 @@ function bindOverview(root) {
     }
     function toggle(){
         if(expanded){close();return;}
-        expanded=true;host.hidden=false;fallback.hidden=true;if(navigation)navigation.hidden=false;
+        expanded=true;host.hidden=false;fallback.hidden=true;if(navigation)navigation.hidden=true;
         button.textContent='Свернуть расписание';button.setAttribute('aria-expanded','true');
         state.loading=true;
         try{
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
                 dateRange:state.range,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
-                loading:state.loading,layout:'embedded',showHeader:false,openOccupied:true,openInquiry:true,
-                onSelectSlot:slot=>openSlot(slot,slot.inquiryAllowed&&!slot.selectable?'inquiry':'select'),onOpenEvent:slot=>openSlot(slot,'occupied'),onRetry:load,
+                loading:state.loading,layout:'embedded',showHeader:false,openOccupied:true,openInquiry:true,navigation:{from:range.from,to:maxDate},activeDate:state.range.from,
+                onSelectSlot:slot=>openSlot(slot,slot.inquiryAllowed&&!slot.selectable?'inquiry':'select'),onOpenEvent:slot=>openSlot(slot,'occupied'),onRetry:load,onNavigate:date=>{try{state.range=studioWindow(range.from,maxDate,date);if(dateField)dateField.value=date;void load();}catch{}},
             });}});
             app.config.errorHandler=()=>queueMicrotask(close);
             app.mount(host);void load();
