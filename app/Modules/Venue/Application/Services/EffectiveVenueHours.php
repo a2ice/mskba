@@ -16,7 +16,7 @@ final class EffectiveVenueHours
     public function __construct(private readonly ManualVenueHours $manual) {}
 
     /** @return Collection<int, object>|null Null means opening hours are unrestricted/unknown. */
-    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true, bool $includeManual = true, bool $ignoreImportedCourtException = false): ?Collection
+    public function intervals(Venue $venue, ?VenueCourt $court, CarbonInterface $date, bool $includeExceptions = true, bool $includeManual = true, bool $ignoreImportedCourtException = false, ?Collection $preparedParentManual = null, ?Collection $preparedCourtManual = null): ?Collection
     {
         $parent = $venue->relationLoaded('schedule') ? $venue->schedule
             : $venue->schedule()->with(['intervals', 'exceptions.intervals'])->first();
@@ -38,7 +38,7 @@ final class EffectiveVenueHours
         }
         $baseParentClosed = $parentControlsDate && $parentIntervals->isEmpty();
         $parentManual = $includeExceptions && $includeManual
-            ? $this->manual->rows($venue, null, $date->toDateString()) : collect();
+            ? ($preparedParentManual ?? $this->manual->rows($venue, null, $date->toDateString())) : collect();
         if ($parentManual->isNotEmpty()) {
             $parentIntervals = $this->manual->compose($parentControlsDate ? $parentIntervals : null, $parentManual);
             $parentControlsDate = true;
@@ -54,7 +54,7 @@ final class EffectiveVenueHours
             ? $court->schedule : $court->schedule()->first());
 
         $courtManual = $court !== null && $includeExceptions && $includeManual
-            ? $this->manual->rows($venue, $court, $date->toDateString()) : collect();
+            ? ($preparedCourtManual ?? $this->manual->rows($venue, $court, $date->toDateString())) : collect();
         if ($courtSchedule === null) {
             $base = $parentControlsDate ? $parentIntervals : null;
             return $this->manual->compose($base, $courtManual, $base);

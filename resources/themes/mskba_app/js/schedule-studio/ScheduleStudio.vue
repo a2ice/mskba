@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import PriceChangeInfo from './PriceChangeInfo.vue';
 import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow } from './calendar.js';
 import { cellAt, cellCategory, isJoinable, matchesVisibility } from './public-projection.js';
 
@@ -94,7 +95,7 @@ function blurGroup() { focusedGroup.value = null; }
 function groupHighlighted(cell) { const key = groupOf(cell); return key !== null && (key === hoveredGroup.value || key === focusedGroup.value); }
 function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
 function quietUnknown(cell){return props.mode==='view'&&cell.category==='unknown'&&!cell.pending;}
-function accessible(cell) {return [cell.label,clock(cell.row.start)+'–'+clock(cell.row.end),cell.pending?'Загрузка':cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',props.openInquiry&&cell.slot?.inquiryAllowed?'Уточнить доступность':'',cell.joinable?'Можно присоединиться':'',props.mode==='edit'&&cell.slot?.inquiryCount>0?'Активных уточнений: '+cell.slot.inquiryCount:''].filter(Boolean).join(', ');}
+function accessible(cell) {return [cell.label,clock(cell.row.start)+'–'+clock(cell.row.end),cell.pending?'Загрузка':cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.slot?.previousPriceMinor!=null?'Цена изменилась: '+cell.title:'',props.openInquiry&&cell.slot?.inquiryAllowed?'Уточнить доступность':'',cell.joinable?'Можно присоединиться':'',props.mode==='edit'&&cell.slot?.inquiryCount>0?'Активных уточнений: '+cell.slot.inquiryCount:''].filter(Boolean).join(', ');}
 // Dense public grids only. Keep the editor's range selection and deep links
 // unchanged. Small grids retain native full table keyboard traversal.
 const scroller=ref(null),scrollTop=ref(0),viewportHeight=ref(680),rowHeight=ref(37);
@@ -183,9 +184,10 @@ async function keyboardTraversal(event){
                     <tr v-if="rowWindow.top" class="schedule-studio__spacer" aria-hidden="true"><td :colspan="dates.length+1" :style="{height:rowWindow.top+'px'}"></td></tr>
                     <tr v-for="(row,index) in renderedCells" :key="row.start" :aria-rowindex="rowWindow.from+index+(showDayHeaders?3:1)" :class="{'is-hour':row.start%60===0}">
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
-                        <td v-for="cell in row.cells" :key="cell.date" v-memo="[cell,groupHighlighted(cell),selectedKeys.has(cell.date+'|'+cell.row.start),loading,openOccupied,openInquiry,mode,showPrices]" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-filtered':cell.hidden,'is-joinable':cell.joinable&&!cell.hidden,'is-group-first':cell.first,'is-week-start':cell.weekStart,'is-group-highlighted':groupHighlighted(cell),'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start)}"  @pointerenter="hoverGroup(cell,$event)" @pointerleave="leaveGroup" @focusin="focusGroup(cell)" @focusout="blurGroup">
+                        <td v-for="cell in row.cells" :key="cell.date" v-memo="[cell,groupHighlighted(cell),selectedKeys.has(cell.date+'|'+cell.row.start),loading,openOccupied,openInquiry,mode,showPrices]" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-filtered':cell.hidden,'is-joinable':cell.joinable&&!cell.hidden,'is-group-first':cell.first,'is-week-start':cell.weekStart,'is-group-highlighted':groupHighlighted(cell),'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start),'is-price-changed':mode==='view'&&cell.slot?.previousPriceMinor!=null}"  @pointerenter="hoverGroup(cell,$event)" @pointerleave="leaveGroup" @focusin="focusGroup(cell)" @focusout="blurGroup">
                             <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :title="quietUnknown(cell)?accessible(cell):undefined" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span v-if="quietUnknown(cell)" class="schedule-studio__unknown-mark" aria-hidden="true">?</span><span v-else>{{ cell.title }}</span><small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable&&!quietUnknown(cell)">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small><small v-if="mode==='edit'&&cell.slot?.inquiryCount>0" class="schedule-studio__inquiry-count" :title="'Активных уточнений: '+cell.slot.inquiryCount">{{ cell.slot.inquiryCount }} <span aria-hidden="true">· уточн.</span></small></button>
                             <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)" :title="quietUnknown(cell)?accessible(cell):undefined"><span v-if="quietUnknown(cell)" class="schedule-studio__unknown-mark" aria-hidden="true">?</span><span v-else>{{ cell.title }}</span><small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
+                            <PriceChangeInfo v-if="mode==='view'&&showPrices&&cell.slot?.previousPriceMinor!=null&&!cell.hidden" :before="money.format(cell.slot.previousPriceMinor/10**currencyExponent)" :after="money.format(cell.slot.priceMinor/10**currencyExponent)"/>
                         </td>
                     </tr>
                     <tr v-if="rowWindow.bottom" class="schedule-studio__spacer" aria-hidden="true"><td :colspan="dates.length+1" :style="{height:rowWindow.bottom+'px'}"></td></tr>
@@ -205,7 +207,9 @@ async function keyboardTraversal(event){
             </div>
             <div class="schedule-studio__selection-total" aria-live="polite">
                 <small class="muted">Итого</small>
-                <strong>{{ selectionInfo.totalMinor===null?'—':money.format(selectionInfo.totalMinor/10**currencyExponent) }}</strong>
+                <div class="schedule-studio__total-value"><strong>{{ selectionInfo.totalMinor===null?'—':money.format(selectionInfo.totalMinor/10**currencyExponent) }}</strong><PriceChangeInfo v-if="selectionInfo.priceChanged&&selectionInfo.previousTotalMinor!=null&&selectionInfo.totalMinor!=null" :before="money.format(selectionInfo.previousTotalMinor/10**currencyExponent)+' (предварительно)'" :after="money.format(selectionInfo.totalMinor/10**currencyExponent)"/></div>
+                <small v-if="selectionInfo.priceChanged" class="schedule-studio__sr-only" role="status">Внимание, цена изменилась</small>
+                <small v-else-if="selectionInfo.totalAdjusted" class="muted">Итог пересчитан с учётом условий аренды</small>
                 <small :class="{'is-price-error':selectionInfo.priceState==='error'}">{{ {estimate:'Предварительная стоимость',checking:'Проверяем цену и доступность…',confirmed:'Стоимость подтверждена',inquiry:'Стоимость требует уточнения',error:'Не удалось подтвердить стоимость'}[selectionInfo.priceState] }}</small>
             </div>
         </aside>
@@ -330,4 +334,9 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 .schedule-studio__selection-total strong{font-size:clamp(18px,2vw,25px);line-height:1.2;color:var(--text);overflow-wrap:anywhere}
 .schedule-studio__selection-total small{font-size:11px;color:var(--muted)}
 .schedule-studio__selection-total .is-price-error{color:var(--danger,#b42318)}
+.schedule-studio td.is-price-changed{position:relative}
+.schedule-studio td.is-price-changed .schedule-studio__cell{padding-inline-end:25px}
+.schedule-studio td.is-price-changed>.schedule-price-info{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%)}
+.schedule-studio__total-value{display:flex;align-items:center;gap:4px}
+.schedule-studio__sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>

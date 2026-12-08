@@ -176,10 +176,23 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
             });
 
         },
-        updatePrice({totalMinor,priceState,status}){
+        reconcilePrices(raw){
+            if(raw.date!==state.activeDate)return;
+            rawDays.set(raw.date,raw);activePayload=raw;
+            const current=state.days.get(raw.date);
+            if(!current)return;
+            const slots=new Map(current.slots);
+            for(const item of raw.slots){
+                const start=Number(item.starts_at.slice(0,2))*60+Number(item.starts_at.slice(3,5));
+                const old=slots.get(start);
+                if(old&&item.previous_price_minor!=null)slots.set(start,{...old,priceMinor:item.price_minor,previousPriceMinor:item.previous_price_minor});
+            }
+            state.days=new Map([...state.days,[raw.date,{...current,slots}]]);
+        },
+        updatePrice({totalMinor,priceState,status,priceChanged=false,totalAdjusted=false,previousTotalMinor=null}){
             if(!state.selectionInfo)return;
             state.selectionInfo={...state.selectionInfo,
-                ...(totalMinor!==undefined?{totalMinor}:{}),priceState,
+                ...(totalMinor!==undefined?{totalMinor}:{}),priceState,priceChanged,totalAdjusted,previousTotalMinor,
                 ...(status?{status}:{}),
             };
         },

@@ -89,20 +89,28 @@ final readonly class ManagementScheduleProjection
         $duration = (int) $first->diffInMinutes($end);
         $prices = [];
         if ($canEditPrices && $policy !== null) {
+            $prepared = $this->pricing->prepare($venue, $court, $first->toDateString(), $end->toDateString());
             foreach (['whole' => VenueBookingScopeEnum::WHOLE, 'half' => VenueBookingScopeEnum::HALF_A] as $scope => $enum) {
-                $prices[$scope] = $this->pricing->calculate($venue, $policy, $first, $duration, $enum, $court, $effective, true);
+                $prices[$scope] = $this->pricing->calculate($venue, $policy, $first, $duration, $enum, $court, $effective, true, $prepared);
             }
         }
+        $parentManualDays = $this->manual->rowsForRange($venue, null, $from, $to);
+        $courtManualDays = $court === null ? collect() : $this->manual->rowsForRange($venue, $court, $from, $to);
+        $occupancyDays = $court === null ? collect() : $this->occupancy->rowsForRange($court, $from, $to);
         $days = [];
         $offset = 0;
         for ($date = $first; $date->lte($last); $date = $date->addDay()) {
             $dateKey = $date->toDateString();
-            $openings = $this->hours->intervals($venue, $court, $date);
+            $parentRows = $parentManualDays->get($dateKey, collect());
+            $courtRows = $courtManualDays->get($dateKey, collect());
+            $openings = $this->hours->intervals($venue, $court, $date,
+                preparedParentManual: $parentRows, preparedCourtManual: $courtRows);
             $baseOpenings = $this->hours->intervals($venue, $court, $date, true, false);
-            $parentOpenings = $court === null ? null : $this->hours->intervals($venue, null, $date);
-            $ownManual = $this->manual->rows($venue, $court, $dateKey);
-            $occupancyRows = $court === null ? collect() : $this->occupancy->rows($court, $dateKey);
-            $parentManual = $court === null ? collect() : $this->manual->rows($venue, null, $dateKey);
+            $parentOpenings = $court === null ? null : $this->hours->intervals($venue, null, $date,
+                preparedParentManual: $parentRows);
+            $ownManual = $court === null ? $parentRows : $courtRows;
+            $occupancyRows = $occupancyDays->get($dateKey, collect());
+            $parentManual = $court === null ? collect() : $parentRows;
 
             $parentException = $venue->schedule?->exceptions->contains(fn ($row) => $row->date->toDateString() === $dateKey) ?? false;
             $ownSchedule = $court?->schedule !== null;
@@ -138,10 +146,9 @@ final readonly class ManagementScheduleProjection
                     && VenueScheduleClock::end((string) $row->ends_at) >= $endClock);
                 $sourceParts = $dayExternal->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start));
                 $cellStale = $snapshot !== null && ($sourceParts->isEmpty() || $sourceParts->contains(fn ($row) => $snapshot->slotIsStale($row)));
-                $externalState = $snapshot === null ? null : self::externalState($dayExternal, $start, $finish, $cellStale);
+                $externalState = $snapshot === null ? null : self::externalState($sourceParts, $start, $finish, $cellStale);
                 $fact = $this->occupancy->project($occupancyRows, $minute, $minute + $step);
-                $sourceObservations = $snapshot === null ? collect() : $dayExternal
-                    ->filter(fn ($row) => $row->starts_at->lt($finish) && $row->ends_at->gt($start))
+                $sourceObservations = $snapshot === null ? collect() : $sourceParts
                     ->map(fn ($row) => $snapshot->slotObservedAt($row)->utc()->toIso8601String());
 
                 $status = match (true) {

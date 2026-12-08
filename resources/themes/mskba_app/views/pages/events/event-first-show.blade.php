@@ -369,7 +369,7 @@
 .app-event-rental-review__timeline{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.app-event-rental-review__timeline li{display:grid;gap:3px;font-size:13px}.app-event-rental-review__timeline time,.app-event-rental-review__popover p{font-size:12px;color:var(--muted)}
 .app-event-aside .app-venue-activity__title{font-size:14px}.app-event-aside{min-width:0}.app-event-page__columns--single{grid-template-columns:minmax(0,1fr)!important}.app-event-aside h2{margin:0;font-size:20px;line-height:26px}
 .app-event-gallery-placeholder{flex:1;align-self:stretch;width:100%;height:auto}
-.app-event-aside>.button{display:flex;align-items:center;justify-content:center;gap:8px}
+.app-event-aside>.button{display:flex;align-items:center;justify-content:flex-start;gap:8px;text-align:left;white-space:nowrap;font-size:12px;padding-inline:12px}
 .app-event-aside>.button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .app-event-aside__separator{width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}
 .app-event-report-chat{display:grid;gap:12px;min-width:0}.app-event-report-chat .venue-play-dialog__wall{border-top:0;padding-top:0}.app-event-report-divider{border:0;border-top:1px solid var(--line);margin:0;width:100%}.app-event-report-divider[hidden]{display:none}.app-event-report-chat [data-venue-play-comment-notice]{font-size:75%;line-height:1.5}.app-event-report-chat [data-report-reaction-dialog] .field-group{display:grid;gap:8px}.app-event-report-chat [data-report-reaction-dialog] textarea{width:100%}.app-event-report-chat [data-report-reaction-dialog] form{display:flex;flex-direction:column;min-height:0}

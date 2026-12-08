@@ -17,6 +17,16 @@ final class ManualVenueHours
         return $this->query($venue, $court, $date)->orderBy('start_minute')->get();
     }
 
+    /** Request-local data for a bounded calendar projection. */
+    public function rowsForRange(Venue $venue, ?VenueCourt $court, string $from, string $to): Collection
+    {
+        return DB::table('venue_manual_hours_overrides')->where('venue_id', $venue->id)
+            ->when($court === null, fn ($q) => $q->whereNull('venue_court_id'),
+                fn ($q) => $q->where('venue_court_id', $court->id))
+            ->whereBetween('date', [$from, $to])->orderBy('start_minute')->get()
+            ->groupBy(fn ($row) => substr((string) $row->date, 0, 10));
+    }
+
     private function query(Venue $venue, ?VenueCourt $court, string $date)
     {
         return DB::table('venue_manual_hours_overrides')->where('venue_id', $venue->id)

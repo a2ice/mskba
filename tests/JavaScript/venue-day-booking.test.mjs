@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { reconcileSlotPrices } from '../../resources/themes/mskba_app/js/schedule-studio/price-change.js';
 import { displayClock } from '../../resources/themes/mskba_app/js/venue-time-label.js';
 import { groupDayBookingSlots } from '../../resources/themes/mskba_app/js/venue-day-booking-groups.js';
 import { inquiryPayload, sameOriginUrl } from '../../resources/themes/mskba_app/js/schedule-studio/inquiry-selection.js';
@@ -48,7 +49,7 @@ function node() {
 }
 
 function mountDayBooking({
-    previewFails = false, customSlots = null, personalDiscount = null,
+    previewFails = false, customSlots = null, personalDiscount = null, previewSlots = null, previewTotal = 715000,
     viewerAuthenticated = true, sessionStore = null, stale = false, calendarDays = null,
     pricePreview = false, requiresConfirmation = false, preRequestUrl = null, preRequestPrepareUrl = null,
 } = {}) {
@@ -133,7 +134,8 @@ function mountDayBooking({
                 return { ok: false, json: async () => ({ message: 'Стоимость временно недоступна' }) };
             }
             return { ok: true, json: async () => ({
-                price_preview: { total_minor: 715000, personal_discount: personalDiscount },
+                price_preview: { total_minor: previewTotal, personal_discount: personalDiscount },
+                ...(previewSlots === null ? {} : {slots: previewSlots}),
             }) };
         }
         return { ok: true, json: async () => ({
@@ -185,7 +187,7 @@ function mountDayBooking({
     }
     runInNewContext(dayBookingModule + (pricePreview ? '\nmountVenueDayBooking(dayBookingDialog, {previewOnly:true});' : ''), {
         document, window, CustomEvent,
-        AbortController, URL, fetch, displayClock, groupDayBookingSlots, inquiryPayload, sameOriginUrl,
+        AbortController, URL, fetch, displayClock, groupDayBookingSlots, inquiryPayload, sameOriginUrl, reconcileSlotPrices,
         mountInquiryDrawer:()=>null,
     }, { filename: 'venue-detail.js' });
     return {
@@ -538,6 +540,25 @@ for (const audience of ['авторизованный пользователь',
         assert.equal(page.inputs['[data-venue-day-duration]'].value, '60');
     });
 }
+
+test('fresh per-slot price changes update the amount and keep booking available', async () => {
+    const page = mountDayBooking({
+        previewSlots: [
+            {starts_at:'21:00', ends_at:'21:30', price_minor:777700},
+            {starts_at:'21:30', ends_at:'22:00', price_minor:357500},
+        ],
+        previewTotal: 1135200,
+    });
+    await page.open();
+    page.clickSlot(0);
+    page.clickSlot(1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(page.bookingButton.disabled,false);
+    assert.match(page.summary.textContent,/11\s*352/);
+    assert.match(page.grid.children[0].title,/3\s*575.*7\s*777/);
+    assert.equal(page.grid.children[1].title,undefined);
+    assert.ok(page.summary.children.some(child=>String(child.textContent??child).includes('цена изменилась')));
+});
 
 test('при ошибке расчёта показывается объяснение вместо бесконечного ожидания', async () => {
     const page = mountDayBooking({ previewFails: true });

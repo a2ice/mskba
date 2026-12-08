@@ -16,6 +16,14 @@ final class ManualCourtOccupancy
         return $this->query($court, $date)->orderBy('start_minute')->get();
     }
 
+    /** Request-local data for a bounded calendar projection. */
+    public function rowsForRange(VenueCourt $court, string $from, string $to): Collection
+    {
+        return DB::table('venue_manual_occupancy')->where('venue_court_id', $court->id)
+            ->whereBetween('date', [$from, $to])->orderBy('start_minute')->get()
+            ->groupBy(fn ($row) => substr((string) $row->date, 0, 10));
+    }
+
     private function query(VenueCourt $court, string $date)
     {
         return DB::table('venue_manual_occupancy')->where('venue_court_id', $court->id)->where('date', $date);

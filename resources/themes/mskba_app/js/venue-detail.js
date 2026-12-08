@@ -1,3 +1,4 @@
+import { reconcileSlotPrices } from './schedule-studio/price-change.js';
 import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from '../../../js/components/section-scrollspy.js';
 import { displayClock } from './venue-time-label.js';
 import { renderVenueMapInfoCard } from '../../../js/components/venue-map-info-card.js';
@@ -570,7 +571,27 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 summary.prepend(original, document.createTextNode(' '));
                 summary.append(reason);
             }
-            scheduleGrid?.updatePrice({totalMinor:confirmedTotal,priceState:'confirmed',status:data.occupancy_requires_confirmation?'Занятость требует уточнения':'Доступность проверена'});
+            const previousTotal=selection.map(index=>response.slots[index]?.price_minor);
+            const estimate=previousTotal.every(value=>Number.isSafeInteger(value)&&value>=0)?previousTotal.reduce((a,b)=>a+b,0):null;
+            const update=reconcileSlotPrices(response.slots, data.slots??[], selection);
+            if(update.changed.length){
+                response={...response,slots:update.slots};
+                scheduleGrid?.reconcilePrices(response);
+                for(const button of grid.querySelectorAll('button[data-slot-index]')){
+                    const slot=response.slots[Number(button.dataset.slotIndex)];
+                    if(!update.changed.includes(slot?.starts_at))continue;
+                    button.classList.add('is-price-changed');
+                    button.title='Цена изменилась: '+currency.format(slot.previous_price_minor/100)+' → '+currency.format(slot.price_minor/100)+' ₽';
+                    const price=button.querySelector('small');
+                    if(price)price.textContent=currency.format(slot.price_minor/100)+' ₽ · цена изменилась';
+                }
+            }
+            const priceChanged=update.changed.length>0||selection.some(index=>response.slots[index]?.previous_price_minor!=null);
+            const originalAmounts=selection.map(index=>response.slots[index]?.previous_price_minor??response.slots[index]?.price_minor);
+            const previousTotalMinor=originalAmounts.every(value=>Number.isSafeInteger(value)&&value>=0)?originalAmounts.reduce((a,b)=>a+b,0):null;
+            const totalAdjusted=!priceChanged&&estimate!==null&&estimate!==confirmedTotal;
+            if(priceChanged&&!scheduleGrid)summary.append(document.createTextNode(' · Внимание, цена изменилась'));
+            scheduleGrid?.updatePrice({totalMinor:confirmedTotal,priceState:'confirmed',priceChanged,totalAdjusted,previousTotalMinor,status:data.occupancy_requires_confirmation?'Занятость требует уточнения':'Доступность проверена'});
             bookingButton.disabled = false;
         } catch (error) {
             if (sequence !== previewSequence || !dayBookingDialog.open) return;
