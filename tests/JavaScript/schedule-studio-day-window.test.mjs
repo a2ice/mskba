@@ -11,15 +11,15 @@ const source=readFileSync(new URL('../../resources/themes/mskba_app/js/schedule-
 const from='2026-12-08',to='2026-12-10',next='2026-12-09';
 const makeDay=(date,overrides={})=>({date,venue_court_id:42,scope:'whole',timezone:'Europe/Moscow',step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,
     slots:[{starts_at:'10:00',ends_at:'10:30',status:'available',selectable:true,price_minor:100000}],...overrides});
-function mount(loadDay){
-    const raw=makeDay(from),legacy={hidden:false},children=[legacy],host={querySelector:()=>null,remove(){children.splice(children.indexOf(this),1);}}, classes=new Set();
+function mount(loadDay,{initial=makeDay(from),compact=false}={}){
+    const raw=initial,legacy={hidden:false},children=[legacy],host={querySelector:()=>null,remove(){children.splice(children.indexOf(this),1);}}, classes=new Set();
     const grid={children,append(node){children.push(node);},classList:{add:key=>classes.add(key),remove:key=>classes.delete(key)}};
-    const selected=[],other=[];let render;
+    const selected=[],other=[],occupied=[];let render;
     const context={document:{createElement:()=>host},scheduleDates,projectDayDialog,groupDayBookingSlots,ScheduleStudio:{},shallowReactive:x=>x,h:(_component,props)=>props,
         createApp(component){render=component.setup();return {config:{},mount(){},unmount(){}};},queueMicrotask,requestAnimationFrame:()=>{},
-        grid,raw,loadDay,onSelect:index=>selected.push(index),onOtherDate:(slot,intent)=>other.push({date:slot.date,intent})};
-    const api=runInNewContext(source+'\nmountDayDialogGrid(grid,raw,{range:{from:"2026-12-08",to:"2026-12-10"},navigation:{from:"2026-12-08",to:"2026-12-30"},loadDay,onSelect,onOtherDate})',context);
-    return {api,render:()=>render(),selected,other,legacy,classes};
+        grid,raw,loadDay,compact,onOccupied:(time,date)=>occupied.push({time,date}),onSelect:index=>selected.push(index),onOtherDate:(slot,intent)=>other.push({date:slot.date,intent})};
+    const api=runInNewContext(source+'\nmountDayDialogGrid(grid,raw,{range:{from:"2026-12-08",to:"2026-12-10"},navigation:{from:"2026-12-08",to:"2026-12-30"},loadDay,compact,onOccupied,onSelect,onOtherDate})',context);
+    return {api,render:()=>render(),selected,other,occupied,legacy,classes};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -35,6 +35,12 @@ test('public dialog keeps weekday headers and routes another day to the authorit
     assert.deepEqual(page.selected,[0]);
     assert.deepEqual(page.other,[{date:next,intent:'select'}]);
     page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],from+'|600');
+    assert.equal(page.api.activateDate(next).date,next);
+    page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],next+'|600');
+    assert.equal(page.render().activeDate,next);assert.equal(page.render().selectionInfo.time,'10:00–10:30');
+    page.render().onSelectSlot(page.render().days.get(next).slots.get(600));assert.deepEqual(page.selected,[0,0]);
+    assert.equal(page.api.activateDate('2026-12-30'),null);
+    page.api.updateSelection([]);assert.equal(page.render().selectionInfo,null);
     page.api.dispose();assert.equal(page.legacy.hidden,false);assert.equal(page.classes.has('has-schedule-studio'),false);
 });
 test('neighboring responses with another court or scope remain unknown and nonselectable',async()=>{
@@ -42,5 +48,18 @@ test('neighboring responses with another court or scope remain unknown and nonse
     assert.equal(page.render().days.size,1);
     assert.equal(page.render().errors.size,2);
     assert.equal(page.render().pendingDates.length,0);
+    page.api.dispose();
+});
+
+test('cached booked cells require a detailed read before opening owner or event actions',async()=>{
+    const initial=makeDay(from,{slots:[{starts_at:'10:00',ends_at:'10:30',status:'booked',selectable:false,booking_group:{key:'g'}}]});
+    const page=mount(async date=>makeDay(date),{initial,compact:true});await tick();
+    page.render().onOpenEvent(page.render().days.get(from).slots.get(600));
+    assert.deepEqual(page.other,[{date:from,intent:'occupied'}]);
+    assert.deepEqual(page.occupied,[]);
+    assert.throws(()=>page.api.replaceDay({...initial,scope:'half_a'}));
+    page.api.replaceDay(initial);
+    page.render().onOpenEvent(page.render().days.get(from).slots.get(600));
+    assert.deepEqual(page.occupied,[{time:'10:00',date:from}]);
     page.api.dispose();
 });

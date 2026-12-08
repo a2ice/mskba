@@ -132,7 +132,8 @@
                 <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                 <div class="field-group">
                     <label for="interestMessageBody">Сообщение</label>
-                    <textarea id="interestMessageBody" name="body" maxlength="4000" rows="3" required></textarea>
+                    <textarea data-message-submit-shortcut id="interestMessageBody" name="body" maxlength="4000" rows="3" required></textarea>
+                    @include('components.message-submit-hint')
                 </div>
                 <button type="submit" class="button primary">Отправить</button>
             </form>

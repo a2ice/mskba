@@ -79,6 +79,21 @@ final class PublicUserProfileTest extends TestCase
         $this->get('/users/'.$user->username.'/player')->assertOk();
     }
 
+    public function test_participant_preview_obeys_profile_role_and_characteristic_privacy(): void
+    {
+        $user = $this->user('player');
+        $user->playerProfile()->create(['height_cm' => 198, 'weight_kg' => 90, 'experience_started_year' => now()->year - 5]);
+        $this->privacy($user, 'role_player', 'everyone');
+        $this->privacy($user, 'player_characteristics', 'everyone');
+        $url = '/users/'.$user->username.'/preview?details=participant';
+        $this->getJson($url)->assertOk()->assertJsonPath('user.physical.Рост', '198 см')
+            ->assertJsonPath('user.game.Стаж', '5 лет');
+        $this->privacy($user, 'player_characteristics', 'nobody');
+        $this->getJson($url)->assertOk()->assertJsonMissingPath('user.physical.Рост')->assertJsonMissingPath('user.game.Стаж');
+        $this->privacy($user, 'profile', 'nobody');
+        $this->getJson($url)->assertNotFound();
+    }
+
     public function test_selected_viewer_can_open_profile_but_not_private_player_page(): void
     {
         $user = $this->user('player');

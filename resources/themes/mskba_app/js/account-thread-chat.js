@@ -312,12 +312,6 @@ if (root) {
     }
 
     if (form) {
-        textarea?.addEventListener('keydown', event => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
-                event.preventDefault();
-                form.requestSubmit();
-            }
-        });
         form.addEventListener('submit', async event => {
             event.preventDefault();
             if (!textarea.value.trim() || send.disabled) return;

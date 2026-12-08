@@ -1,3 +1,4 @@
+import '../../../js/message-submit-shortcut.js';
 import './header.js';
 import '../../mskba_dark/js/features/entity-predictive-search.js';
 import '../../../js/rental-conversation-read.js';

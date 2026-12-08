@@ -172,7 +172,8 @@
                                 @csrf
                                 <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                                 <label for="ownershipMessage">Сообщение</label>
-                                <textarea id="ownershipMessage" name="body" class="form-control" rows="4" maxlength="4000" required></textarea>
+                                <textarea data-message-submit-shortcut id="ownershipMessage" name="body" class="form-control" rows="4" maxlength="4000" required></textarea>
+    @include('components.message-submit-hint')
                                 <div class="venue-ownership-chat__actions">
                                     <button type="submit" class="btn btn--primary btn--sm">Отправить</button>
                                     @if($isReviewer)

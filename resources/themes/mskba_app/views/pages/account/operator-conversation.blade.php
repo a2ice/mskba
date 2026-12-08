@@ -43,8 +43,9 @@
         <form class="panel app-messages__compose" data-chat-compose
             method="POST" action="{{ route('account.notifications.threads.operator.messages', $conversation->id) }}">
             @csrf
-            <textarea name="body" rows="3" maxlength="2000" required
+            <textarea data-message-submit-shortcut name="body" rows="3" maxlength="2000" required
                 aria-label="Сообщение" placeholder="Введите сообщение…" @disabled(! $canSend) {{ $canSend ? '' : 'hidden' }}></textarea>
+    @include('components.message-submit-hint')
             <p class="app-messages__direct-status" data-chat-operator-status role="status"
                 {{ $canSend ? 'hidden' : '' }}>Отправка сообщений недоступна.</p>
             <div class="app-messages__compose-footer">

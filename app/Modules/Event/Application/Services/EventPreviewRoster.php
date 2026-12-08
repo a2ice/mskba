@@ -66,6 +66,7 @@ final class EventPreviewRoster
             $rows[] = [
                 'name' => $profileAllowed ? ($person->nickname ?: $person->username ?: 'Участник') : 'Участник',
                 'url' => $profileAllowed ? $this->profiles->url($person) : null,
+                'preview_url' => $profileAllowed ? $this->profiles->url($person, preview: true) : null,
                 'avatar_url' => $avatarAllowed ? ($person->profile?->avatarUrl() ?: $person->telegramAccount?->photo_url ?: $person->vkAccount?->avatar_url) : null,
                 'status' => $status->value,
                 'decision_at' => $decisionAt?->setTimezone(config('app.timezone'))->format('d.m.Y H:i'),
