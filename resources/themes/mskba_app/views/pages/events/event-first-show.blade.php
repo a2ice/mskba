@@ -10,7 +10,9 @@
     $court = $event->court;
     $bookingCourtLabel = $booking?->court?->name ?? 'Любой зал';
     $courtLabel = $court?->name ?? 'Любой зал';
-    $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery') ?? $venue->media->first();
+    $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery')
+        ?? $venue->media->first()
+        ?? ($court === null ? $venue->courts->flatMap(fn ($item) => $item->media)->first() : null);
     $owner = auth()->user() && $event->organizerActor?->user?->canonical()?->id === auth()->user()->canonical()->id;
     // The public shell must not expose powers granted only by global admin status.
     $scopedPermissions = auth()->user() ? collect(app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
@@ -20,6 +22,7 @@
     $editable = !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
     $canEdit = $editable && $effectivePermissions->contains(Permission::UPDATE_EVENT->value);
     $canInvite = $editable && $event->status === EventStatusEnum::PUBLISHED && $effectivePermissions->contains(Permission::MANAGE_PARTICIPANTS->value);
+    $canPersonalInvite = $canInvite && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
     $canRespond = auth()->check() && $editable && (($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at) || ($event->status === EventStatusEnum::PUBLISHED && ($owner || $currentParticipant || $event->visibility->value === 'public')));
     $finished = $event->hasEnded();
     $feedbackManager = $event->canManageFeedback(auth()->user());
@@ -56,7 +59,7 @@
             @if($photo)
                 <div class="app-venue-gallery__stage"><img class="app-venue-gallery__slide is-active" src="{{ $photo->publicUrl() }}" alt="{{ $venue->name }}" data-gallery-slide></div>
             @else
-                <div class="app-venue-gallery__missing"><svg aria-hidden="true"><use href="#ball"/></svg></div>
+                <div class="app-venue-gallery__missing app-event-gallery-placeholder"><svg aria-hidden="true"><use href="#ball"/></svg></div>
             @endif
         </div>
         <div class="app-venue-intro panel app-event-intro">
@@ -213,11 +216,14 @@
         @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
                 <header class="app-venue-block__header"><h2 id="event-management-title">Управление</h2></header>
-                @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}">Редактировать мероприятие</a>@endif
-                @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings">Обсуждение и комментарии</button>@endif
-                @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite">Пригласить участников</button>@endif
-                @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}">Переписка с площадкой</a>@endif
-                @if($owner)<button type="button" class="button secondary event-lifecycle-danger" data-event-lifecycle-open>Удалить мероприятие</button>@endif
+                @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}"><svg aria-hidden="true"><use href="#context-edit"/></svg>Редактировать</a>@endif
+                @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings"><svg aria-hidden="true"><use href="#sliders"/></svg>Обсуждение и комментарии</button>@endif
+                @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite"><svg aria-hidden="true"><use href="#people"/></svg>Пригласить участников</button>@endif
+                @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}"><svg aria-hidden="true"><use href="#message"/></svg>Переписка с площадкой</a>@endif
+                @if($owner)
+                    @if($canEdit || $feedbackManager || $canInvite || $interest)<hr class="app-event-aside__separator">@endif
+                    <button type="button" class="button danger" data-event-lifecycle-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>Удалить мероприятие</button>
+                @endif
         </aside>
         @endif
     </div>
@@ -281,13 +287,45 @@
 </dialog>
 @endif
 @if($canInvite)
-<dialog class="mskba-modal app-event-dialog" id="event-invite" aria-labelledby="event-invite-title" data-event-invite data-candidates-url="{{ route('events.participants.candidates', $event->routeIdentifier()) }}">
-    <header class="mskba-modal__header"><h2 id="event-invite-title">Пригласить участников</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
-    <form method="POST" action="{{ route('events.participants.manage.store', $event->routeIdentifier()) }}">@csrf
-        <div class="mskba-modal__body mskba-scroll app-event-panel"><label class="field-group">Найти пользователя<input type="search" data-event-invite-query placeholder="Имя или логин" autocomplete="off"></label>
-            <label class="field-group">Пользователь<span class="select-control"><select name="user_id" data-event-invite-results required></select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></label>
-            <p data-event-invite-feedback role="status"></p>
-        </div><footer class="mskba-modal__footer"><button type="submit" class="button primary">Пригласить</button></footer>
+<dialog class="mskba-modal app-event-dialog" id="event-invite" aria-labelledby="event-invite-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-title">Пригласить участников</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invite-choices">
+        @if($canPersonalInvite)
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Пригласить пользователя MSKBA</button>
+            <a class="button secondary full" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Отправленные приглашения</a>
+        @else
+            <p>Персональные приглашения нового формата пока недоступны для этого мероприятия.</p>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Добавить в список «Подумаю»</button>
+        @endif
+        <p class="muted">Приглашения по контакту и по открытой ссылке пока недоступны.</p>
+    </div>
+    <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-close>Закрыть</button></footer>
+</dialog>
+<dialog class="mskba-modal app-event-dialog" id="event-invite-user" aria-labelledby="event-invite-user-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-user-title">{{ $canPersonalInvite ? 'Персональное приглашение' : 'Добавить в список «Подумаю»' }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <form method="POST" action="{{ $canPersonalInvite ? route('events.participation-invitations.store', $event->routeIdentifier()) : route('events.participants.manage.store', $event->routeIdentifier()) }}">@csrf
+        <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invitation-picker">
+            <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
+                data-search-url="{{ $canPersonalInvite ? route('events.participation-invitations.index', $event->routeIdentifier()) : route('events.participants.candidates', $event->routeIdentifier()) }}"
+                data-search-param="query" data-results-key="{{ $canPersonalInvite ? 'candidates' : 'users' }}">
+                <label for="event-invite-user-search">Найти пользователя</label>
+                <div class="predictive-search__input-wrap">
+                    <input id="event-invite-user-search" class="predictive-search__input" type="search" placeholder="Имя или логин" autocomplete="off" maxlength="100" data-entity-predictive-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="event-invite-user-results">
+                    <button class="predictive-search__control" type="button" data-entity-predictive-clear hidden aria-label="Очистить"></button>
+                    <div class="predictive-search__list d-none mskba-scroll" role="listbox" id="event-invite-user-results" data-entity-predictive-results></div>
+                </div>
+                <input type="hidden" name="user_id" data-entity-predictive-value>
+                <div class="account-privacy__selected" data-entity-predictive-chip hidden><span class="account-privacy__chip"><span data-entity-predictive-chip-label></span><button type="button" aria-label="Снять выбор">×</button></span></div>
+                <p class="predictive-search__message muted" data-entity-predictive-message role="status">Введите не менее двух символов.</p>
+            </div>
+            @if($canPersonalInvite)
+                <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
+                <p class="muted">Участник получит приглашение в личном кабинете. Место не резервируется до принятия.</p>
+            @else
+                <p class="muted">Это прежний способ добавления потенциального участника, а не персональное приглашение.</p>
+            @endif
+        </div>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary" data-entity-predictive-submit disabled>{{ $canPersonalInvite ? 'Отправить приглашение' : 'Добавить' }}</button></footer>
     </form>
 </dialog>
 @endif
@@ -310,6 +348,10 @@
 .app-event-rental-review__popover{position:absolute;right:0;top:calc(100% + 6px);width:min(280px,calc(100vw - 64px));padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #0002;text-align:left;white-space:normal}
 .app-event-rental-review__timeline{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.app-event-rental-review__timeline li{display:grid;gap:3px;font-size:13px}.app-event-rental-review__timeline time,.app-event-rental-review__popover p{font-size:12px;color:var(--muted)}
 .app-event-aside .app-venue-activity__title{font-size:14px}.app-event-aside{min-width:0}.app-event-page__columns--single{grid-template-columns:minmax(0,1fr)!important}.app-event-aside h2{margin:0;font-size:20px;line-height:26px}
+.app-event-gallery-placeholder{flex:1;align-self:stretch;width:100%;height:auto}
+.app-event-aside>.button{display:flex;align-items:center;justify-content:center;gap:8px}
+.app-event-aside>.button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-event-aside__separator{width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}
 .app-event-report-chat{display:grid;gap:12px;min-width:0}.app-event-report-chat .venue-play-dialog__wall{border-top:0;padding-top:0}.app-event-report-divider{border:0;border-top:1px solid var(--line);margin:0;width:100%}.app-event-report-divider[hidden]{display:none}.app-event-report-chat [data-venue-play-comment-notice]{font-size:75%;line-height:1.5}.app-event-report-chat [data-report-reaction-dialog] .field-group{display:grid;gap:8px}.app-event-report-chat [data-report-reaction-dialog] textarea{width:100%}.app-event-report-chat [data-report-reaction-dialog] form{display:flex;flex-direction:column;min-height:0}
 .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
 .app-event-report-grid button{padding:0;overflow:hidden;aspect-ratio:4/3;border-radius:12px;border:1px solid var(--line);background:var(--surface-raised);position:relative;cursor:pointer}
@@ -482,13 +524,5 @@ document.querySelectorAll('[data-event-media-open]').forEach(b=>b.addEventListen
     body.replaceChildren(media);viewer.showModal();
 }));
 document.getElementById('event-media-viewer')?.addEventListener('close',e=>e.currentTarget.querySelector('[data-event-media-body]').replaceChildren());
-const invite=document.querySelector('[data-event-invite]');
-if(invite){
-    const query=invite.querySelector('[data-event-invite-query]'),results=invite.querySelector('[data-event-invite-results]'),feedback=invite.querySelector('[data-event-invite-feedback]');
-    let timer,request;
-    query.addEventListener('input',()=>{clearTimeout(timer);request?.abort();results.replaceChildren();feedback.textContent='';const q=query.value.trim();if(q.length<2)return;
-        timer=setTimeout(async()=>{request=new AbortController();try{const url=new URL(invite.dataset.candidatesUrl,location.href);url.searchParams.set('query',q);const response=await fetch(url,{headers:{Accept:'application/json'},signal:request.signal});if(!response.ok)throw Error('Не удалось найти пользователей');const data=await response.json();for(const user of data.users||[]){const option=document.createElement('option');option.value=String(user.id);option.textContent=user.name;results.append(option);}feedback.textContent=results.options.length?'':'Ничего не найдено';}catch(error){if(error.name!=='AbortError')feedback.textContent=error.message;}},250);
-    });
-}
 </script>
 @endpush

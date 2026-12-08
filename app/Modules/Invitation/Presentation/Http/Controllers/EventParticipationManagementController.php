@@ -10,6 +10,7 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -25,7 +26,7 @@ final class EventParticipationManagementController
     public function __construct(private readonly EventParticipationInvitationService $invitations) {}
 
     public function index(Request $request, string $event, SearchDiscoverableUsers $search,
-        EventIdentityParticipationService $participants): Response
+        EventIdentityParticipationService $participants): Response|JsonResponse
     {
         [$record, $issuer] = $this->context($request, $event);
         $data = $request->validate(['query' => ['nullable', 'string', 'max:100']]);
@@ -53,6 +54,12 @@ final class EventParticipationManagementController
 
             return true;
         })->values();
+        if ($request->expectsJson()) {
+            return response()->json(['candidates' => $candidates->map(fn (User $candidate): array => [
+                'id' => $candidate->id,
+                'name' => $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id,
+            ])->values()])->withHeaders(self::HEADERS);
+        }
         $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
             ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
 

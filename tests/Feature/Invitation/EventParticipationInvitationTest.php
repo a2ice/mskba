@@ -124,6 +124,11 @@ final class EventParticipationInvitationTest extends TestCase
 
         $this->actingAs($owner)->get($index.'?query=invite_search_player')
             ->assertOk()->assertSee('invite_search_player');
+        $this->getJson($index.'?query=invite_search_player')
+            ->assertOk()->assertJsonPath('candidates.0.id', $recipient->id)
+            ->assertJsonPath('candidates.0.name', $recipient->nickname ?: $recipient->username);
+        $this->actingAs($recipient)->getJson($index.'?query=invite_search_player')->assertForbidden();
+        $this->actingAs($owner);
         $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertRedirect();
         $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()->sole();
         $notification = \App\Modules\Notification\Domain\Models\UserNotification::query()
@@ -155,6 +160,19 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame(1, $record->events()->where('event', 'declined')->count());
         $this->assertNull($record->fresh()->accepted_user_id);
         $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+    }
+
+    public function test_native_game_container_without_child_games_supports_explicit_personal_invitation(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $recipient = $this->user();
+        $event->update(['type' => EventTypeEnum::GAME, 'proposed_time_options' => []]);
+        $this->assertNull($event->primary_game_id);
+        $this->assertTrue($service->canIssue($event, $owner));
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
     }
 
     private function assertHttp(int $status, callable $operation): void

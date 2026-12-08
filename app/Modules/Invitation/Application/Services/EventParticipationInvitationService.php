@@ -264,7 +264,8 @@ final class EventParticipationInvitationService
     private function eligible(Event $event): bool
     {
         return $event->status === EventStatusEnum::PUBLISHED && $event->visibility === EventVisibilityEnum::PUBLIC
-            && $event->type !== EventTypeEnum::GAME && $event->primary_game_id === null
+            && $event->primary_game_id === null
+            && ($event->type !== EventTypeEnum::GAME || ($event->proposed_time_options !== null && ! $event->games()->exists()))
             && ! $event->is_paid && (int) $event->participant_cost_minor === 0
             && $event->starts_at !== null && $event->starts_at->isFuture()
             && $event->ends_at !== null && $event->ends_at->isFuture();
