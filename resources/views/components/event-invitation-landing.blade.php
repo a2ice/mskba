@@ -15,7 +15,13 @@
     $venue = $event->venue;
     $court = $event->court;
     $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery') ?? $venue?->media?->first();
-    $address = $venue?->location?->address?->full_address ?: $venue?->raw_address;
+    $venueAddress = $venue?->location?->address;
+    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format(
+        $venueAddress?->full_address ?: $venue?->raw_address,
+        $venueAddress?->city,
+        $venueAddress?->street,
+        $venueAddress?->building,
+    );
     $dateLabel = $event->starts_at?->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y')
         ?? ($event->draft_date ? $event->draft_date->format('d.m.Y') : 'Дата уточняется');
     $timeLabel = $event->starts_at?->setTimezone($timezone)->format('H:i');
@@ -56,14 +62,18 @@
     @endisset
     <div class="event-invitation-landing__after">
         <div class="container event-invitation-landing__venue-strip">
-            <div class="event-invitation-landing__venue">
+            <div class="event-invitation-landing__venue" @if($venue) data-venue-id="{{ $venue->id }}" @endif>
                 @if($photo)<img src="{{ $photo->publicUrl() }}" alt="{{ $venue?->name ?? 'Площадка' }}">@endif
                 <div>
                     <span class="muted">Где играем</span>
                     @if($venue)<a class="event-invitation-landing__venue-link" href="{{ route('venues.show', $venue->routeIdentifier()) }}">{{ $venue->name }} <svg aria-hidden="true"><use href="#arrow-up-right"/></svg></a>
                     @else <strong>Место уточняется</strong>@endif
                     @if($court)<p>{{ $court->name }}</p>@endif
-                    @if($address)<p class="event-invitation-landing__address"><svg aria-hidden="true"><use href="#pin"/></svg>{{ $address }}</p>@endif
+                    @if($venue && $address)
+                        <button type="button" class="app-venue-intro__address" data-venue-map-open aria-label="Показать {{ $address }} на Яндекс Картах"><svg aria-hidden="true"><use href="#pin"/></svg><span>{{ $address }}</span></button>
+                    @elseif($venue)
+                        <button type="button" class="app-venue-intro__address" data-venue-map-open><svg aria-hidden="true"><use href="#pin"/></svg><span>Посмотреть на карте</span></button>
+                    @endif
                     @if($venue?->location?->metroStations?->isNotEmpty())
                         <div class="app-venue-intro__metro" aria-label="Ближайшие станции метро">
                             @foreach($venue->location->metroStations->loadMissing('line') as $station)
@@ -106,3 +116,6 @@
         </div>
     </div>
 </div>
+@if($venue)
+    @include('theme::partials.venue-map-dialog', ['mapVenue' => null, 'mapShowCurrentVenueLink' => true])
+@endif
