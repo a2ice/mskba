@@ -27,3 +27,4 @@
 - External response actions use explicit form association, no inherited column layout. Responsive action row and hero reserve for long event titles.
 - Secondary hero hover/active surfaces retain readable white text; sticky controls keep theme variants.
 - Shared chat composer has a separate bordered editor surface; shortcut hint is below it, with existing form, actions and keyboard bindings retained.
+- Invitation venue address uses AddressDisplayFormatter with structured city/street/building and the existing venue-map-dialog trigger/context; no parallel map implementation. Added app recipient regression assertions.
