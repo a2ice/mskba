@@ -369,4 +369,18 @@ final class EventParticipationInvitationTest extends TestCase
             $this->assertSame($status, $exception->getStatusCode());
         }
     }
+
+    public function test_app_management_breadcrumb_uses_event_and_current_page_title(): void
+    {
+        [$event, $owner] = $this->fixture();
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+
+        $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
+            ->assertOk()
+            ->assertSee('aria-current="page">Персональные приглашения</span>', false)
+            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
+            ->assertDontSee('aria-current="page">Страница</span>', false);
+    }
 }
