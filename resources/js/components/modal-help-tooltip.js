@@ -11,8 +11,10 @@ export function modalHelpPosition(anchor, bubble, bounds) {
     };
 }
 
-export function mountModalHelpTooltip(dialog, trigger, bubble) {
-    if (!dialog || !trigger || !bubble) return {hide() {}};
+export function mountModalHelpTooltip(dialog, trigger, bubble, {clipSelector = '.mskba-modal__body'} = {}) {
+    if (!dialog || !trigger || !bubble) return {hide() {}, destroy() {}};
+    const listeners = new AbortController();
+    const listen = (element, type, handler, options = {}) => element.addEventListener(type, handler, {...options, signal: listeners.signal});
     dialog.append(bubble);
     let timer = null;
     const hover = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -26,10 +28,10 @@ export function mountModalHelpTooltip(dialog, trigger, bubble) {
         if (bubble.hidden) return;
         if (!dialog.open || !trigger.getClientRects().length) { hide(); return; }
         const anchor = trigger.getBoundingClientRect();
-        const body = trigger.closest('.mskba-modal__body');
+        const body = trigger.closest(clipSelector);
         if (body) {
             const clip = body.getBoundingClientRect();
-            if (anchor.bottom <= clip.top || anchor.top >= clip.bottom) { hide(); return; }
+            if (anchor.bottom <= clip.top || anchor.top >= clip.bottom || anchor.right <= clip.left || anchor.left >= clip.right) { hide(); return; }
         }
         const rect = dialog.getBoundingClientRect();
         const bounds = {left: rect.left + dialog.clientLeft, top: rect.top + dialog.clientTop,
@@ -50,26 +52,26 @@ export function mountModalHelpTooltip(dialog, trigger, bubble) {
         clearTimeout(timer);
         timer = setTimeout(show, 200);
     };
-    trigger.addEventListener('pointerenter', event => { if (hover.matches && event.pointerType !== 'touch') schedule(); });
-    trigger.addEventListener('pointerleave', event => { if (hover.matches && event.pointerType !== 'touch' && !trigger.matches(':focus-visible')) hide(); });
-    trigger.addEventListener('focus', () => { if (trigger.matches(':focus-visible')) schedule(); });
-    trigger.addEventListener('blur', hide);
-    trigger.addEventListener('click', () => { if (bubble.hidden) show(); else if (!hover.matches || trigger.matches(':focus-visible')) hide(); });
-    dialog.addEventListener('pointerdown', event => { if (!trigger.contains(event.target)) hide(); });
-    dialog.addEventListener('keydown', event => {
+    listen(trigger, 'pointerenter', event => { if (hover.matches && event.pointerType !== 'touch') schedule(); });
+    listen(trigger, 'pointerleave', event => { if (hover.matches && event.pointerType !== 'touch' && !trigger.matches(':focus-visible')) hide(); });
+    listen(trigger, 'focus', () => { if (trigger.matches(':focus-visible')) schedule(); });
+    listen(trigger, 'blur', hide);
+    listen(trigger, 'click', () => { if (bubble.hidden) show(); else if (!hover.matches || trigger.matches(':focus-visible')) hide(); });
+    listen(dialog, 'pointerdown', event => { if (!trigger.contains(event.target)) hide(); });
+    listen(dialog, 'keydown', event => {
         if (event.key === 'Escape' && (!bubble.hidden || timer !== null)) {
             event.preventDefault();
             event.stopPropagation();
             hide();
         }
-    }, true);
-    dialog.addEventListener('cancel', event => {
+    }, {capture: true});
+    listen(dialog, 'cancel', event => {
         if (!bubble.hidden || timer !== null) { event.preventDefault(); hide(); }
     });
-    dialog.addEventListener('close', hide);
-    dialog.addEventListener('scroll', position, {capture: true, passive: true});
-    window.addEventListener('resize', position);
+    listen(dialog, 'close', hide);
+    listen(dialog, 'scroll', position, {capture: true, passive: true});
+    listen(window, 'resize', position);
     // Dragging moves the entire dialog, including the absolutely positioned bubble.
     hide();
-    return {hide};
+    return {hide, destroy() { hide(); listeners.abort(); bubble.remove(); }};
 }

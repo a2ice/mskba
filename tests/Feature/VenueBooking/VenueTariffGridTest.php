@@ -916,6 +916,29 @@ final class VenueTariffGridTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_management_projection_batches_hours_occupancy_and_tariffs_for_the_visible_range(): void
+    {
+        [$owner, $venue] = $this->ownedVenue();
+        $this->policy($venue, $owner);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $projection = app(\App\Modules\Venue\Application\Services\ManagementScheduleProjection::class);
+        $queries = function (string $to) use ($venue, $court, $projection): array {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            try {
+                $data = $projection->read($venue->fresh(), $court->fresh(), '2026-12-07', $to, true, true);
+                return [$data, count(DB::getQueryLog())];
+            } finally {
+                DB::disableQueryLog();
+            }
+        };
+        [$single, $oneDayQueries] = $queries('2026-12-07');
+        [$month, $monthQueries] = $queries('2027-01-06');
+        $this->assertCount(31, $month['days']);
+        $this->assertSame($single['days'][0], $month['days'][0]);
+        $this->assertLessThanOrEqual($oneDayQueries + 2, $monthQueries);
+    }
+
     public function test_schedule_studio_reads_inherited_prices_and_applies_only_one_calendar_field(): void
     {
         [$owner, $venue] = $this->ownedVenue();

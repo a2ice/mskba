@@ -17,7 +17,8 @@ const selection=ref(null),anchor=ref(null),scope=ref('slot'),effect=ref('week'),
 const active=ref(null),timeRange=ref(props.initialTimeRange??{from:'00:00',to:'24:00'});
 const display=ref(readStudioDisplay(props.display)),rangeDraft=ref({...timeRange.value}),menu=ref(null),contextOpen=ref(false);
 const clipboard=ref(null),undoStack=ref([]),redoStack=ref([]);
-const panel=ref(null),gridShell=ref(null);
+const panel=ref(null),gridShell=ref(null),stickyBar=ref(null);
+let tabsObserver=null;
 const draftAction=ref(['hours','price','occupancy'].includes(props.initialField)?props.initialField:'price'),draftPrice=ref(''),draftAvailability=ref('closed'),draftOccupancy=ref('unknown'),priceOperation=ref('set');
 const applying=ref(false),confirming=ref(false),notice=ref('');
 const drawerTab=ref('parameters'),requestsLocked=ref(false);
@@ -25,7 +26,7 @@ const externalEnabled=computed(()=>!!props.externalRentalsEndpoint&&!!courtId.va
 const externalCreateAllowed=computed(()=>!!selection.value&&selection.value.fromDay===selection.value.toDay&&scope.value==='slot');
 const requestsEnabled=computed(()=>!!props.requestsEndpoint&&model.value?.requestsAllowed===true);
 const integrationEnabled=computed(()=>!!props.integrationEndpoint&&model.value?.integration?.previewAllowed===true);
-const blocked=computed(()=>applying.value||requestsLocked.value);
+const blocked=computed(()=>applying.value||requestsLocked.value||loading.value);
 const requestInterval=computed(()=>active.value?{
     venueId:props.venueId,courtId:courtId.value||null,date:active.value.date,
     start:selection.value&&selection.value.fromDay===selection.value.toDay?selection.value.start:active.value.start,
@@ -59,7 +60,12 @@ function defaultRange(){
     to.value=day.toISOString().slice(0,10);
 }
 if(!props.initialRange)defaultRange();
-function dateChanged(){clipboard.value=null;controller?.abort();notice.value='';model.value=null;loading.value=false;error.value='';resetSelection();}
+function dateChanged(){
+    clipboard.value=null;controller?.abort();notice.value='';model.value=null;loading.value=false;error.value='';resetSelection();
+    try{scheduleDates({from:from.value,to:to.value},31);}
+    catch{error.value='Выберите корректный период до 31 дня.';return;}
+    void load();
+}
 async function load({keepNotice=false,keepSelection=false}={}){
     if(!keepNotice)notice.value='';
     controller?.abort();const request=new AbortController();controller=request;
@@ -161,8 +167,16 @@ function toggleMenu(name){menu.value=menu.value===name?null:name;}
 function menuAction(action){menu.value=null;action();}
 function closeMenus(event){if(!event.target.closest?.('[data-studio-toolbar]'))menu.value=null;}
 function escapeMenus(event){if(event.key==='Escape'){menu.value=null;contextOpen.value=false;}}
-onMounted(()=>{document.addEventListener('click',closeMenus);document.addEventListener('keydown',escapeMenus);});
-onBeforeUnmount(()=>{document.removeEventListener('click',closeMenus);document.removeEventListener('keydown',escapeMenus);});
+onMounted(()=>{
+    document.addEventListener('click',closeMenus);document.addEventListener('keydown',escapeMenus);
+    const tabs=stickyBar.value?.closest('.app-venue-editor')?.querySelector('.app-venue-editor__tabs');
+    if(tabs&&stickyBar.value){
+        const measure=()=>stickyBar.value?.style.setProperty('--studio-editor-tabs-height',tabs.getBoundingClientRect().height+'px');
+        measure();
+        if(typeof ResizeObserver!=='undefined'){tabsObserver=new ResizeObserver(measure);tabsObserver.observe(tabs);}
+    }
+});
+onBeforeUnmount(()=>{tabsObserver?.disconnect();document.removeEventListener('click',closeMenus);document.removeEventListener('keydown',escapeMenus);});
 async function closeSelection(){if(blocked.value)return;const saved=drawerScroll;resetSelection();await nextTick();const sc=gridShell.value?.querySelector('.schedule-studio__scroll');if(sc&&saved){sc.scrollLeft=saved.left;sc.scrollTop=saved.top;}}
 const canApply=computed(()=>plan.value.eligible.length>0 && plan.value.selected.length<=2000 &&
     (draftAction.value==='occupancy'?model.value?.permissions.occupancy&&!!props.occupancyEndpoint:draftAction.value==='hours' ? model.value?.permissions.hours : model.value?.permissions.prices &&
@@ -189,6 +203,7 @@ async function applyChanges(){
         }
         if(!response.ok)throw new Error(Object.values(data.errors||{}).flat()[0]||data.message||'Не удалось сохранить параметры');
         notice.value='Сохранено: '+data.changed+' · защищённых пропущено: '+data.skipped;undoStack.value=[];redoStack.value=[];lastDraft=draftSnapshot();
+        applying.value=false;
         await load({keepNotice:true,keepSelection:true});
     }catch(e){error.value=e.message;confirming.value=false;}
     finally{applying.value=false;}
@@ -216,6 +231,7 @@ onBeforeUnmount(()=>controller?.abort());
     <section class="panel app-venue-editor__panel management-studio">
         <h2 v-if="display.header">Расписание и аренда</h2>
         <p v-if="display.header" class="muted">Рабочая сетка. Период до 31 дня; тарифы за один шаг без комиссий и индивидуальных скидок.</p>
+        <div ref="stickyBar" class="management-studio__sticky-bar">
         <nav v-if="display.toolbar" class="management-studio__toolbar" data-studio-toolbar aria-label="Меню расписания">
             <div class="management-studio__menu"><button type="button" class="button secondary" :aria-expanded="menu==='schedule'" @click="toggleMenu('schedule')">Расписание ▾</button>
                 <div v-if="menu==='schedule'" class="management-studio__dropdown"><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange('today'))">Сегодня</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange(-1))">Предыдущий месяц</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>goRange(1))">Следующий месяц</button><button type="button" :disabled="blocked||loading" @click="menuAction(()=>load({keepSelection:true}))">Обновить</button></div>
@@ -240,21 +256,22 @@ onBeforeUnmount(()=>controller?.abort());
             <label>От (ЧЧ:ММ)<input v-model="rangeDraft.from" required pattern="[0-2][0-9]:[0-5][0-9]"></label><label>До (ЧЧ:ММ)<input v-model="rangeDraft.to" required pattern="[0-2][0-9]:[0-5][0-9]"></label><button type="submit" class="button primary" :disabled="blocked">Применить вид</button><button type="button" class="button secondary" @click="contextOpen=false">Отмена</button>
         </form>
         <form v-if="display.navigation||display.venue" class="management-studio__controls" @submit.prevent="load">
-            <label v-if="display.venue">Площадка / зал<select v-model="courtId" :disabled="blocked" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
-            <label v-if="display.navigation">Начало<input v-model="from" :disabled="blocked" type="date" required @change="dateChanged"></label>
-            <label v-if="display.navigation">Конец<input v-model="to" :disabled="blocked" type="date" required @change="dateChanged"></label>
-            <button type="submit" class="button primary" :disabled="loading||blocked">{{ loading?'Загрузка…':'Показать расписание' }}</button>
+            <label v-if="display.venue">Площадка / зал<select v-model="courtId" :disabled="applying||requestsLocked" @change="dateChanged"><option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
+            <label v-if="display.navigation">Начало<input v-model="from" :disabled="applying||requestsLocked" type="date" required @change="dateChanged"></label>
+            <label v-if="display.navigation">Конец<input v-model="to" :disabled="applying||requestsLocked" type="date" required @change="dateChanged"></label>
+            <span v-if="loading&&!model" role="status" class="muted">Загружаем расписание…</span>
         </form>
-        <p v-if="notice" role="status">{{ notice }}</p>
-        <p v-if="error" class="management-studio__error" role="alert">{{ error }}</p>
-        <template v-if="model">
-            <div class="management-studio__meta">
+            <div v-if="model" class="management-studio__meta">
                 <span>Шаг: {{ model.step }} мин</span><span>{{ model.timezone }}</span>
                 <span v-if="model.minimum">Минимум {{ model.minimum }} мин</span>
                 <span v-if="model.maximum">Максимум {{ model.maximum }} мин</span>
                 <label v-if="actionOptions.length>1">Параметр<select v-model="draftAction" :disabled="blocked" @change="recordDraft"><option v-for="[key,label] in actionOptions" :key="key" :value="key">{{ label }}</option></select></label>
                 <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="recordDraft"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
             </div>
+        </div>
+        <p v-if="notice" role="status">{{ notice }}</p>
+        <p v-if="error" class="management-studio__error" role="alert">{{ error }}</p>
+        <template v-if="model">
             <p class="management-studio__source muted" v-if="!courtId">Общие правила площадки. Индивидуальные тарифы залов имеют приоритет. Для изменения цены конкретного зала выберите его в фильтре. Заявки любого зала защищены.</p>
             <p class="muted" v-if="model.sharedHoursProtected">Общие часы площадки защищены: один или несколько залов используют внешний источник. Выберите конкретный зал.</p>
             <p class="management-studio__source muted" v-if="model.integration&&showProvider">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · исходный снимок устарел</span></p>
@@ -321,10 +338,10 @@ onBeforeUnmount(()=>controller?.abort());
                             <p class="muted">Только выбранные даты и часы. Сброс возвращает исходный график; закрытие площадки нельзя обойти на уровне зала.</p>
                         </template>
                         <p v-if="plan.selected.length>2000" role="status">Не более 2000 ячеек за операцию.</p>
-                        <button v-if="!confirming" type="button" class="button secondary" :disabled="!canApply||applying" @click="confirming=true">Проверить изменения</button>
+                        <button v-if="!confirming" type="button" class="button secondary" :disabled="!canApply||blocked" @click="confirming=true">Проверить изменения</button>
                         <template v-else>
                             <p>Применить к {{ plan.eligible.length }} доступным ячейкам? {{ plan.protected.length }} будут пропущены.</p>
-                            <button type="button" class="button primary" :disabled="!canApply||applying" @click="applyChanges">{{ applying?'Сохранение…':'Применить' }}</button>
+                            <button type="button" class="button primary" :disabled="!canApply||blocked" @click="applyChanges">{{ applying?'Сохранение…':loading?'Обновление…':'Применить' }}</button>
                             <button type="button" class="button secondary" :disabled="blocked" @click="confirming=false">Отмена</button>
                         </template>
                     </div>
@@ -344,7 +361,7 @@ onBeforeUnmount(()=>controller?.abort());
 <style>
 .management-studio{min-width:0}.management-studio__controls,.management-studio__meta{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:12px}.management-studio__controls label,.management-studio__field{display:grid;gap:4px;font-size:12px}.management-studio__controls input,.management-studio__controls select,.management-studio__field input,.management-studio__field select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--field,var(--surface));color:var(--text);font:inherit}.management-studio__meta{font-size:12px;align-items:center;color:var(--muted)}.management-studio__meta label{display:flex;align-items:center;gap:5px}.management-studio__workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.management-studio__workspace.has-selection{grid-template-columns: minmax(210px,270px) minmax(0,1fr)}.management-studio__grid{min-width:0}.management-studio__drawer{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:min(65vh,680px);overflow:auto;font-size:12px}.management-studio__drawer-heading{display:flex;justify-content:space-between;align-items:center;gap:4px}.management-studio__drawer dl{display:grid;gap:4px}.management-studio__drawer dt{color:var(--muted);font-size:11px}.management-studio__drawer dd{margin:0 0 6px;overflow-wrap:anywhere}.management-studio__drawer fieldset{display:grid;gap:5px;margin-block:10px;padding:8px;border:1px solid var(--line);border-radius:8px}.management-studio__drawer fieldset label{display:flex;align-items:center;gap:6px}.management-studio__counts{display:grid;gap:5px;padding:10px 0}.management-studio__counts span{display:flex;justify-content:space-between}.management-studio__draft{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.management-studio__error{color:var(--danger,#b42318)}@media(max-width:900px){.management-studio__workspace.has-selection{grid-template-columns:minmax(0,1fr)}.management-studio__drawer{max-height:300px}}
 .management-studio__tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-block:10px}.management-studio .management-studio__tabs button{box-sizing:border-box;width:100%;min-width:0;min-height:36px;height:auto;padding:7px 5px;line-height:1.25;font-size:12px;white-space:normal;overflow-wrap:anywhere;text-align:center;border-radius:8px}.management-studio .management-studio__tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface,#fff))}
-.management-studio__toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}.management-studio__menu{position:relative}.management-studio__dropdown{position:absolute;inset-block-start:100%;inset-inline-start:0;z-index:12;min-width:190px;max-width:min(280px,80vw);display:grid;background:var(--surface,#fff);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 20px #0002}.management-studio__dropdown button,.management-studio__dropdown a{color:var(--text);background:none;text-align:start;padding:9px;border:0;border-radius:4px;font:inherit;white-space:normal}.management-studio__dropdown button:hover,.management-studio__dropdown a:hover{background:var(--field,var(--surface))}.management-studio__dropdown button:disabled{opacity:.45;cursor:not-allowed}
+.management-studio__toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}.management-studio__menu{position:relative}.management-studio__dropdown{position:absolute;inset-block-start:100%;inset-inline-start:0;z-index:40;min-width:190px;max-width:min(280px,80vw);display:grid;background:var(--surface,#fff);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 20px #0002}.management-studio__dropdown button,.management-studio__dropdown a{color:var(--text);background:none;text-align:start;padding:9px;border:0;border-radius:4px;font:inherit;white-space:normal}.management-studio__dropdown button:hover,.management-studio__dropdown a:hover{background:var(--field,var(--surface))}.management-studio__dropdown button:disabled{opacity:.45;cursor:not-allowed}
 
 .management-studio form.management-studio__controls{display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:flex-end;align-content:flex-start;width:100%;gap:10px 12px;margin:12px 0;min-height:0}
 .management-studio form.management-studio__controls>label{flex:0 1 auto;min-width:0;width:auto;margin:0;align-items:start;justify-items:stretch}
@@ -359,4 +376,14 @@ onBeforeUnmount(()=>controller?.abort());
 .management-studio .management-studio__meta select{min-height:36px;font-size:12px}
 .management-studio .management-studio__source{font-size:12px;margin:8px 0}
 @media(max-width:600px){.management-studio form.management-studio__controls>label:first-child{flex-basis:100%;max-width:none}.management-studio form.management-studio__controls>label:not(:first-child){flex:1 1 120px}.management-studio form.management-studio__controls>button{flex:1 1 100%}.management-studio .management-studio__meta label{flex:1 1 145px}.management-studio .management-studio__meta select{flex:1}}
+/* Isolate the table's sticky cells below the independently sticky menu layer. */
+.management-studio__sticky-bar{position:sticky;top:var(--studio-sticky-top,64px);z-index:16;align-self:start;min-width:0;background:var(--surface,#fff);padding:4px 0;overflow:visible}
+.app-venue-editor .management-studio__sticky-bar{top:calc(var(--app-sticky-offset,124px) + var(--studio-editor-tabs-height,64px))}
+.management-studio__workspace{position:relative;z-index:0;isolation:isolate}
+.management-studio__sticky-bar .management-studio__toolbar{position:relative;z-index:2;margin-block:4px}
+.management-studio__sticky-bar form.management-studio__controls{margin:8px 0}
+.management-studio__sticky-bar .management-studio__meta{margin:6px 0}
+.management-studio__dropdown{max-height:min(50dvh,360px);overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:760px){.app-venue-editor .management-studio__sticky-bar{top:calc(var(--app-sticky-offset,124px) + 54px + var(--studio-editor-tabs-height,58px))}}
+@media(max-height:500px){.management-studio__sticky-bar{position:relative;top:auto!important}}
 </style>
