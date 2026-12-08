@@ -5,7 +5,8 @@ export function isTelegramMiniApp(webApp) {
 
 export function legacyTelegramTop(webApp) {
     if (!isTelegramMiniApp(webApp) || !['ios', 'android', 'android_x'].includes(webApp.platform)) return 0;
-    const supportsInsets = webApp.safeAreaInset && webApp.contentSafeAreaInset;
+    const supportsInsets = (typeof webApp.isVersionAtLeast !== 'function' || webApp.isVersionAtLeast('8.0'))
+        && webApp.safeAreaInset && webApp.contentSafeAreaInset;
     return supportsInsets ? 0 : 80;
 }
 
