@@ -33,6 +33,8 @@ document.addEventListener('DOMContentLoaded', () => {
     authenticateWhenReady();
 
     async function initializeTelegramContext() {
+        // MSKBA App has its own viewport controller, based on actual SDK context.
+        if (root === document.body && root.hasAttribute('data-mskba-app-layout')) return;
         const telegram = await waitForTelegramWebApp();
 
         bindTelegramSafeArea(telegram);

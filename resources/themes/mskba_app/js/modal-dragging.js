@@ -23,9 +23,18 @@ export function constrainModalMove(rect, dx, dy, viewport, padding = PAD) {
 
 export function visualModalViewport(win) {
     const vv = win.visualViewport;
-    return vv
+    const view = vv
         ? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
         : { left: 0, top: 0, width: win.innerWidth, height: win.innerHeight };
+    const probe = win.document?.getElementById?.('app-viewport-probe');
+    if (!probe) return view;
+    const style = win.getComputedStyle(probe);
+    const inset = side => Math.max(0, Number.parseFloat(style['padding' + side]) || 0);
+    const left = Math.max(view.left, inset('Left'));
+    const top = Math.max(view.top, inset('Top'));
+    const right = Math.min(view.left + view.width, win.innerWidth - inset('Right'));
+    const bottom = Math.min(view.top + view.height, win.innerHeight - inset('Bottom'));
+    return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
 export function initModalDragging(doc = document, win = window) {
@@ -205,6 +214,7 @@ export function initModalDragging(doc = document, win = window) {
     doc.addEventListener('keydown', onKey, true);
     doc.addEventListener('close', onClose, true);
     win.addEventListener('resize', onViewportChange);
+    win.addEventListener('mskba:viewport-change', onViewportChange);
     win.visualViewport?.addEventListener('resize', onViewportChange);
     win.visualViewport?.addEventListener('scroll', onViewportChange);
     return { destroy() {
@@ -220,6 +230,7 @@ export function initModalDragging(doc = document, win = window) {
         doc.removeEventListener('keydown', onKey, true);
         doc.removeEventListener('close', onClose, true);
         win.removeEventListener('resize', onViewportChange);
+        win.removeEventListener('mskba:viewport-change', onViewportChange);
         win.visualViewport?.removeEventListener('resize', onViewportChange);
         win.visualViewport?.removeEventListener('scroll', onViewportChange);
         for (const surface of tracked) clear(surface);

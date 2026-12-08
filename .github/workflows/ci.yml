@@ -210,6 +210,26 @@ jobs:
             exit 1
           fi
 
+      # Blade feature tests must use the current commit's Vite manifest, not tracked legacy assets.
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build frontend
+        # Do not bake localhost:8000 and sample Reverb credentials from .env.example
+        # into assets shipped to https://dev.mskba.ru. The app theme reads the
+        # actual (public) Reverb key from server-rendered HTML at runtime.
+        env:
+          VITE_REVERB_APP_KEY: ''
+          VITE_REVERB_PUBLIC_HOST: ''
+          VITE_REVERB_PUBLIC_PORT: ''
+          VITE_REVERB_PUBLIC_SCHEME: ''
+        run: |
+          npm run build
+          if grep -l -E 'mskba-local-key|localhost' public/build/assets/realtime-*.js; then
+            echo 'Unsafe local Reverb defaults leaked into the dev bundle'
+            exit 1
+          fi
+
       - name: Preflight system update production smoke
         if: steps.change_scope.outputs.full_suite == 'true'
         run: php artisan test tests/Feature/Content/FirstSystemUpdateProductionSmokeTest.php tests/Feature/Content/ProjectUpdatesTest.php
@@ -218,15 +238,12 @@ jobs:
         if: steps.change_scope.outputs.full_suite == 'true'
         run: php artisan test
 
-      - name: Install frontend dependencies
-        run: npm ci --ignore-scripts
-
       - name: Check DEV Page Builder bridge and personal widget ordering
         run: node --test tests/JavaScript/page-builder-agent-bridge.test.mjs tests/JavaScript/editorial-news-agent-bridge.test.mjs tests/JavaScript/dashboard-widget-order.test.mjs
 
       - name: Test browser upload, operator tab resume, notification toasts and Reverb configuration
         if: steps.change_scope.outputs.full_suite == 'true'
-        run: node --test tests/JavaScript/event-game-plan.test.mjs tests/JavaScript/account-avatar-upload.test.mjs tests/JavaScript/avatar-manager-ajax.test.mjs tests/JavaScript/backoffice-chat-resume.test.mjs tests/JavaScript/notification-toasts.test.mjs tests/JavaScript/play-intent-editor-navigation.test.mjs tests/JavaScript/favorite-heart-action-label.test.mjs tests/JavaScript/favorite-header-count.test.mjs tests/JavaScript/venue-past-activities.test.mjs tests/JavaScript/venue-day-booking.test.mjs tests/JavaScript/venue-visit-schedule-state.test.mjs tests/JavaScript/venue-rental-review.test.mjs tests/JavaScript/venue-interest-group.test.mjs tests/JavaScript/group-offer-copy.test.mjs tests/JavaScript/contracts-workspace.test.mjs tests/JavaScript/account-collection-design.test.mjs tests/JavaScript/mobile-dock-context.test.mjs tests/JavaScript/venue-metro-picker.test.mjs tests/JavaScript/mobile-account-scroll-flip.test.mjs tests/JavaScript/app-player-workspace.test.mjs tests/JavaScript/action-toasts.test.mjs tests/JavaScript/help-launcher-intro.test.mjs tests/JavaScript/help-launcher-position.test.mjs tests/JavaScript/cookie-consent.test.mjs tests/JavaScript/notification-topic-panels.test.mjs tests/JavaScript/contact-wizard-navigation.test.mjs tests/JavaScript/modal-dragging.test.mjs tests/JavaScript/reverb-browser-config.test.mjs tests/JavaScript/page-builder-ball-scroll.test.mjs tests/JavaScript/page-builder-hero-responsive.test.mjs tests/JavaScript/app-header-scroll.test.mjs tests/JavaScript/venue-creator-scroll.test.mjs tests/JavaScript/venue-creator-draft.test.mjs tests/JavaScript/page-builder-venues-map-expand.test.mjs tests/JavaScript/page-builder-auto-lqip.test.mjs
+        run: node --test tests/JavaScript/event-game-plan.test.mjs tests/JavaScript/account-avatar-upload.test.mjs tests/JavaScript/avatar-manager-ajax.test.mjs tests/JavaScript/backoffice-chat-resume.test.mjs tests/JavaScript/notification-toasts.test.mjs tests/JavaScript/play-intent-editor-navigation.test.mjs tests/JavaScript/favorite-heart-action-label.test.mjs tests/JavaScript/favorite-header-count.test.mjs tests/JavaScript/venue-past-activities.test.mjs tests/JavaScript/venue-day-booking.test.mjs tests/JavaScript/venue-visit-schedule-state.test.mjs tests/JavaScript/venue-rental-review.test.mjs tests/JavaScript/venue-interest-group.test.mjs tests/JavaScript/group-offer-copy.test.mjs tests/JavaScript/contracts-workspace.test.mjs tests/JavaScript/account-collection-design.test.mjs tests/JavaScript/mobile-dock-context.test.mjs tests/JavaScript/venue-metro-picker.test.mjs tests/JavaScript/mobile-account-scroll-flip.test.mjs tests/JavaScript/app-player-workspace.test.mjs tests/JavaScript/action-toasts.test.mjs tests/JavaScript/help-launcher-intro.test.mjs tests/JavaScript/help-launcher-position.test.mjs tests/JavaScript/cookie-consent.test.mjs tests/JavaScript/notification-topic-panels.test.mjs tests/JavaScript/contact-wizard-navigation.test.mjs tests/JavaScript/modal-dragging.test.mjs tests/JavaScript/reverb-browser-config.test.mjs tests/JavaScript/page-builder-ball-scroll.test.mjs tests/JavaScript/page-builder-hero-responsive.test.mjs tests/JavaScript/app-header-scroll.test.mjs tests/JavaScript/telegram-app-viewport.test.mjs tests/JavaScript/venue-creator-scroll.test.mjs tests/JavaScript/venue-creator-draft.test.mjs tests/JavaScript/page-builder-venues-map-expand.test.mjs tests/JavaScript/page-builder-auto-lqip.test.mjs
 
       - name: Verify venue favorite follow state, event action and synchronized dialogs
         if: steps.change_scope.outputs.full_suite == 'true'
@@ -245,22 +262,6 @@ jobs:
         run: |
           node --check resources/page-builder/venues-map.js
           node --check resources/themes/mskba_app/presets/mskba-classic.js
-
-      - name: Build frontend
-        # Do not bake localhost:8000 and sample Reverb credentials from .env.example
-        # into assets shipped to https://dev.mskba.ru. The app theme reads the
-        # actual (public) Reverb key from server-rendered HTML at runtime.
-        env:
-          VITE_REVERB_APP_KEY: ''
-          VITE_REVERB_PUBLIC_HOST: ''
-          VITE_REVERB_PUBLIC_PORT: ''
-          VITE_REVERB_PUBLIC_SCHEME: ''
-        run: |
-          npm run build
-          if grep -l -E 'mskba-local-key|localhost' public/build/assets/realtime-*.js; then
-            echo 'Unsafe local Reverb defaults leaked into the dev bundle'
-            exit 1
-          fi
 
       - name: Preserve verified dev frontend bundle
         if: github.ref == 'refs/heads/dev'
