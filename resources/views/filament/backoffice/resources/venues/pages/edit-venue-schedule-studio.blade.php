@@ -10,7 +10,7 @@
         </div>
     </x-filament::section>
     <div wire:ignore class="backoffice-schedule-studio">
-        <div data-management-schedule-studio
+        <div data-management-schedule-studio data-show-provider="1"
             data-endpoint="{{ route('backoffice.venues.schedule-studio.read', $venue->id) }}"
             data-tariff-endpoint="{{ route('backoffice.venues.schedule-studio.tariffs', $venue->id) }}"
             data-hours-endpoint="{{ route('backoffice.venues.schedule-studio.hours', $venue->id) }}"

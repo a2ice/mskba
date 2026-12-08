@@ -8,13 +8,13 @@
 .app-messages__rental-attach{flex:0 0 auto;position:relative;width:36px;height:36px;display:grid;place-items:center;cursor:pointer;color:var(--accent)}
 .app-messages__rental-attach input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .app-messages__rental-attach svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7}
-.app-messages__rental-file-name{flex:1 1 auto;min-width:0;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted)}
+.app-messages__rental-file-name{flex:0 1 auto;min-width:0;max-width:170px;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted)}
 .app-messages__rental-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
 .app-messages__rental-actions>.button{font-size:12px}
 @media(max-width:680px){
     .app-messages--thread .app-messages__thread-header{flex-wrap:wrap}
     .app-messages__thread-source{margin-left:auto;font-size:12px}
-    .app-messages__rental-actions{margin-left:auto}
+    .app-messages__rental-actions{margin-left:0}
     .app-messages__rental-file-name{max-width:70px}
     .app-messages__rental-actions>.button{padding:9px 10px}
     .app-messages--thread .app-messages__compose-footer>.button{padding:9px 11px}
@@ -24,7 +24,11 @@
    compete for one unbreakable row. Keep the requested 5px outer inset. */
 @media(max-width:680px){
     [data-rental-chat-root] .app-messages__compose-footer{flex-wrap:wrap;gap:5px;padding:5px}
-    [data-rental-chat-root] .app-messages__rental-file-name{flex:1 1 70px;max-width:120px}
-    [data-rental-chat-root] .app-messages__rental-actions{flex:0 1 auto;flex-wrap:wrap;margin-left:auto}
-    [data-rental-chat-root] [data-rental-send]{margin-left:auto}
+    [data-rental-chat-root] .app-messages__rental-file-name{flex:0 1 70px;max-width:120px}
+    [data-rental-chat-root] .app-messages__rental-actions{flex:0 1 auto;flex-wrap:wrap;margin-left:0}
+    [data-rental-chat-root] [data-rental-send]{margin-left:0}
 }
+
+/* Attachment and context actions form one right-aligned group. */
+[data-rental-chat-root] .app-messages__compose-footer{gap:12px}
+.app-messages__rental-file-name:empty{display:none}

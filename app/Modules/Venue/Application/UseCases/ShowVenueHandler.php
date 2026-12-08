@@ -134,10 +134,14 @@ final class ShowVenueHandler
         ]);
         $parentHoops = (int) ($venue->characteristics?->hoops_count ?? 0);
         $parentHoops = in_array($parentHoops, [1, 2], true) ? $parentHoops : null;
+        $importedExceptionDates = $courts->mapWithKeys(fn (VenueCourt $court) => [
+            $court->id => app(\App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability::class)
+                ->informationalExceptionDates($court),
+        ])->all();
         $courtPayloads = $courts
-            ->map(function (VenueCourt $court) use ($venue, $parentHoops): array {
+            ->map(function (VenueCourt $court) use ($venue, $parentHoops, $importedExceptionDates): array {
                 $operational = $this->courtPolicies->resolve($venue, $court)['is_open'];
-                $opening = $this->openingState($venue, $court);
+                $opening = $this->openingState($venue, $court, $importedExceptionDates[$court->id] ?? []);
 
                 return $this->courtPayload($court, $parentHoops) + [
                     'isOpen' => $operational,
@@ -194,7 +198,7 @@ final class ShowVenueHandler
             ->values()
             ->all();
         $scheduleContextCourt = $courtIdentifier === null ? null : $selectedCourt;
-        $scheduleDays = $this->scheduleDays($venue, $scheduleContextCourt);
+        $scheduleDays = $this->scheduleDays($venue, $scheduleContextCourt, $importedExceptionDates[$scheduleContextCourt?->id] ?? []);
         $percentages = $this->scheduleOccupancy->forDays(
             $venue,
             $scheduleContextCourt,
@@ -216,7 +220,7 @@ final class ShowVenueHandler
             }
             $courtDays = $courtIdentifier !== null
                 ? array_slice($scheduleDays, 0, 9)
-                : array_slice($this->scheduleDays($venue, $court), 0, 9);
+                : array_slice($this->scheduleDays($venue, $court, $importedExceptionDates[$court->id] ?? []), 0, 9);
             if ($courtIdentifier === null && $courtDays !== []) {
                 $courtPercentages = $this->scheduleOccupancy->forDays(
                     $venue, $court, $courtDays,
@@ -246,7 +250,7 @@ final class ShowVenueHandler
                     ])->values()->all(),
                 ];
             }
-            $exceptions = collect($this->scheduleDays($venue, $court))
+            $exceptions = collect($this->scheduleDays($venue, $court, $importedExceptionDates[$court->id] ?? []))
                 ->filter(fn (array $day): bool => $day['isException'])
                 ->values()->all();
             $courtSchedules[] = [
@@ -260,7 +264,7 @@ final class ShowVenueHandler
                 'calendarMaxDate' => $publicSchedule->maximumDisplayDate($venue, $court)->toDateString(),
             ];
         }
-        $openingState = $this->openingState($venue, $scheduleContextCourt);
+        $openingState = $this->openingState($venue, $scheduleContextCourt, $importedExceptionDates[$scheduleContextCourt?->id] ?? []);
         $timezone = (string) (config('app.timezone'));
         $rentalPolicy = VenueBookingPolicy::query()
             ->where('venue_id', $venue->id)
@@ -809,7 +813,7 @@ final class ShowVenueHandler
     /**
      * @return array<int, array{date: string, label: string, weekday: string, isToday: bool, isClosed: bool, intervals: array<int, array{startsAt: string, endsAt: string}>}>
      */
-    private function scheduleDays(Venue $venue, ?VenueCourt $court = null): array
+    private function scheduleDays(Venue $venue, ?VenueCourt $court = null, array $importedExceptionDates = []): array
     {
         $schedule = $venue->schedule;
         $hasOwnSchedule = $court?->schedule !== null;
@@ -823,8 +827,9 @@ final class ShowVenueHandler
 
         for ($offset = 0; $offset < 14; $offset++) {
             $date = $today->addDays($offset);
-            $isException = $this->hours->isException($venue, $court, $date);
-            $intervals = ($this->hours->intervals($venue, $court, $date) ?? collect())
+            $ignoreImported = in_array($date->toDateString(), $importedExceptionDates, true);
+            $isException = $this->hours->isException($venue, $court, $date, $ignoreImported);
+            $intervals = ($this->hours->intervals($venue, $court, $date, ignoreImportedCourtException: $ignoreImported) ?? collect())
                 ->map(fn ($interval) => [
                     'startsAt' => $this->formatTime($interval->starts_at),
                     'endsAt' => $this->formatTime($interval->ends_at),
@@ -849,28 +854,28 @@ final class ShowVenueHandler
     /**
      * @return array{isOpen: bool, todayHours: string}
      */
-    private function openingState(Venue $venue, ?VenueCourt $court = null): array
+    private function openingState(Venue $venue, ?VenueCourt $court = null, array $importedExceptionDates = []): array
     {
-        $schedule = $venue->schedule;
-        if ($court?->schedule === null && ($schedule === null || ($schedule->intervals->isEmpty() && $schedule->exceptions->isEmpty()))) {
+        $now = CarbonImmutable::now(config('app.timezone'));
+        $todayIntervals = $this->hours->intervals($venue, $court, $now,
+            ignoreImportedCourtException: in_array($now->toDateString(), $importedExceptionDates, true));
+        if ($todayIntervals === null) {
             return [
                 'isOpen' => $venue->operational_status === VenueOperationalStatusEnum::ACTIVE,
                 'todayHours' => 'Не установлено',
             ];
         }
 
-        $now = CarbonImmutable::now(config('app.timezone'));
-        $todayIntervals = $this->hours->intervals($venue, $court, $now) ?? collect();
-
         if ($todayIntervals->isEmpty()) {
             return ['isOpen' => false, 'todayHours' => 'Закрыто'];
         }
 
         $isWithinWorkingHours = $todayIntervals->contains(function ($interval) use ($now): bool {
-            $startsAt = $now->setTimeFromTimeString($this->formatTime($interval->starts_at));
-            $endsAt = $now->setTimeFromTimeString($this->formatTime($interval->ends_at));
+            $clock = $now->format('H:i');
+            $startsAt = $this->formatTime($interval->starts_at);
+            $endsAt = \App\Modules\Venue\Application\Services\VenueScheduleClock::end($this->formatTime($interval->ends_at));
 
-            return $now->greaterThanOrEqualTo($startsAt) && $now->lessThan($endsAt);
+            return $clock >= $startsAt && $clock < $endsAt;
         });
         $hours = $todayIntervals
             ->map(fn ($interval): string => $this->formatTime($interval->starts_at).'–'.$this->formatTime($interval->ends_at))

@@ -29,6 +29,31 @@ final class AppliedImportedCourtAvailability
             ->first();
     }
 
+    /**
+     * Legacy imported exceptions encode free rental runs, not opening hours.
+     * Recognize only exact matches to the applied snapshot; manual exceptions
+     * that differ from that evidence must remain authoritative.
+     *
+     * @return list<string>
+     */
+    public function informationalExceptionDates(VenueCourt $court): array
+    {
+        $import = $this->activeFor($court);
+        $exceptions = collect($court->schedule?->exceptions ?? [])->groupBy('date');
+        if ($import === null || $exceptions->isEmpty() || ! $import->snapshot?->complete
+            || $import->snapshot->timezone !== config('app.timezone')) {
+            return [];
+        }
+
+        return $import->snapshot->slots()->orderBy('starts_at')->get()
+            ->groupBy(fn ($slot) => $slot->local_date->toDateString())
+            ->filter(fn ($rows, $date) => $rows->isNotEmpty()
+                && $rows->every(fn ($row) => $row->day_complete)
+                && $exceptions->get($date, collect())->values()->all()
+                    == ScopedFindSportReconciliation::importedExceptions($date, $rows))
+            ->keys()->all();
+    }
+
     private function assertPortalTimezone(VenueCourtExternalScheduleImport $import): void
     {
         if ($import->snapshot->timezone !== config('app.timezone')) {

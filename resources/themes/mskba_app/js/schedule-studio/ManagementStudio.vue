@@ -9,7 +9,7 @@ import {moveScheduleMonth,readStudioDisplay} from './studio-display.js';
 import {resolveScheduleFocus} from './context-focus.js';
 import {projectManagement,planManagementSelection,slotKey} from './management-projection.js';
 
-const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,externalRentalsEndpoint:String,renterSearchEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object,settingsUrl:String,display:Object,initialRange:Object,initialTimeRange:Object});
+const props=defineProps({endpoint:String,tariffEndpoint:String,hoursEndpoint:String,occupancyEndpoint:String,requestsEndpoint:String,externalRentalsEndpoint:String,renterSearchEndpoint:String,integrationEndpoint:String,integrationApplyEndpoint:String,csrf:String,venueId:String,venueName:String,targets:Array,today:String,initialField:String,autoLoad:Boolean,initialFocus:Object,settingsUrl:String,display:Object,initialRange:Object,initialTimeRange:Object,showProvider:Boolean});
 const courtId=ref(props.initialFocus?.courtId??props.targets[0]?.id??'');
 const from=ref(props.initialRange?.from??props.today),to=ref(props.initialRange?.to??props.today);
 const model=shallowRef(null),loading=ref(false),error=ref('');
@@ -179,6 +179,14 @@ async function applyChanges(){
             body:JSON.stringify({court_id:courtId.value||null,from:current.dates[0],to:current.dates.at(-1),version:current.version,slots,
                 ...(occupancy?{operation:draftOccupancy.value}:hours?{operation:draftAvailability.value}:{scope:priceScope.value,operation:priceOperation.value,amount:priceOperation.value==='clear'?null:draftPrice.value.trim()})})});
         const data=await response.json();
+        if(response.status===409){
+            // A concurrent refresh or another editor may change availability.
+            // Re-read the authoritative grid; never replay a stale write.
+            confirming.value=false;
+            await load({keepSelection:false});
+            if(model.value)notice.value='Расписание обновлено. Изменения не сохранены. Выберите интервал заново и проверьте параметры.';
+            return;
+        }
         if(!response.ok)throw new Error(Object.values(data.errors||{}).flat()[0]||data.message||'Не удалось сохранить параметры');
         notice.value='Сохранено: '+data.changed+' · защищённых пропущено: '+data.skipped;undoStack.value=[];redoStack.value=[];lastDraft=draftSnapshot();
         await load({keepNotice:true,keepSelection:true});
@@ -247,9 +255,10 @@ onBeforeUnmount(()=>controller?.abort());
                 <label v-if="actionOptions.length>1">Параметр<select v-model="draftAction" :disabled="blocked" @change="recordDraft"><option v-for="[key,label] in actionOptions" :key="key" :value="key">{{ label }}</option></select></label>
                 <label v-if="model.permissions.prices&&draftAction==='price'">Тариф<select v-model="priceScope" :disabled="blocked" @change="recordDraft"><option value="whole">Весь зал</option><option value="half">Половина</option></select></label>
             </div>
-            <p class="muted" v-if="!courtId">Уровень площадки: общие правила, а не доступность каждого зала. Заявки любого зала защищены.</p>
+            <p class="management-studio__source muted" v-if="!courtId">Общие правила площадки. Индивидуальные тарифы залов имеют приоритет. Для изменения цены конкретного зала выберите его в фильтре. Заявки любого зала защищены.</p>
             <p class="muted" v-if="model.sharedHoursProtected">Общие часы площадки защищены: один или несколько залов используют внешний источник. Выберите конкретный зал.</p>
-            <p class="muted" v-if="model.integration">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · исходный снимок устарел</span></p>
+            <p class="management-studio__source muted" v-if="model.integration&&showProvider">Интеграция: {{ model.integration.provider }} · {{ model.integration.from }} — {{ model.integration.to }} · обновлено {{ new Date(model.integration.observedAt).toLocaleString('ru-RU',{timeZone:model.timezone}) }}<span v-if="model.integration.stale"> · исходный снимок устарел</span></p>
+            <p class="management-studio__source muted" v-else-if="model.integration?.stale">Данные расписания требуют обновления.</p>
             <div class="management-studio__workspace" :class="{'has-selection':active}">
                 <aside v-if="active" ref="panel" class="management-studio__drawer">
                     <div class="management-studio__drawer-heading"><strong>Параметры интервала</strong><button class="button secondary" type="button" aria-label="Закрыть параметры" :disabled="blocked" @click="closeSelection">×</button></div>
@@ -267,7 +276,7 @@ onBeforeUnmount(()=>controller?.abort());
                     <IntegrationPreviewPanel v-else-if="drawerTab==='integration'&&integrationEnabled"
                         :key="courtId+'|'+active.date+'|'+active.start+'|'+model.version"
                         :endpoint="integrationEndpoint" :apply-endpoint="integrationApplyEndpoint" :venue-id="venueId" :court-id="String(courtId)"
-                        :date="active.date" :start="active.start" :step="model.step" :timezone="model.timezone" :csrf="csrf" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
+                        :date="active.date" :start="active.start" :step="model.step" :timezone="model.timezone" :csrf="csrf" :show-provider="showProvider" @lock="requestsLocked=$event" @changed="refreshAfterBooking"/>
                     <template v-else>
                     <p>{{ active.date }} · {{ clock(active.start) }}–{{ clock(active.end) }}</p>
                     <dl>
@@ -334,6 +343,20 @@ onBeforeUnmount(()=>controller?.abort());
 </template>
 <style>
 .management-studio{min-width:0}.management-studio__controls,.management-studio__meta{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-block:12px}.management-studio__controls label,.management-studio__field{display:grid;gap:4px;font-size:12px}.management-studio__controls input,.management-studio__controls select,.management-studio__field input,.management-studio__field select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--field,var(--surface));color:var(--text);font:inherit}.management-studio__meta{font-size:12px;align-items:center;color:var(--muted)}.management-studio__meta label{display:flex;align-items:center;gap:5px}.management-studio__workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}.management-studio__workspace.has-selection{grid-template-columns: minmax(210px,270px) minmax(0,1fr)}.management-studio__grid{min-width:0}.management-studio__drawer{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:min(65vh,680px);overflow:auto;font-size:12px}.management-studio__drawer-heading{display:flex;justify-content:space-between;align-items:center;gap:4px}.management-studio__drawer dl{display:grid;gap:4px}.management-studio__drawer dt{color:var(--muted);font-size:11px}.management-studio__drawer dd{margin:0 0 6px;overflow-wrap:anywhere}.management-studio__drawer fieldset{display:grid;gap:5px;margin-block:10px;padding:8px;border:1px solid var(--line);border-radius:8px}.management-studio__drawer fieldset label{display:flex;align-items:center;gap:6px}.management-studio__counts{display:grid;gap:5px;padding:10px 0}.management-studio__counts span{display:flex;justify-content:space-between}.management-studio__draft{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}.management-studio__error{color:var(--danger,#b42318)}@media(max-width:900px){.management-studio__workspace.has-selection{grid-template-columns:minmax(0,1fr)}.management-studio__drawer{max-height:300px}}
-.management-studio__tabs{display:flex;gap:6px;margin-block:8px}.management-studio__tabs button{flex:1;min-width:0;white-space:normal}.management-studio__tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.management-studio__tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-block:10px}.management-studio .management-studio__tabs button{box-sizing:border-box;width:100%;min-width:0;min-height:36px;height:auto;padding:7px 5px;line-height:1.25;font-size:12px;white-space:normal;overflow-wrap:anywhere;text-align:center;border-radius:8px}.management-studio .management-studio__tabs [aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface,#fff))}
 .management-studio__toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-block:12px}.management-studio__menu{position:relative}.management-studio__dropdown{position:absolute;inset-block-start:100%;inset-inline-start:0;z-index:12;min-width:190px;max-width:min(280px,80vw);display:grid;background:var(--surface,#fff);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 6px 20px #0002}.management-studio__dropdown button,.management-studio__dropdown a{color:var(--text);background:none;text-align:start;padding:9px;border:0;border-radius:4px;font:inherit;white-space:normal}.management-studio__dropdown button:hover,.management-studio__dropdown a:hover{background:var(--field,var(--surface))}.management-studio__dropdown button:disabled{opacity:.45;cursor:not-allowed}
+
+.management-studio form.management-studio__controls{display:flex;flex-flow:row wrap;justify-content:flex-start;align-items:flex-end;align-content:flex-start;width:100%;gap:10px 12px;margin:12px 0;min-height:0}
+.management-studio form.management-studio__controls>label{flex:0 1 auto;min-width:0;width:auto;margin:0;align-items:start;justify-items:stretch}
+.management-studio form.management-studio__controls>label:first-child{flex:1 1 180px;max-width:260px}
+.management-studio form.management-studio__controls>button{flex:0 0 auto;width:auto;min-height:42px;margin:0}
+.management-studio .management-studio__meta{gap:8px 12px;margin:10px 0;align-items:center}
+.management-studio .management-studio__meta label{display:flex;flex-flow:row nowrap;align-items:center;gap:7px;min-width:0;margin:0}
+.management-studio select,.management-studio input:not([type=radio]):not([type=checkbox]){box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:8px;background-color:var(--field,var(--surface));color:var(--text);font:inherit;padding:8px 10px;max-width:100%;margin:0}
+.management-studio select{appearance:none;padding-inline-end:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%237b8792' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-position:right 9px center;background-size:16px;background-repeat:no-repeat;cursor:pointer}
+.management-studio select:focus-visible,.management-studio input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.management-studio select:disabled{opacity:.55;cursor:not-allowed}
+.management-studio .management-studio__meta select{min-height:36px;font-size:12px}
+.management-studio .management-studio__source{font-size:12px;margin:8px 0}
+@media(max-width:600px){.management-studio form.management-studio__controls>label:first-child{flex-basis:100%;max-width:none}.management-studio form.management-studio__controls>label:not(:first-child){flex:1 1 120px}.management-studio form.management-studio__controls>button{flex:1 1 100%}.management-studio .management-studio__meta label{flex:1 1 145px}.management-studio .management-studio__meta select{flex:1}}
 </style>

@@ -102,7 +102,7 @@ final class AccountVenueEditorTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'schedule']))
-            ->assertOk()->assertSee('data-venue-schedule-form', false)
+            ->assertOk()->assertSee('app-account-layout--compact-sidebar', false)->assertSee('data-venue-schedule-form', false)
             ->assertSee('intervals[', false);
         $this->get(route('account.venues.edit', $venue->routeIdentifier()))->assertForbidden();
         $this->put(route('account.venues.update', $venue->routeIdentifier()), [

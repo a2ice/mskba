@@ -28,6 +28,7 @@ final class VenueSlotPricing
         ?VenueCourt $court = null,
         ?array $effective = null,
         bool $includeSources = false,
+        ?array $prepared = null,
     ): array {
         $venueStep = (int) $policy->time_step_minutes;
         $courtStep = (int) ($effective['time_step_minutes'] ?? $venueStep);
@@ -38,27 +39,11 @@ final class VenueSlotPricing
         $column = $scope === VenueBookingScopeEnum::WHOLE
             ? 'whole_price_per_step_minor'
             : 'half_price_per_step_minor';
-        $venueWeekly = VenueScheduleSlotPrice::query()->where('venue_id', $venue->id)->get()
-            ->keyBy(fn (VenueScheduleSlotPrice $price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5));
-        $dateFrom = $localStart->toDateString();
-        $dateTo = $localStart->addMinutes($durationMinutes)->toDateString();
-        $venueCalendar = $venue->calendarSlotPrices()->whereBetween('date', [$dateFrom, $dateTo])->get()
-            ->keyBy(fn ($price): string => $price->date->format('Y-m-d').'|'.substr((string) $price->starts_at, 0, 5));
-        $courtWeekly = $court?->slotPrices()->get()->keyBy(
-            fn ($price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5)
-        ) ?? collect();
-        $courtCalendar = $court?->calendarSlotPrices()->whereBetween('date', [$dateFrom, $dateTo])->get()->keyBy(
-            fn ($price): string => $price->date->format('Y-m-d').'|'.substr((string) $price->starts_at, 0, 5)
-        ) ?? collect();
-
-        // An independent manual overlay always wins over imported prices.
-        // Keeping it outside venue_court_calendar_slot_prices makes refresh safe.
-        $manualWeekly = $court === null ? collect() : DB::table('venue_court_manual_slot_prices')
-            ->where('venue_court_id', $court->id)->whereNull('date')->get()
-            ->keyBy(fn ($price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5));
-        $manualCalendar = $court === null ? collect() : DB::table('venue_court_manual_slot_prices')
-            ->where('venue_court_id', $court->id)->whereBetween('date', [$dateFrom, $dateTo])->get()
-            ->keyBy(fn ($price): string => $price->date.'|'.substr((string) $price->starts_at, 0, 5));
+        ['venueWeekly' => $venueWeekly, 'venueCalendar' => $venueCalendar,
+            'courtWeekly' => $courtWeekly, 'courtCalendar' => $courtCalendar,
+            'manualWeekly' => $manualWeekly, 'manualCalendar' => $manualCalendar] =
+            $prepared ?? $this->prepare($venue, $court, $localStart->toDateString(),
+                $localStart->addMinutes($durationMinutes)->toDateString());
 
         $courtBase = $court?->{$column};
         $venueBase = (int) $policy->{$column};
@@ -131,4 +116,34 @@ final class VenueSlotPricing
             'uses_custom_prices' => $usesCustomPrices,
         ] + ($includeSources ? ['sources_per_step' => $sources] : []);
     }
+
+    /**
+     * Request-local tariff inputs for a bounded calendar range. Never retain
+     * these across requests or pass them to a write/booking calculation.
+     */
+    public function prepare(Venue $venue, ?VenueCourt $court, string $dateFrom, string $dateTo): array
+    {
+        $venueWeekly = VenueScheduleSlotPrice::query()->where('venue_id', $venue->id)->get()
+            ->keyBy(fn (VenueScheduleSlotPrice $price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5));
+        $venueCalendar = $venue->calendarSlotPrices()->whereBetween('date', [$dateFrom, $dateTo])->get()
+            ->keyBy(fn ($price): string => $price->date->format('Y-m-d').'|'.substr((string) $price->starts_at, 0, 5));
+        $courtWeekly = $court?->slotPrices()->get()->keyBy(
+            fn ($price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5)
+        ) ?? collect();
+        $courtCalendar = $court?->calendarSlotPrices()->whereBetween('date', [$dateFrom, $dateTo])->get()->keyBy(
+            fn ($price): string => $price->date->format('Y-m-d').'|'.substr((string) $price->starts_at, 0, 5)
+        ) ?? collect();
+
+        // An independent manual overlay always wins over imported prices.
+        // Keeping it outside venue_court_calendar_slot_prices makes refresh safe.
+        $manualWeekly = $court === null ? collect() : DB::table('venue_court_manual_slot_prices')
+            ->where('venue_court_id', $court->id)->whereNull('date')->get()
+            ->keyBy(fn ($price): string => $price->day_of_week.'|'.substr((string) $price->starts_at, 0, 5));
+        $manualCalendar = $court === null ? collect() : DB::table('venue_court_manual_slot_prices')
+            ->where('venue_court_id', $court->id)->whereBetween('date', [$dateFrom, $dateTo])->get()
+            ->keyBy(fn ($price): string => $price->date.'|'.substr((string) $price->starts_at, 0, 5));
+
+        return compact('venueWeekly', 'venueCalendar', 'courtWeekly', 'courtCalendar', 'manualWeekly', 'manualCalendar');
+    }
+
 }

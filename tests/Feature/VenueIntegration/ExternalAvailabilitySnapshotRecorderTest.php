@@ -652,7 +652,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $actor = $this->actor();
-        $venue = Venue::factory()->create();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $source = $this->source($actor, $venue);
         $report = $this->report($source);
         foreach ($report['days'][0]['slots'] as &$slot) {
@@ -670,6 +670,29 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         );
 
         $this->assertSame(100, $summary['2026-11-13']);
+
+        // Fully booked is not closed. Only the informational hours projection
+        // ignores the exactly matched imported free-run exception.
+        $court = $venue->courts()->firstOrFail();
+        $handler = app(\App\Modules\Venue\Application\UseCases\ShowVenueHandler::class);
+        $details = $handler->handle($venue->routeIdentifier(), null);
+        $this->assertTrue($details->courts[0]['isOpenNow']);
+        $this->assertSame([['startsAt' => '07:00', 'endsAt' => '23:59']], $details->courtSchedules[0]['days'][0]['intervals']);
+        $this->assertFalse($details->courtSchedules[0]['days'][0]['isClosed']);
+        $this->assertSame(100, $details->courtSchedules[0]['days'][0]['occupancyPercent']);
+
+        // The authoritative rental path still sees the booked day.
+        $this->assertTrue(app(\App\Modules\Venue\Application\Services\EffectiveVenueHours::class)
+            ->intervals($venue->fresh(), $court, CarbonImmutable::now('Europe/Moscow'))->isEmpty());
+
+        // A separately changed exception must not be hidden by the projection.
+        $exceptions = collect($court->schedule->exceptions)->reject(fn ($row) => $row['date'] === '2026-11-13')->values()->all();
+        $exceptions[] = ['date' => '2026-11-13', 'is_closed' => false, 'starts_at' => '18:30', 'ends_at' => '19:00'];
+        $court->schedule()->update(['exceptions' => $exceptions]);
+        $changed = $handler->handle($venue->routeIdentifier(), null);
+        $this->assertFalse($changed->courts[0]['isOpenNow']);
+        $this->assertSame([['startsAt' => '18:30', 'endsAt' => '19:00']], $changed->courtSchedules[0]['days'][0]['intervals']);
+
     }
 
     public function test_native_import_rejects_partial_and_does_not_change_court(): void
@@ -1043,6 +1066,59 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->assertSame($snapshot->id, $import->fresh()->external_availability_snapshot_id);
     }
 
+    public function test_public_calendar_batch_reuses_tariff_inputs_and_matches_single_days(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        config()->set('features.venue_rental.rental_flow', false);
+
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($actor, $venue);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record(
+            $source, $actor, $this->report($source, slotsPerDay: 204, sourceStep: 5),
+        );
+        $court = $venue->courts()->firstOrFail();
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 200000, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $actor->id, 'published_at' => now(),
+            'active_marker' => true,
+        ]);
+
+        $params = ['venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => '2026-11-13'];
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $batch = $this->getJson(route('venues.schedule.day', $params + ['calendar_until' => '2026-11-21']))
+                ->assertOk()->assertJsonCount(9, 'days')->json('days');
+            $queries = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $tariffQueries = array_filter($queries, static fn (array $q): bool =>
+            str_contains(strtolower($q['query']), 'venue_court_manual_slot_prices'));
+        $this->assertCount(2, $tariffQueries, 'Weekly and dated manual tariff inputs are read only once per batch.');
+        foreach ($batch as $day) {
+            $single = $this->getJson(route('venues.schedule.day', array_replace($params, ['date' => $day['date']])))->assertOk()->json();
+            $this->assertSame(
+                array_map(static fn ($slot) => array_intersect_key($slot, array_flip(['starts_at','ends_at','status','price_minor','selectable','stale','inquiry_allowed'])), $single['slots']),
+                array_map(static fn ($slot) => array_intersect_key($slot, array_flip(['starts_at','ends_at','status','price_minor','selectable','stale','inquiry_allowed'])), $day['slots']),
+                $day['date'],
+            );
+        }
+    }
+
     public function test_public_imported_prices_use_native_manual_overrides_and_venue_minimum(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);
@@ -1082,6 +1158,26 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
         // Local manual price wins over the previously imported tariff.
         $this->getJson($path)->assertOk()->assertJsonMissingPath('slots.0.pricing_breakdown')->assertJsonPath('slots.0.price_minor', 250000);
+
+        // A parent calendar value is inherited only when the court has
+        // no individual tariff. It is not a new minimum for this date.
+        $venue->calendarSlotPrices()->create([
+            'date' => '2026-11-13', 'starts_at' => '07:00:00',
+            'whole_price_per_step_minor' => 777700,
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonPath('slots.0.price_minor', 250000);
+
+        // Schedule Studio writes its independent manual overlay, not the
+        // imported calendar. Verify the actual public cell and neighbor.
+        \Illuminate\Support\Facades\DB::table('venue_court_manual_slot_prices')->insert([
+            'venue_court_id' => $court->id, 'date' => '2026-11-13',
+            'starts_at' => '07:00:00', 'whole_price_per_step_minor' => 777700,
+            'updated_by_user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('slots.0.starts_at', '07:00')
+            ->assertJsonPath('slots.0.price_minor', 777700)
+            ->assertJsonPath('slots.1.price_minor', 200000);
         $this->assertSame(162500, (int) $snapshot->slots()->orderBy('starts_at')
             ->firstOrFail()->price_minor);
 

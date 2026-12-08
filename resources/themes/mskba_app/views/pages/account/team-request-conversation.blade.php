@@ -41,7 +41,6 @@
             <textarea data-message-submit-shortcut id="team-message-body" name="body" rows="3" maxlength="2000" required
                       @disabled(!$canWrite) @if(!$canWrite) hidden @endif
                       placeholder="Введите сообщение…"></textarea>
-    @include('components.message-submit-hint')
             <p class="app-messages__team-closed" data-team-chat-closed @if($canWrite) hidden @endif>
                 Переписка закрыта. История доступна для чтения.
             </p>
@@ -55,6 +54,7 @@
             </div>
             <p class="app-messages__read-error" data-team-chat-error role="alert" hidden></p>
         </form>
+        @include('components.message-submit-hint')
         <div data-conversation-read-url="{{ route('account.notifications.threads.team.read', $joinRequest->id) }}"
              data-unread-count="{{ $timeline->filter(fn ($entry) => $entry['notification']?->isNew())->count() }}"></div>
     </section>

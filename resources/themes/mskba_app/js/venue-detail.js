@@ -466,7 +466,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             button.classList.toggle('is-selected', active);
             button.setAttribute('aria-pressed', String(active));
         });
-        scheduleGrid?.updateSelection(selection);
+        scheduleGrid?.updateSelection(selection,{priceState:requestOnly?'inquiry':canBook&&!eventFreeRental?'checking':'estimate',free:eventFreeRental});
         if (selection.length === 0) {
             summary.textContent = requestOnly || (priceOnly && response?.occupancy_requires_confirmation) ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
         } else {
@@ -494,6 +494,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             // ReferenceError leaves the booking button disabled indefinitely.
             if (eventFreeRental) {
                 summary.textContent = [displayClock(response.slots[selection[0]].starts_at), '–', displayClock(response.slots[selection.at(-1)].ends_at), '·', duration, 'мин · Бесплатно'].join(' ');
+                scheduleGrid?.updatePrice({totalMinor:0,priceState:'confirmed',status:'Бесплатная аренда'});
                 bookingButton.disabled = false;
             } else void previewSelection(
                 response.date, response.slots[selection[0]].starts_at, duration, selection.join(','),
@@ -551,8 +552,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             }
             if (sequence !== previewSequence || !dayBookingDialog.open
                 || selection.join(',') !== selectedKey) return;
+            const confirmedTotal = data.price_preview.total_minor;
+            if (!Number.isSafeInteger(confirmedTotal) || confirmedTotal < 0) throw new Error('Стоимость недоступна');
             if (previewOnly) {
-                const amount = data.price_preview.total_minor;
+                const amount = confirmedTotal;
                 if (!Number.isSafeInteger(amount) || amount < 0 || (data.currency && data.currency !== 'RUB')) throw new Error('Стоимость недоступна в рублях');
                 previewMinor = amount;
             }
@@ -567,10 +570,12 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 summary.prepend(original, document.createTextNode(' '));
                 summary.append(reason);
             }
+            scheduleGrid?.updatePrice({totalMinor:confirmedTotal,priceState:'confirmed',status:data.occupancy_requires_confirmation?'Занятость требует уточнения':'Доступность проверена'});
             bookingButton.disabled = false;
         } catch (error) {
             if (sequence !== previewSequence || !dayBookingDialog.open) return;
             summary.textContent = error.message || 'Стоимость недоступна';
+            scheduleGrid?.updatePrice({priceState:'error',status:'Доступность интервала не подтверждена'});
             bookingButton.disabled = true;
         }
     }
@@ -1453,6 +1458,15 @@ if (cashbackDialog) {
             if (!document.querySelector('dialog[open]') && !cashbackDialog.open) cashbackDialog.showModal();
         }, 700);
     }
+    // Dismissal is not acknowledgement: the offer may appear on the next visit.
+    cashbackDialog.querySelector('[data-venue-cashback-close]')?.addEventListener('click', () => cashbackDialog.close());
+    let cashbackOutside = false;
+    cashbackDialog.addEventListener('pointerdown', event => { cashbackOutside = event.target === cashbackDialog; });
+    cashbackDialog.addEventListener('pointerup', event => {
+        if (cashbackOutside && event.target === cashbackDialog) cashbackDialog.close();
+        cashbackOutside = false;
+    });
+    cashbackDialog.addEventListener('pointercancel', () => { cashbackOutside = false; });
     cashbackDialog.querySelectorAll('[data-venue-cashback-ack]').forEach(button => {
         button.addEventListener('click', () => {
             try { localStorage.setItem(key, '1'); } catch { /* storage unavailable */ }
