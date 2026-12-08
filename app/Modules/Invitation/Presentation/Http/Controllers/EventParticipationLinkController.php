@@ -16,6 +16,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Identity\Domain\Models\UserConsent;
+use App\Modules\Telegram\Application\UseCases\AuthenticateTelegramMiniAppUserHandler;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
 use App\Modules\Invitation\Application\Services\InvitationLifecycle;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
@@ -44,9 +46,17 @@ final class EventParticipationLinkController
     {
         $this->assertEnabled();
         $this->participation->findByToken($token);
+        $this->installToken($request, $token);
+
+        return $this->continuation();
+    }
+
+    /** Invoked by the signed Mini App entry, not by unverified client metadata. */
+    public function installToken(Request $request, string $token): void
+    {
         if ($request->session()->get('account_invitation_token') !== $token) {
             $this->intents->clear($request);
-            $request->session()->forget(['account_invitation_started', 'account_invitation_resume_attempted']);
+            $request->session()->forget(['account_invitation_started', 'account_invitation_resume_attempted', 'telegram_participation_identity']);
             if (in_array($request->session()->get('url.intended'), [
                 route('account-invitations.continue'), route('attendance-invitations.continue'), route('event-invitations.continue'),
             ], true)) {
@@ -54,8 +64,6 @@ final class EventParticipationLinkController
             }
         }
         $request->session()->put('account_invitation_token', $token);
-
-        return $this->continuation();
     }
 
     public function show(Request $request): Response|RedirectResponse
@@ -89,6 +97,7 @@ final class EventParticipationLinkController
             'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
             'formKey' => $this->intents->formKey($record),
             'ready' => $ready,
+            'telegramChoiceAvailable' => $user === null && $record->recipient_user_id === null && $this->telegramIdentity($request, $record) !== null,
             'suggestedUsername' => $pending && $user === null && $record->recipient_user_id === null ? app(UsernameSuggestionService::class)->suggest('player') : null,
         ])->withHeaders(self::HEADERS);
     }
@@ -110,6 +119,50 @@ final class EventParticipationLinkController
         }
 
         return $this->continuation();
+    }
+
+    /** Deliberate new-account choice, using the original signed Telegram data. */
+    public function telegram(Request $request, AuthenticateTelegramMiniAppUserHandler $authenticate): RedirectResponse
+    {
+        $record = $this->record($request);
+        $this->intents->assertForm($request, $record);
+        abort_unless(config('features.invitations.mini_app') && $request->user() === null
+            && $record->recipient_user_id === null && $record->canManageLink() && ! $record->isExpired()
+            && $this->intents->current($request, $record) !== null
+            && $this->participation->externalContext($record) !== null, 409);
+        $identity = $this->telegramIdentity($request, $record);
+        abort_unless($identity !== null, 409, 'Откройте приглашение через Telegram заново.');
+        $request->validate(['privacy_consent' => ['accepted']]);
+        try {
+            $result = $authenticate->handle($identity['init_data']);
+        } catch (\InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['telegram' => $exception->getMessage()]);
+        }
+        $user = $result['user'];
+        if ($result['created']) {
+            DB::transaction(function () use ($user, $request): void {
+                $user->forceFill(['personal_data_distribution_required_at' => now()])->save();
+                $user->consents()->create([
+                    'type' => UserConsent::TYPE_PERSONAL_DATA_PROCESSING,
+                    'document_version' => (string) config('legal.personal_data_consent_version'),
+                    'accepted_at' => now(), 'source' => 'telegram_event_participation_invitation',
+                    'ip_address' => $request->ip(), 'user_agent' => $request->userAgent(),
+                ]);
+            });
+        }
+        $request->session()->forget(['telegram_participation_identity', 'url.intended']);
+
+        return $this->continueAccountSetup($request, $record, $user->refresh());
+    }
+
+    private function telegramIdentity(Request $request, AccountInvitation $record): ?array
+    {
+        $value = $request->session()->get('telegram_participation_identity');
+
+        return config('features.invitations.mini_app') && is_array($value)
+            && ($value['expires'] ?? 0) >= now()->timestamp
+            && ($value['revision'] ?? null) === $this->intents->formKey($record)
+            && is_string($value['init_data'] ?? null) ? $value : null;
     }
 
     public function register(ParticipationRegisterRequest $request, RegisterUserHandler $register, AuthHandler $auth): RedirectResponse
@@ -212,7 +265,7 @@ final class EventParticipationLinkController
             $request->boolean('cost_acknowledged') ? ($data['cost_terms_version'] ?? null) : null,
         );
         $this->intents->clear($request);
-        $request->session()->forget('account_invitation_token');
+        $request->session()->forget(['account_invitation_token', 'telegram_participation_identity']);
         if ($request->session()->get('url.intended') === route('event-invitations.continue')) {
             $request->session()->forget('url.intended');
         }

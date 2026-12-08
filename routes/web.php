@@ -1769,6 +1769,8 @@ Route::post('/event-invites/continue/begin', [\App\Modules\Invitation\Presentati
     ->middleware('throttle:10,1')->name('event-invitations.begin');
 Route::post('/event-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'register'])
     ->middleware('throttle:5,1')->name('event-invitations.register');
+Route::post('/event-invites/telegram', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'telegram'])
+    ->middleware('throttle:5,1')->name('event-invitations.telegram');
 Route::post('/event-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'confirmation'])
     ->middleware('throttle:10,1')->name('event-invitations.confirmation');
 Route::post('/event-invites/continue/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'respond'])

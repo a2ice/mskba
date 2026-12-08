@@ -18,7 +18,7 @@
                 @if($costTerms)<p>Стоимость участия: {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽</p>@if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif @elseif($event->is_paid)<p>Стоимость уточняется</p>@else<p>Участие бесплатное</p>@endif
                 @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
                 @if(!$addressed)
-                    <p>Для ответа войдите в аккаунт, которому адресовано приглашение.</p>
+                    <p>Для ответа войдите в аккаунт, которому адресовано приглашение. Можно открыть исходную ссылку в браузере и войти в нужный аккаунт.</p>
                 @elseif($intent === null)
                     <form method="POST" action="{{ route('event-invitations.begin') }}">
                         @csrf
@@ -39,7 +39,14 @@
                     @if(!$currentUser)
                         <p>Войдите или представьтесь, чтобы подтвердить свой выбор.</p>
                         <a class="button primary" href="{{ route('login', ['redirect_to' => route('event-invitations.continue')]) }}">Войти</a>
-                        @if($invitation->recipient_user_id === null)
+                        @if($telegramChoiceAvailable ?? false)
+                            <form method="POST" action="{{ route('event-invitations.telegram') }}">
+                                @csrf
+                                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                                <label class="check-label"><input type="checkbox" name="privacy_consent" value="1" required><span>Согласен с <a href="{{ route('privacy.policy') }}" target="_blank" rel="noopener noreferrer">обработкой персональных данных</a>.</span></label>
+                                <button class="button primary">Продолжить через Telegram</button>
+                            </form>
+                        @elseif($invitation->recipient_user_id === null)
                         <h2>Давайте познакомимся</h2>
                         <form method="POST" action="{{ route('event-invitations.register') }}" class="app-invitation-form">
                             @csrf

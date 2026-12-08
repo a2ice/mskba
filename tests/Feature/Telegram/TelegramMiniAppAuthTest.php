@@ -90,6 +90,165 @@ class TelegramMiniAppAuthTest extends TestCase
         Queue::assertPushed(SyncTelegramProfileAvatarJob::class);
     }
 
+    public function test_external_invitation_mini_app_defers_registration_and_reuses_full_onboarding_and_cost_consent(): void
+    {
+        config(['telegram.bot_token' => '123456:test-token', 'features.invitations.mini_app' => true,
+            'features.invitations.event_participation' => true, 'features.invitations.event_trust_recording' => false]);
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $event = Event::factory()->create(['organizer_actor_id' => $actor->id, 'title' => 'Private Telegram training',
+            'type' => 'training', 'status' => 'published', 'visibility' => 'private',
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(2),
+            'is_paid' => true, 'participant_cost_minor' => 130000]);
+        $service = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class);
+        [$record, $token] = $service->issue($event, $owner);
+        $formKey = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($record);
+        $init = $this->signedInitData(['id' => 8123, 'username' => 'new_invited_player', 'first_name' => 'Ivan'], 'event_invite_'.$token);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()
+            ->assertJsonPath('created', false)->assertJsonPath('start_destination', route('event-invitations.continue', [], false))
+            ->assertDontSee($token);
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('telegram_accounts', 0);
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee($event->title)->assertSee('1 300,00')->assertDontSee($token);
+        $this->post(route('event-invitations.begin'), ['invitation_form_key' => $formKey, 'decision' => 'accept'])->assertRedirect();
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee('Продолжить через Telegram')->assertSee(route('login', ['redirect_to' => route('event-invitations.continue')]));
+        $this->post(route('event-invitations.telegram'), ['invitation_form_key' => $formKey])->assertSessionHasErrors('privacy_consent');
+        $this->assertDatabaseCount('users', 1);
+        $this->post(route('event-invitations.telegram'), ['invitation_form_key' => $formKey, 'privacy_consent' => '1'])->assertRedirect(route('account.privacy.distribution'));
+        $user = User::query()->where('username', 'tg_8123')->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame(UserStatusEnum::UNCONFIRMED, $user->status);
+        $this->assertTrue($user->hasVerifiedPrimaryContact());
+        $this->assertNotNull($user->personal_data_distribution_required_at);
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $this->assertNull(TelegramAccount::query()->sole()->raw_data['start_param']);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $user->id]);
+        $this->put(route('account.privacy.distribution.update'), ['action' => 'private'])->assertRedirect(route('event-invitations.continue'));
+        $this->post(route('event-invitations.confirmation'), ['invitation_form_key' => $formKey])->assertRedirect(route('account.confirmation'));
+        $this->post(route('account.confirmation.complete'), ['first_name' => 'Иван', 'last_name' => 'Игроков',
+            'birth_date' => '1995-05-20', 'gender' => 'male'])->assertRedirect(route('event-invitations.continue'));
+        $this->assertSame(UserStatusEnum::CONFIRMED, $user->fresh()->status);
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $this->actingAs($user->fresh())->get(route('event-invitations.continue'))->assertOk()->assertSee('cost_terms_version');
+        $terms = $service->participationTerms($event->fresh());
+        $this->post(route('event-invitations.respond'), ['invitation_form_key' => $formKey, 'confirm_decision' => '1'])->assertSessionHasErrors('cost_terms_version');
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $this->post(route('event-invitations.respond'), ['invitation_form_key' => $formKey, 'confirm_decision' => '1',
+            'cost_acknowledged' => '1', 'cost_terms_version' => $terms['version']])->assertRedirect(route('account.invitations.show', $record->public_id));
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()->assertJsonPath('created', false)
+            ->assertJsonPath('start_destination', route('event-invitations.continue', [], false))->assertDontSee($token);
+        $this->get(route('event-invitations.continue'))->assertRedirect(route('account.invitations.show', $record->public_id));
+        $this->assertDatabaseCount('users', 2);
+    }
+
+    public function test_external_invitation_wrong_telegram_identity_cannot_claim_addressed_invitation(): void
+    {
+        config(['telegram.bot_token' => '123456:test-token', 'features.invitations.mini_app' => true,
+            'features.invitations.event_participation' => true, 'features.invitations.event_trust_recording' => false]);
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $recipient = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $event = Event::factory()->create(['organizer_actor_id' => $actor->id, 'title' => 'Addressed private training',
+            'type' => 'training', 'status' => 'published', 'visibility' => 'private',
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(2), 'is_paid' => false]);
+        $service = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class);
+        [$record, $token] = $service->issue($event, $owner, $recipient);
+        $formKey = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($record);
+        $init = $this->signedInitData(['id' => 8124, 'username' => 'unknown_player'], 'event_invite_'.$token);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init.'&extra=invalid'])->assertUnprocessable();
+        $this->assertGuest();
+        $this->assertNull(session('account_invitation_token'));
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()->assertJsonPath('created', false);
+        $this->assertGuest();
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee($event->title);
+        $this->post(route('event-invitations.begin'), ['invitation_form_key' => $formKey, 'decision' => 'accept'])->assertRedirect();
+        $this->get(route('event-invitations.continue'))->assertOk()->assertDontSee('Продолжить через Telegram');
+        $this->post(route('event-invitations.telegram'), ['invitation_form_key' => $formKey, 'privacy_consent' => '1'])->assertConflict();
+        $this->assertDatabaseCount('users', 2);
+        $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        TelegramAccount::query()->create(['user_id' => $outsider->id, 'telegram_user_id' => 8124]);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()->assertJsonPath('created', false);
+        $this->assertAuthenticatedAs($outsider);
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee('которому адресовано приглашение')->assertSee($event->title);
+        $this->post(route('event-invitations.begin'), ['invitation_form_key' => $formKey, 'decision' => 'accept'])->assertForbidden();
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseCount('users', 3);
+    }
+
+    public function test_external_invitation_mini_app_can_sign_in_to_existing_unlinked_portal_account_without_duplication(): void
+    {
+        config(['telegram.bot_token' => '123456:test-token', 'features.invitations.mini_app' => true,
+            'features.invitations.event_participation' => true, 'features.invitations.event_trust_recording' => false]);
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $existing = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'username' => 'existing_invited_player', 'password' => \Illuminate\Support\Facades\Hash::make('Secret123!')]);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $event = Event::factory()->create(['organizer_actor_id' => $actor->id, 'title' => 'Existing account training',
+            'type' => 'training', 'status' => 'published', 'visibility' => 'private',
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(2), 'is_paid' => false]);
+        $service = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class);
+        [$record, $token] = $service->issue($event, $owner);
+        $formKey = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($record);
+        $init = $this->signedInitData(['id' => 8125, 'username' => 'unlinked_player'], 'event_invite_'.$token);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()->assertJsonPath('created', false);
+        $this->post(route('event-invitations.begin'), ['invitation_form_key' => $formKey, 'decision' => 'accept'])->assertRedirect();
+        $this->post(route('auth.login'), ['login' => $existing->username, 'password' => 'Secret123!',
+            'redirect_to' => route('event-invitations.continue')])->assertRedirect(route('event-invitations.continue'));
+        $this->assertAuthenticatedAs($existing);
+        $this->get(route('event-invitations.continue'))->assertOk()->assertSee('Подтверждаю свой выбор');
+        $this->post(route('event-invitations.respond'), ['invitation_form_key' => $formKey, 'confirm_decision' => '1'])
+            ->assertRedirect(route('account.invitations.show', $record->public_id));
+        $this->assertSame($existing->id, $record->fresh()->accepted_user_id);
+        $this->assertDatabaseCount('users', 2);
+        $this->assertDatabaseCount('telegram_accounts', 0);
+    }
+
+    public function test_addressed_mini_app_link_is_scoped_and_unlinked_identity_is_sent_to_login(): void
+    {
+        config(['telegram.bot_token' => '123456:test-token', 'telegram.bot_username' => 'mskba_test_bot',
+            'features.invitations.mini_app' => true, 'features.invitations.event_participation' => true]);
+        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $recipient = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($owner, null);
+        $event = Event::factory()->create(['organizer_actor_id' => $actor->id, 'type' => 'training',
+            'status' => 'published', 'visibility' => 'private', 'starts_at' => now()->addDay(),
+            'ends_at' => now()->addDay()->addHours(2), 'is_paid' => false]);
+        $service = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class);
+        [$record] = $service->issue($event, $owner, $recipient);
+        $destination = route('account.invitations.show', $record->public_id);
+        $this->actingAs($owner)->get($destination)->assertOk()
+            ->assertSee('https://t.me/mskba_test_bot?startapp=invitation_'.$record->public_id);
+        $this->post(route('auth.logout'))->assertRedirect();
+        $init = $this->signedInitData(['id' => 8126, 'username' => 'addressed_player'], 'invitation_'.$record->public_id);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()
+            ->assertJsonPath('created', false)->assertJsonPath('start_destination', route('login', ['redirect_to' => $destination], false));
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 2);
+        TelegramAccount::query()->create(['user_id' => $recipient->id, 'telegram_user_id' => 8126]);
+        $this->postJson(route('integrations.telegram.auth'), ['init_data' => $init])->assertOk()
+            ->assertJsonPath('created', false)->assertJsonPath('start_destination', route('account.invitations.show', $record->public_id, false));
+        $this->assertAuthenticatedAs($recipient);
+        $this->get($destination)->assertOk()->assertSee($event->title);
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseCount('users', 2);
+    }
+
+    public function test_app_theme_telegram_bootstrap_and_normal_portal_layout(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->get(route('welcome'))->assertOk()->assertDontSee('data-telegram-auth-bootstrap', false);
+        $this->get(route('integrations.telegram.main'))->assertOk()
+            ->assertSee('data-telegram-auth-bootstrap', false)->assertSee('data-telegram-auth-fallback', false)
+            ->assertSee('https://telegram.org/js/telegram-web-app.js', false);
+        $this->get(route('welcome'))->assertOk()->assertSee('data-telegram-mini-app', false)
+            ->assertDontSee('data-telegram-auth-bootstrap', false);
+    }
+
     public function test_telegram_mini_app_auth_resolves_event_start_destination(): void
     {
         config(['telegram.bot_token' => '123456:test-token']);

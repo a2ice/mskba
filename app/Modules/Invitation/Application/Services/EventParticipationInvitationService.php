@@ -175,7 +175,9 @@ final class EventParticipationInvitationService
         }
         try {
             $this->assertPair($issuer, $viewer, $owner);
-            $this->assertPrivacy($viewer, $issuer, false);
+            if (! $this->externalOrigin($invitation)) {
+                $this->assertPrivacy($viewer, $issuer, false);
+            }
         } catch (HttpExceptionInterface) {
             return null;
         }
@@ -238,7 +240,6 @@ final class EventParticipationInvitationService
             $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
             abort_unless(is_int($original) && $owner->isSameIdentity($original), 409);
             $this->assertPair($issuer, $recipient, $owner);
-            $this->assertPrivacy($recipient, $issuer, false);
             abort_if($this->consents->requiresSetup($recipient), 409);
             abort_if($this->confirmed($event, $recipient), 409);
             abort_if(AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
@@ -352,7 +353,10 @@ final class EventParticipationInvitationService
             $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
             abort_unless(is_int($original) && $owner->isSameIdentity($original), 409);
             $this->assertPair($issuer, $recipient, $owner);
-            $this->assertPrivacy($recipient, $issuer, false);
+            if (! $this->externalOrigin($record)) {
+                $this->assertPrivacy($recipient, $issuer, false);
+            }
+            abort_if($this->consents->requiresSetup($recipient), 409);
             if ($action === 'interested') {
                 $this->lifecycle->markInterested($record);
 
@@ -722,6 +726,11 @@ final class EventParticipationInvitationService
         abort_unless($actor !== null && $this->access->allows($event, $actor,
             EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS), 403);
         abort_unless($event->organizerActor()->whereIn('user_id', $owner->identityIds())->exists(), 409);
+    }
+
+    private function externalOrigin(AccountInvitation $record): bool
+    {
+        return ($record->events()->where('event', 'created')->first()?->details['recipient_mode'] ?? null) === 'single_use_link';
     }
 
     private function assertPrivacy(User $recipient, User $issuer, bool $search): void

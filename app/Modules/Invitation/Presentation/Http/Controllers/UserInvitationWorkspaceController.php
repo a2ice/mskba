@@ -188,10 +188,20 @@ final class UserInvitationWorkspaceController
         $reconfirmation = $record->isEventParticipation() ? $this->participation->reconfirmation($record, $user) : null;
         $section = $record->isSectionTrainee() ? $this->activeSections([(int) $record->scope_id])->get($record->scope_id) : null;
         $this->conversation->markRead($record, $user);
+        $telegramLink = null;
+        $bot = ltrim(trim((string) config('telegram.bot_username')), '@');
+        if (! $incoming && $record->isEventParticipation() && $record->recipient_user_id !== null
+            && $preview !== null && $record->canManageLink() && ! $record->isExpired()
+            && config('features.invitations.mini_app') && preg_match('/^[A-Za-z0-9_]{5,32}$/D', $bot)) {
+            // The UUID is a locator, not a bearer grant. The recipient still
+            // has to authenticate to the addressed portal identity.
+            $telegramLink = 'https://t.me/'.$bot.'?startapp=invitation_'.$record->public_id;
+        }
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
             'participationCostTerms' => $costTerms,
+            'telegramLink' => $telegramLink,
             'participationReconfirmation' => $reconfirmation,
             'gameParticipationResult' => $this->participation->gameResult($record, $user),
             'standaloneAdmission' => $preview !== null && $this->participation->standaloneGame($preview) !== null,

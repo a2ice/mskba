@@ -36,6 +36,7 @@
             </form>
             @if($link)
                 <label>Скопируйте ссылку сейчас. Повторно она не показывается.<input readonly value="{{ $link }}" onclick="this.select()"></label>
+                @if($telegramLink)<label>Ссылка для Telegram Mini App<input readonly value="{{ $telegramLink }}" onclick="this.select()"></label>@endif
             @endif
             <h2>Мои отправленные приглашения</h2>
             @forelse($records as $record)

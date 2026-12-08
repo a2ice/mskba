@@ -86,6 +86,9 @@
                     <p>Для принятия приглашения необходимо <a href="{{ route('account.confirmation') }}">подтвердить аккаунт</a>. После подтверждения вернитесь к приглашению.</p>
                 @endif
             @elseif(!$incoming && $selected->canRevokeLink())
+                @if($telegramLink ?? null)
+                    <label class="field-group">Ссылка для адресата в Telegram<input readonly value="{{ $telegramLink }}" onclick="this.select()"></label>
+                @endif
                 <form method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}">
                     @csrf
                     <button class="account-contracts-workspace__secondary" name="decision" value="revoke" type="submit">Аннулировать</button>

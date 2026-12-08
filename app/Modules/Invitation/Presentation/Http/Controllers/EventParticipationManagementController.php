@@ -57,6 +57,7 @@ final class EventParticipationManagementController
             ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
 
         $link = null;
+        $telegramLink = null;
         $issued = $request->session()->get('participation_invitation_issued');
         if (is_array($issued) && ($issued['event_id'] ?? null) === $record->id
             && ($issued['issuer_id'] ?? null) === $issuer->id && is_string($issued['token'] ?? null)) {
@@ -64,11 +65,15 @@ final class EventParticipationManagementController
                 ->whereKey($issued['id'] ?? 0)->where('token_hash', hash('sha256', $issued['token']))->first();
             if ($fresh !== null && $fresh->recipient_mode === 'single_use_link' && $fresh->canManageLink() && ! $fresh->isExpired()) {
                 $link = route('event-invitations.show', $issued['token']);
+                $bot = ltrim(trim((string) config('telegram.bot_username')), '@');
+                if (config('features.invitations.mini_app') && preg_match('/^[A-Za-z0-9_]{5,32}$/D', $bot)) {
+                    $telegramLink = 'https://t.me/'.$bot.'?startapp=event_invite_'.$issued['token'];
+                }
             }
         }
 
         return response()->view('invitations.event-participation-management', [
-            'event' => $record, 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link,
+            'event' => $record, 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
         ])->withHeaders(self::HEADERS);
     }
 
