@@ -1,9 +1,9 @@
 {{-- Shared composer: callers supply permitted actions as id/value/label/optional slot.
      Action handlers belong to the caller; server permissions are still authoritative. --}}
 <form data-venue-play-message-form data-chat-composer data-chat-can-post="false" hidden>
+    <div class="chat-composer__surface">
     <textarea data-message-submit-shortcut id="{{ $chatComposerId }}" name="body" maxlength="200" rows="2" required
         aria-label="{{ $chatComposerLabel ?? 'Написать сообщение' }}" placeholder="{{ $chatComposerLabel ?? 'Написать сообщение' }}"></textarea>
-    @include('components.message-submit-hint')
     <div class="venue-play-dialog__message-footer">
         <small data-venue-play-chars aria-label="Осталось символов">200</small>
         <details class="chat-actions" data-chat-actions>
@@ -22,4 +22,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
         </button>
     </div>
+    </div>
+    @include('components.message-submit-hint')
 </form>
