@@ -14,10 +14,23 @@ for (const landing of document.querySelectorAll('[data-event-invitation-landing]
         schedule();
     }
     landing.querySelectorAll('[data-invitation-question]').forEach(button => button.addEventListener('click', event => {
-        const target = landing.querySelector('#event-discussion');
+        const target = landing.querySelector(button.getAttribute('href') === '#invitation-private-discussion' ? '#invitation-private-discussion' : '#event-discussion');
         if (!target) return;
         event.preventDefault();
         target.scrollIntoView({block:'start', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-        target.querySelector('form:not([hidden]) textarea:not([disabled])')?.focus({preventScroll:true});
+        target.querySelector('textarea:not([disabled])')?.focus({preventScroll:true});
     }));
+
+    landing.addEventListener('click', event => {
+        const opener = event.target.closest('[data-invitation-open]');
+        if (opener) {
+            const dialog = document.getElementById(opener.dataset.invitationOpen);
+            if (dialog instanceof HTMLDialogElement && landing.contains(dialog) && !dialog.open) dialog.showModal();
+        }
+        const closer = event.target.closest('[data-invitation-close]');
+        if (closer) closer.closest('dialog')?.close();
+    });
+    landing.querySelectorAll('dialog[data-invitation-auto-open]').forEach(dialog => {
+        if (!dialog.open) dialog.showModal();
+    });
 }
