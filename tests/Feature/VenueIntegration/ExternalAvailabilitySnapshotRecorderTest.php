@@ -1043,6 +1043,59 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->assertSame($snapshot->id, $import->fresh()->external_availability_snapshot_id);
     }
 
+    public function test_public_calendar_batch_reuses_tariff_inputs_and_matches_single_days(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        config()->set('features.venue_rental.rental_flow', false);
+
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($actor, $venue);
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record(
+            $source, $actor, $this->report($source, slotsPerDay: 204, sourceStep: 5),
+        );
+        $court = $venue->courts()->firstOrFail();
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 200000, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $actor->id, 'published_at' => now(),
+            'active_marker' => true,
+        ]);
+
+        $params = ['venue' => $venue->id, 'venue_court_id' => $court->id, 'date' => '2026-11-13'];
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        try {
+            $batch = $this->getJson(route('venues.schedule.day', $params + ['calendar_until' => '2026-11-21']))
+                ->assertOk()->assertJsonCount(9, 'days')->json('days');
+            $queries = $db->getQueryLog();
+        } finally {
+            $db->disableQueryLog();
+            $db->flushQueryLog();
+        }
+        $tariffQueries = array_filter($queries, static fn (array $q): bool =>
+            str_contains(strtolower($q['query']), 'venue_court_manual_slot_prices'));
+        $this->assertCount(2, $tariffQueries, 'Weekly and dated manual tariff inputs are read only once per batch.');
+        foreach ($batch as $day) {
+            $single = $this->getJson(route('venues.schedule.day', array_replace($params, ['date' => $day['date']])))->assertOk()->json();
+            $this->assertSame(
+                array_map(static fn ($slot) => array_intersect_key($slot, array_flip(['starts_at','ends_at','status','price_minor','selectable','stale','inquiry_allowed'])), $single['slots']),
+                array_map(static fn ($slot) => array_intersect_key($slot, array_flip(['starts_at','ends_at','status','price_minor','selectable','stale','inquiry_allowed'])), $day['slots']),
+                $day['date'],
+            );
+        }
+    }
+
     public function test_public_imported_prices_use_native_manual_overrides_and_venue_minimum(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);

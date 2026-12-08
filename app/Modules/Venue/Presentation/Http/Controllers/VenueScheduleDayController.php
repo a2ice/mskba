@@ -65,10 +65,11 @@ final class VenueScheduleDayController extends Controller
                     throw new InvalidArgumentException('Выбери корректный диапазон не более девяти дней в пределах доступного периода.');
                 }
                 $refresh = $days->refreshForCourt($venue, $court);
+                $pricing = $days->prepareCalendarPricing($venue, $court, $first, $last);
                 $calendar = [];
                 for ($day = $first; $day->lte($last); $day = $day->addDay()) {
                     $result = $days->forDate($venue, $court, $day->toDateString(), null, null,
-                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope, $refresh);
+                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope, $refresh, $pricing);
                     // The browsing projection contains no private booking details,
                     // identifiers or links; these require a fresh single-day read.
                     $result['slots'] = array_map(static function (array $slot): array {
@@ -101,10 +102,12 @@ final class VenueScheduleDayController extends Controller
                     || isset($data['preview_start'])) {
                     throw new InvalidArgumentException('Выбери корректный диапазон не более девяти дней в пределах доступного периода.');
                 }
+                $refresh = $days->refreshForCourt($venue, $court);
+                $pricing = $days->prepareCalendarPricing($venue, $court, $first, $last);
                 $searchDays = [];
                 for ($day = $first; $day->lessThanOrEqualTo($last); $day = $day->addDay()) {
                     $dayResult = $days->forDate($venue, $court, $day->toDateString(), null, null,
-                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope);
+                        $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope, $refresh, $pricing);
                     $lower = $day->equalTo($first) ? $data['search_from_time'] : '00:00';
                     $upper = $day->equalTo($last) ? $endClock : '24:00';
                     $slots = [];

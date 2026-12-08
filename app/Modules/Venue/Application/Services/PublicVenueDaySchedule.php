@@ -100,6 +100,19 @@ final readonly class PublicVenueDaySchedule
         return $this->refresher->forCourt($court);
     }
 
+    /**
+     * Only for a bounded read-only browsing request; the authoritative
+     * single-day preview and write paths keep their independent reads.
+     */
+    public function prepareCalendarPricing(Venue $venue, VenueCourt $court, CarbonImmutable $first, CarbonImmutable $last): array
+    {
+        return [
+            'tariffs' => $this->slotPricing->prepare($venue, $court, $first->toDateString(), $last->addDay()->toDateString()),
+            'rules' => $this->pricingRules->prepare($venue, $court),
+            'commissions' => $this->commissions->prepare($venue, $court),
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function forDate(
         Venue $venue, VenueCourt $court, string $date,
@@ -109,6 +122,7 @@ final readonly class PublicVenueDaySchedule
         bool $pricePreviewOnly = false,
         VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
         ?array $refreshContext = null,
+        ?array $calendarPricing = null,
     ): array
     {
         if ($court->venue_id !== $venue->id || $court->trashed()) {
@@ -147,6 +161,16 @@ final readonly class PublicVenueDaySchedule
         );
         $busy = collect($projection['busy'] ?? [])->filter(static fn (array $entry): bool =>
             ($entry['scope'] ?? null) === null || in_array($entry['scope'], $scope->conflictingValues(), true));
+        $busyBounds = $busy->reject(static fn (array $entry): bool =>
+            isset($entry['source']) && ($entry['status'] ?? null) !== 'booked')
+            ->map(static function (array $entry): ?array {
+                try {
+                    return [CarbonImmutable::parse($entry['starts_at'])->getTimestamp(),
+                        CarbonImmutable::parse($entry['ends_at'])->getTimestamp()];
+                } catch (\Throwable) {
+                    return null;
+                }
+            });
         // Group only single, fully covering MSKBA-owned reservations, not
         // arbitrary adjacent imported busy cells. Never return private data.
         $bookings = VenueBooking::query()
@@ -221,6 +245,14 @@ final readonly class PublicVenueDaySchedule
 
         $sourceSlots = $snapshot === null ? collect() : $snapshot->slots()
             ->whereDate('local_date', $date)->orderBy('starts_at')->get();
+        // Eloquent date casts are relatively expensive. Decode each raw
+        // source interval once; keep its original row for the existing grid
+        // projection and scoped observation freshness checks.
+        $sourceBounds = $sourceSlots->map(static fn ($row): array => [
+            'from' => $row->starts_at->getTimestamp(),
+            'to' => $row->ends_at->getTimestamp(),
+            'row' => $row,
+        ]);
         // Fetch the whole native day in a single pricing resolution. This
         // includes inherited weekly and calendar tariff overrides exactly as
         // the authoritative booking quote does, without N queries per slot.
@@ -228,6 +260,7 @@ final readonly class PublicVenueDaySchedule
             && (int) $policy->time_step_minutes > 0 && $step % (int) $policy->time_step_minutes === 0
             ? $this->slotPricing->calculate(
                 $venue, $policy, $day, 1440, $scope, $court, $effective,
+                prepared: $calendarPricing['tariffs'] ?? null,
             )['prices_per_step_minor']
             : null;
 
@@ -254,8 +287,8 @@ final readonly class PublicVenueDaySchedule
         $endIndex = (int) ceil($maxMinute / $step);
         $slots = [];
         $publicEventCache = [];
-        $ruleContext = null;
-        $commissionContext = null;
+        $ruleContext = $calendarPricing['rules'] ?? null;
+        $commissionContext = $calendarPricing['commissions'] ?? null;
         $publicLocationCards = null;
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
@@ -269,26 +302,18 @@ final readonly class PublicVenueDaySchedule
             $inHours = collect($openings)->contains(static fn (array $row): bool =>
                 $startTime >= $row['from'] && $endTime <= $row['to']);
 
-            $isBusy = $busy->contains(static function (array $entry) use ($start, $end): bool {
-                // Source unknown/unavailable rows block direct booking, but
-                // are not booked occupancy. FindSportGrid projects them below.
-                if (isset($entry['source']) && ($entry['status'] ?? null) !== 'booked') {
-                    return false;
-                }
-                try {
-                    return CarbonImmutable::parse($entry['starts_at'])->lessThan($end)
-                        && CarbonImmutable::parse($entry['ends_at'])->greaterThan($start);
-                } catch (\Throwable) {
-                    return true;
-                }
-            });
+            $startTimestamp = $start->getTimestamp();
+            $endTimestamp = $end->getTimestamp();
+            $isBusy = $busyBounds->contains(static fn (?array $bounds): bool =>
+                $bounds === null || ($bounds[0] < $endTimestamp && $bounds[1] > $startTimestamp));
 
-            $sourceParts = $sourceSlots->filter(fn ($row) => $row->starts_at->lt($end) && $row->ends_at->gt($start));
+            $sourceParts = $sourceBounds->filter(static fn (array $bounds): bool =>
+                $bounds['from'] < $endTimestamp && $bounds['to'] > $startTimestamp)->pluck('row');
             $cellStale = $snapshot !== null && ($sourceParts->isEmpty() || $sourceParts->contains(fn ($row) => $snapshot->slotIsStale($row)));
             $priceMinor = 0;
             $status = $inHours ? 'available' : 'unavailable';
             if ($snapshot !== null) {
-                $projected = FindSportGrid::project($sourceSlots, $start, $end);
+                $projected = FindSportGrid::project($sourceParts, $start, $end);
                 if ($projected['status'] !== 'available') {
                     $status = $projected['status'];
                 }
@@ -366,9 +391,8 @@ final readonly class PublicVenueDaySchedule
             $inquiryWithinHours = $inquiryHours === null || $inquiryHours->contains(static fn ($row): bool =>
                 $startTime >= substr((string) $row->starts_at, 0, 5)
                 && $endTime <= VenueScheduleClock::end((string) $row->ends_at));
-            $sourceBlocked = $sourceSlots->contains(static fn ($row): bool =>
-                in_array($row->status, ['booked', 'unavailable'], true)
-                && $row->starts_at->lt($end) && $row->ends_at->gt($start));
+            $sourceBlocked = $sourceParts->contains(static fn ($row): bool =>
+                in_array($row->status, ['booked', 'unavailable'], true));
             $manualClosed = $manualClosures->contains(static fn ($row): bool =>
                 $row->start_minute < ($index + 1) * $step && $row->end_minute > $index * $step);
             // Separate capability: no successful quote or fresh full source
