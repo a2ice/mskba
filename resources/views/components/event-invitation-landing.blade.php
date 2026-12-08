@@ -27,7 +27,7 @@
     $owner = $viewer && $event->organizerActor?->user?->canonical()?->id === $viewer->canonical()->id;
 @endphp
 <div class="event-invitation-landing" data-event-invitation-landing data-native-event-page>
-    <section class="event-invitation-landing__hero" aria-labelledby="invitation-heading">
+    <section @class(['event-invitation-landing__hero', 'event-invitation-landing__hero--with-actions' => isset($actions)]) aria-labelledby="invitation-heading">
         <div class="event-invitation-landing__art" aria-hidden="true">
             <img class="event-invitation-landing__photo" src="{{ asset('images/event-invitations/hero.jpg') }}" alt="">
             <img class="event-invitation-landing__gym" src="{{ asset('images/event-invitations/gym.jpg') }}" alt="">
@@ -36,7 +36,7 @@
         </div>
         <div class="container event-invitation-landing__hero-content">
             <span class="event-invitation-landing__eyebrow"><svg aria-hidden="true"><use href="#contact-mail"/></svg>{{ $invitationLabel }}</span>
-            <h1 id="invitation-heading">{{ $event->title ?: $event->type->label() }}</h1>
+            <h1 id="invitation-heading" @class(['event-invitation-landing__title--long' => mb_strlen($event->title ?? '') > 24])>{{ $event->title ?: $event->type->label() }}</h1>
             @if(filled($event->description))<p class="event-invitation-landing__description">{{ $event->description }}</p>@endif
             <div class="event-invitation-landing__facts">
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><span><strong>{{ $dateLabel }}</strong><small>{{ $timeLabel ?: 'Время уточняется' }}</small></span></div>
