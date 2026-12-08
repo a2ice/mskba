@@ -110,8 +110,9 @@
 }
 .event-invitation-landing__hero:not(.event-invitation-landing__hero--with-actions)+.event-invitation-landing__after{padding-top:18px}
 .event-invitation-landing .event-invitation-landing__action-band.is-stuck {border-bottom:0;box-shadow:0 1px 0 var(--line),0 4px 16px #0001}
-.event-invitation-landing__action-band:not(.is-stuck) .button.primary{background:linear-gradient(100deg,#ff8100,#ff6200);color:#fff}
-.event-invitation-landing__action-band:not(.is-stuck) .button.primary:hover{background:#e95d00}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary{background:linear-gradient(100deg,#c65300,#bd4500);color:#fff}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary:hover:not(:disabled){background:#ac4100;color:#fff}
+.event-invitation-landing__action-band:not(.is-stuck) .button.primary:active:not(:disabled){background:#963700;color:#fff}
 .event-invitation-landing__summary {overflow-wrap:anywhere}
 .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary {max-width:30%}
 .event-invitation-landing__content #event-discussion,
@@ -129,3 +130,22 @@
     .event-invitation-landing__action-band.is-stuck .event-invitation-landing__summary{max-width:100%}
 }
 @media(max-width:375px){.event-invitation-landing .event-invitation-landing__actions .button.primary{flex-basis:104px}}
+
+/* Explicit hero interaction pairs: never inherit a light hover surface with
+   white hero text. Sticky controls keep the regular theme button variants. */
+@media(min-width:640px){
+    .event-invitation-landing .event-invitation-landing__action-band:not(.is-stuck) .button.secondary:hover:not(:disabled){
+        background:#47372e;color:#fff;border-color:#ffc59a;
+    }
+    .event-invitation-landing .event-invitation-landing__action-band:not(.is-stuck) .button.secondary:active:not(:disabled){
+        background:#382b24;color:#fff;border-color:#ffab70;
+    }
+}
+@media(max-width:639px){
+    .event-invitation-landing .event-invitation-landing__actions .button.secondary:hover:not(:disabled) svg{
+        background:var(--surface-raised);color:var(--text);border-color:var(--muted);
+    }
+    .event-invitation-landing .event-invitation-landing__actions .button.secondary:active:not(:disabled) svg{
+        background:var(--surface-raised);color:var(--accent);border-color:var(--accent);
+    }
+}
