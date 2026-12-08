@@ -82,7 +82,7 @@ final class PublicUserProfileTest extends TestCase
     public function test_participant_preview_obeys_profile_role_and_characteristic_privacy(): void
     {
         $user = $this->user('player');
-        $user->playerProfile()->create(['height_cm' => 198, 'weight_kg' => 90, 'experience_years' => 5]);
+        $user->playerProfile()->create(['height_cm' => 198, 'weight_kg' => 90, 'experience_started_year' => now()->year - 5]);
         $this->privacy($user, 'role_player', 'everyone');
         $this->privacy($user, 'player_characteristics', 'everyone');
         $url = '/users/'.$user->username.'/preview?details=participant';
