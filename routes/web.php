@@ -952,7 +952,7 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
         Route::get('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'index'])
-            ->middleware('throttle:60,1')->name('events.participation-invoices.index');
+            ->middleware('throttle:60,1')->name('events.participation-invoices.index')->defaults('breadcrumb', 'Счета за участие');
         Route::post('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.participation-invoices.store');
         Route::post('/{event}/participation-invoices/preview', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'preview'])
