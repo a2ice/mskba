@@ -1,21 +1,21 @@
-<section class="panel app-invitation__panel" id="invoice-composer">
+<section class="panel app-invitation__panel participation-management__card invoice-management__composer" id="invoice-composer">
     <h2>{{ $mode === 'reissue' ? 'Перевыставить счета' : 'Выставить счета' }}</h2>
     @unless($studio ?? false)
-        <form method="GET" action="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">
+        <form class="participation-management__form" method="GET" action="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">
             <input type="hidden" name="mode" value="{{ $mode }}">
             @if($onlyPayer)<input type="hidden" name="payer" value="{{ $onlyPayer }}">@endif
             <label class="field-group">Шаблон
-                <select name="template">
+                <span class="select-control"><select name="template">
                     <option value="">Стандартный</option>
                     @foreach($templates as $saved)
                         <option value="{{ $saved->id }}" @selected($selectedTemplate?->id === $saved->id)>{{ $saved->name }}</option>
                     @endforeach
-                </select>
+                </select>@include('account.partials.native-select-chevron')</span>
             </label>
             <button type="submit" class="button secondary">Загрузить шаблон</button>
         </form>
     @endunless
-    <form method="POST" @unless($studio ?? false) action="{{ route('events.participation-invoices.preview', $event->routeIdentifier()) }}" @endunless>
+    <form class="invoice-management__editor" method="POST" @unless($studio ?? false) action="{{ route('events.participation-invoices.preview', $event->routeIdentifier()) }}" @endunless>
         @unless($studio ?? false) @csrf @endunless
         <input type="hidden" name="mode" value="{{ $mode }}">
         <div class="field-group"><label for="invoice-title">Заголовок</label><input id="invoice-title" class="form-control" name="title" value="{{ old('title', $template['title']) }}" maxlength="190" required></div>

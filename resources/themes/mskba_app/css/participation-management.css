@@ -1,0 +1,60 @@
+.participation-management{display:grid;gap:24px;padding-block:24px 48px;min-width:0}
+.participation-management__back{justify-self:start;margin:0;padding-inline:0;color:var(--muted)}
+.participation-management__heading{display:grid;gap:8px}
+.participation-management__heading h1{font-size:clamp(26px,3vw,36px);line-height:1.15;margin:0;letter-spacing:-.025em}
+.participation-management__heading>p:first-of-type{font-weight:600}
+.participation-management__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.participation-management__card{padding:24px;display:grid;gap:16px;min-width:0}
+.participation-management__card h2{font-size:clamp(18px,2vw,22px);line-height:1.3;margin:0}
+.participation-management__form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.participation-management__form .field-group{flex:1 1 160px}
+.participation-management__form .participation-management__days{flex:0 1 112px}
+.participation-management .button{margin:0;width:auto;min-height:44px}
+.participation-management__form .button{min-height:48px}
+.participation-management__candidate{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line)}
+.participation-management__candidate strong{flex:1 1 100%;overflow-wrap:anywhere}
+.participation-management__days{max-width:112px}
+.participation-management__issued{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-control,12px);background:var(--surface-raised)}
+.participation-management__record{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+.participation-management__record>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.participation-management__list-heading{flex-wrap:wrap;margin:0}
+@media(max-width:767px){.participation-management{gap:16px;padding-block:16px 32px}.participation-management__grid{grid-template-columns:1fr;gap:16px}.participation-management__card{padding:16px}.participation-management__form .button{flex:1 1 auto}.participation-management__form .participation-management__days{flex:1 1 90px}.participation-management__list-heading{gap:12px}}
+.participation-management__record-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.participation-management__issued img{max-width:100%;height:auto;border-radius:12px;background:#fff}
+.participation-management__issued input{width:100%;min-width:0}
+.participation-management__record-actions form{margin:0}
+
+/* Account invitation cards use current theme tokens rather than the older fixed light palette. */
+.invitation-workspace .account-contracts-workspace__card{background:var(--surface);color:var(--text);border-color:var(--line);border-radius:var(--radius-card);padding:24px;gap:14px}
+.invitation-workspace .account-contracts-workspace__card-head h2,.invitation-workspace .account-contracts-workspace__text-link{color:var(--text)}
+.invitation-workspace .account-contracts-workspace__eyebrow,.invitation-workspace .account-contracts-workspace__count{color:var(--muted)}
+.invitation-workspace .account-contracts-workspace__text-link{color:var(--accent);justify-self:start}
+.invitation-workspace .account-contracts-workspace__card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
+.invitation-workspace .account-contracts-workspace__card form>p,.invitation-workspace__conversation form>.field-group{flex:1 1 100%;min-width:0}
+.invitation-workspace__conversation form textarea{width:100%;min-width:0}
+.invitation-workspace__message{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-block:12px}
+.invitation-workspace .account-contracts-workspace__primary,.invitation-workspace .account-contracts-workspace__secondary{border-radius:var(--radius-control,12px);min-height:44px}
+.invitation-workspace .account-contracts-workspace__primary{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+.invitation-workspace .account-contracts-workspace__secondary{background:var(--surface);border-color:var(--control-line,var(--line));color:var(--text)}
+.invitation-workspace .account-contracts-workspace__filters{background:var(--surface);border-color:var(--line);color:var(--text)}
+.invitation-workspace .account-contracts-workspace__filters select{background:var(--surface-raised);color:var(--text);border-color:var(--control-line,var(--line))}
+.invitation-workspace .account-contracts-workspace__tabs{border-color:var(--line)}
+.invitation-workspace .account-contracts-workspace__tabs a{background:var(--surface);border-color:var(--line);color:var(--text)}
+.invitation-workspace .account-contracts-workspace__tabs a.is-current{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+.invitation-workspace .account-contracts-workspace__reset{color:var(--muted)}
+@media(max-width:767px){.invitation-workspace .account-contracts-workspace__card{padding:16px}}
+
+/* Event participation invoices use the shared management primitives. */
+.invoice-management__totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0}
+.invoice-management__totals>div{display:grid;gap:8px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--radius-control,12px);background:var(--surface-raised)}
+.invoice-management__totals dt{color:var(--muted);font-size:13px}
+.invoice-management__totals dd{margin:0;font-size:clamp(20px,2.4vw,28px);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.invoice-management__editor,.invoice-management__settlement{display:grid;gap:16px;justify-items:start;min-width:0}
+.invoice-management__editor>.field-group,.invoice-management__settlement>.field-group{width:100%;min-width:0}
+.invoice-management__editor>.field-group textarea{width:100%;resize:vertical}
+.invoice-management__editor h3{margin:12px 0 0;font-size:18px}
+.invoice-management__editor .check-label{margin:0}
+.invoice-management__settlement{border-top:1px solid var(--line);padding-top:16px}
+.invoice-management__composer{scroll-margin-top:calc(var(--app-sticky-offset,100px) + 16px)}
+.invoice-management__composer .select-control{width:100%;display:block}
+@media(max-width:599px){.invoice-management__totals{grid-template-columns:1fr;gap:8px}.invoice-management__totals>div{padding:12px;gap:4px;grid-template-columns:1fr auto;align-items:center}.invoice-management__totals dd{font-size:20px}}

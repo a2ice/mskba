@@ -200,9 +200,12 @@ final class UserInvitationWorkspaceController
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
+            'eventInvitationLanding' => $incoming && $record->isEventParticipation() && $preview !== null,
+            'showInvitationSuccess' => $request->session()->get('event_invitation_success') === $record->public_id,
             'canInviteFriend' => $incoming && $record->isEventParticipation() && $record->status === 'completed'
                 && $preview !== null && $this->participation->canInviteFriend($preview, $user),
             'participationCostTerms' => $costTerms,
+            'landingCostTerms' => $preview !== null ? $this->participation->participationTerms($preview) : null,
             'telegramLink' => $telegramLink,
             'participationReconfirmation' => $reconfirmation,
             'gameParticipationResult' => $this->participation->gameResult($record, $user),
@@ -295,7 +298,7 @@ final class UserInvitationWorkspaceController
                 match ($decision) {
                     'accept' => $this->participation->accept($record, $user, $request->boolean('trust_acknowledged'),
                         $request->boolean('cost_acknowledged') ? ($cost['cost_terms_version'] ?? null) : null),
-                    'decline' => $this->participation->decline($record, $user),
+                    'decline' => $this->participation->decline($record, $user, $request->validate(['decline_reason' => ['nullable', 'string', 'max:300']])['decline_reason'] ?? null),
                     'interested' => $this->participation->interested($record, $user),
                 };
             } elseif ($record->isSectionTrainee()) {
@@ -313,6 +316,10 @@ final class UserInvitationWorkspaceController
 
         if ($request->routeIs('api.v1.me.invitations.respond')) {
             return response()->json(['data' => $this->apiData($record->refresh(), $user)])->withHeaders(self::HEADERS);
+        }
+
+        if ($decision === 'accept' && $record->isEventParticipation() && $record->refresh()->status === 'completed') {
+            $request->session()->flash('event_invitation_success', $record->public_id);
         }
 
         return redirect()->route('account.invitations.show', $record->public_id)

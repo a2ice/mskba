@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Event\Application\Services\EventPreviewRoster;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Application\Services\InvitationDiscussionAccess;
 use App\Modules\Social\Application\Exceptions\SocialActionRateLimitException;
 use App\Modules\Social\Application\Services\SocialWallService;
 use Illuminate\Http\JsonResponse;
@@ -19,10 +20,29 @@ final class EventSocialWallController extends Controller
         return Event::query()->whereRouteIdentifier($id)->firstOrFail();
     }
 
+    private function invitationContext(Request $request): ?string
+    {
+        $context = $request->query('invitation_context');
+        return is_string($context) && strlen($context) <= 36 && !$request->boolean('report') ? $context : null;
+    }
+
+    private function invitationToken(Request $request): ?string
+    {
+        $token = $request->hasSession() ? $request->session()->get('account_invitation_token') : null;
+        return is_string($token) ? $token : null;
+    }
+
+    private function invitationQuestion(Request $request): callable
+    {
+        return fn (Event $event, User $user): bool => app(InvitationDiscussionAccess::class)
+            ->canWrite($event, $user, $this->invitationContext($request), $this->invitationToken($request));
+    }
+
     public function index(Request $request, string $event, SocialWallService $wall): JsonResponse
     {
         $item = $this->event($event);
-        abort_unless($wall->canViewEvent($item, $request->user()), 404);
+        $invitationAccess = app(InvitationDiscussionAccess::class)->allows($item, $request->user(), $this->invitationContext($request), $this->invitationToken($request));
+        abort_unless($wall->canViewEvent($item, $request->user()) || $invitationAccess, 404);
 
         $data = $request->validate([
             'after_id' => ['nullable', 'integer', 'min:0', 'prohibits:before_id'],
@@ -35,6 +55,7 @@ final class EventSocialWallController extends Controller
         abort_if($report && ! $item->hasEnded(), 404);
         $canPost = $wall->canCommentOnEvent($item, $request->user(), $report)
             && ($report || ($request->user() !== null && app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user())));
+        $canPost = $canPost || ($request->user() instanceof User && $this->invitationQuestion($request)($item, $request->user()));
         // Fetch one extra visible entry to determine whether an older page exists.
         // Preserve the existing forward cursor contract for the legacy poller.
         $entries = $wall->latestForEvent($item, $after === null ? 11 : 50, $after, $before, $report);
@@ -75,8 +96,10 @@ final class EventSocialWallController extends Controller
 
         try {
             abort_if($request->boolean('question') && $request->boolean('report'), 422);
-            $entry = $request->boolean('question')
-                ? $wall->postEventQuestion($item, $user, $data['body'], $data['client_request_id'])
+            $invitationQuestion = $this->invitationQuestion($request);
+            $question = $request->boolean('question') || (!$wall->canCommentOnEvent($item, $user, $request->boolean('report')) && $invitationQuestion($item, $user));
+            $entry = $question
+                ? $wall->postEventComment($item, $user, $data['body'], $data['client_request_id'], false, true, $invitationQuestion)
                 : $wall->postEventComment($item, $user, $data['body'], $data['client_request_id'], $request->boolean('report'));
         } catch (SocialActionRateLimitException $exception) {
             return response()->json([
@@ -101,7 +124,7 @@ final class EventSocialWallController extends Controller
         abort_unless($user instanceof User, 403);
 
         try {
-            $updated = $wall->editOwnEventComment($item, $user, $entry, $data['body'], (int) $data['version'], $request->boolean('report'));
+            $updated = $wall->editOwnEventComment($item, $user, $entry, $data['body'], (int) $data['version'], $request->boolean('report'), $this->invitationQuestion($request));
         } catch (SocialActionRateLimitException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),
@@ -120,7 +143,7 @@ final class EventSocialWallController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User, 403);
         try {
-            $deleted = $wall->deleteOwnEventComment($item, $user, $entry, $request->boolean('report'));
+            $deleted = $wall->deleteOwnEventComment($item, $user, $entry, $request->boolean('report'), $this->invitationQuestion($request));
         } catch (SocialActionRateLimitException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),
@@ -163,21 +186,22 @@ final class EventSocialWallController extends Controller
         $payload = $wall->present($entry);
         $viewer = $request->user()?->canonical();
         $report = $entry->scope_type === 'event_report';
-        $canPost ??= $wall->canCommentOnEvent($event, $viewer, $report);
+        $canPost ??= $wall->canCommentOnEvent($event, $viewer, $report)
+            || ($viewer !== null && $this->invitationQuestion($request)($event, $viewer));
         $canWriteEntry = $canPost || ($viewer !== null && ! $report
-            && data_get($entry->metadata, 'contextual_question') === true && $wall->canAskQuestion($event, $viewer));
+            && data_get($entry->metadata, 'contextual_question') === true && ($wall->canAskQuestion($event, $viewer) || $this->invitationQuestion($request)($event, $viewer)));
         $canDelete = $canWriteEntry && $viewer !== null
             && $payload['system'] === false
             && $payload['deleted'] === false
             && $entry->actor_user_id === $viewer->id;
         $payload['can_delete'] = $canDelete;
         $payload['delete_url'] = $canDelete
-            ? route('events.wall.delete', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : [])) : null;
+            ? route('events.wall.delete', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : array_filter(['invitation_context' => $this->invitationContext($request)]))) : null;
 
         $canEdit = $canDelete && ! $payload['hidden'];
         $payload['can_edit'] = $canEdit;
         $payload['edit_url'] = $canEdit
-            ? route('events.wall.update', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : [])) : null;
+            ? route('events.wall.update', ['event' => $event->routeIdentifier(), 'entry' => $entry->id] + ($report ? ['report' => 1] : array_filter(['invitation_context' => $this->invitationContext($request)]))) : null;
 
         return $payload;
     }

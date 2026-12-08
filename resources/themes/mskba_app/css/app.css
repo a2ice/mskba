@@ -56,6 +56,8 @@
 @import './account-favorites.css';
 @import './my-games.css';
 @import './public-content.css';
+@import './event-invitation-landing.css';
+@import './participation-management.css';
 @import './mobile-primary-bar.css';
 @import './mobile-context-filters.css';
 @import './site-search.css';

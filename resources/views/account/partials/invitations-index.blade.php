@@ -1,4 +1,4 @@
-<div class="account-contracts-workspace">
+<div class="account-contracts-workspace invitation-workspace">
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     @if($selected)
@@ -23,6 +23,9 @@
                 <p>{{ $rentalLinkContext['venue'] }} · {{ $rentalLinkContext['court'] }}</p>
                 <p>{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['starts_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['ends_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($rentalLinkContext['scope'])->label() }}</p>
                 <p>Принятие связывает существующие записи. Публикация, участники, условия аренды и платежи не меняются.</p>
+            @endif
+            @if($selected->isEventParticipation() && $selected->status === 'declined' && ($reason = $selected->events()->where('event', 'declined')->first()?->details['reason'] ?? null))
+                <p>Причина отказа: {{ $reason }}</p>
             @endif
             @if($canInviteFriend ?? false)
                 <p><a class="account-contracts-workspace__primary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Пригласить друга</a></p>
@@ -98,36 +101,13 @@
                 </form>
             @endif
         </article>
-        @if($dialogVisible)
-            <section class="account-contracts-workspace__card">
-                <h2>Обсуждение приглашения</h2>
-                <p>Личный диалог отправителя и получателя. Сообщения не публикуются в чате мероприятия.</p>
-                @forelse($dialogMessages as $message)
-                    <article>
-                        <p><strong>{{ in_array((int) $message->sender_user_id, $dialogViewerIds, true) ? 'Вы' : 'Собеседник' }}</strong> · {{ $message->created_at->format('d.m.Y H:i') }}</p>
-                        <p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ $message->body }}</p>
-                    </article>
-                @empty
-                    <p>Сообщений пока нет.</p>
-                @endforelse
-                @if($dialogWritable)
-                    <form method="POST" action="{{ route('account.invitations.messages.store', $selected->public_id) }}">
-                        @csrf
-                        <label>Сообщение<textarea data-message-submit-shortcut name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea>
-    @include('components.message-submit-hint')</label>
-                        <button class="account-contracts-workspace__primary" type="submit">Отправить</button>
-                    </form>
-                @else
-                    <p>Отправка сообщений недоступна с учётом статуса приглашения и настроек приватности.</p>
-                @endif
-            </section>
-        @endif
+        @include('account.partials.invitation-conversation')
     @else
         @if($friendEnabled)
             <section class="account-contracts-workspace__card">
                 <h2>Пригласить в друзья</h2>
                 <form method="GET" action="{{ route('account.invitations') }}">
-                    <label>Имя или логин<input type="search" name="friend_query" value="{{ $friendQuery }}" minlength="2" maxlength="100" required></label>
+                    <label class="field-group">Имя или логин<input type="search" name="friend_query" value="{{ $friendQuery }}" minlength="2" maxlength="100" required></label>
                     <button class="account-contracts-workspace__secondary" type="submit">Найти</button>
                 </form>
                 @if(mb_strlen($friendQuery) >= 2)

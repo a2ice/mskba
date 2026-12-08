@@ -369,4 +369,73 @@ final class EventParticipationInvitationTest extends TestCase
             $this->assertSame($status, $exception->getStatusCode());
         }
     }
+
+    public function test_app_management_breadcrumb_uses_event_and_current_page_title(): void
+    {
+        [$event, $owner] = $this->fixture();
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+
+        $html = $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
+            ->assertOk()
+            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('~<span\s+aria-current="page"\s*>Персональные приглашения</span>~u', $html);
+        $this->assertDoesNotMatchRegularExpression('~<span\s+aria-current="page"\s*>Страница</span>~u', $html);
+    }
+
+    public function test_app_recipient_landing_uses_real_event_and_server_confirmed_receipt(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($recipient)->get($url)->assertOk()
+            ->assertSee('data-event-invitation-landing', false)
+            ->assertSee($event->title)
+            ->assertSee('id="invitation-decline"', false)
+            ->assertDontSee('data-invitation-auto-open', false);
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'accept'])->assertRedirect($url);
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        $this->actingAs($this->user())->get($url)->assertNotFound();
+    }
+
+    public function test_valid_external_link_grants_only_its_private_event_prologue(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        [$record, $token] = $service->issue($event, $owner);
+        $wall = route('events.wall.index', ['event' => $event->routeIdentifier(), 'invitation_context' => 'external']);
+        $this->getJson($wall)->assertNotFound();
+        $this->get(route('event-invitations.show', $token))->assertRedirect(route('event-invitations.continue'));
+        $this->getJson($wall)->assertOk()->assertJsonPath('can_post', false);
+        $this->getJson(route('events.wall.index', $event->routeIdentifier()))->assertNotFound();
+        $this->getJson($wall.'&report=1')->assertNotFound();
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $service->revoke($record, $owner);
+        $this->getJson($wall)->assertNotFound();
+    }
+
+    public function test_addressed_private_prologue_and_decline_reason_are_recipient_scoped(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $wall = route('events.wall.index', ['event' => $event->routeIdentifier(), 'invitation_context' => $record->public_id]);
+        $this->actingAs($this->user())->getJson($wall)->assertNotFound();
+        $this->actingAs($recipient)->getJson($wall)->assertOk();
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'decline', 'decline_reason' => 'Не подходит время'])->assertRedirect();
+        $this->assertSame('declined', $record->fresh()->status);
+        $this->assertSame('Не подходит время', $record->events()->where('event', 'declined')->sole()->details['reason']);
+        $this->getJson($wall)->assertNotFound();
+        $service->decline($record->fresh(), $recipient, 'Другая причина');
+        $this->assertSame('Не подходит время', $record->events()->where('event', 'declined')->sole()->details['reason']);
+    }
 }

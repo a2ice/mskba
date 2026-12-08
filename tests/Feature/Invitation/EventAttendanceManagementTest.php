@@ -95,4 +95,19 @@ final class EventAttendanceManagementTest extends TestCase
         config()->set('features.invitations.event_attendance', false);
         $this->actingAs($owner)->get(route('events.attendance-invitations.index', $id))->assertNotFound();
     }
+
+    public function test_app_management_breadcrumb_uses_event_and_current_page_title(): void
+    {
+        [$owner, $event] = $this->fixture();
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+
+        $html = $this->actingAs($owner)->get(route('events.attendance-invitations.index', $event->routeIdentifier()))
+            ->assertOk()
+            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('~<span\s+aria-current="page"\s*>Фактические участники</span>~u', $html);
+        $this->assertDoesNotMatchRegularExpression('~<span\s+aria-current="page"\s*>Страница</span>~u', $html);
+    }
 }

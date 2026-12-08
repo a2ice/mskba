@@ -1,6 +1,39 @@
-@extends('theme::layouts.app')
+@extends('theme::layouts.app', ['title' => 'Приглашение на мероприятие'])
 
 @section('content')
+@if(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' && $pending && $addressed)
+    <x-event-invitation-landing :event="$event" :cost-terms="$costTerms" invitation-context="external">
+        <x-slot:actions>
+            <form method="POST" action="{{ route('event-invitations.begin') }}">
+                @csrf
+                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                <button class="button primary" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
+                <button class="button secondary" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
+                <button class="button secondary" type="button" data-invitation-open="external-invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
+                @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()) || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), 'external', request()->session()->get('account_invitation_token')))
+                    <a class="button secondary" href="#event-discussion" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>
+                @endif
+            </form>
+        </x-slot:actions>
+        <dialog class="mskba-modal app-event-dialog" id="external-invitation-decline" aria-labelledby="external-invitation-decline-title">
+            <header class="mskba-modal__header"><h2 id="external-invitation-decline-title">Отклонить приглашение?</h2><button type="button" class="icon-button" data-invitation-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
+            <form method="POST" action="{{ route('event-invitations.begin') }}">
+                @csrf
+                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
+                <div class="mskba-modal__body mskba-scroll"><label class="field-group">Причина (необязательно)<textarea name="decline_reason" rows="3" maxlength="300">{{ old('decline_reason', $declineReason ?? '') }}</textarea></label><p class="muted">Причину увидит отправитель после подтверждения отказа.</p></div>
+                <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="decline">Продолжить</button></footer>
+            </form>
+        </dialog>
+        @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id || $intent !== null || $errors->any() || ($costTerms['comment'] ?? null))
+            <section class="panel event-invitation-landing__panel">
+                @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
+                @if($costTerms['comment'] ?? null)<p>{{ $costTerms['comment'] }}</p>@endif
+                @include('invitations.partials.participation-link-flow', ['landingMode'=>true])
+                @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+            </section>
+        @endif
+    </x-event-invitation-landing>
+@else
 <section class="section app-invitation" aria-labelledby="invitation-heading">
     <div class="container app-invitation__container">
         <h1 id="invitation-heading" class="app-invitation__title">Приглашение на мероприятие</h1>
@@ -17,75 +50,11 @@
                 @foreach($event->games as $game)<p>{{ $game->title ?: 'Игра' }} · {{ $game->formatLabel() }}</p>@endforeach
                 @if($costTerms)<p>Стоимость участия: {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽</p>@if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif @elseif($event->is_paid)<p>Стоимость уточняется</p>@else<p>Участие бесплатное</p>@endif
                 @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
-                @if(!$addressed)
-                    <p>Для ответа войдите в аккаунт, которому адресовано приглашение. Можно открыть исходную ссылку в браузере и войти в нужный аккаунт.</p>
-                @elseif($intent === null)
-                    <form method="POST" action="{{ route('event-invitations.begin') }}">
-                        @csrf
-                        <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                        <button class="button primary" name="decision" value="accept">Принять</button>
-                        <button class="button secondary" name="decision" value="interested">Подумаю</button>
-                        <button class="button secondary" name="decision" value="decline">Отказаться</button>
-                    </form>
-                @else
-                    <p>Ваш выбор: {{ ['accept' => 'Принять', 'interested' => 'Подумаю', 'decline' => 'Отказаться'][$intent] }}.</p>
-                    <form method="POST" action="{{ route('event-invitations.begin') }}">
-                        @csrf
-                        <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                        <button class="button secondary" name="decision" value="accept">Принять</button>
-                        <button class="button secondary" name="decision" value="interested">Подумаю</button>
-                        <button class="button secondary" name="decision" value="decline">Отказаться</button>
-                    </form>
-                    @if(!$currentUser)
-                        <p>Войдите или представьтесь, чтобы подтвердить свой выбор.</p>
-                        <a class="button primary" href="{{ route('login', ['redirect_to' => route('event-invitations.continue')]) }}">Войти</a>
-                        @if($telegramChoiceAvailable ?? false)
-                            <form method="POST" action="{{ route('event-invitations.telegram') }}">
-                                @csrf
-                                <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                                <label class="check-label"><input type="checkbox" name="privacy_consent" value="1" required><span>Согласен с <a href="{{ route('privacy.policy') }}" target="_blank" rel="noopener noreferrer">обработкой персональных данных</a>.</span></label>
-                                <button class="button primary">Продолжить через Telegram</button>
-                            </form>
-                        @elseif($invitation->recipient_user_id === null)
-                        <h2>Давайте познакомимся</h2>
-                        <form method="POST" action="{{ route('event-invitations.register') }}" class="app-invitation-form">
-                            @csrf
-                            <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                            <label>Как вас зовут?<input name="first_name" value="{{ old('first_name') }}" maxlength="255" autocomplete="given-name" required></label>
-                            <label>Логин<input name="username" value="{{ old('username', $suggestedUsername) }}" minlength="3" maxlength="32" autocomplete="username" required></label>
-                            <label>Пароль<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>
-                            <label>Повтор пароля<input name="password_confirmation" type="password" autocomplete="new-password" required></label>
-                            <label><input type="checkbox" name="privacy_consent" value="1" required @checked(old('privacy_consent'))> Согласен с <a href="{{ route('privacy.policy') }}" target="_blank" rel="noopener noreferrer">обработкой персональных данных</a>.</label>
-                            <button class="button primary">Создать аккаунт и продолжить</button>
-                        </form>
-                        @else<p>Войдите в аккаунт, для которого создано приглашение.</p>@endif
-                    @elseif(!$ready)
-                        <p>Завершите настройку аккаунта и подтвердите контакт. Приглашение пока не использовано.</p>
-                        <form method="POST" action="{{ route('event-invitations.confirmation') }}">
-                            @csrf
-                            <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                            <button class="button primary">Продолжить</button>
-                        </form>
-                    @else
-                        <form method="POST" action="{{ route('event-invitations.respond') }}">
-                            @csrf
-                            <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                            @if($intent === 'accept' && $costTerms)
-                                <input type="hidden" name="cost_terms_version" value="{{ $costTerms['version'] }}">
-                                <label><input type="checkbox" name="cost_acknowledged" value="1" required> Согласен со стоимостью {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽. Это не оплата.</label>
-                                @if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif
-                            @endif
-                            @if($intent === 'accept' && $trustRecording)
-                                <label><input type="checkbox" name="trust_acknowledged" value="1" required> Согласен на взаимную доверенную связь после подтверждения участия, если она разрешена.</label>
-                            @endif
-                            <label><input type="checkbox" name="confirm_decision" value="1" required> Подтверждаю свой выбор.</label>
-                            <button class="button primary">Подтвердить</button>
-                        </form>
-                    @endif
-                @endif
+                @include('invitations.partials.participation-link-flow', ['landingMode'=>false])
             @endif
             @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         </div>
     </div>
 </section>
+@endif
 @endsection
