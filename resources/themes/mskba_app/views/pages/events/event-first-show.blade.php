@@ -220,6 +220,7 @@
             @if($finished)
                 @include('theme::pages.events.partials.event-report')
             @endif
+            @include('theme::pages.events.partials.event-revision-history')
         </div>
         @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
@@ -235,13 +236,7 @@
         </aside>
         @endif
     </div>
-    @if($event->venueRevisions->isNotEmpty())
-        <article class="panel app-event-panel"><h2>История изменений места и времени</h2>
-            @foreach($event->venueRevisions->sortByDesc('revision') as $revision)
-                <p>{{ $revision->created_at->format('d.m.Y H:i') }}: {{ $revision->previousVenue?->name }} → {{ $revision->nextVenue?->name }}. {{ $revision->reason }}</p>
-            @endforeach
-        </article>
-    @endif
+
 
 </section>
 @include('theme::pages.events.partials.event-detail-dialogs')
@@ -373,6 +368,7 @@
 .app-event-gallery-placeholder{flex:1;align-self:stretch;width:100%;height:auto}
 .app-event-aside>.button{display:flex;align-items:center;justify-content:flex-start;gap:8px;text-align:left;white-space:nowrap;font-size:12px;padding-inline:12px}
 .app-event-aside>.button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-event-revision{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}.app-event-revision+.app-event-revision{border-top:1px solid var(--line);padding-top:12px}.app-event-revision time{font-size:13px}
 .app-event-aside__separator{width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}
 .app-event-report-chat{display:grid;gap:12px;min-width:0}.app-event-report-chat .venue-play-dialog__wall{border-top:0;padding-top:0}.app-event-report-divider{border:0;border-top:1px solid var(--line);margin:0;width:100%}.app-event-report-divider[hidden]{display:none}.app-event-report-chat [data-venue-play-comment-notice]{font-size:75%;line-height:1.5}.app-event-report-chat [data-report-reaction-dialog] .field-group{display:grid;gap:8px}.app-event-report-chat [data-report-reaction-dialog] textarea{width:100%}.app-event-report-chat [data-report-reaction-dialog] form{display:flex;flex-direction:column;min-height:0}
 .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
