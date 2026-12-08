@@ -220,6 +220,7 @@
             @if($finished)
                 @include('theme::pages.events.partials.event-report')
             @endif
+            @include('theme::pages.events.partials.event-revision-history')
         </div>
         @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
@@ -235,13 +236,7 @@
         </aside>
         @endif
     </div>
-    @if($event->venueRevisions->isNotEmpty())
-        <article class="panel app-event-panel"><h2>История изменений места и времени</h2>
-            @foreach($event->venueRevisions->sortByDesc('revision') as $revision)
-                <p>{{ $revision->created_at->format('d.m.Y H:i') }}: {{ $revision->previousVenue?->name }} → {{ $revision->nextVenue?->name }}. {{ $revision->reason }}</p>
-            @endforeach
-        </article>
-    @endif
+
 
 </section>
 @include('theme::pages.events.partials.event-detail-dialogs')
