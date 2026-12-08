@@ -1,5 +1,5 @@
 .account-privacy__form { display: grid; gap: 1.5rem; }
-.account-privacy__form [hidden], .account-privacy__form .d-none { display: none !important; }
+:is(.account-privacy__form,.app-event-invitation-picker) [hidden], :is(.account-privacy__form,.app-event-invitation-picker) .d-none { display: none !important; }
 .account-privacy__group { display:grid; gap:0; min-width:0; }
 .account-privacy__group h3 { margin:0; padding-block:.5rem; font-size:18px; line-height:24px; }
 .account-privacy__rule { min-width:0; border:0; border-bottom:1px solid var(--line); padding:12px 0 16px; margin:0; }
@@ -8,16 +8,16 @@
 .account-privacy__description { clear:both; margin:0; font-size:13px; color:var(--muted); line-height:1.45; }
 .account-privacy__visibility { width:100%; }
 .account-privacy__users { display:grid; gap:.5rem; margin-top:.5rem; }
-.account-privacy__form .predictive-search__input-wrap { position:relative; }
-.account-privacy__form .predictive-search__input { padding-inline-end:48px; }
-.account-privacy__form .predictive-search__control { position:absolute; inset-inline-end:12px; top:24px; transform:translateY(-50%); width:32px; height:32px; padding:0; border:0; background:transparent; color:var(--muted); cursor:pointer; display:grid; place-items:center; }
-.account-privacy__form .predictive-search__control::before { content:'×'; font-size:22px; }
-.account-privacy__form .predictive-search__control.is-loading::before { content:''; width:16px; height:16px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
-.account-privacy__form .predictive-search__list { position:absolute; z-index:20; top:100%; inset-inline:0; max-height:260px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-control); box-shadow:0 12px 28px var(--shadow-popover); }
-.account-privacy__form .predictive-search__item { display:flex; flex-direction:column; gap:3px; width:100%; padding:10px 12px; text-align:left; color:var(--text); background:transparent; border:0; border-bottom:1px solid var(--line); }
-.account-privacy__form .predictive-search__item:last-child { border-bottom:0; }
-.account-privacy__form .predictive-search__item:is(:hover,:focus-visible) { background:var(--surface-raised); }
-.account-privacy__form .predictive-search__meta, .account-privacy__form .predictive-search__message { font-size:12px; color:var(--muted); }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__input-wrap { position:relative; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__input { padding-inline-end:48px; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__control { position:absolute; inset-inline-end:12px; top:24px; transform:translateY(-50%); width:32px; height:32px; padding:0; border:0; background:transparent; color:var(--muted); cursor:pointer; display:grid; place-items:center; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__control::before { content:'×'; font-size:22px; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__control.is-loading::before { content:''; width:16px; height:16px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__list { position:absolute; z-index:20; top:100%; inset-inline:0; max-height:260px; overflow:auto; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-control); box-shadow:0 12px 28px var(--shadow-popover); }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__item { display:flex; flex-direction:column; gap:3px; width:100%; padding:10px 12px; text-align:left; color:var(--text); background:transparent; border:0; border-bottom:1px solid var(--line); }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__item:last-child { border-bottom:0; }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__item:is(:hover,:focus-visible) { background:var(--surface-raised); }
+:is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__meta, :is(.account-privacy__form,.app-event-invitation-picker) .predictive-search__message { font-size:12px; color:var(--muted); }
 .account-privacy__selected { display:flex; flex-wrap:wrap; gap:.5rem; }
 .account-privacy__chip { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.35rem; border:1px solid var(--line); border-radius:var(--radius-control); background:var(--surface-raised); padding:.25rem .5rem; max-width:100%; overflow-wrap:anywhere; }
 .account-privacy__chip button { color:inherit; background:transparent; border:0; cursor:pointer; }
@@ -30,3 +30,9 @@
   .account-privacy__rule > .select-control { grid-column:2; grid-row:2; }
   .account-privacy__users, .account-privacy__rule > .error { grid-column:1/-1; }
 }
+
+.app-event-invitation-picker .predictive-search__input{font-size:16px}
+.app-event-invitation-picker .predictive-search__list{position:relative;top:auto;margin-top:4px;box-shadow:none}
+.app-event-invitation-picker .predictive-search__item{min-height:44px}
+.app-event-invitation-picker .predictive-search__item[aria-selected="true"]{background:var(--surface-raised)}
+.app-event-invite-choices>.button{width:100%;justify-content:center}
