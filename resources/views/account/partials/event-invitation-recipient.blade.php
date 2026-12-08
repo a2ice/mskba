@@ -12,10 +12,7 @@
     @if($pendingResponse)
         <x-slot:actions>
             <button type="button" class="button primary" data-invitation-open="invitation-accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
-            <form method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}">
-                @csrf
-                <button class="button secondary" name="decision" value="interested" type="submit"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
-            </form>
+            <button class="button secondary" form="invitation-maybe" name="decision" value="interested" type="submit"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
             <button type="button" class="button secondary" data-invitation-open="invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
             @if($questionTarget)<a class="button secondary" href="{{ $questionTarget }}" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>@endif
         </x-slot:actions>
@@ -28,6 +25,7 @@
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<div class="panel event-invitation-landing__panel" role="alert">{{ $errors->first() }}</div>@endif
     @if($pendingResponse)
+        <form id="invitation-maybe" method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}" hidden>@csrf</form>
         @if($preliminary)
             <div class="panel event-invitation-landing__panel"><p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p></div>
         @endif
