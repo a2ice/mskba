@@ -1,0 +1,20 @@
+/* Reusable, theme-owned full-screen loading/error state. */
+.app-loading-layer {
+    position:fixed; inset:0 0 auto; height:var(--app-viewport-height,100dvh); z-index:200; box-sizing:border-box;
+    display:grid; place-items:center; overflow:auto;
+    padding:calc(24px + var(--app-safe-area-inset-top, 0px)) calc(20px + var(--app-safe-area-inset-right, 0px))
+        calc(24px + var(--app-safe-area-inset-bottom, 0px)) calc(20px + var(--app-safe-area-inset-left, 0px));
+    background:var(--bg); color:var(--text); overscroll-behavior:contain;
+}
+.app-loading-layer[hidden],.app-loading-layer [hidden] {display:none!important}
+.app-loading-layer__content {display:grid; justify-items:center; text-align:center; gap:16px; width:min(100%,360px); margin:auto}
+.app-loading-layer__brand {display:flex; align-items:center; gap:8px; font-size:28px; font-weight:900; letter-spacing:-.04em}
+.app-loading-layer__brand-accent {color:var(--accent)}
+.app-loading-layer__spinner {width:42px;height:42px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:app-loading-spin .85s linear infinite}
+.app-loading-layer__title {font-size:clamp(20px,5vw,26px);font-weight:800;line-height:1.2}
+.app-loading-layer__status {color:var(--muted);max-width:100%;overflow-wrap:anywhere;margin:0}
+.app-loading-layer__actions {display:grid;gap:8px;width:100%}
+.app-loading-layer__error-icon {display:grid;place-items:center;width:52px;height:52px;border-radius:50%;color:var(--accent);background:var(--surface-raised);font-size:30px;font-weight:800}
+body[data-telegram-auth-bootstrap] {overflow:hidden; padding:0!important}
+@keyframes app-loading-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.app-loading-layer__spinner{animation:none}}

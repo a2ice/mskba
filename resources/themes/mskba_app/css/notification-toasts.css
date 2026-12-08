@@ -6,7 +6,7 @@
     bottom: calc(var(--app-help-bottom, 20px) + var(--app-help-size, 50px) + 10px);
     z-index: 115;
     width: min(320px, calc(100vw - 20px));
-    max-height: min(65dvh, 600px, calc(100dvh - var(--app-help-bottom, 20px) - var(--app-help-size, 50px) - 26px - env(safe-area-inset-top, 0px)));
+    max-height: min(65dvh, 600px, calc(100dvh - var(--app-help-bottom, 20px) - var(--app-help-size, 50px) - 26px - var(--app-safe-area-inset-top, 0px)));
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -83,7 +83,7 @@
     .app-message-toast-region {
         left: auto;
         width: min(320px, calc(100vw - 20px));
-        max-height: min(50dvh, 360px, calc(100dvh - var(--app-help-bottom, 88px) - var(--app-help-size, 46px) - 26px - env(safe-area-inset-top, 0px)));
+        max-height: min(50dvh, 360px, calc(100dvh - var(--app-help-bottom, 88px) - var(--app-help-size, 46px) - 26px - var(--app-safe-area-inset-top, 0px)));
         gap: 6px;
     }
     /* A further 10% reduction from the compact desktop sizing. */
@@ -153,8 +153,8 @@
 .app-notification-popover {
     position: fixed;
     z-index: 122;
-    right: max(18px, env(safe-area-inset-right, 0px));
-    bottom: max(22px, env(safe-area-inset-bottom, 0px));
+    right: max(18px, var(--app-safe-area-inset-right, 0px));
+    bottom: max(22px, var(--app-safe-area-inset-bottom, 0px));
     width: min(440px, calc(100vw - 36px));
     min-width: 290px;
     height: min(570px, calc(100dvh - 60px));
@@ -350,9 +350,9 @@
         width: 100vw !important;
         min-width: 0;
         height: min(82dvh, 760px);
-        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 16px);
+        max-height: calc(100dvh - var(--app-safe-area-inset-top, 0px) - 16px);
         border-radius: 18px 18px 0 0;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding-bottom: var(--app-safe-area-inset-bottom, 0px);
         resize: none;
     }
     .app-notification-popover__header { cursor: default; touch-action: auto; }

@@ -8,7 +8,7 @@ const source = readFileSync(
     'utf8',
 ).replace('if (import.meta.hot) import.meta.hot.dispose(() => controller.abort());', '');
 
-function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false, mobile = false) {
+function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = false, mobile = false, safeTop = 0) {
     const callbacks = new Map();
     const headerCallbacks = new Map();
     const pinCallbacks = new Map();
@@ -38,7 +38,7 @@ function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = fals
             if (!headerCallbacks.has(name)) headerCallbacks.set(name, []);
             headerCallbacks.get(name).push(cb);
         },
-        getBoundingClientRect: () => ({ bottom: 80 - window.scrollY }),
+        getBoundingClientRect: () => ({ bottom: safeTop + 80 - window.scrollY }),
     };
     const context = {
         offsetHeight: 44,
@@ -57,10 +57,12 @@ function mountHeader(storage = new Map(), hasContextBar = true, pinHidden = fals
         })[selector] || null,
         addEventListener: listen,
         activeElement: null,
+        body: {},
         documentElement: { style: { setProperty: (key, val) => cssVars.set(key, val) } },
     };
     const window = {
         scrollY: 0,
+        getComputedStyle: () => ({ paddingTop: safeTop + 'px' }),
         matchMedia: query => ({ matches: mobile && query === '(max-width: 767px)' }),
         sessionStorage: {
             getItem: key => storage.get(key) ?? null,
@@ -190,4 +192,15 @@ test('compact toolbar follows sticky top and squares corners only when stuck', (
     events.get('resize')();
     flush();
     assert.equal(classes.has('is-stuck'), false);
+});
+
+
+test('safe top is reserved once, including after the main header scrolls out', () => {
+    const page = mountHeader(new Map(), true, false, true, 88);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '212px');
+    page.scrollTo(40);
+    assert.equal(page.cssVars.get('--app-visible-header-height'), '40px');
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '172px');
+    page.scrollTo(500);
+    assert.equal(page.cssVars.get('--app-sticky-offset'), '132px');
 });
