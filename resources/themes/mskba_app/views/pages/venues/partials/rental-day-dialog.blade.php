@@ -48,7 +48,7 @@
         </div>
         <button type="button" class="button secondary" data-rental-result-back hidden>Назад</button>
         <button type="submit" class="button primary" data-venue-day-book disabled>
-            {{ $rentalPricePreview ? 'Применить цену' : 'Забронировать' }}
+            {{ $rentalPricePreview ? 'Применить цену и время' : 'Забронировать' }}
         </button>
     </form>
     @unless($rentalPricePreview)
