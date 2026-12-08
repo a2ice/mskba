@@ -1377,6 +1377,15 @@ if (cashbackDialog) {
             if (!document.querySelector('dialog[open]') && !cashbackDialog.open) cashbackDialog.showModal();
         }, 700);
     }
+    // Dismissal is not acknowledgement: the offer may appear on the next visit.
+    cashbackDialog.querySelector('[data-venue-cashback-close]')?.addEventListener('click', () => cashbackDialog.close());
+    let cashbackOutside = false;
+    cashbackDialog.addEventListener('pointerdown', event => { cashbackOutside = event.target === cashbackDialog; });
+    cashbackDialog.addEventListener('pointerup', event => {
+        if (cashbackOutside && event.target === cashbackDialog) cashbackDialog.close();
+        cashbackOutside = false;
+    });
+    cashbackDialog.addEventListener('pointercancel', () => { cashbackOutside = false; });
     cashbackDialog.querySelectorAll('[data-venue-cashback-ack]').forEach(button => {
         button.addEventListener('click', () => {
             try { localStorage.setItem(key, '1'); } catch { /* storage unavailable */ }

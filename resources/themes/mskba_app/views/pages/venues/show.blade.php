@@ -572,14 +572,21 @@
 @endphp
 @include('theme::pages.venues.partials.rental-search-dialog')
 @if($cashbackPromotion && count($rentalSearchCourts))
-    <dialog class="app-venue-overlay app-venue-cashback-dialog" data-venue-cashback="{{ $venue->id }}" aria-labelledby="venue-cashback-title">
-        <h2 id="venue-cashback-title">{{ $cashbackPromotion['title'] }}</h2>
-        @if($cashbackPromotion['description'])<p>{{ $cashbackPromotion['description'] }}</p>@endif
-        @if($cashbackPromotion['amount_caption'])<strong>{{ $cashbackPromotion['amount_caption'] }}</strong>@endif
-        <div class="app-venue-overlay__actions">
+    <dialog class="mskba-modal app-venue-cashback-dialog" data-venue-cashback="{{ $venue->id }}" aria-labelledby="venue-cashback-title">
+        <header class="mskba-modal__header">
+            <h2 id="venue-cashback-title">{{ $cashbackPromotion['title'] }}</h2>
+            <button type="button" class="icon-button" data-venue-cashback-close aria-label="Закрыть" autofocus>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 6l-12 12M6 6l12 12"/></svg>
+            </button>
+        </header>
+        <div class="mskba-modal__body mskba-scroll">
+            @if($cashbackPromotion['description'])<p>{{ $cashbackPromotion['description'] }}</p>@endif
+            @if($cashbackPromotion['amount_caption'])<strong>{{ $cashbackPromotion['amount_caption'] }}</strong>@endif
+        </div>
+        <footer class="mskba-modal__footer">
             <button type="button" class="button secondary" data-venue-cashback-ack>Понятно</button>
             <button type="button" class="button primary" data-venue-cashback-ack data-venue-rental-open>Арендовать</button>
-        </div>
+        </footer>
     </dialog>
 @endif
 <dialog class="app-venue-overlay app-venue-choice-dialog" data-venue-choice-dialog aria-labelledby="app-venue-choice-title">

@@ -302,6 +302,12 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertStringContainsString('Арендуй зал — получи бонусы', $html);
         $this->assertStringContainsString('Кешбэк: 100 ₽', $html);
         $this->assertStringContainsString('data-venue-cashback-ack data-venue-rental-open', $html);
+        $cashback = explode('<dialog class="mskba-modal app-venue-cashback-dialog"', $html, 2)[1] ?? '';
+        $cashback = explode('</dialog>', $cashback, 2)[0];
+        $this->assertStringContainsString('class="mskba-modal__header"', $cashback);
+        $this->assertStringContainsString('class="mskba-modal__body mskba-scroll"', $cashback);
+        $this->assertStringContainsString('class="mskba-modal__footer"', $cashback);
+        $this->assertStringContainsString('data-venue-cashback-close aria-label="Закрыть"', $cashback);
         $this->assertStringNotContainsString('app-venue-day-dialog__promotion', $dialog);
         $this->assertStringNotContainsString('app-venue-day-dialog__info', $dialog);
         $this->assertStringContainsString('data-venue-day-status hidden', $dialog);
