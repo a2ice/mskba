@@ -94,6 +94,7 @@ final class EventParticipationLinkController
             'currentUser' => $user,
             'pending' => $pending,
             'intent' => $this->intents->current($request, $record),
+            'declineReason' => $this->intents->declineReason($request, $record),
             'trustRecording' => (bool) config('features.invitations.event_trust_recording'),
             'formKey' => $this->intents->formKey($record),
             'ready' => $ready,
@@ -111,8 +112,8 @@ final class EventParticipationLinkController
         abort_unless($user === null || ($this->availableAccount($user)
             && $this->matchesAddress($record, $user)), 403);
         abort_unless($this->participation->externalContext($record) !== null, 410);
-        $data = $request->validate(['decision' => ['required', 'in:accept,decline,interested']]);
-        $this->intents->remember($request, $record, $data['decision']);
+        $data = $request->validate(['decision' => ['required', 'in:accept,decline,interested'], 'decline_reason' => ['nullable', 'string', 'max:300']]);
+        $this->intents->remember($request, $record, $data['decision'], $data['decline_reason'] ?? null);
 
         if ($user === null) {
             $request->session()->put('url.intended', route('event-invitations.continue'));
@@ -264,7 +265,7 @@ final class EventParticipationLinkController
             (string) $request->session()->get('account_invitation_token'), $user, $intent,
             $request->boolean('trust_acknowledged'),
             $request->boolean('cost_acknowledged') ? ($data['cost_terms_version'] ?? null) : null,
-            $intent === 'decline' ? ($data['decline_reason'] ?? null) : null,
+            $intent === 'decline' ? (array_key_exists('decline_reason', $data) ? $data['decline_reason'] : $this->intents->declineReason($request, $record)) : null,
         );
         $this->intents->clear($request);
         $request->session()->forget(['account_invitation_token', 'telegram_participation_identity']);
