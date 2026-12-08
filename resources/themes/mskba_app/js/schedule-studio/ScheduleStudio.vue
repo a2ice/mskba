@@ -25,13 +25,14 @@ const props = defineProps({
     navigation: {type:Object,default:null},
     activeDate: {type:String,default:''},
     pendingDates: {type:Array,default:()=>[]},
+    selectionInfo: {type:Object,default:null},
     mode: {type: String, default: 'view'},
     priceScope: {type: String, default: 'whole'},
     managementField: {type: String, default: 'price'},
     currency: {type: String, default: 'RUB'},
     currencyExponent: {type: Number, default: 2},
 });
-const emit = defineEmits(['select-slot','open-event','retry','navigate']);
+const emit = defineEmits(['select-slot','open-event','retry','navigate','clear-selection']);
 const filters = computed(()=>[{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'},...(props.openInquiry?[{id:'clarify',label:'Уточнить'}]:[])]);
 const filter = ref('all');
 function toggleFilter(id){filter.value=filter.value===id?'all':id;}
@@ -166,10 +167,12 @@ async function keyboardTraversal(event){
         <div v-if="showVisibilityFilter && mode==='view'" class="schedule-studio__filters" role="group" aria-label="Видимость ячеек">
             <span class="muted">Показать</span>
             <div class="schedule-studio__filter-segments"><button v-for="item in filters" :key="item.id" type="button" class="button secondary" :aria-pressed="filter===item.id" @click="toggleFilter(item.id)">{{ item.label }}</button></div>
+            <span v-if="pendingDates.length" class="schedule-studio__pending-caption" role="status">Загружаем остальные даты…</span>
         </div>
         <p v-if="loading" class="schedule-studio__notice" role="status">Загружаем расписание…</p>
         <div v-else-if="errors.size" class="schedule-studio__notice" role="status">Часть расписания не удалось загрузить. <button type="button" class="button secondary" @click="emit('retry')">Повторить</button></div>
         <p v-if="empty" class="schedule-studio__notice" role="status">Нет подходящих интервалов.</p>
+        <div class="schedule-studio__body" :class="{'has-selection-info':selectionInfo}">
         <div ref="scroller" class="schedule-studio__scroll mskba-scroll" tabindex="0" aria-label="Таблица расписания" @scroll.passive="onScroll" @keydown="keyboardTraversal">
             <table class="schedule-studio__table" :aria-rowcount="rows.length+(showDayHeaders?2:0)">
                 <thead v-if="showDayHeaders">
@@ -188,6 +191,19 @@ async function keyboardTraversal(event){
                     <tr v-if="rowWindow.bottom" class="schedule-studio__spacer" aria-hidden="true"><td :colspan="dates.length+1" :style="{height:rowWindow.bottom+'px'}"></td></tr>
                 </tbody>
             </table>
+        </div>
+        <aside v-if="selectionInfo" class="schedule-studio__selection-info" aria-label="Информация о выбранном интервале">
+            <div class="schedule-studio__selection-heading">
+                <div><small class="muted">Выбранный интервал</small><h3>{{ selectionInfo.date }}</h3></div>
+                <button type="button" class="button secondary" aria-label="Снять выделение" @click="emit('clear-selection')">×</button>
+            </div>
+            <div class="schedule-studio__selection-facts">
+                <strong>{{ selectionInfo.time }}</strong>
+                <span>{{ selectionInfo.duration }} мин</span>
+                <span class="muted">{{ selectionInfo.court }}</span>
+                <span class="muted">{{ selectionInfo.status }}</span>
+            </div>
+        </aside>
         </div>
         <div v-if="showLegend" class="schedule-studio__legend">
             <span v-for="id in ['free','busy','request','unknown','closed']" :key="id"><i :data-category="id"></i>{{ labels[id] }}</span>
@@ -288,4 +304,19 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 .schedule-studio.is-virtualized .schedule-studio__table tbody td:not([colspan]) .schedule-studio__cell{height:calc(var(--ss-row) - 1px);min-height:0;box-sizing:border-box}
 .schedule-studio.is-virtualized .schedule-studio__table .schedule-studio__spacer td{padding:0;border:0;min-width:0;background:transparent}
 .schedule-studio.is-virtualized td.is-joinable{animation:none;background:var(--ss-join-high)}
+
+/* Context belongs to the table shell, not the dialog's action footer. */
+.schedule-studio__body{position:relative;min-width:0;min-height:0;display:flex;overflow:hidden}
+.schedule-studio__body>.schedule-studio__scroll{min-width:0;flex:1}
+.schedule-studio--dialog>.schedule-studio__body{flex:1;min-height:0}
+.schedule-studio__selection-info{position:absolute;inset:0 auto 0 0;width:min(320px,80%);box-sizing:border-box;z-index:8;background:var(--ss-bg);border-right:1px solid var(--line);overflow:auto;padding:16px;box-shadow:8px 0 20px #0001;animation:studio-drawer-enter .18s ease-out}
+.schedule-studio__pending-caption{margin-inline-start:auto;color:var(--muted);font-size:11px}
+.schedule-studio__selection-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.schedule-studio__selection-heading h3{margin:4px 0 14px;font-size:16px}
+.schedule-studio__selection-heading .button{width:36px;height:36px;min-width:36px;padding:0}
+.schedule-studio__selection-facts{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-raised,var(--ss-bg));font-size:13px}
+.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:min(320px,80%)}
+@keyframes studio-drawer-enter{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@media(max-width:640px){.schedule-studio__selection-info{width:clamp(150px,44%,220px);padding:10px}.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:clamp(150px,44%,220px)}.schedule-studio__selection-heading h3{font-size:13px}.schedule-studio__selection-facts{padding:8px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){.schedule-studio__selection-info{animation:none}}
 </style>

@@ -74,7 +74,41 @@ export function cellAt(day, row) {
 const calendarCache=new Map();
 export function invalidateCalendarCache(){calendarCache.clear();}
 if(typeof document!=='undefined')document.addEventListener('mskba:venue-schedule-replaced',invalidateCalendarCache);
-if(typeof window!=='undefined')window.addEventListener('pagehide',invalidateCalendarCache);
+if(typeof window!=='undefined'){window.addEventListener('pagehide',invalidateCalendarCache);window.addEventListener('mskba:auth:success',invalidateCalendarCache);}
+function calendarKey({dayUrl,courtId,scope='whole',pricePreviewOnly=false,timezone=null,date,baseUrl=globalThis.location?.href}){
+    const endpoint=new URL(dayUrl,baseUrl);
+    if(endpoint.origin!==new URL(baseUrl).origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
+    return JSON.stringify([endpoint.href,String(courtId),scope??'whole',pricePreviewOnly,timezone,date]);
+}
+function rememberCalendarEntry(cache,key,raw,started,now){
+    const ttl=Number.isFinite(raw.display_cache_seconds)?Math.max(0,Math.min(300,raw.display_cache_seconds)):0;
+    if(started+ttl*1000<=now())return;
+    cache.delete(key);cache.set(key,{raw,expires:started+ttl*1000});
+    let count=[...cache.values()].reduce((sum,value)=>sum+value.raw.slots.length,0);
+    while(cache.size>93||count>20000){
+        const oldest=cache.keys().next().value;
+        count-=cache.get(oldest).raw.slots.length;cache.delete(oldest);
+    }
+}
+export function readCachedCalendarDay(options,{cache=calendarCache,now=Date.now}={}){
+    const key=calendarKey(options),entry=cache.get(key);
+    if(!entry||entry.expires<=now()){cache.delete(key);return null;}
+    return entry.raw;
+}
+// Seed the same public display cache from the initial single-day response.
+// Never store private booking details, owner links, notes, or a quote.
+export function rememberPublicCalendarDay(options,raw,{cache=calendarCache,now=Date.now,started=now()}={}){
+    projectPublicDay(raw,options.date,options.courtId,options.scope??'whole',options.timezone??null);
+    const copy=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]]));
+    const safe=copy(raw,['date','venue_court_id','scope','venue_court_name','timezone','step_minutes','minimum_minutes','maximum_minutes','booking_enabled','price_preview_enabled','occupancy_requires_confirmation','occupancy_evidence_required','last_updated_at','refresh_interval_seconds','display_cache_seconds','refresh_state','refresh_message','stale','freshness_mode']);
+    safe.slots=raw.slots.map(slot=>{
+        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','price_minor']);
+        const group=slot.booking_group,event=group?.event;
+        item.booking_group=group?{key:group.key,event:event?.public===true?{...copy(event,['public','title','description','type','status','url','confirmed_count','max_participants']),participation:copy(event.participation??{},['can_join','can_tentative','state'])}:null}:null;
+        return item;
+    });
+    rememberCalendarEntry(cache,calendarKey(options),safe,started,now);
+}
 export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay}){
     const dates=scheduleDates(dateRange,31).filter(date=>!excludeDates.includes(date));
     const endpoint=new URL(dayUrl,baseUrl),origin=new URL(baseUrl).origin;
@@ -84,14 +118,6 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
     // Cap actual cached slot volume as well as days (5-minute courts have
     // six times more slots than 30-minute courts). Drop expired entries.
     for(const [key,entry] of cache)if(entry.expires<=now())cache.delete(key);
-    function remember(key,entry){
-        cache.delete(key);cache.set(key,entry);
-        let cachedSlots=[...cache.values()].reduce((sum,value)=>sum+value.raw.slots.length,0);
-        while(cache.size>93||cachedSlots>20000){
-            const oldest=cache.keys().next().value;
-            cachedSlots-=cache.get(oldest).raw.slots.length;cache.delete(oldest);
-        }
-    }
     const assertActive=()=>{if(signal?.aborted)throw signal.reason??new Error('Cancelled');};
     const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);onDay?.(date,raw);days.set(date,raw);};
     assertActive();
@@ -124,10 +150,7 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
                 for(const date of chunk){
                     try{
                         const raw=byDate.get(date);accept(date,raw);
-                        const ttl=Number.isFinite(raw.display_cache_seconds)?Math.max(0,Math.min(300,raw.display_cache_seconds)):0;
-                        if(started+ttl*1000>now()){
-                            remember(key(date),{raw,expires:started+ttl*1000});
-                        }
+                        rememberCalendarEntry(cache,key(date),raw,started,now);
                     }catch{errors.set(date,'Не удалось загрузить расписание');}
                 }
             }catch(error){
