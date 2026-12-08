@@ -489,6 +489,27 @@ final class EventFirstFunnelTest extends TestCase
             ->assertOk()->assertSee($event->title);
     }
 
+    public function test_native_event_hero_uses_published_court_gallery_when_no_hall_selected(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $venue = $this->venue();
+        $court = $venue->primaryCourt()->firstOrFail();
+        $photo = \App\Modules\Media\Domain\Models\Media::factory()->for($court, 'mediable')->create([
+            'path' => 'venues/event-hero-court.jpg', 'collection' => 'gallery',
+        ]);
+        $event = Event::factory()->create([
+            'venue_id' => $venue->id, 'venue_court_id' => null,
+            'proposed_time_options' => [], 'type' => 'training',
+        ]);
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertSee('class="app-venue-gallery__slide is-active" src="'.$photo->publicUrl().'"', false);
+        $court->update(['is_published' => false]);
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()
+            ->assertDontSee($photo->publicUrl(), false);
+    }
+
     public function test_game_type_can_create_an_initial_child_game_by_default(): void
     {
         $user = $this->verifiedOrganizer();
