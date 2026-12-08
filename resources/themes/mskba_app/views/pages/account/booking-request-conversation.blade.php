@@ -84,8 +84,9 @@
               method="POST" enctype="multipart/form-data">
             @csrf
             <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-            <textarea name="body" rows="3" maxlength="4000" aria-label="Сообщение по заявке"
+            <textarea data-message-submit-shortcut name="body" rows="3" maxlength="4000" aria-label="Сообщение по заявке"
                       placeholder="Введите сообщение…" @disabled(!$canWrite) @if(!$canWrite) hidden @endif></textarea>
+    @include('components.message-submit-hint')
             <p class="app-messages__team-closed" data-rental-closed @if($canWrite) hidden @endif>
                 Просмотр переписки доступен, отправка сообщений запрещена.
             </p>

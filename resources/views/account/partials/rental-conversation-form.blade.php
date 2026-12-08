@@ -13,6 +13,7 @@
     @csrf
     <input type="hidden" name="client_id" value="{{ old('client_id', (string) \Illuminate\Support\Str::uuid()) }}">
     <label for="rental-message-body">Сообщение</label>
-    <textarea id="rental-message-body" name="body" rows="3" maxlength="4000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
+    <textarea data-message-submit-shortcut id="rental-message-body" name="body" rows="3" maxlength="4000" required placeholder="Введите сообщение…">{{ old('body') }}</textarea>
+    @include('components.message-submit-hint')
     <button class="{{ $buttonClass }}" type="submit">Отправить</button>
 </form>
