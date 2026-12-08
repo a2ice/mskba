@@ -27,4 +27,6 @@
 </dialog>
 @foreach($reportMedia as $file)<form id="event-remove-media-{{ $file->id }}" method="POST" action="{{ route('events.report.media.destroy',[$event->routeIdentifier(),$file->id]) }}" hidden onsubmit="return confirm('Удалить материал?')">@csrf @method('DELETE')</form>@endforeach
 @endif
+@if($finished)
 <dialog class="mskba-modal app-event-dialog app-event-media-viewer" id="event-media-viewer"><header class="mskba-modal__header"><h2>Как это было</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header><div class="mskba-modal__body mskba-scroll" data-event-media-body></div></dialog>
+@endif
