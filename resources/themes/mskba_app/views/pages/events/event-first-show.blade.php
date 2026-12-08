@@ -107,7 +107,7 @@
         @if($eventWallCanView)<a href="#event-participants">Участники</a>@endif
         <a href="#event-games">Игры</a>
         @if($eventWallCanView)<a href="#event-discussion">Обсуждение</a>@endif
-        <a href="#event-report">Как это было</a>
+        @if($finished)<a href="#event-report">Как это было</a>@endif
     </nav>
     <div class="app-venue-page__columns @unless($canEdit || $canInvite || $interest || $feedbackManager || $owner) app-event-page__columns--single @endunless">
         <div class="app-venue-page__sections">
@@ -217,7 +217,9 @@
             @else
                 @include('theme::pages.events.partials.planned-games')
             @endif
-            @include('theme::pages.events.partials.event-report')
+            @if($finished)
+                @include('theme::pages.events.partials.event-report')
+            @endif
         </div>
         @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">

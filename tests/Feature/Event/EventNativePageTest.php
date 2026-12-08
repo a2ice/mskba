@@ -247,8 +247,10 @@ final class EventNativePageTest extends TestCase
             ->assertSee('data-chat-actions', false)
             ->assertSee('data-event-response-choice="confirmed"', false)
             ->assertSee('data-event-response-choice="tentative"', false)
-            ->assertSee('Как это было')
-            ->assertSee('Материалов по данному мероприятию пока нет')
+            ->assertDontSee('Как это было')
+            ->assertDontSee('Материалов по данному мероприятию пока нет')
+            ->assertDontSee('href="#event-report"', false)
+            ->assertDontSee('id="event-report"', false)
             ->assertDontSee('data-chat-action="event-rsvp"', false)
             ->assertSee('data-chat-context-delete hidden', false)
             ->assertSee('data-venue-play-delete-dialog', false)
@@ -523,6 +525,32 @@ final class EventNativePageTest extends TestCase
         $this->assertSame(VenueBookingStatusEnum::CANCELLED, $booking->fresh()->status);
     }
 
+    public function test_epilogue_is_visible_only_after_event_ends(): void
+    {
+        $owner = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $event = $this->createEvent($owner, $this->venue());
+        $url = route('events.show', $event->routeIdentifier());
+        $now = now();
+
+        foreach ([
+            [EventStatusEnum::PUBLISHED, $now->copy()->addHour(), $now->copy()->addHours(2)],
+            [EventStatusEnum::PUBLISHED, $now->copy()->subHour(), $now->copy()->addHour()],
+        ] as [$status, $start, $end]) {
+            $event->forceFill(['status' => $status, 'starts_at' => $start, 'ends_at' => $end])->save();
+            $this->get($url)->assertOk()
+                ->assertDontSee('href="#event-report"', false)
+                ->assertDontSee('id="event-report"', false)
+                ->assertDontSee('id="event-report-editor"', false)
+                ->assertDontSee('Как это было');
+        }
+
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'starts_at' => $now->copy()->subHours(2), 'ends_at' => $now->copy()->subHour()])->save();
+        $this->get($url)->assertOk()
+            ->assertSee('href="#event-report"', false)
+            ->assertSee('id="event-report"', false)
+            ->assertSee('Материалов по данному мероприятию пока нет');
+    }
+
     public function test_finished_event_report_and_feedback_settings_permissions(): void
     {
         $owner = User::factory()->withVerifiedContact()->create(['status'=>UserStatusEnum::CONFIRMED]);
@@ -532,6 +560,7 @@ final class EventNativePageTest extends TestCase
         $url = route('events.show',$event->routeIdentifier());
         $this->get($url)->assertOk()->assertSee('Завершено')->assertSee('data-report-reaction="like"',false)
             ->assertSee('data-report-like-count',false)->assertSee('data-event-report-wall',false)
+            ->assertSee('href="#event-report"', false)->assertSee('id="event-report"', false)
             ->assertSee('placeholder="Написать сообщение"', false)
             ->assertSee('placeholder="Написать комментарий"', false)
             ->assertDontSee('data-event-participate aria-haspopup',false);
