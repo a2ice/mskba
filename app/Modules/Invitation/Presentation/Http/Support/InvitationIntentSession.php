@@ -23,13 +23,24 @@ final class InvitationIntentSession
         return in_array($intent['action'] ?? null, $invitation->isEventParticipation() ? ['accept', 'decline', 'interested'] : ['accept', 'decline'], true) ? $intent['action'] : null;
     }
 
-    public function remember(Request $request, AccountInvitation $invitation, string $action): void
+    public function remember(Request $request, AccountInvitation $invitation, string $action, ?string $declineReason = null): void
     {
         abort_unless(in_array($action, $invitation->isEventParticipation() ? ['accept', 'decline', 'interested'] : ['accept', 'decline'], true), 422);
         $request->session()->put(self::KEY, [
             'revision' => $this->formKey($invitation),
             'action' => $action,
+            'decline_reason' => $action === 'decline' && $invitation->isEventParticipation() ? $declineReason : null,
         ]);
+    }
+
+    public function declineReason(Request $request, AccountInvitation $invitation): ?string
+    {
+        if ($this->current($request, $invitation) !== 'decline' || !$invitation->isEventParticipation()) {
+            return null;
+        }
+        $reason = $request->session()->get(self::KEY.'.decline_reason');
+
+        return is_string($reason) ? $reason : null;
     }
 
     public function clear(Request $request): void
