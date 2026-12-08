@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {scheduleDates} from '../../resources/themes/mskba_app/js/schedule-studio/calendar.js';
+import {projectDayDialog} from '../../resources/themes/mskba_app/js/schedule-studio/day-dialog-context.js';
+import {groupDayBookingSlots} from '../../resources/themes/mskba_app/js/venue-day-booking-groups.js';
+
+const source=readFileSync(new URL('../../resources/themes/mskba_app/js/schedule-studio/day-dialog-grid.js',import.meta.url),'utf8')
+    .replace(/^import .*;\s*$/gm,'').replace('export function mountDayDialogGrid','function mountDayDialogGrid');
+const from='2026-12-08',to='2026-12-10',next='2026-12-09';
+const makeDay=(date,overrides={})=>({date,venue_court_id:42,scope:'whole',timezone:'Europe/Moscow',step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,
+    slots:[{starts_at:'10:00',ends_at:'10:30',status:'available',selectable:true,price_minor:100000}],...overrides});
+function mount(loadDay){
+    const raw=makeDay(from),legacy={hidden:false},children=[legacy],host={querySelector:()=>null,remove(){children.splice(children.indexOf(this),1);}}, classes=new Set();
+    const grid={children,append(node){children.push(node);},classList:{add:key=>classes.add(key),remove:key=>classes.delete(key)}};
+    const selected=[],other=[];let render;
+    const context={document:{createElement:()=>host},scheduleDates,projectDayDialog,groupDayBookingSlots,ScheduleStudio:{},shallowReactive:x=>x,h:(_component,props)=>props,
+        createApp(component){render=component.setup();return {config:{},mount(){},unmount(){}};},queueMicrotask,requestAnimationFrame:()=>{},
+        grid,raw,loadDay,onSelect:index=>selected.push(index),onOtherDate:(slot,intent)=>other.push({date:slot.date,intent})};
+    const api=runInNewContext(source+'\nmountDayDialogGrid(grid,raw,{range:{from:"2026-12-08",to:"2026-12-10"},navigation:{from:"2026-12-08",to:"2026-12-30"},loadDay,onSelect,onOtherDate})',context);
+    return {api,render:()=>render(),selected,other,legacy,classes};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test('public dialog keeps weekday headers and routes another day to the authoritative day controller',async()=>{
+    const page=mount(async date=>makeDay(date));await tick();
+    const props=page.render();
+    assert.equal(props.layout,'dialog');
+    assert.equal(props.showDayHeaders,true);assert.equal(props.showLegend,true);
+    assert.equal(props.dateRange.from,from);assert.equal(props.dateRange.to,to);
+    assert.equal(props.days.size,3);assert.equal(page.legacy.hidden,true);
+    props.onSelectSlot(props.days.get(from).slots.get(600));
+    props.onSelectSlot(props.days.get(next).slots.get(600));
+    assert.deepEqual(page.selected,[0]);
+    assert.deepEqual(page.other,[{date:next,intent:'select'}]);
+    page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],from+'|600');
+    page.api.dispose();assert.equal(page.legacy.hidden,false);assert.equal(page.classes.has('has-schedule-studio'),false);
+});
+test('neighboring responses with another court or scope remain unknown and nonselectable',async()=>{
+    const page=mount(async date=>makeDay(date,date===next?{venue_court_id:999}:{scope:'half_a'}));await tick();
+    assert.equal(page.render().days.size,1);
+    assert.equal(page.render().errors.size,2);
+    assert.equal(page.render().pendingDates.length,0);
+    page.api.dispose();
+});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {calendarBounds,isScheduleDate} from '../../resources/themes/mskba_app/js/schedule-studio/calendar.js';
+import {calendarBounds,isScheduleDate,studioWindow} from '../../resources/themes/mskba_app/js/schedule-studio/calendar.js';
 import {toggleQuoteSlot,quoteSelection,fixedQuoteRange} from '../../resources/themes/mskba_app/js/schedule-studio/quote-selection.js';
 
 const source=readFileSync(new URL('../../resources/themes/mskba_app/js/schedule-studio/quote-calendar.js',import.meta.url),'utf8')
@@ -19,14 +19,16 @@ function mount(){
     const requests=[], applied=[];let render;
     const context={window:element(),AbortController,queueMicrotask,ScheduleStudio:{},shallowReactive:x=>x,h:(_component,props)=>props,
         createApp(component){render=component.setup();return {config:{},mount(){},unmount(){}};},
-        calendarBounds,isScheduleDate,toggleQuoteSlot,quoteSelection,fixedQuoteRange,
+        calendarBounds,isScheduleDate,studioWindow,toggleQuoteSlot,quoteSelection,fixedQuoteRange,
         loadPublicDays:args=>new Promise(resolve=>requests.push({args,resolve})),
         root,court,start,duration,scope,onApply:result=>applied.push(result)};
     const api=runInNewContext(source+'\nmountQuoteCalendar(root,{court,start,duration,scope,onApply})',context);
-    function resolve(index,scopeName){
+    function resolve(index,scopeName,otherDate=null){
         const date=dayDate;
         const slots=new Map([600,630].map(start=>[start,{date,start,end:start+30,status:'available',selectable:true,stale:false}]));
-        requests[index].resolve({days:new Map([[date,{date,courtId:'42',scope:scopeName,step:30,minimum:60,maximum:180,bookingEnabled:true,slots}]]),errors:new Map()});
+        const days=new Map([[date,{date,courtId:'42',scope:scopeName,step:30,minimum:60,maximum:180,bookingEnabled:true,slots}]]);
+        if(otherDate)days.set(otherDate,{...days.get(date),date:otherDate,slots:new Map([...slots].map(([key,slot])=>[key,{...slot,date:otherDate}]))});
+        requests[index].resolve({days,errors:new Map()});
     }
     return {api,scope,requests,resolve,applied,apply:nodes['[data-quote-calendar-apply]'],render:()=>render(),start,duration};
 }
@@ -54,3 +56,19 @@ test('half selection ignores aborted old scope and never applies across scope ch
     assert.equal(page.duration.value,'60');
 });
 
+
+test('selecting another date clears previous selection and applies the exact day and scope',async()=>{
+    const page=mount(),other='2026-12-08';
+    assert(page.api.open());
+    assert.equal(page.requests[0].args.dateRange.to,'2026-12-15');
+    page.resolve(0,'half_a',other);await tick();
+    page.render().onSelectSlot({date:dayDate,start:600});
+    page.render().onSelectSlot({date:other,start:630});
+    assert.equal(page.apply.disabled,true);
+    page.render().onSelectSlot({date:other,start:600});
+    assert.equal(page.apply.disabled,false);
+    page.apply.listeners.click();
+    assert.equal(page.start.value,other+'T10:00');
+    assert.equal(page.duration.value,'60');
+    assert.equal(page.applied.length,1);
+});
