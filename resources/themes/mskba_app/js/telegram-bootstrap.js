@@ -15,6 +15,11 @@ export function sameOriginDestination(value, origin) {
     } catch { return null; }
 }
 
+export function hasContextualLaunch(initData) {
+    const start = new URLSearchParams(initData).get('start_param') || '';
+    return /^(event_invite_|invitation_|event_|coordination_|rental_coordination_|content_|notification_)/.test(start);
+}
+
 export function canOfferSiteFallback(initData) {
     // This is a UI decision only, never an identity or authorization check.
     // Unknown or contextual launches must retain their original retry path.
@@ -74,13 +79,22 @@ export async function bootstrapTelegram(doc = document, host = window) {
         if (!url || new URL(url, host.location.origin).origin !== host.location.origin) throw new Error('Не удалось настроить вход. Повторите попытку.');
         layer.show('Подключаем ваш аккаунт Telegram…');
         const result = await postAuth(host, url, initData, doc.querySelector('meta[name="csrf-token"]')?.content || '');
-        const destination = sameOriginDestination(result.start_destination, host.location.origin)
-            || sameOriginDestination(body.dataset.telegramAuthFallback, host.location.origin);
+        const resolvedDestination = sameOriginDestination(result.start_destination, host.location.origin);
+        if (!resolvedDestination && hasContextualLaunch(initData)) {
+            throw new Error('Не удалось открыть приглашение или целевую страницу. Проверьте ссылку и повторите попытку.');
+        }
+        const destination = resolvedDestination || sameOriginDestination(body.dataset.telegramAuthFallback, host.location.origin);
         if (!destination) throw new Error('Не удалось открыть страницу. Повторите попытку.');
         body.dataset.telegramAuthState = 'authenticated';
         // Keep the layer visible until the next document commits; no guest-page flash.
         layer.show('Открываем страницу…');
         host.location.replace(destination);
+        host.setTimeout(() => {
+            // If navigation stalls without replacing this document, keep retry available.
+            if (body.dataset.telegramAuthState !== 'authenticated') return;
+            body.dataset.telegramAuthState = 'error';
+            layer.error('Не удалось загрузить страницу. Повторите попытку.', { allowFallback: canOfferSiteFallback(initData) });
+        }, 30000);
     } catch (error) {
         body.dataset.telegramAuthState = 'error';
         layer.error(error?.message || 'Не удалось авторизоваться через Telegram.', { allowFallback: canOfferSiteFallback(initData) });
