@@ -43,7 +43,7 @@ final class UserInvitationWorkspaceTest extends TestCase
         [$event, $owner, $recipient, $record, $token] = $this->fixture();
         $detail = route('account.invitations.show', $record->public_id);
         $response = route('account.invitations.respond', $record->public_id);
-        $this->get(route('event-invitations.show', $token))->assertRedirect($detail)
+        $this->get(route('event-invitations.show', $token))->assertRedirect(route('event-invitations.continue'))
             ->assertHeader('Referrer-Policy', 'no-referrer');
         $this->actingAs($owner)->get(route('account.invitations', ['direction' => 'outgoing']))
             ->assertOk()->assertSee($detail)->assertDontSee($token);

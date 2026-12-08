@@ -62,7 +62,7 @@ final class EventParticipationInvitationService
     }
 
     /** @return array{AccountInvitation,string} */
-    public function issue(Event $event, User $issuer, User $recipient, int $days = 7): array
+    public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7): array
     {
         $this->assertEnabled();
         if ($days < 1 || $days > 30) {
@@ -73,32 +73,41 @@ final class EventParticipationInvitationService
         $record = DB::transaction(function () use ($event, $issuer, $recipient, $days, $token): AccountInvitation {
             $owner = $event->organizerActor()->with('user')->first()?->user;
             abort_unless($owner !== null, 409);
-            [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
+            if ($recipient === null) {
+                [$issuer, $owner] = $this->lockUsers($issuer, $owner);
+            } else {
+                [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
+            }
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             $this->assertContext($event);
             $this->assertIssuer($event, $issuer, $owner);
-            $this->assertPair($issuer, $recipient, $owner);
-            $this->assertPrivacy($recipient, $issuer, true);
-            abort_if($this->confirmed($event, $recipient), 409);
-            abort_if(AccountInvitation::query()->eventParticipation()
-                ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
-                ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
             $standalone = $this->standaloneGame($event);
-            if ($standalone !== null) {
-                abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
-                    ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
+            if ($recipient !== null) {
+                $this->assertPair($issuer, $recipient, $owner);
+                $this->assertPrivacy($recipient, $issuer, true);
+                abort_if($this->confirmed($event, $recipient), 409);
+                abort_if(AccountInvitation::query()->eventParticipation()
+                    ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
+                    ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
+                if ($standalone !== null) {
+                    abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
+                        ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
+                }
             }
             $expires = now()->addDays($days)->min($event->starts_at);
             $record = AccountInvitation::query()->create([
                 'public_id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token),
                 'category' => 'user', 'purpose' => 'event_participation', 'scope_type' => 'event',
-                'scope_id' => $event->id, 'recipient_mode' => 'canonical_user', 'recipient_user_id' => $recipient->id,
+                'scope_id' => $event->id, 'recipient_mode' => $recipient === null ? 'single_use_link' : 'canonical_user', 'recipient_user_id' => $recipient?->id,
                 'contact_type' => null, 'contact_value' => null, 'role' => null,
                 'title' => 'Приглашение на мероприятие', 'status' => 'pending', 'progress' => 'created',
                 'created_by_user_id' => $issuer->id, 'expires_at' => $expires,
             ]);
             $this->lifecycle->event($record, 'created', ['issuer_id' => $issuer->id, 'organizer_user_id' => $owner->id,
-                'standalone_game_id' => $standalone?->id]);
+                'standalone_game_id' => $standalone?->id, 'recipient_mode' => $record->recipient_mode]);
+            if ($recipient === null) {
+                return $record;
+            }
             // The notification and invitation are committed together; no raw
             // token, private profile or external delivery is stored in the notice.
             $notification = app(\App\Modules\Notification\Application\UseCases\CreateUserNotificationHandler::class)
@@ -196,6 +205,66 @@ final class EventParticipationInvitationService
         abort_unless((bool) preg_match('/^[a-f0-9]{64}$/D', $token), 404);
 
         return AccountInvitation::query()->eventParticipation()->where('token_hash', hash('sha256', $token))->firstOrFail();
+    }
+
+    /** A link can be bound only by a confirmed explicit response, never by GET or registration. */
+    public function respondExternal(string $token, User $recipient, string $action, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation
+    {
+        $invitation = $this->findByToken($token);
+        abort_unless(in_array($action, ['accept', 'decline', 'interested'], true), 422);
+        $issuer = User::query()->find($invitation->created_by_user_id);
+        $event = Event::query()->findOrFail($invitation->scope_id);
+        $owner = $event->organizerActor()->with('user')->first()?->user;
+        abort_unless($issuer !== null && $owner !== null, 403);
+
+        return DB::transaction(function () use ($invitation, $recipient, $issuer, $owner, $event, $action, $trustAcknowledged, $costTermsVersion): AccountInvitation {
+            [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $record = $this->lockInvitation($invitation, $event);
+            if ($record->recipient_user_id !== null) {
+                $this->assertRecipient($record, $recipient);
+
+                return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion);
+            }
+            abort_unless($record->recipient_mode === 'single_use_link' && $record->canManageLink() && ! $record->isExpired(), 410);
+            $this->assertContext($event);
+            $this->assertIssuer($event, $issuer, $owner);
+            $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
+            abort_unless(is_int($original) && $owner->isSameIdentity($original), 409);
+            $this->assertPair($issuer, $recipient, $owner);
+            $this->assertPrivacy($recipient, $issuer, false);
+            abort_if($this->consents->requiresSetup($recipient), 409);
+            abort_if($this->confirmed($event, $recipient), 409);
+            abort_if(AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
+                ->whereIn('recipient_user_id', $recipient->identityIds())->where('status', 'pending')
+                ->where('expires_at', '>', now())->exists(), 409);
+            // The original single-use delivery mode is retained in the created
+            // and claim audit. From here onward the record is addressed to
+            // this identity and uses the exact same domain path as internal invites.
+            $record->forceFill(['recipient_mode' => 'canonical_user', 'recipient_user_id' => $recipient->id])->save();
+            $this->lifecycle->event($record, 'recipient_bound', ['recipient_user_id' => $recipient->id, 'source' => 'single_use_link']);
+
+            return $this->respond($record, $recipient, $action, $trustAcknowledged, $costTermsVersion);
+        }, 3);
+    }
+
+    /** Valid bearer link grants access to the invitation context, not event management or account data. */
+    public function externalContext(AccountInvitation $record): ?Event
+    {
+        if (! $record->isEventParticipation() || ! $record->canManageLink() || $record->isExpired()) {
+            return null;
+        }
+        $event = Event::query()->find($record->scope_id);
+        $issuer = User::query()->find($record->created_by_user_id);
+        $owner = $event?->organizerActor()->with('user')->first()?->user?->canonical();
+        $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
+        if ($event === null || $issuer === null || $owner === null || ! is_int($original)
+            || ! $owner->isSameIdentity($original) || ! $owner->isConfirmed() || $owner->isBlocked()
+            || $owner->isAnonymized() || ! $this->canIssue($event, $issuer)) {
+            return null;
+        }
+
+        return $event;
     }
 
     public function accept(AccountInvitation $invitation, User $recipient, bool $trustAcknowledged = false, ?string $costTermsVersion = null): AccountInvitation

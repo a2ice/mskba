@@ -300,9 +300,13 @@ final class UserInvitationWorkspaceController
     }
 
     /** Bearer entry never exposes event or recipient data, and never accepts. */
-    public function entry(string $token): RedirectResponse
+    public function entry(Request $request, string $token): RedirectResponse
     {
         $record = $this->participation->findByToken($token);
+        $user = $request->user()?->canonical();
+        if ($record->recipient_user_id === null || $user === null || ! $user->isSameIdentity((int) $record->recipient_user_id)) {
+            return app(EventParticipationLinkController::class)->entry($request, $token);
+        }
 
         return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
     }
@@ -343,7 +347,7 @@ final class UserInvitationWorkspaceController
             ->whereNull('role')->whereNull('granted_membership_id')->whereNull('contact_type')->whereNull('contact_value')
             ->where(function (Builder $query): void {
                 $query->where(fn (Builder $q) => $q->where('recipient_mode', 'canonical_user')->whereNotNull('recipient_user_id'))
-                    ->orWhere(fn (Builder $q) => $q->where('purpose', 'event_attendance')
+                    ->orWhere(fn (Builder $q) => $q->whereIn('purpose', ['event_attendance', 'event_participation'])
                         ->where('recipient_mode', 'single_use_link')->whereNull('recipient_user_id'));
             });
     }
