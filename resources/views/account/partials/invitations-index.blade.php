@@ -24,6 +24,9 @@
                 <p>{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['starts_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ \Carbon\CarbonImmutable::parse($rentalLinkContext['ends_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($rentalLinkContext['scope'])->label() }}</p>
                 <p>Принятие связывает существующие записи. Публикация, участники, условия аренды и платежи не меняются.</p>
             @endif
+            @if($canInviteFriend ?? false)
+                <p><a class="account-contracts-workspace__primary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Пригласить друга</a></p>
+            @endif
             @if($selected->status === 'completed' && ($participationReconfirmation ?? null) !== null)
                 <p>Условия мероприятия обновлены. Подтвердите участие повторно.</p>
                 <form method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}">

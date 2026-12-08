@@ -3,8 +3,8 @@
 @section('content')
 <section class="section app-invitation">
     <div class="container app-invitation__container">
-        <p><a href="{{ route('events.show', $event->routeIdentifier()) }}">Вернуться к мероприятию</a></p>
-        <h1>Персональные приглашения</h1>
+        <p><a href="{{ ($friendMode ?? false) && $event->status->value === 'draft' ? route('account.invitations') : route('events.show', $event->routeIdentifier()) }}">{{ ($friendMode ?? false) && $event->status->value === 'draft' ? 'Вернуться к приглашениям' : 'Вернуться к мероприятию' }}</a></p>
+        <h1>{{ ($friendMode ?? false) ? 'Пригласить друга' : 'Персональные приглашения' }}</h1>
         <div class="panel app-invitation__panel">
             <h2>{{ $event->title }}</h2>
             <p>Приглашение не резервирует место. Участник самостоятельно принимает решение, а наличие мест проверяется при принятии.</p>

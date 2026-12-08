@@ -73,7 +73,7 @@ final class EventParticipationManagementController
         }
 
         return response()->view('invitations.event-participation-management', [
-            'event' => $record, 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
+            'event' => $record, 'friendMode' => ! $this->invitations->canIssue($record, $issuer), 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
         ])->withHeaders(self::HEADERS);
     }
 
@@ -106,7 +106,7 @@ final class EventParticipationManagementController
         abort_unless(config('features.invitations.event_participation'), 404);
         $record = Event::query()->whereRouteIdentifier($event)->firstOrFail();
         $issuer = $request->user()?->canonical();
-        abort_unless($issuer !== null && $this->invitations->canIssue($record, $issuer), 403);
+        abort_unless($issuer !== null && $this->invitations->canOpenInvitationWorkspace($record, $issuer), 403);
 
         return [$record, $issuer];
     }

@@ -84,6 +84,7 @@
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" class="form-control" name="visibility" required>
                 @foreach(\App\Modules\Event\Domain\Enums\EventVisibilityEnum::cases() as $visibility)<option value="{{ $visibility->value }}" @selected(($event->draft_visibility ?? \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC) === $visibility)>{{ $visibility->label() }}</option>@endforeach
                 </select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
+            @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
             @include('components.event-feedback-fields',['feedbackEvent'=>$event])
             @include('components.event-social-publication-fields',['socialEvent'=>$event])
         </x-event-draft-panel>

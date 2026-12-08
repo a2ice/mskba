@@ -57,7 +57,21 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertDatabaseHas('event_participants', ['event_id' => $draft->id, 'user_id' => $player->id, 'status' => 'confirmed', 'confirmation_version' => $version]);
         $this->get(route('events.show', $draft->routeIdentifier()))->assertNotFound();
         $this->get(route('events.index'))->assertOk()->assertDontSee('Gather players early');
-        $this->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Предварительное участие подтверждено');
+        $this->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Предварительное участие подтверждено')->assertDontSee('Пригласить друга');
+        $this->actingAs($owner)->patchJson(route('events.drafts.save', [$draft->routeIdentifier(), 'settings']), [
+            'visibility' => 'private', 'discussion_enabled' => true, 'report_comments_enabled' => true,
+            'participant_invitation_policy' => 'allow',
+        ])->assertOk();
+        $this->assertSame('allow', $draft->fresh()->participant_invitation_policy);
+        $this->actingAs($player)->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Пригласить друга');
+        $this->get(route('events.participation-invitations.index', $draft->routeIdentifier()))->assertOk()->assertSee('Пригласить друга');
+        $this->assertFalse($service->canIssue($draft->fresh(), $player));
+        $workspace = route('events.participation-invitations.index', $draft->routeIdentifier());
+        $create = route('events.participation-invitations.store', $draft->routeIdentifier());
+        $this->post($create, ['external' => '1', 'days' => 7])->assertRedirect($workspace);
+        $this->get($workspace)->assertOk()->assertSee('Скопируйте ссылку сейчас');
+        $this->actingAs($this->verifiedOrganizer())->get($workspace)->assertNotFound();
+        $this->post($create, ['external' => '1', 'days' => 7])->assertNotFound();
         $venue = $this->venue();
         $start = now(config('app.timezone'))->addDays(3)->setTime(18, 0)->format('Y-m-d\TH:i');
         $this->actingAs($owner)->postJson(route('events.drafts.publish', $draft->routeIdentifier()), ['sections' => [
@@ -68,6 +82,7 @@ final class EventFirstFunnelTest extends TestCase
         ]])->assertOk();
         $draft->refresh();
         $this->assertSame(EventStatusEnum::PUBLISHED, $draft->status);
+        $this->assertSame('allow', $draft->participant_invitation_policy);
         $this->assertGreaterThan($version, $draft->participation_confirmation_version);
         $this->assertSame(0, app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->confirmedIdentityCount($draft));
         $this->assertSame(1, $record->events()->where('event', 'reconfirmation_requested')->count());
@@ -75,7 +90,7 @@ final class EventFirstFunnelTest extends TestCase
         $service->notifyReconfirmation($draft->id);
         $this->assertSame(1, $record->events()->where('event', 'reconfirmation_requested')->count());
         $this->assertDatabaseHas('user_notifications', ['user_id' => $player->id, 'title' => 'Уточнены условия мероприятия']);
-        $this->actingAs($player)->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Подтвердите участие повторно');
+        $this->actingAs($player)->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Подтвердите участие повторно')->assertDontSee('Пригласить друга');
         $this->patchJson(route('events.participation', $draft->routeIdentifier()), ['status' => 'confirmed'])->assertConflict();
         $this->postJson(route('account.invitations.respond', $record->public_id), ['decision' => 'reconfirm', 'confirmation_version' => $version])->assertConflict();
         $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'reconfirm',
@@ -84,6 +99,7 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertSame(1, $record->events()->where('event', 'participation_reconfirmed')->count());
         $this->assertSame('completed', $record->fresh()->status);
         $this->get(route('events.show', $draft->routeIdentifier()))->assertOk();
+        $this->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Пригласить друга');
     }
 
     public function test_existing_unscheduled_venue_event_reconfirms_invited_players_when_scheduled(): void

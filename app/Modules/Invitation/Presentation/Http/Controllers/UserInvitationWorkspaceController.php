@@ -200,6 +200,8 @@ final class UserInvitationWorkspaceController
 
         return ThemeResolver::page('account.invitations', [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
+            'canInviteFriend' => $incoming && $record->isEventParticipation() && $record->status === 'completed'
+                && $preview !== null && $this->participation->canInviteFriend($preview, $user),
             'participationCostTerms' => $costTerms,
             'telegramLink' => $telegramLink,
             'participationReconfirmation' => $reconfirmation,

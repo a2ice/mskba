@@ -61,6 +61,56 @@ final class EventParticipationInvitationService
                     $event->id, EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS->value);
     }
 
+    /** A participant's invitation capability is deliberately not a contract permission. */
+    private function participantMayInvite(Event $event, ?User $issuer): bool
+    {
+        $issuer = $issuer?->canonical();
+        if (! config('features.invitations.event_participation') || ! $this->eligible($event)
+            || $this->standaloneGame($event) !== null
+            || $issuer === null || ! $issuer->isConfirmed() || $issuer->isBlocked()
+            || $issuer->trashed() || $issuer->isAnonymized() || $this->consents->requiresSetup($issuer)) {
+            return false;
+        }
+        $allowed = match ($event->participant_invitation_policy ?? 'auto') {
+            'allow' => true,
+            'deny' => false,
+            default => $event->status === EventStatusEnum::PUBLISHED
+                && $event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC,
+        };
+        if (! $allowed) {
+            return false;
+        }
+        $participant = $this->participants->effectiveParticipant($event, $issuer);
+        if ($participant?->status !== EventParticipantStatusEnum::CONFIRMED
+            || $participant->confirmation_version !== $event->participation_confirmation_version
+            || ! $participant->hasPlayerRole()) {
+            return false;
+        }
+        $owner = $event->organizerActor?->user?->canonical();
+        if ($owner === null || ! $owner->isConfirmed() || $owner->isBlocked() || $owner->trashed() || $owner->isAnonymized()) {
+            return false;
+        }
+
+        return $owner->isSameIdentity($issuer)
+            || (($pair = $this->trust->inspect($owner, $issuer)) !== null && ! $pair->hasBlock);
+    }
+
+    public function canInviteFriend(Event $event, ?User $issuer): bool
+    {
+        return $this->participantMayInvite($event, $issuer)
+            && ($event->max_participants === null || $this->participants->confirmedIdentityCount($event) < $event->max_participants);
+    }
+
+    public function canSend(Event $event, ?User $issuer): bool
+    {
+        return $this->canIssue($event, $issuer) || $this->participantMayInvite($event, $issuer);
+    }
+
+    public function canOpenInvitationWorkspace(Event $event, ?User $issuer): bool
+    {
+        return $this->canIssue($event, $issuer) || $this->canInviteFriend($event, $issuer);
+    }
+
     /** @return array{AccountInvitation,string} */
     public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7): array
     {
@@ -81,6 +131,7 @@ final class EventParticipationInvitationService
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             $this->assertContext($event);
             $this->assertIssuer($event, $issuer, $owner);
+            abort_unless($this->canIssue($event, $issuer) || $this->canInviteFriend($event, $issuer), 409);
             $standalone = $this->standaloneGame($event);
             if ($recipient !== null) {
                 $this->assertPair($issuer, $recipient, $owner);
@@ -107,7 +158,8 @@ final class EventParticipationInvitationService
                 'created_by_user_id' => $issuer->id, 'expires_at' => $expires,
             ]);
             $this->lifecycle->event($record, 'created', ['issuer_id' => $issuer->id, 'organizer_user_id' => $owner->id,
-                'standalone_game_id' => $standalone?->id, 'recipient_mode' => $record->recipient_mode]);
+                'standalone_game_id' => $standalone?->id, 'recipient_mode' => $record->recipient_mode,
+                'issuer_mode' => $this->canIssue($event, $issuer) ? 'manager' : 'participant']);
             if ($recipient === null) {
                 return $record;
             }
@@ -149,7 +201,7 @@ final class EventParticipationInvitationService
             return null;
         }
         if ($viewer->isSameIdentity((int) $invitation->created_by_user_id)) {
-            return $this->canIssue($event, $viewer) ? $event : null;
+            return $this->canSend($event, $viewer) ? $event : null;
         }
         if (! $viewer->isSameIdentity((int) $invitation->recipient_user_id)) {
             return null;
@@ -165,7 +217,7 @@ final class EventParticipationInvitationService
         }
         $issuer = User::query()->find($invitation->created_by_user_id)?->canonical();
         $owner = $event->organizerActor()->with('user')->first()?->user?->canonical();
-        if ($issuer === null || $owner === null || ! $this->canIssue($event, $issuer)
+        if ($issuer === null || $owner === null || ! $this->canSend($event, $issuer)
             || $owner->isBlocked() || $owner->trashed() || $owner->isAnonymized()) {
             return null;
         }
@@ -267,7 +319,7 @@ final class EventParticipationInvitationService
         $original = $record->events()->where('event', 'created')->first()?->details['organizer_user_id'] ?? null;
         if ($event === null || $issuer === null || $owner === null || ! is_int($original)
             || ! $owner->isSameIdentity($original) || ! $owner->isConfirmed() || $owner->isBlocked()
-            || $owner->isAnonymized() || ! $this->canIssue($event, $issuer)) {
+            || $owner->isAnonymized() || ! $this->canSend($event, $issuer)) {
             return null;
         }
 
@@ -723,8 +775,9 @@ final class EventParticipationInvitationService
     private function assertIssuer(Event $event, User $issuer, User $owner): void
     {
         $actor = $this->actors->resolve($issuer, null);
-        abort_unless($actor !== null && $this->access->allows($event, $actor,
-            EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS), 403);
+        abort_unless(($actor !== null && $this->access->allows($event, $actor,
+            EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS))
+            || $this->participantMayInvite($event, $issuer), 403);
         abort_unless($event->organizerActor()->whereIn('user_id', $owner->identityIds())->exists(), 409);
     }
 

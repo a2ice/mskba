@@ -41,6 +41,75 @@ final class EventParticipationInvitationTest extends TestCase
         return [$event, $owner, app(EventParticipationInvitationService::class)];
     }
 
+    public function test_confirmed_invitee_can_invite_friend_without_management_permissions(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4]);
+        $player = $this->user();
+        $friend = $this->user();
+        $outsider = $this->user();
+        [$invitation] = $service->issue($event, $owner, $player);
+        $url = route('account.invitations.show', $invitation->public_id);
+        $workspace = route('events.participation-invitations.index', $event->routeIdentifier());
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->get($workspace)->assertForbidden();
+        $service->accept($invitation, $player);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        $this->get($workspace)->assertOk()->assertSee('Пригласить друга');
+        $this->assertFalse($service->canIssue($event, $player));
+        $this->get(route('events.edit', $event->routeIdentifier()))->assertForbidden();
+        $this->actingAs($outsider)->get($workspace)->assertForbidden();
+        [$forwarded, $token] = $service->issue($event, $player, $friend);
+        $this->assertSame($player->id, $forwarded->created_by_user_id);
+        $this->assertSame('participant', $forwarded->events()->where('event', 'created')->sole()->details['issuer_mode']);
+        $this->assertNotNull($service->externalContext($forwarded));
+        $service->accept($forwarded, $friend);
+        $this->assertSame('completed', $forwarded->fresh()->status);
+        $this->assertTrue($service->canInviteFriend($event->fresh(), $friend));
+        $event->update(['max_participants' => app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->confirmedIdentityCount($event->fresh()) + 1]);
+        [$single, $singleToken] = $service->issue($event, $friend);
+        $service->respondExternal($singleToken, $outsider, 'accept');
+        $this->assertFalse($service->canInviteFriend($event->fresh(), $player));
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(409, fn () => $service->issue($event, $player));
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+    }
+
+    public function test_private_friend_policy_and_current_participation_are_rechecked(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4, 'visibility' => EventVisibilityEnum::PRIVATE,
+            'is_paid' => true, 'participant_cost_minor' => 130000]);
+        $player = $this->user();
+        $friend = $this->user();
+        [$record] = $service->issue($event, $owner, $player);
+        $service->accept($record, $player, false, $service->participationTerms($event->fresh())['version']);
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->issue($event, $player, $friend));
+        $event->update(['participant_invitation_policy' => 'allow']);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        [$forwarded] = $service->issue($event, $player, $friend);
+        $event->update(['participant_invitation_policy' => 'deny']);
+        $this->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']));
+        $this->assertNull($forwarded->fresh()->accepted_user_id);
+        $event->update(['participant_invitation_policy' => 'allow']);
+        $event->increment('participation_confirmation_version');
+        $this->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']));
+        $service->reconfirm($record->fresh(), $player, $event->fresh()->participation_confirmation_version, $service->participationTerms($event->fresh())['version']);
+        $this->assertTrue($service->canInviteFriend($event->fresh(), $player));
+        try {
+            $service->accept($forwarded, $friend);
+            $this->fail('Friend must agree to the paid participation terms.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('cost_terms_version', $exception->errors());
+        }
+        $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']);
+        $this->assertSame('completed', $forwarded->fresh()->status);
+    }
+
     public function test_interested_is_not_rsvp_and_explicit_acceptance_records_mutual_trust_once(): void
     {
         [$event, $owner, $service] = $this->fixture();
