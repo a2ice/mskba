@@ -1,4 +1,4 @@
-<div class="account-contracts-workspace">
+<div class="account-contracts-workspace invitation-workspace">
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     @if($selected)
@@ -99,11 +99,11 @@
             @endif
         </article>
         @if($dialogVisible)
-            <section class="account-contracts-workspace__card">
+            <section class="account-contracts-workspace__card invitation-workspace__conversation">
                 <h2>Обсуждение приглашения</h2>
                 <p>Личный диалог отправителя и получателя. Сообщения не публикуются в чате мероприятия.</p>
                 @forelse($dialogMessages as $message)
-                    <article>
+                    <article class="invitation-workspace__message">
                         <p><strong>{{ in_array((int) $message->sender_user_id, $dialogViewerIds, true) ? 'Вы' : 'Собеседник' }}</strong> · {{ $message->created_at->format('d.m.Y H:i') }}</p>
                         <p style="white-space: pre-wrap; overflow-wrap: anywhere">{{ $message->body }}</p>
                     </article>
@@ -113,7 +113,7 @@
                 @if($dialogWritable)
                     <form method="POST" action="{{ route('account.invitations.messages.store', $selected->public_id) }}">
                         @csrf
-                        <label>Сообщение<textarea data-message-submit-shortcut name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea>
+                        <label class="field-group">Сообщение<textarea data-message-submit-shortcut name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea>
     @include('components.message-submit-hint')</label>
                         <button class="account-contracts-workspace__primary" type="submit">Отправить</button>
                     </form>
@@ -127,7 +127,7 @@
             <section class="account-contracts-workspace__card">
                 <h2>Пригласить в друзья</h2>
                 <form method="GET" action="{{ route('account.invitations') }}">
-                    <label>Имя или логин<input type="search" name="friend_query" value="{{ $friendQuery }}" minlength="2" maxlength="100" required></label>
+                    <label class="field-group">Имя или логин<input type="search" name="friend_query" value="{{ $friendQuery }}" minlength="2" maxlength="100" required></label>
                     <button class="account-contracts-workspace__secondary" type="submit">Найти</button>
                 </form>
                 @if(mb_strlen($friendQuery) >= 2)
