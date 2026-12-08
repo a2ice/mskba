@@ -22,7 +22,10 @@ final class VenueConditionsController extends Controller
     public function edit(Request $request, string $alias, ShowEditableVenueHandler $show, CurrentActorResolver $actors): Response
     {
         try {
-            $venue = $show->handle($alias, $request->user(), $actors->resolveForRequest($request));
+            $actor = $actors->resolveForRequest($request);
+            $venue = $show->handle($alias, $request->user(), $actor);
+            abort_unless(app(\App\Modules\Venue\Application\Services\VenueAccessResolver::class)
+                ->canEditConditions($request->user(), $venue, $actor), 403);
         } catch (VenueAccessDeniedException|VenueNotFoundException $exception) {
             abort($exception->getCode(), $exception->getMessage());
         }

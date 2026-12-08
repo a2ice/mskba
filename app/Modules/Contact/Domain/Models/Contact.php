@@ -26,7 +26,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 ])]
 class Contact extends Model
 {
-    use Auditable, SoftDeletes;
+    use Auditable { shouldWriteAuditLog as private baseShouldWriteAuditLog; }
+    use SoftDeletes;
+
+    protected function shouldWriteAuditLog(): bool
+    {
+        return $this->contactable_type !== 'contextual_action_intent' && $this->baseShouldWriteAuditLog();
+    }
 
     protected $hidden = ['comment', 'is_rental_contact'];
 

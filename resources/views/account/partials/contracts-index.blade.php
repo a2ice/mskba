@@ -33,6 +33,7 @@
         <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
     @if(session('status')) <p role="status" class="mb-3">{{ session('status') }}</p> @endif
+    @include('account.partials.agent-agreements')
     <p class="account-contracts-workspace__count" role="status">Найдено контрактов: {{ $contracts->total() }}</p>
     <div class="account-contracts-workspace__cards">
         @forelse($contracts as $record)
@@ -47,6 +48,9 @@
                 </div>
                 <p>Контракт: <strong>{{ $contract->name }}</strong></p>
                 <p>Роль: <strong>{{ $record['access_label'] ?? '—' }}</strong></p>
+                @if($contract->pendingRevision)
+                    <p><a href="{{ route('account.contracts.show', $contract->id) }}">Редакция {{ $contract->pendingRevision->version }} ожидает вашего ответа</a></p>
+                @endif
                 @if(($record['can_respond'] ?? false) && $contract->membership?->invitation_status === \App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum::PENDING)
                     <p class="mb-3">Ожидает вашего ответа</p>
                     <div class="account-contracts-workspace__actions mb-3">

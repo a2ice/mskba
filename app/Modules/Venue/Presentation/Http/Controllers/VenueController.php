@@ -429,7 +429,7 @@ class VenueController extends Controller
 
         // The venue preview powers the same map card as the homepage.
         // Match its representative-photo fallback, surface and amenity rules.
-        $mapVenue = Venue::query()->with(['courts.media', 'media', 'amenities'])
+        $mapVenue = Venue::query()->with(['courts' => fn ($query) => $query->published(), 'courts.media', 'media', 'amenities'])
             ->findOrFail($venue->id);
         $mapPhoto = $mapVenue->representativePhoto();
         $surfaces = $mapVenue->courts
@@ -501,6 +501,42 @@ class VenueController extends Controller
         }
 
         $photoWarning = null;
+        $bannerWarnings = [];
+        $createdCourts = $venue->courts()->orderBy('sort_order')->get();
+        foreach (array_values($request->validated('initial_courts', [])) as $index => $row) {
+            $court = $createdCourts->get($index);
+            if ($court === null || ($court->visual_settings['banner']['mode'] ?? null) !== 'image') {
+                continue;
+            }
+            try {
+                $file = $row['banner_image'] ?? null;
+                if (! $file instanceof \Illuminate\Http\UploadedFile) {
+                    throw new \RuntimeException('Изображение баннера не получено.');
+                }
+                app(\App\Modules\Venue\Application\Services\VenueCourtBannerManager::class)->storeNew($court, $file->get());
+            } catch (\Throwable $exception) {
+                report($exception);
+                $bannerWarnings[] = 'Не удалось сохранить изображение баннера зала «'.$court->name.'».';
+            }
+        }
+        foreach (array_values($request->validated('initial_courts', [])) as $index => $row) {
+            $court = $createdCourts->get($index);
+            if ($court === null || ! ($court->visual_settings['center_logo']['enabled'] ?? false)) {
+                continue;
+            }
+            try {
+                $file = $row['center_logo_image'] ?? null;
+                if (! $file instanceof \Illuminate\Http\UploadedFile) {
+                    throw new \RuntimeException('Изображение логотипа не получено.');
+                }
+                app(\App\Modules\Venue\Application\Services\VenueCourtBannerManager::class)->storeNew(
+                    $court, $file->get(), \App\Modules\Venue\Application\Services\VenueCourtBannerManager::LOGO_COLLECTION,
+                );
+            } catch (\Throwable $exception) {
+                report($exception);
+                $bannerWarnings[] = 'Не удалось сохранить логотип зала «'.$court->name.'».';
+            }
+        }
         if ($request->hasFile('photo')) {
             try {
                 $contents = $request->file('photo')->get();
@@ -511,6 +547,10 @@ class VenueController extends Controller
                 // invite a duplicate retry when just the optional photo failed.
                 $photoWarning = 'Площадка создана, но фото не добавлено. Загрузите его при редактировании.';
             }
+        }
+
+        if ($bannerWarnings !== []) {
+            $photoWarning = trim(($photoWarning ? $photoWarning.' ' : '').implode(' ', $bannerWarnings));
         }
 
         if ($request->expectsJson()) {
@@ -541,9 +581,16 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
         PageSeoResolver $pageSeo,
     ): Response|\Illuminate\Http\RedirectResponse {
+        $backofficePreview = $request->boolean('backoffice_preview');
+        if ($backofficePreview) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::authorized()
+                || app(\App\Modules\Venue\Application\UseCases\BackofficeVenueModerationHandler::class)->canReview($request->user('web')), 403);
+            abort_unless(preg_match('/^\d+-/', $alias) === 1, 404);
+            abort_if($request->boolean('event_rental_preview') || $request->boolean('schedule_refresh_fragment'), 404);
+        }
         // Preserve historic numeric venue URLs when a duplicate is linked.
         // Never redirect ambiguous slug-only routes or unpublished canonicals.
-        if (preg_match('/^(\d+)(?:-|$)/', $alias, $match) === 1) {
+        if (! $backofficePreview && preg_match('/^(\d+)(?:-|$)/', $alias, $match) === 1) {
             $old = Venue::query()->whereKey((int) $match[1])
                 ->whereNotNull('canonical_venue_id')->with('canonicalVenue')->first();
             if ($old?->canonicalVenue?->isPubliclyVisible()) {
@@ -552,15 +599,17 @@ class VenueController extends Controller
         }
 
         try {
-            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request));
+            $venue = $useCase->handle($alias, $request->user(), $actors->resolveForRequest($request), backofficePreview: $backofficePreview);
         } catch (\Exception $e) {
             $status = in_array((int) $e->getCode(), [403, 404], true)
                 ? (int) $e->getCode() : 404;
 
-            return ThemeResolver::page('venues.show', ['error' => [
+            $response = ThemeResolver::page('venues.show', ['error' => [
                 'message' => $e->getMessage(),
                 'code' => $status,
             ]])->setStatusCode($status);
+
+            return $backofficePreview ? $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow') : $response;
         }
 
         if ($request->boolean('event_rental_preview')) {
@@ -584,7 +633,7 @@ class VenueController extends Controller
 
         $refreshFragment = $request->boolean('schedule_refresh_fragment');
         $scheduleRefresh = app(\App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh::class)
-            ->forVenue($venue->id, enqueue: ! $refreshFragment && $request->isMethod('GET'));
+            ->forVenue($venue->id, enqueue: ! $backofficePreview && ! $refreshFragment && $request->isMethod('GET'));
         if ($refreshFragment) {
             return response()->view('theme::pages.venues.schedule-fragment', compact('venue', 'scheduleRefresh'))
                 ->header('Cache-Control', 'no-store');
@@ -610,7 +659,7 @@ class VenueController extends Controller
         }
         $seoTitle .= ' | MSKBA';
 
-        return ThemeResolver::page('venues.show', [
+        $response = ThemeResolver::page('venues.show', [
             'venue' => $venue,
             'nearbyVenues' => $nearbyVenues,
             'scheduleRefresh' => $scheduleRefresh,
@@ -622,6 +671,8 @@ class VenueController extends Controller
                 route('venues.show', $venue->id.'-'.$venue->alias),
             ),
         ]);
+
+        return $backofficePreview ? $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow') : $response;
     }
 
     public function edit(
@@ -638,15 +689,21 @@ class VenueController extends Controller
         if ($isApp) {
             $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
             $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
-            abort_unless(in_array(true, $editor, true), 403);
             $tab = (string) $request->query('tab', 'general');
+            $pendingBanner = $tab === 'banner' && app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue);
+            abort_unless(in_array(true, $editor, true) || $pendingBanner, 403);
             abort_unless(in_array($tab, [
                 'general', 'address', 'facilities', 'courts', 'schedule',
-                'photos', 'contracts', 'rental',
+                'photos', 'banner', 'contracts', 'rental',
             ], true), 404);
             $tabPermission = $tab === 'rental' ? ($editor['rental'] || $editor['offers'] || $editor['memberships'] || $editor['special_terms'])
                 : $editor[$tab];
-            abort_unless($tabPermission, 403);
+            abort_unless($tabPermission || $pendingBanner, 403);
+        } elseif ($request->query('tab') === 'banner') {
+            $venue = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
+            $editor = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $venue);
+            abort_unless($editor['banner'] || app(AccountVenueEditorAccess::class)->canViewPendingBanner($request->user(), $venue), 403);
+            $tab = 'banner';
         } else {
             try {
                 $venue = $showEditableVenue->handle($alias, $request->user(), $actors->resolveForRequest($request));
@@ -673,7 +730,7 @@ class VenueController extends Controller
                 ->whereIn('applicant_user_id', $request->user()->canonical()->identityIds())
                 ->where('status', VenueOwnershipClaimStatusEnum::DRAFT)->withCount('documents')->first(),
             'venueRevision' => $venue->draftRevision,
-            'venuePhotos' => ! $isApp || $editor['photos'] ? $gallery->editableGallery($venue) : [],
+            'venuePhotos' => $tab !== 'banner' && (! $isApp || $editor['photos']) ? $gallery->editableGallery($venue) : [],
             'types' => VenueTypeEnum::cases(),
             'metros' => $listMetrostations->handle(),
         ]);
@@ -811,13 +868,17 @@ class VenueController extends Controller
         CurrentActorResolver $actors,
     ): RedirectResponse|JsonResponse {
         $isAccountEditor = app(ThemeResolver::class)->active() === 'mskba_app';
-        if ($isAccountEditor) {
+        $bannerTab = $request->input('editor_tab') === 'banner';
+        if ($isAccountEditor || $bannerTab) {
             $record = Venue::query()->whereRouteIdentifier($alias)->firstOrFail();
-            abort_unless(app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record)['general'], 403);
+            $capabilities = app(AccountVenueEditorAccess::class)->capabilities($request->user(), $record);
+            abort_unless($capabilities['general'] || ($bannerTab && $capabilities['banner']
+                && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($record)), 403);
         }
+        $isAccountEditor = $isAccountEditor || $bannerTab;
 
-        // The photos tab is inaccessible during pending moderation.
-        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities'], true)
+        // Photos become inaccessible during pending moderation; the banner tab remains read-only.
+        $returnTab = in_array($request->input('editor_tab'), ['general', 'address', 'facilities', 'banner'], true)
             ? (string) $request->input('editor_tab') : 'general';
         $returnRoute = $isAccountEditor
             ? ['alias' => $alias, 'tab' => $returnTab]

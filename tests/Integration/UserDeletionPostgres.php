@@ -101,6 +101,19 @@ $assert(DB::table('user_trust_connection_events')->where('source_type', 'event_i
 $assert($lifecycle->remove($grantA, $grantB), 'mutual grant removal failed');
 $assert($grant(98702) === UserTrustGrantResult::Suppressed, 'removed trust was recreated');
 $assert($lifecycle->inspect($grantB, $grantA)?->hasRecordedConnection === true, 'reverse grant was removed');
+// Block suppression on an existing pair: real PostgreSQL transactional
+// storage, not a production hook. Unblocking cannot restore tombstones.
+DB::transaction(function () use ($grantA, $grantB, $lifecycle, $assert): void {
+    DB::table('direct_message_blocks')->insert([
+        'blocker_user_id' => $grantA->id, 'blocked_user_id' => $grantB->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $assert($lifecycle->recordExistingPersonalBlock($grantA, $grantB) === 1, 'block did not tombstone remaining direction');
+    $assert($lifecycle->recordExistingPersonalBlock($grantA, $grantB) === 0, 'block replay was not idempotent');
+});
+DB::table('direct_message_blocks')->where('blocker_user_id', $grantA->id)->where('blocked_user_id', $grantB->id)->delete();
+$assert($lifecycle->inspect($grantB, $grantA)?->hasRemoval === true, 'unblock restored trust');
+$assert($grant(98703) === UserTrustGrantResult::Suppressed, 'unblock allowed silent regrant');
 $target->forceFill(['status' => UserStatusEnum::CONFIRMED])->save();
 $sender = User::factory()->create(['username' => 'ci_wallet_sender', 'status' => UserStatusEnum::CONFIRMED]);
 $wallets = app(\App\Modules\Finance\Application\UseCases\EnsureWalletHandler::class);
@@ -173,8 +186,15 @@ foreach ([
 $assert($deleted->trashed() && $deleted->isAnonymized(), 'target ID or marker was not retained');
 $assert($deleted->username === 'deleted_'.$target->id && $deleted->password === null, 'identity was not scrubbed');
 $assert(DB::table('contacts')->where('id', $contact->id)->where('value', 'deleted_'.$contact->id)->whereNull('verified_at')->exists(), 'contact was not scrubbed');
+// Anonymization retains history but cannot make either endpoint available.
+$assert($lifecycle->inspect($target, $other) === null, 'stale anonymized owner exposed trust');
+$assert($lifecycle->inspect($other, $deleted) === null, 'anonymized recipient exposed trust');
+$assert(DB::transaction(fn () => $lifecycle->recordValidatedEventAcceptance($target, $other, 98704)) === UserTrustGrantResult::Unavailable, 'anonymized owner recorded new trust');
+$assert(DB::transaction(fn () => $lifecycle->recordValidatedEventAcceptance($other, $deleted, 98705)) === UserTrustGrantResult::Unavailable, 'anonymized recipient recorded new trust');
+$assert(! DB::table('user_trust_connection_events')->where('source_type', 'event_invitation')->whereIn('source_id', [98704, 98705])->exists(), 'anonymized pair created new provenance');
 $assert(DB::table('user_trust_connections')->whereIn('id', [$outgoing, $incoming])->count() === 2, 'target trust directions were removed');
-$assert(DB::table('user_trust_connection_events')->whereIn('connection_id', [$outgoing, $incoming])->count() === 3, 'target trust history was removed');
+$assert(DB::table('user_trust_connections')->whereIn('id', [$outgoing, $incoming])->whereNull('removed_at')->count() === 0, 'target trust direction was not suppressed');
+$assert(DB::table('user_trust_connection_events')->whereIn('connection_id', [$outgoing, $incoming])->count() === 4, 'target trust history or suppression was lost');
 $assert(DB::table('user_trust_connections')->where('id', $unrelated)->exists(), 'unrelated trust was deleted');
 $assert(DB::table('user_trust_connection_events')->where('id', $unrelatedEvent)->where('actor_user_id', $target->id)->exists(), 'unrelated trust provenance was changed');
 foreach ([

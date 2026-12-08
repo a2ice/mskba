@@ -37,6 +37,10 @@
                 <button type="button" class="venue-wizard__step" data-wizard-go="{{ $step }}"><span>0{{ $step + 1 }}</span> {{ $label }}</button>
             @endforeach
         </nav>
+        <div class="venue-r5-workspace" data-workspace>
+            @include('venues.partials.court-configurator-preview')
+            <div class="venue-r5-config">
+                <div class="venue-r5-body">
         <section data-wizard-step="0" class="venue-wizard__panel">
             <h2>Как выглядит игровая зона?</h2>
             @include('venues.partials.initial-courts', ['useAppSelects' => true, 'useWizard' => true])
@@ -133,6 +137,7 @@
             <p>После добавления площадку можно дополнить и отправить на модерацию.</p>
         </section>
     @endif
+    @if($useWizard)</div>@endif
     <div class="app-venue-create__actions">
         @if($useWizard)
             <button type="button" class="app-player-workspace__secondary" data-wizard-back hidden>Назад</button>
@@ -148,4 +153,5 @@
         @endif
         <p role="status" aria-live="polite" data-venue-create-status></p>
     </div>
+    @if($useWizard)</div></div>@endif
 </form>

@@ -253,6 +253,9 @@ class Venue extends Model
 
         $this->loadMissing('courts.media');
         foreach ($this->courts as $court) {
+            if (! $court->isPublished()) {
+                continue;
+            }
             $courtPhoto = $this->firstOrderedGalleryPhoto($court->media);
             if ($courtPhoto !== null) {
                 return $courtPhoto;
@@ -304,6 +307,16 @@ class Venue extends Model
             ->where('scope_type', \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE->value)
             ->whereHas('contract', fn ($query) => $query
                 ->where('status', \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE->value));
+    }
+
+    public function agentAgreements(): HasMany
+    {
+        return $this->hasMany(VenueAgentAgreement::class);
+    }
+
+    public function assignedManagers(): HasMany
+    {
+        return $this->hasMany(VenueAssignedManager::class);
     }
 
     public function commissionPolicy(): HasOne
@@ -372,7 +385,7 @@ class Venue extends Model
     public function effectiveAmenityIds(): array
     {
         $shared = $this->amenities()->where('is_active', true)->pluck('amenities.id');
-        $specific = $this->courts()->with('amenities')->get()->flatMap(
+        $specific = $this->courts()->published()->with('amenities')->get()->flatMap(
             fn (VenueCourt $court) => $court->amenities->where('is_active', true)->pluck('id'),
         );
 
@@ -388,7 +401,7 @@ class Venue extends Model
         return $environment === null
             ? $query->where('type', $type)
             : $query->whereHas('courts', fn (Builder $courts): Builder =>
-                $courts->where('environment', $environment->value));
+                $courts->published()->where('environment', $environment->value));
     }
 
     public function primaryCourt(): HasOne

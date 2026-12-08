@@ -88,11 +88,6 @@ if (root) {
         } catch(e){ showError(e.message); }
         finally{busy=false;send.disabled=textarea.disabled;}
     });
-    textarea?.addEventListener('keydown', e => {
-        if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing){
-            e.preventDefault();form.requestSubmit();
-        }
-    });
     const header = document.querySelector('[data-app-header][data-notification-user-id]');
     if (header) subscribePrivate('users.'+header.dataset.notificationUserId,
         '.notification.created', () => {void refresh();});

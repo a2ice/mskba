@@ -24,7 +24,7 @@ final class VenueGroupOfferController extends Controller
             'venue' => $item,
             'visibleOffers' => $offers->allForVenue($item),
             'offerCourts' => $item->courts()->orderBy('sort_order')->get(['id', 'name']),
-            'venueTimezone' => $item->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'),
+            'venueTimezone' => config('app.timezone'),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -48,7 +48,7 @@ final class VenueGroupOfferController extends Controller
             'max_uses_per_account' => ['nullable', 'integer', 'min:1', 'max:1000'],
         ]);
         // Never use a client supplied group/currency/timezone/author/role.
-        $data['timezone'] = $item->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $data['timezone'] = config('app.timezone');
         $offers->create($item, $request->user(), $data);
 
         return redirect()->route('account.venues.group-offers.index', ['venue' => $item->id])

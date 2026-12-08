@@ -1,10 +1,13 @@
 @php
     $rentalPricePreview = $rentalPricePreview ?? false;
     $rentalId = $rentalPricePreview ? 'event-price-rental' : 'rental-search';
-    $availabilitySearchCourts = collect($venue->courts)->map(fn ($court) => ['id' => $court['id'], 'name' => $court['name']])->values()->all();
+    $calendarMaxDates = collect($venue->courtSchedules)->pluck('calendarMaxDate', 'id');
+    $rentalSearchCourts = collect($rentalSearchCourts)->map(fn ($court) => $court + ['calendarMaxDate' => $calendarMaxDates->get($court['id'])])->all();
+    $availabilitySearchCourts = collect($venue->courts)->map(fn ($court) => ['id' => $court['id'], 'name' => $court['name'], 'calendarMaxDate' => $calendarMaxDates->get($court['id'])])->values()->all();
 @endphp
 <dialog class="mskba-modal app-rental-search-dialog" data-rental-search-dialog @if($rentalPricePreview) data-event-rental-price-preview @endif
     data-venue-id="{{ $venue->id }}"
+    data-timezone="{{ config('app.timezone') }}"
     data-availability-courts='@json($availabilitySearchCourts, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-courts='@json($rentalSearchCourts, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-lead="{{ $rentalSearchPolicy['minimum_lead_time_minutes'] ?? 0 }}"
@@ -20,7 +23,7 @@
         <div class="mskba-wizard__progress"><progress value="1" max="2" aria-label="Прогресс мастера"></progress><span>ШАГ 1 / 2</span></div>
         <div class="mskba-modal__body mskba-scroll mskba-wizard__body">
             <h3 class="wizard-step-title">Когда хочешь играть?</h3>
-            <p class="wizard-step-hint">Укажи желаемую дату и время или задай диапазон.</p>
+            <p class="wizard-step-hint">Укажи желаемую дату в доступном периоде или задай диапазон до девяти дней.</p>
             <div class="wizard-step">
                 <div class="form-row">
                     <div class="field-group"><label for="{{ $rentalId }}-from">Дата</label>

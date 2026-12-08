@@ -38,7 +38,7 @@
               action="{{ route('account.notifications.threads.team.messages', $joinRequest->id) }}" method="POST">
             @csrf
             <label class="sr-only" for="team-message-body">Написать по заявке</label>
-            <textarea id="team-message-body" name="body" rows="3" maxlength="2000" required
+            <textarea data-message-submit-shortcut id="team-message-body" name="body" rows="3" maxlength="2000" required
                       @disabled(!$canWrite) @if(!$canWrite) hidden @endif
                       placeholder="Введите сообщение…"></textarea>
             <p class="app-messages__team-closed" data-team-chat-closed @if($canWrite) hidden @endif>
@@ -54,6 +54,7 @@
             </div>
             <p class="app-messages__read-error" data-team-chat-error role="alert" hidden></p>
         </form>
+        @include('components.message-submit-hint')
         <div data-conversation-read-url="{{ route('account.notifications.threads.team.read', $joinRequest->id) }}"
              data-unread-count="{{ $timeline->filter(fn ($entry) => $entry['notification']?->isNew())->count() }}"></div>
     </section>

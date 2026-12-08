@@ -13,6 +13,14 @@ on:
       - 'app/Modules/Identity/Infrastructure/**'
       - 'tests/Integration/StaffRbacPostgresUpgrade.php'
       - 'tests/Integration/UserDeletionPostgres.php'
+      - 'tests/Integration/InvitationAttendancePostgres.php'
+      - 'tests/Integration/ScheduleStudioPostgres.php'
+      - 'app/Modules/Venue/**'
+      - 'app/Modules/VenueBooking/**'
+      - 'app/Modules/VenueIntegration/**'
+      - 'app/Modules/Invitation/**'
+      - 'tests/Feature/Invitation/**'
+      - 'app/Modules/Event/Application/Services/GameHistoricalCorrectionService.php'
       - 'tests/Feature/Identity/IdentityReferenceIntegrityTest.php'
       - 'composer.json'
       - 'composer.lock'
@@ -54,6 +62,10 @@ jobs:
       DB_USERNAME: rbac_ci
       DB_PASSWORD: ci-only-disposable
       CACHE_STORE: array
+      GAME_LIVE_PRESENCE_STORE: array
+      IDENTITY_FINGERPRINT_ACTIVITY_STORE: array
+      SITE_SUMMARY_PRESENCE_STORE: array
+      TELEGRAM_QUEUE_CONNECTION: sync
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
       MAIL_MAILER: array
@@ -83,12 +95,28 @@ jobs:
           test -f "$RBAC_MIGRATION"
           mv "$RBAC_MIGRATION" /tmp/rbac-ci-upgrade.php
           php artisan migrate:fresh --force --no-interaction
-          php tests/Integration/StaffRbacPostgresUpgrade.php seed
+          php tests/Integration/StaffRbacPostgresUpgrade.php seed | tee /tmp/rbac-seed.log
+          grep -Fxq 'Pre-RBAC PostgreSQL fixtures created.' /tmp/rbac-seed.log
           mv /tmp/rbac-ci-upgrade.php "$RBAC_MIGRATION"
+      - name: Verify upgrade check fails before migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if php tests/Integration/StaffRbacPostgresUpgrade.php verify > /tmp/rbac-expected-failure.log 2>&1; then
+            cat /tmp/rbac-expected-failure.log
+            echo 'RBAC verification incorrectly returned success before migration.' >&2
+            exit 1
+          fi
+          cat /tmp/rbac-expected-failure.log
+          grep -Fq 'RBAC PostgreSQL migration failed: staff title missing' /tmp/rbac-expected-failure.log
       - name: Upgrade legacy moderators and editors on PostgreSQL
         run: php artisan migrate --force --no-interaction
       - name: Verify migrated identities and grants
-        run: php tests/Integration/StaffRbacPostgresUpgrade.php verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          php tests/Integration/StaffRbacPostgresUpgrade.php verify | tee /tmp/rbac-verify.log
+          grep -Fxq 'RBAC PostgreSQL migration succeeded: roles, specializations, grants and CHECK constraint.' /tmp/rbac-verify.log
       - name: Verify migration idempotence
         run: php artisan migrate --force --no-interaction
       - name: Verify permanent user deletion and concurrent writer rejection
@@ -97,3 +125,30 @@ jobs:
         run: php artisan test --filter=IdentityReferenceIntegrityTest
       - name: Verify irreversible personal data and file cleanup on PostgreSQL
         run: php artisan test --filter=UserAnonymizationFilesTest
+
+      - name: Verify individual invitation concurrency on PostgreSQL
+        run: |
+          set -euo pipefail
+          php tests/Integration/InvitationAttendancePostgres.php | tee /tmp/invitation-attendance-pg.log
+          grep -Fxq 'PostgreSQL attendance concurrency: one claimant, one receipt, no duplicate participation.' /tmp/invitation-attendance-pg.log
+      - name: Verify invitation and rental boundaries on PostgreSQL
+        run: >-
+          php vendor/bin/phpunit tests/Unit/Invitation tests/Feature/Invitation
+          tests/Feature/Event/GameHistoricalCorrectionTest.php
+          tests/Feature/Event/EventParticipationInvoiceTest.php
+          tests/Feature/Event/EventFirstFunnelTest.php
+          tests/Feature/Event/StandaloneGameRecruitmentWorkflowTest.php
+          tests/Feature/Telegram/TelegramMiniAppAuthTest.php
+          tests/Feature/Identity/AccountConnectionsWorkspaceTest.php
+          tests/Feature/Identity/MyConnectionsPrivacyTest.php
+          tests/Feature/Identity/UserSocialDeletionTest.php
+          tests/Feature/Identity/MobileAuthApiTest.php
+          tests/Feature/Identity/MobileRegistrationApiTest.php
+          tests/Feature/SportsSection/SportsSectionDomainTest.php
+          tests/Feature/Team/TeamPendingInvitationsTest.php
+          tests/Feature/VenueBooking/VenueBookingLifecycleTest.php
+
+      - name: Verify schedule concurrency on PostgreSQL
+        env:
+          APP_TIMEZONE: Europe/Moscow
+        run: php tests/Integration/ScheduleStudioPostgres.php

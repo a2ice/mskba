@@ -81,7 +81,7 @@ final class VenueInterestGroupController extends Controller
         return ThemeResolver::page('venues.interest-group', [
             'venue' => $item,
             'visibleOffers' => $visibleOffers,
-            'venueTimezone' => $item->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'),
+            'venueTimezone' => config('app.timezone'),
             'venueAudience' => $members,
             'viewerHasVenueInterest' => $isSubscriber,
             'gatherings' => $gatherings,

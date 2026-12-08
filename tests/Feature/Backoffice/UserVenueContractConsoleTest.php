@@ -48,12 +48,19 @@ final class UserVenueContractConsoleTest extends TestCase
         );
         $this->assertSame('admin_venue_membership_changed', $revision->event);
         $this->assertSame('Назначение финансовой специализации по договору', $revision->metadata['reason']);
+        $this->assertSame(VenueMembershipAccessLevelEnum::BOOKING_OPERATOR->value, $membership->fresh()->access_level);
+        $proposal = $membership->contract->fresh()->pendingRevision;
+        $revisions = app(\App\Modules\Contract\Application\Services\ContractRevisionService::class);
+        $revisions->respond($membership->contract_id, $proposal->id, $target, true);
         $this->assertSame(VenueMembershipAccessLevelEnum::FINANCE_VIEWER->value, $membership->fresh()->access_level);
 
         $revert = app(AdminRevertVenueMembershipHandler::class)->handle(
             $super, $target, $revision->id, 'Восстановление прежнего уровня договорных прав',
         );
         $this->assertSame('admin_venue_membership_reverted', $revert->event);
+        $this->assertSame(VenueMembershipAccessLevelEnum::FINANCE_VIEWER->value, $membership->fresh()->access_level);
+        $restoration = $membership->contract->fresh()->pendingRevision;
+        $revisions->respond($membership->contract_id, $restoration->id, $target, true);
         $this->assertSame(VenueMembershipAccessLevelEnum::BOOKING_OPERATOR->value, $membership->fresh()->access_level);
         $this->assertNotNull($revision->fresh());
     }

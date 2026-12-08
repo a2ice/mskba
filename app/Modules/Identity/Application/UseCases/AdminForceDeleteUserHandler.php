@@ -63,6 +63,8 @@ final class AdminForceDeleteUserHandler
             $anonymization = app(UserAnonymization::class);
             $anonymization->assertPrepared($target);
             $release->releaseLocked([$userId], $snapshot);
+            app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class)
+                ->suppressLocked([$userId], $actor);
             $anonymization->scrubLocked($target);
 
             AuditLog::query()->create([

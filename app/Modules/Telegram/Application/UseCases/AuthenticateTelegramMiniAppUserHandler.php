@@ -23,7 +23,7 @@ final class AuthenticateTelegramMiniAppUserHandler
     ) {}
 
     /**
-     * @return array{user: User, telegram_account: TelegramAccount, created: bool}
+     * @return array{user: User, telegram_account: TelegramAccount, created: bool, start_param: ?string}
      */
     public function handle(string $initData): array
     {
@@ -39,7 +39,10 @@ final class AuthenticateTelegramMiniAppUserHandler
             rawData: [
                 'user' => $telegramUser->rawUser,
                 'auth_date' => $telegramUser->authDate,
-                'start_param' => $telegramUser->startParam,
+                // Personal invitation bearer credentials must never be copied to
+                // the Telegram account record or returned as profile metadata.
+                'start_param' => str_starts_with((string) $telegramUser->startParam, 'event_invite_')
+                    ? null : $telegramUser->startParam,
                 'chat_type' => $telegramUser->chatType,
                 'chat_instance' => $telegramUser->chatInstance,
             ],
@@ -56,6 +59,7 @@ final class AuthenticateTelegramMiniAppUserHandler
         }
 
         $result['user'] = $canonicalUser;
+        $result['start_param'] = $telegramUser->startParam;
 
         Auth::login($canonicalUser, true);
         request()->session()->regenerate();

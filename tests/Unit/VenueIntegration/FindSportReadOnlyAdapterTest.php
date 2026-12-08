@@ -83,6 +83,26 @@ final class FindSportReadOnlyAdapterTest extends TestCase
         $this->assertSame(34, $result['days'][2]['counts']['unknown']);
     }
 
+    public function test_five_minute_source_preserves_hourly_price_without_per_cell_ruble_rounding(): void
+    {
+        $html = $this->html([
+            'playground' => ['timeStep' => 300, 'start' => 21600],
+            'priceManagerData' => ['prices' => [['start' => 21600, 'outer' => 3500]]],
+        ]);
+        $result = (new FindSportReadOnlyAdapter)->parse($html, json_encode([
+            '2026-11-13' => ['06:10' => ['9068' => 12]],
+        ], JSON_THROW_ON_ERROR), 4805, $this->start());
+
+        $this->assertSame(5, $result['step_minutes']);
+        $this->assertSame(60, $result['minimum_minutes']);
+        $this->assertSame(216, $result['days'][0]['slot_count']);
+        $slots = $result['days'][0]['slots'];
+        $this->assertSame('06:00', $slots[0]['time']);
+        $this->assertSame('booked', $slots[2]['status']);
+        $this->assertSame(87500, array_sum(array_column(array_slice($slots, 0, 3), 'price_minor')));
+        $this->assertSame('00:00', $slots[215]['ends_at']);
+    }
+
     public function test_unrecognized_occupancy_masks_are_unknown_not_free(): void
     {
         $week = json_encode([

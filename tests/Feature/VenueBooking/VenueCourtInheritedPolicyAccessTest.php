@@ -132,10 +132,14 @@ final class VenueCourtInheritedPolicyAccessTest extends TestCase
     {
         [$owner, $venue] = $this->ownedVenue();
         $court = $venue->primaryCourt()->firstOrFail();
+        $venue->schedule()->create(['timezone' => 'Europe/Moscow']);
         $policy = app(PublishVenueBookingPolicyHandler::class)->handle($venue, $owner, $this->policyData());
         $start = CarbonImmutable::parse('2026-08-26 12:00:00', 'Europe/Moscow');
         $quote = app(QuoteVenueBookingHandler::class);
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($court,
+            [['date' => '2026-08-26', 'start' => 720, 'end' => 780]], 'available', $owner->id);
         $parentQuote = $quote->handle($venue, $start, 60, VenueBookingScopeEnum::WHOLE, $owner, $court);
         $this->assertSame(1000, $parentQuote->amountMinor);
 

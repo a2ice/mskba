@@ -36,6 +36,9 @@
         && ($venue->status === \App\Modules\Venue\Domain\Enums\VenueStatusEnum::UNCONFIRMED
             || ($venue->status === \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED
                 && $venueRevision !== null && $venueRevision->applied_at === null));
+    $canSubmitModeration = $canSubmitModeration || ($tab === 'banner' && ! $pending
+        && ($editor['banner'] ?? false)
+        && app(\App\Modules\Venue\Application\Services\VenueRevisionManager::class)->isBannerOnlyDraft($venue));
     $contractManager = null;
     if ($editor['contracts'] ?? false) {
         $contractManager = $venue->memberships()
@@ -44,7 +47,7 @@
     }
 @endphp
 
-@extends('theme::layouts.account', ['title' => $title, 'breadcrumbs' => $breadcrumbs])
+@extends('theme::layouts.account', ['title' => $title, 'breadcrumbs' => $breadcrumbs, 'compactSidebar' => $tab === 'schedule'])
 
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
@@ -64,7 +67,7 @@
             {{ session('error') ?: session('photo_error') ?: $errors->first() }}
         </div>
     @endif
-    @if(($editor['general'] ?? false) && $pending)
+    @if($pending && (($editor['general'] ?? false) || $tab === 'banner'))
         <section class="app-venue-editor__moderation" role="status" aria-label="Статус модерации площадки">
             <div class="app-venue-editor__moderation-copy">
                 <strong>Изменения на модерации</strong>
@@ -222,14 +225,16 @@
                 </div>
             </fieldset>
         </form>
-    @elseif($tab === 'photos')
-        @if(! $pending)
+    @elseif($tab === 'banner')
+        @if(! $pending && ($editor['banner'] ?? false))
             @include('components.entity-banner-editor', [
                 'model' => $venue,
                 'context' => 'account',
                 'bannerOverride' => app(\App\Modules\Media\Application\Services\VenueBannerDraftManager::class)->preview($venue),
             ])
         @endif
+        <p>Изменения баннера опубликованной площадки проходят модерацию. Редактор баннера может отправить черновик, если в нём нет других изменений.</p>
+    @elseif($tab === 'photos')
         <section class="panel app-venue-editor__panel">
             <h2>Фотографии площадки</h2>
             <div class="app-venue-editor__gallery">

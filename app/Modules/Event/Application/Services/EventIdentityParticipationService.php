@@ -36,6 +36,24 @@ final class EventIdentityParticipationService
             ?? $participants->first();
     }
 
+    /** Other active participants need an explanation even if their confirmation is stale. */
+    public function requiresCancellationReason(Event $event): bool
+    {
+        $organizer = $event->organizerActor?->user?->canonical();
+        $query = $event->participants()
+            ->where('role', EventParticipantRoleEnum::PARTICIPANT->value)
+            ->whereIn('status', [
+                EventParticipantStatusEnum::CONFIRMED->value,
+                EventParticipantStatusEnum::TENTATIVE->value,
+            ]);
+
+        if ($organizer !== null) {
+            $query->whereNotIn('user_id', $organizer->identityIds());
+        }
+
+        return $query->exists();
+    }
+
     public function confirmedIdentityCount(Event $event): int
     {
         $userIds = $event->participants()

@@ -27,6 +27,35 @@ final class VenueBookingLifecycle
         ]);
     }
 
+    /** Initial history of an already concluded external agreement, not a held MSKBA request. */
+    public function recordExternalConfirmation(VenueBooking $booking, Actor $actor): void
+    {
+        if ($booking->flow !== 'external' || $booking->public_id !== null || $booking->requester_user_id !== null
+            || $booking->quote_id !== null || $booking->quote_snapshot !== null
+            || $booking->status !== VenueBookingStatusEnum::CONFIRMED || $booking->optimistic_version !== 1) {
+            throw new VenueBookingTransitionException('Недопустимая запись внешней аренды.');
+        }
+        $booking->transitions()->create([
+            'from_status' => null, 'to_status' => VenueBookingStatusEnum::CONFIRMED,
+            'actor_id' => $actor->id, 'booking_version' => 1,
+            'metadata' => ['external_record' => true],
+        ]);
+    }
+
+    /** Records a cancellation that already occurred outside the platform. */
+    public function recordExternalCancellation(VenueBooking $booking, Actor $actor, CarbonImmutable $now, string $reason, int $expectedVersion): void
+    {
+        if ($booking->flow !== 'external' || $booking->public_id !== null || $booking->quote_id !== null
+            || $booking->quote_snapshot !== null || $booking->payment_state !== VenueBookingPaymentState::NOT_REQUIRED
+            || $booking->event_id !== null || $booking->requester_user_id !== null || $booking->pre_request_id !== null
+            || $booking->event_venue_interest_id !== null) {
+            throw new VenueBookingTransitionException('Эта аренда требует штатного процесса отмены.');
+        }
+        $this->assertVersion($booking, $expectedVersion);
+        $this->assertStatus($booking, VenueBookingStatusEnum::CONFIRMED);
+        $this->transition($booking, VenueBookingStatusEnum::CANCELLED, $actor, $reason, ['terminal_at' => $now]);
+    }
+
     public function hold(VenueBooking $booking, Actor $actor, CarbonImmutable $now, ?int $expectedVersion = null, ?CarbonImmutable $externalUntil = null): void
     {
         $this->assertVersion($booking, $expectedVersion);
@@ -58,7 +87,8 @@ final class VenueBookingLifecycle
         $this->transition($booking, VenueBookingStatusEnum::REJECTED, $actor, $reason, ['terminal_at' => $now]);
     }
 
-    public function cancel(VenueBooking $booking, Actor $actor, CarbonImmutable $now, ?string $reason = null, ?int $expectedVersion = null): void
+    /** Read-only guard shared by preview and the final lifecycle transition. */
+    public function assertCanCancel(VenueBooking $booking, CarbonImmutable $now, ?int $expectedVersion = null): void
     {
         $this->assertVersion($booking, $expectedVersion);
 
@@ -76,6 +106,11 @@ final class VenueBookingLifecycle
                 throw new VenueBookingTransitionException('Срок допустимой отмены подтверждённой брони истёк.', 'CANCELLATION_WINDOW_CLOSED');
             }
         }
+    }
+
+    public function cancel(VenueBooking $booking, Actor $actor, CarbonImmutable $now, ?string $reason = null, ?int $expectedVersion = null): void
+    {
+        $this->assertCanCancel($booking, $now, $expectedVersion);
 
         $this->transition($booking, VenueBookingStatusEnum::CANCELLED, $actor, $reason, [
             'terminal_at' => $now,

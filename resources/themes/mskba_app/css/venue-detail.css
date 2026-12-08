@@ -764,18 +764,18 @@ dialog.app-venue-day-dialog>.app-venue-overlay__header h2{
 .app-rental-search-dialog .form-row>.field-group{min-width:0;max-width:100%}
 .app-rental-search-dialog .form-row input:is([type=date],[type=time]){height:48px;min-height:48px;box-sizing:border-box!important;max-width:100%}
 
-.app-rental-search-dialog > .mskba-modal__header{
+:is(.app-rental-search-dialog,.app-venue-cashback-dialog) > .mskba-modal__header{
     display:grid;grid-template-columns:16px minmax(0,1fr) 44px;align-items:center;
     gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)
 }
-.app-rental-search-dialog > .mskba-modal__header h2{font-size:20px;line-height:1.2;margin:0}
-.app-rental-search-dialog > .mskba-modal__header .icon-button{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;background:var(--surface);color:var(--text)}
-.app-rental-search-dialog > .mskba-modal__header .icon-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+:is(.app-rental-search-dialog,.app-venue-cashback-dialog) > .mskba-modal__header h2{font-size:20px;line-height:1.2;margin:0}
+:is(.app-rental-search-dialog,.app-venue-cashback-dialog) > .mskba-modal__header .icon-button{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;display:grid;place-items:center;background:var(--surface);color:var(--text)}
+:is(.app-rental-search-dialog,.app-venue-cashback-dialog) > .mskba-modal__header .icon-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .app-venue-day-dialog.is-rental-search .app-venue-day-dialog__footer{display:grid;grid-template-columns:1fr 1.5fr;gap:12px}
 .app-venue-day-dialog.is-rental-search .app-venue-day-dialog__selection{grid-column:1/-1;text-align:center}
 .app-venue-day-dialog.is-rental-search .app-venue-day-dialog__footer>.button{width:100%;min-width:0;min-height:48px}
 .app-venue-day-dialog.is-rental-search .app-venue-day-dialog__grid{min-height:48px}
-@media(max-width:480px){.app-rental-search-dialog > .mskba-modal__header{padding:16px 20px;gap:10px}
+@media(max-width:480px){:is(.app-rental-search-dialog,.app-venue-cashback-dialog) > .mskba-modal__header{padding:16px 20px;gap:10px}
 .app-rental-search-dialog .form-row input{padding-inline:8px}}
 
 /* Same calendar and schedule grid, without a reservation CTA in view-only mode. */
@@ -821,8 +821,17 @@ dialog.app-venue-day-dialog>.app-venue-overlay__header h2{
 .app-venues-catalog__access{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 
 /* Public venue directory: shared sticky stack, independent panels and mobile flow. */
-.app-venue-page__side-stack{min-width:0;display:grid;gap:20px;position:sticky;top:var(--venue-sidebar-sticky-top,calc(var(--app-sticky-offset,124px) + 15px));max-height:max(240px,calc(100dvh - var(--venue-sidebar-sticky-top,calc(var(--app-sticky-offset,124px) + 15px)) - 15px));overflow-y:auto;scrollbar-width:thin}
-.app-venue-page__side-stack[data-venue-side-empty]{max-height:none;overflow:visible}
+.app-venue-page__side-stack{min-width:0;display:grid;gap:20px;align-self:start;position:static;overflow:visible}
+@media(min-width:901px){.app-venue-page__side-stack.is-sticky-fit{position:sticky;top:var(--venue-sidebar-sticky-top,calc(var(--app-sticky-offset,124px) + 15px))}}
+#app-venue-about .app-venue-court-summary-text{display:block;width:100%;min-width:0;line-height:1.55;margin:0;white-space:normal;text-align:start;overflow-wrap:anywhere;color:var(--text);font-size:15px}
+.app-venue-side-events .app-venue-activities__list{margin:0 0 12px}
+.app-venue-side-events .app-venue-activity{padding:10px;overflow-wrap:anywhere}
+.app-venue-cashback-dialog{width:min(440px,calc(100% - 32px))}
+.app-venue-cashback-dialog>.mskba-modal__body{padding:20px 24px}
+.app-venue-cashback-dialog>.mskba-modal__body p{margin:0 0 8px}
+.app-venue-cashback-dialog>.mskba-modal__footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:12px;padding:16px 24px;border-top:1px solid var(--line)}
+body:has(.app-venue-cashback-dialog[open]){overflow:hidden}
+@media(max-width:480px){.app-venue-cashback-dialog>.mskba-modal__body,.app-venue-cashback-dialog>.mskba-modal__footer{padding:16px 20px}}
 .app-venue-page__side-stack>.app-venue-page__aside{position:static}
 .app-venue-public-contacts{padding:20px;min-width:0}
 .app-venue-public-contacts .venue-public-contact-list{display:grid;gap:12px;list-style:none;padding:0;margin:0;width:100%;min-width:0}
@@ -898,3 +907,126 @@ dialog.app-venue-review-dialog{position:fixed;inset:0;margin:auto;transform:none
     background:color-mix(in srgb,var(--slot-unavailable-color,#9ba4af) 18%,var(--surface,#fff));
     box-shadow:inset 0 0 0 1px var(--slot-unavailable-color,#9ba4af);
 }
+
+/* Public representatives: same panel and avatar rhythm as the venue contacts/reviews. */
+.app-venue-public-contacts .venue-public-representatives{display:grid;gap:12px;list-style:none;padding:0;margin:0;min-width:0}
+.app-venue-public-contacts .venue-public-representatives__person{display:flex;align-items:center;gap:12px;min-width:0}
+.app-venue-public-contacts .venue-public-representatives__avatar{width:44px;height:44px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:var(--surface-raised)}
+.app-venue-public-contacts .venue-public-representatives__identity{min-width:0;overflow-wrap:anywhere}
+.app-venue-public-contacts .venue-public-representatives__role{font-size:14px;line-height:20px;color:var(--muted)}
+
+
+/* Read-only low-angle court model in the About section; no wizard chrome. */
+.app-venue-court-scene{position:relative;margin:0 0 14px;min-width:0}
+.app-venue-court-scene[hidden]{display:none}
+.app-venue-court-scene__stage{position:relative;width:100%;height:clamp(125px,25vw,240px);overflow:hidden;display:grid;place-items:center}
+.app-venue-court-scene__stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;cursor:grab;outline-offset:-3px}
+.app-venue-court-scene__stage canvas:active{cursor:grabbing}
+.app-venue-court-scene__fallback,.app-venue-court-scene__note{font-size:12px;color:var(--muted);text-align:center}
+.app-venue-court-scene__note{margin-top:0}
+.app-venue-court-scene__status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+
+/* #1245 r5.8: compact court summary, responsive to the actual section width. */
+.app-venue-court-summary{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:12px;container-type:inline-size}
+.app-venue-court-summary>.app-venue-court-scene{margin:0;width:100%}
+.app-venue-court-summary>.app-venue-court-properties{gap:9px 12px;align-items:flex-start;justify-content:center}
+.app-venue-court-summary>.app-venue-court-properties>div{border:0;border-radius:0;background:transparent;padding:4px 2px;gap:3px;flex:0 1 auto;min-width:64px}
+.app-venue-court-summary>.app-venue-court-properties>div>svg{width:16px;height:16px}
+.app-venue-court-summary>.app-venue-court-properties dt{font-size:10px;line-height:1.3}
+.app-venue-court-summary>.app-venue-court-properties dd{font-size:11px;line-height:1.3}
+.app-venue-court-summary .app-venue-court-scene__note{font-size:10px;line-height:1.3}
+@container (min-width:600px){
+ .app-venue-court-summary>.app-venue-court-scene:not([hidden]){grid-column:1;grid-row:1;width:100%}
+ .app-venue-court-summary:has(>.app-venue-court-scene:not([hidden]))>.app-venue-court-properties{grid-column:2;grid-row:1}
+}
+@supports (container-type:inline-size){
+ .app-venue-court-summary{grid-template-columns:minmax(0,54fr) minmax(0,46fr)}
+ .app-venue-court-summary>.app-venue-court-properties{grid-column:1/-1}
+ .app-venue-court-summary>.app-venue-court-scene{grid-column:1/-1}
+}
+
+
+/* r5.9: larger public scene and centered, balanced facts. */
+.app-venue-court-summary .app-venue-court-scene__stage{height:clamp(150px,30vw,300px)}
+.app-venue-court-summary>.app-venue-court-properties{gap:16px 8px;align-items:flex-start;justify-content:center;align-content:center}
+.app-venue-court-summary>.app-venue-court-properties>div{box-sizing:border-box;flex:0 0 calc((100% - 16px)/3);min-width:0}
+.app-venue-court-summary>.app-venue-court-properties:not(:has(>div:nth-child(5)))>div{flex-basis:calc((100% - 8px)/2)}
+.app-venue-court-summary>.app-venue-court-properties:has(>div:nth-child(7))>div{flex-basis:calc((100% - 24px)/4)}
+@container (max-width:350px){
+ .app-venue-court-summary>.app-venue-court-properties:has(>div:nth-child(7))>div{flex-basis:calc((100% - 16px)/3)}
+}
+
+
+/* r6.0 public scene fullscreen uses the native top layer (including iOS Safari). */
+.app-venue-court-scene__expand{position:absolute;top:4px;right:4px;z-index:2;display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);cursor:pointer}
+.app-venue-court-scene__expand[hidden]{display:none}
+/* Fullscreen owns the viewport, unlike the centered shared dialog specimen. */
+dialog.app-venue-court-scene-dialog{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-width:0;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;transform:none;translate:none;box-shadow:none;background:var(--surface,#fff);color:var(--text);overflow:hidden}
+.app-venue-court-scene-dialog::backdrop{background:#0008}
+.app-venue-court-scene-dialog .app-venue-court-scene{margin:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.app-venue-court-scene-dialog .app-venue-court-scene__stage{width:100%;height:100%}
+.app-venue-court-scene-dialog .app-venue-court-scene__expand{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;font-size:30px}
+body:has(.app-venue-court-scene-dialog[open]){overflow:hidden}
+
+/* Schedule Studio presentation; legacy action controls stay inert and hidden. */
+.app-venue-day-dialog__grid.has-schedule-studio{grid-template-columns:minmax(0,1fr);padding-inline:16px}
+.app-venue-day-dialog__grid.has-schedule-studio > [hidden]{display:none!important}
+.schedule-studio-day-host{min-width:0;width:100%}
+
+.app-venue-schedule-overview{display:grid;gap:10px;min-width:0;margin-block:8px}.app-venue-schedule-overview>[data-schedule-overview-toggle]{justify-self:start}.app-venue-schedule-overview>[hidden],.app-venue-schedule[data-venue-refresh-days][hidden]{display:none!important}
+
+/* Contextual inquiry within the existing day dialog; keep the selected grid
+   visible on desktop and leave its scroll position intact. */
+.schedule-inquiry-drawer[hidden],.schedule-inquiry-drawer [hidden]{display:none!important}
+.schedule-inquiry-drawer{
+    position:absolute;inset:0 auto 0 0;z-index:10;width:min(460px,66%);
+    box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;
+    background:var(--surface,#fff);color:var(--text);border-right:1px solid var(--line);
+    box-shadow:12px 0 28px rgba(0,0,0,.12);padding:20px;display:flex;flex-direction:column;gap:12px;
+}
+.schedule-inquiry-drawer__header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.schedule-inquiry-drawer__header h3,.schedule-inquiry-drawer p,.schedule-inquiry-drawer h4{margin:0}
+.schedule-inquiry-drawer__selection{font-weight:650;overflow-wrap:anywhere}
+.schedule-inquiry-drawer form{display:grid;gap:12px}
+.schedule-inquiry-drawer textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:100px}
+.schedule-inquiry-drawer__actions{display:flex;flex-wrap:wrap;gap:8px}
+.schedule-inquiry-drawer__actions .button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.schedule-inquiry-drawer__contacts{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+@media(max-width:640px){.schedule-inquiry-drawer{width:100%;padding:16px;border-right:0;box-shadow:none}}
+
+/* Schedule Studio v4.4: the table, not a row of date cards, owns navigation. */
+dialog.app-venue-day-dialog.has-studio-calendar{width:min(1360px,calc(100vw - 32px));max-width:min(1360px,calc(100vw - 32px));height:min(91dvh,980px);max-height:min(91dvh,980px)}
+.has-studio-calendar>.app-venue-day-dialog__calendar,.has-studio-calendar>[data-venue-extra-date-label]{display:none!important}
+.app-venue-day-dialog__grid.has-schedule-studio{display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0 16px 10px}
+.schedule-studio-day-host{display:flex;flex-direction:column;flex:1;min-height:0}
+.has-studio-calendar>.app-venue-day-dialog__footer{flex:none;position:static}
+@media(max-width:640px){dialog.app-venue-day-dialog.has-studio-calendar{width:calc(100vw - 12px);max-width:calc(100vw - 12px);height:94dvh;max-height:94dvh}.app-venue-day-dialog__grid.has-schedule-studio{padding:0 8px 8px}}
+
+[data-rental-inline-calendar] label:has([data-quote-calendar-date]){display:none}
+
+.has-studio-calendar>.app-venue-day-dialog__footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px}
+.has-studio-calendar>.app-venue-day-dialog__footer>.app-venue-day-dialog__selection{flex:1;text-align:start}
+/* The portal's generic dialog/footer styling must not force a wide row
+   inside the mobile Studio drawer. */
+dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer{min-width:0;max-width:100%;box-sizing:border-box}
+dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>[hidden]{display:none!important}
+@media(min-width:1000px){
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer{display:flex!important;flex-direction:row;align-items:center;justify-content:space-between}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>.app-venue-day-dialog__selection{flex:1 1 0;min-width:0;text-align:start}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>.button{flex:0 0 auto;width:auto;min-width:130px;max-width:100%;white-space:normal}
+}
+@media(max-width:999px){
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;padding:10px 12px;width:100%;overflow:auto}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>.app-venue-day-dialog__selection{grid-column:1/-1;min-width:0;max-width:100%;width:auto;text-align:start;white-space:normal;overflow-wrap:anywhere}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>.button{width:100%;min-width:0;max-width:100%;white-space:normal}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer>.button:not([data-rental-result-back]){grid-column:1/-1}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer:has([data-rental-result-back]:not([hidden]))>.button:not([data-rental-result-back]){grid-column:auto}
+  dialog.app-venue-day-dialog.has-studio-calendar>.app-venue-day-dialog__footer:has([data-venue-day-book][hidden])>[data-rental-result-back]{grid-column:1/-1}
+}
+
+dialog.app-venue-day-dialog.has-studio-calendar.is-studio-loading .app-venue-day-dialog__grid{display:flex;align-items:center;justify-content:center;flex:1;min-height:0}
+.schedule-studio-loading-layer{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.schedule-studio-loading-layer::before{content:'';width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:studio-loading .8s linear infinite}
+@keyframes studio-loading{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.schedule-studio-loading-layer::before{animation:none}}

@@ -1,0 +1,477 @@
+<?php
+
+namespace Tests\Feature\Invitation;
+
+use App\Modules\Event\Application\UseCases\JoinEventHandler;
+use App\Modules\Event\Domain\Enums\EventStatusEnum;
+use App\Modules\Event\Domain\Enums\EventTypeEnum;
+use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Application\Services\CurrentActorResolver;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Tests\TestCase;
+
+final class EventParticipationInvitationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function user(): User
+    {
+        return User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+    }
+
+    private function fixture(): array
+    {
+        config()->set('features.invitations.event_participation', true);
+        config()->set('features.invitations.event_trust_recording', false);
+        $owner = $this->user();
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $event = Event::factory()->create([
+            'organizer_actor_id' => $actor->id, 'type' => EventTypeEnum::TRAINING,
+            'status' => EventStatusEnum::PUBLISHED, 'visibility' => EventVisibilityEnum::PUBLIC,
+            'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHours(2),
+            'is_paid' => false, 'participant_cost_minor' => 0, 'max_participants' => 1,
+        ]);
+
+        return [$event, $owner, app(EventParticipationInvitationService::class)];
+    }
+
+    public function test_confirmed_invitee_can_invite_friend_without_management_permissions(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4]);
+        $player = $this->user();
+        $friend = $this->user();
+        $outsider = $this->user();
+        [$invitation] = $service->issue($event, $owner, $player);
+        $url = route('account.invitations.show', $invitation->public_id);
+        $workspace = route('events.participation-invitations.index', $event->routeIdentifier());
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->get($workspace)->assertForbidden();
+        $service->accept($invitation, $player);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        $this->get($workspace)->assertOk()->assertSee('Пригласить друга');
+        $this->assertFalse($service->canIssue($event, $player));
+        $this->get(route('events.edit', $event->routeIdentifier()))->assertForbidden();
+        $this->actingAs($outsider)->get($workspace)->assertForbidden();
+        [$forwarded, $token] = $service->issue($event, $player, $friend);
+        $this->assertSame($player->id, $forwarded->created_by_user_id);
+        $this->assertSame('participant', $forwarded->events()->where('event', 'created')->sole()->details['issuer_mode']);
+        $this->assertNotNull($service->externalContext($forwarded));
+        $service->accept($forwarded, $friend);
+        $this->assertSame('completed', $forwarded->fresh()->status);
+        $this->assertTrue($service->canInviteFriend($event->fresh(), $friend));
+        $event->update(['max_participants' => app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->confirmedIdentityCount($event->fresh()) + 1]);
+        [$single, $singleToken] = $service->issue($event, $friend);
+        $service->respondExternal($singleToken, $outsider, 'accept');
+        $this->assertFalse($service->canInviteFriend($event->fresh(), $player));
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(409, fn () => $service->issue($event, $player));
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+    }
+
+    public function test_private_friend_policy_and_current_participation_are_rechecked(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4, 'visibility' => EventVisibilityEnum::PRIVATE,
+            'is_paid' => true, 'participant_cost_minor' => 130000]);
+        $player = $this->user();
+        $friend = $this->user();
+        [$record] = $service->issue($event, $owner, $player);
+        $service->accept($record, $player, false, $service->participationTerms($event->fresh())['version']);
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($player)->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->issue($event, $player, $friend));
+        $event->update(['participant_invitation_policy' => 'allow']);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        [$forwarded] = $service->issue($event, $player, $friend);
+        $event->update(['participant_invitation_policy' => 'deny']);
+        $this->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']));
+        $this->assertNull($forwarded->fresh()->accepted_user_id);
+        $event->update(['participant_invitation_policy' => 'allow']);
+        $event->increment('participation_confirmation_version');
+        $this->get($url)->assertOk()->assertDontSee('Пригласить друга');
+        $this->assertHttp(403, fn () => $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']));
+        $service->reconfirm($record->fresh(), $player, $event->fresh()->participation_confirmation_version, $service->participationTerms($event->fresh())['version']);
+        $this->assertTrue($service->canInviteFriend($event->fresh(), $player));
+        try {
+            $service->accept($forwarded, $friend);
+            $this->fail('Friend must agree to the paid participation terms.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('cost_terms_version', $exception->errors());
+        }
+        $service->accept($forwarded, $friend, false, $service->participationTerms($event->fresh())['version']);
+        $this->assertSame('completed', $forwarded->fresh()->status);
+    }
+
+    public function test_interested_is_not_rsvp_and_explicit_acceptance_records_mutual_trust_once(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        config()->set('features.invitations.event_trust_recording', true);
+        $recipient = $this->user();
+        [$record, $token] = $service->issue($event, $owner, $recipient);
+        $this->assertSame($record->id, $service->findByToken($token)->id);
+        $this->assertHttp(403, fn () => $service->accept($record, $this->user(), true));
+        $this->assertNotNull($service->interested($record, $recipient)->interested_at);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $this->assertHttp(422, fn () => $service->accept($record, $recipient));
+        $this->assertSame('completed', $service->accept($record, $recipient, true)->status);
+        $service->accept($record, $recipient, true);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('user_trust_connections', 2);
+        $this->assertSame(1, $record->events()->where('event', 'accepted')->count());
+        $this->assertSame(1, $record->events()->where('event', 'completed')->count());
+    }
+
+    public function test_full_event_does_not_consume_invitation_or_create_trust(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        config()->set('features.invitations.event_trust_recording', true);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        app(JoinEventHandler::class)->handle($event->routeIdentifier(), $this->user());
+        try {
+            $service->accept($record, $recipient, true);
+            $this->fail('A personal invitation cannot bypass capacity.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('participation', $exception->errors());
+        }
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+    }
+
+    public function test_ordinary_self_join_does_not_grant_invitation_trust_and_decline_is_idempotent(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        config()->set('features.invitations.event_trust_recording', true);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        app(JoinEventHandler::class)->handle($event->routeIdentifier(), $recipient);
+        $this->assertHttp(409, fn () => $service->accept($record, $recipient, true));
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $this->assertSame('declined', $service->decline($record, $recipient)->status);
+        $service->decline($record->fresh(), $recipient);
+        $this->assertSame(1, $record->events()->where('event', 'declined')->count());
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+    }
+
+    public function test_unauthorized_paid_past_and_revoked_invites_are_denied(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $recipient = $this->user();
+        $this->assertHttp(403, fn () => $service->issue($event, $this->user(), $recipient));
+        $event->update(['is_paid' => true]);
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+        $event->update(['is_paid' => false]);
+        [$record] = $service->issue($event, $owner, $recipient);
+        $service->revoke($record, $owner);
+        $this->assertHttp(410, fn () => $service->accept($record, $recipient));
+        $event->update(['status' => EventStatusEnum::COMPLETED]);
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+    }
+
+    public function test_paid_invitation_requires_current_price_acknowledgement_without_payment(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['is_paid' => true, 'participant_cost_minor' => 130000]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $terms = $service->participationTerms($event);
+        $this->assertSame(130000, $terms['amount_minor']);
+        $this->assertSame('RUB', $terms['currency']);
+        $event->update(['participant_cost_minor' => 150000]);
+        foreach ([null, $terms['version']] as $version) {
+            try {
+                $service->accept($record, $recipient, false, $version);
+                $this->fail('Consent to current price is required.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('cost_terms_version', $exception->errors());
+            }
+        }
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $newTerms = $service->participationTerms($event->fresh());
+        $this->assertSame('completed', $service->accept($record, $recipient, false, $newTerms['version'])->status);
+        $this->assertSame(150000, $record->events()->where('event', 'accepted')->sole()->details['participation_terms']['amount_minor']);
+        $this->assertDatabaseCount('wallet_operations', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
+    public function test_addressed_private_event_does_not_allow_public_rsvp_and_requires_acceptance(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        $recipient = $this->user();
+        $outsider = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertHttp(403, fn () => $service->accept($record, $outsider));
+        $this->assertSame($event->id, $service->preview($record, $recipient)?->id);
+        $this->assertNull($service->preview($record, $outsider));
+        $this->actingAs($recipient)->get(route('account.invitations.show', $record->public_id))
+            ->assertOk()->assertSee($event->title);
+        $this->actingAs($outsider)->get(route('account.invitations.show', $record->public_id))->assertNotFound();
+        $this->get(route('events.show', $event->routeIdentifier()))->assertNotFound();
+
+        try {
+            app(JoinEventHandler::class)->handle($event->routeIdentifier(), $recipient);
+            $this->fail('A private event must not allow public RSVP.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('нельзя присоединиться', $exception->getMessage());
+        }
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertSame($event->id, app(\App\Modules\Event\Application\UseCases\ShowEventHandler::class)
+            ->handle($event->routeIdentifier(), app(CurrentActorResolver::class)->resolve($recipient, null))->id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $outsider->id]);
+    }
+
+    public function test_event_first_game_without_games_accepts_normal_participation(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'proposed_time_options' => []]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('games', 0);
+    }
+
+    public function test_event_first_games_do_not_assign_sporting_rosters(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'proposed_time_options' => []]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\Services\EventGamePlanningService::class)->initialize($event, $actor, [
+            ['title' => 'Первая игра', 'format' => 'streetball_1x1', 'recruitment_mode' => 'individual_draft'],
+            ['title' => 'Вторая игра', 'format' => 'streetball_1x1', 'recruitment_mode' => 'individual_draft'],
+        ]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient)->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
+        $this->assertSame(2, $event->games()->count());
+        $this->assertDatabaseCount('game_admissions', 0);
+        $this->assertDatabaseCount('game_roster_entries', 0);
+    }
+
+    public function test_standalone_game_uses_native_admission_not_confirmed_participation(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME, 'max_participants' => 10]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $game = app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->initialize(
+            $event, $actor, null, null, 1, 1, recruitmentMode: \App\Modules\Event\Domain\Enums\GameRecruitmentModeEnum::INDIVIDUAL_DRAFT);
+        $recipient = $this->user();
+        config()->set('features.invitations.event_trust_recording', true);
+        [$record] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('completed', $service->accept($record, $recipient, true)->status);
+        $this->assertSame('completed', $service->accept($record, $recipient, true)->status);
+        $this->assertDatabaseHas('game_admissions', ['game_id' => $game->id, 'user_id' => $recipient->id, 'status' => 'accepted']);
+        $this->assertDatabaseCount('game_admissions', 1);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->assertDatabaseCount('game_roster_entries', 0);
+        $this->assertDatabaseCount('user_trust_connections', 0);
+        $this->assertSame(['admission_active' => true, 'participation_confirmed' => false], $service->gameResult($record->fresh(), $recipient));
+        $this->actingAs($recipient)->get(route('account.invitations.show', $record->public_id))
+            ->assertOk()->assertSee('Вы включены в пул игроков');
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+        $other = $this->user();
+        [$second] = $service->issue($event, $owner, $other);
+        $service->accept($second, $other, true);
+        app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->confirmIndividuals(
+            $game, $actor, [$recipient->id], [$other->id]);
+        $this->assertDatabaseCount('user_trust_connections', 4);
+        $service->finalizeGameTrust($event->id);
+        $service->finalizeGameTrust($event->id);
+        $this->assertSame(['admission_active' => true, 'participation_confirmed' => true], $service->gameResult($record->fresh(), $recipient));
+        $this->assertDatabaseCount('user_trust_connections', 4);
+        $this->assertSame(1, $record->events()->where('event', 'trust_recording_result')->count());
+    }
+
+    public function test_standalone_team_recruitment_cannot_be_bypassed_by_personal_player_invite(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['type' => EventTypeEnum::GAME]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\Services\StandaloneGameFormationService::class)->initialize(
+            $event, $actor, null, null, 1, 1, recruitmentMode: \App\Modules\Event\Domain\Enums\GameRecruitmentModeEnum::PREFORMED_TEAMS);
+        $this->assertFalse($service->canIssue($event, $owner));
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $this->user()));
+        $this->assertDatabaseCount('game_admissions', 0);
+    }
+
+    public function test_organizer_send_creates_one_internal_notification_without_reserving_seat(): void
+    {
+        [$event, $owner] = $this->fixture();
+        $recipient = $this->user();
+        $recipient->update(['username' => 'invite_search_player']);
+        $params = [$event->routeIdentifier()];
+        $index = route('events.participation-invitations.index', $params);
+        $store = route('events.participation-invitations.store', $params);
+        $this->actingAs($recipient)->get($index)->assertForbidden();
+        $this->post($store, ['user_id' => $owner->id, 'days' => 7])->assertForbidden();
+
+        $this->actingAs($owner)->get($index.'?query=invite_search_player')
+            ->assertOk()->assertSee('invite_search_player');
+        $this->getJson($index.'?query=invite_search_player')
+            ->assertOk()->assertJsonPath('candidates.0.id', $recipient->id)
+            ->assertJsonPath('candidates.0.name', $recipient->nickname ?: $recipient->username);
+        $this->actingAs($recipient)->getJson($index.'?query=invite_search_player')->assertForbidden();
+        $this->actingAs($owner);
+        $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertRedirect();
+        $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()->sole();
+        $notification = \App\Modules\Notification\Domain\Models\UserNotification::query()
+            ->where('user_id', $recipient->id)->where('title', 'Приглашение на мероприятие')->sole();
+        $this->assertSame(route('account.invitations.show', $record->public_id, absolute: false), $notification->action_url);
+        $this->assertSame(['in_app'], $notification->payload['delivery_channels']);
+        $this->assertNotNull($record->sent_at);
+        $this->assertSame('sent', $record->progress);
+        $this->assertNull($record->accepted_user_id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+        $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertStatus(409);
+        $this->assertSame(1, \App\Modules\Notification\Domain\Models\UserNotification::query()
+            ->where('user_id', $recipient->id)->where('title', 'Приглашение на мероприятие')->count());
+        $this->assertSame(1, $record->events()->where('event', 'sent')->count());
+        $this->actingAs($recipient)->get($notification->action_url)->assertOk();
+        $this->assertNull($record->fresh()->accepted_user_id);
+    }
+
+    public function test_recipient_can_decline_when_original_organizer_is_blocked(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $owner->forceFill(['status' => UserStatusEnum::BLOCKED])->save();
+
+        $this->assertHttp(403, fn () => $service->accept($record, $recipient));
+        $this->assertSame('declined', $service->decline($record, $recipient)->status);
+        $this->assertSame('declined', $service->decline($record, $recipient)->status);
+        $this->assertSame(1, $record->events()->where('event', 'declined')->count());
+        $this->assertNull($record->fresh()->accepted_user_id);
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+    }
+
+    private function assertHttp(int $status, callable $operation): void
+    {
+        try {
+            $operation();
+            $this->fail('Expected operation to be denied.');
+        } catch (HttpException $exception) {
+            $this->assertSame($status, $exception->getStatusCode());
+        }
+    }
+
+    public function test_app_management_breadcrumb_uses_event_and_current_page_title(): void
+    {
+        [$event, $owner] = $this->fixture();
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+
+        $html = $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
+            ->assertOk()
+            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('~<span\s+aria-current="page"\s*>Персональные приглашения</span>~u', $html);
+        $this->assertDoesNotMatchRegularExpression('~<span\s+aria-current="page"\s*>Страница</span>~u', $html);
+    }
+
+    public function test_app_recipient_landing_uses_real_event_and_server_confirmed_receipt(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['max_participants' => 4]);
+        $event->venue->location->address->update([
+            'city' => 'Москва',
+            'street' => 'Лобненская улица',
+            'building' => '13к2',
+            'full_address' => '127644, Россия, Москва, Лобненская улица, 13к2',
+        ]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($recipient)->get($url)->assertOk()
+            ->assertSee('data-event-invitation-landing', false)
+            ->assertSee($event->title)
+            ->assertSee('Москва, Лобненская улица, 13к2')
+            ->assertDontSee('127644, Россия, Москва, Лобненская улица, 13к2')
+            ->assertSee('data-venue-id="'.$event->venue_id.'"', false)
+            ->assertSee('data-venue-map-open', false)
+            ->assertSee('data-venue-map-dialog', false)
+            ->assertSee('id="invitation-decline"', false)
+            ->assertDontSee('data-invitation-auto-open', false);
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'accept'])->assertRedirect($url);
+        $this->assertSame('completed', $record->fresh()->status);
+        $this->get($url)->assertOk()->assertSee('Пригласить друга');
+        $this->actingAs($this->user())->get($url)->assertNotFound();
+    }
+
+    public function test_valid_external_link_grants_only_its_private_event_prologue(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        [$record, $token] = $service->issue($event, $owner);
+        $wall = route('events.wall.index', ['event' => $event->routeIdentifier(), 'invitation_context' => 'external']);
+        $this->getJson($wall)->assertNotFound();
+        $this->get(route('event-invitations.show', $token))->assertRedirect(route('event-invitations.continue'));
+        $this->getJson($wall)->assertOk()->assertJsonPath('can_post', false);
+        $this->getJson(route('events.wall.index', $event->routeIdentifier()))->assertNotFound();
+        $this->getJson($wall.'&report=1')->assertNotFound();
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $service->revoke($record, $owner);
+        $this->getJson($wall)->assertNotFound();
+    }
+
+    public function test_addressed_private_prologue_and_decline_reason_are_recipient_scoped(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility' => EventVisibilityEnum::PRIVATE]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        $wall = route('events.wall.index', ['event' => $event->routeIdentifier(), 'invitation_context' => $record->public_id]);
+        $this->actingAs($this->user())->getJson($wall)->assertNotFound();
+        $this->actingAs($recipient)->getJson($wall)->assertOk();
+        $this->post(route('account.invitations.respond', $record->public_id), ['decision' => 'decline', 'decline_reason' => 'Не подходит время'])->assertRedirect();
+        $this->assertSame('declined', $record->fresh()->status);
+        $this->assertSame('Не подходит время', $record->events()->where('event', 'declined')->sole()->details['reason']);
+        $this->getJson($wall)->assertNotFound();
+        $service->decline($record->fresh(), $recipient, 'Другая причина');
+        $this->assertSame('Не подходит время', $record->events()->where('event', 'declined')->sole()->details['reason']);
+    }
+
+    public function test_app_recipient_price_hint_distinguishes_calculated_fixed_and_free_cost(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update([
+            'is_paid' => true, 'max_participants' => 10,
+            'total_cost_minor' => 1540000, 'participant_cost_minor' => 154000,
+            'participant_cost_auto' => true,
+        ]);
+        $recipient = $this->user();
+        [$record] = $service->issue($event, $owner, $recipient);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($recipient)->get($url)->assertOk()
+            ->assertSee('Как рассчитана стоимость участия')
+            ->assertSee('Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников.');
+        $event->update(['participant_cost_auto' => false]);
+        $this->get($url)->assertOk()
+            ->assertSee('Стоимость указана за одного участника. Принятие приглашения не является оплатой.')
+            ->assertDontSee('Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников.');
+        $event->update(['is_paid' => false, 'participant_cost_minor' => null, 'total_cost_minor' => null]);
+        $this->get($url)->assertOk()->assertDontSee('Как рассчитана стоимость участия');
+    }
+}

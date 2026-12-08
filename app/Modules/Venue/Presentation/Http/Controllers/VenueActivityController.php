@@ -100,10 +100,11 @@ final class VenueActivityController extends Controller
             return VenueCourt::query()
                 ->where('venue_id', $venue->id)
                 ->whereRouteIdentifier($identifier)
+                ->published()
                 ->firstOrFail();
         }
 
-        return $venue->primaryCourt()->first() ?? $venue->courts()->firstOrFail();
+        return $venue->primaryCourt()->published()->first() ?? $venue->courts()->published()->firstOrFail();
     }
 
     /** @return array<string, mixed> */

@@ -79,14 +79,17 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 && (string) $mapping->external_court_id !== (string) $snapshot->external_court_id)
             || $snapshot->provider !== 'FindSport'
             || $snapshot->timezone !== 'Europe/Moscow'
+            || $snapshot->timezone !== config('app.timezone')
             || $snapshot->currency !== 'RUB'
             || ! $snapshot->complete
-            || $snapshot->step_minutes !== 30
-            || $snapshot->minimum_minutes < 60
-            || $snapshot->minimum_minutes % 30 !== 0) {
+            || ! FindSportGrid::supportsStep($snapshot->step_minutes)
+            || $snapshot->minimum_minutes < 1 || $snapshot->minimum_minutes > 1440) {
             throw new RuntimeException('Снимок неполный либо не соответствует источнику, залу или формату FindSport.');
         }
 
+        if ($snapshot->parser_version === ScopedFindSportReconciliation::PARSER) {
+            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
+        }
         $days = $this->validatedDays($snapshot);
         $dates = array_keys($days);
         $firstDate = $dates[0];
@@ -101,9 +104,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $source, $snapshot, $actor, $mapping, $days, $dates, $firstDate, $lastDate,
             $openTime, $closeTime,
         ): VenueCourtExternalScheduleImport {
-            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
-                ->lockForUpdate()->firstOrFail();
             $venue = Venue::query()->whereKey($source->integration->venue_id)
+                ->lockForUpdate()->firstOrFail();
+            $court = VenueCourt::query()->whereKey($mapping->venue_court_id)
                 ->lockForUpdate()->firstOrFail();
 
             if ((int) $court->venue_id !== (int) $venue->id || $court->trashed()) {
@@ -130,6 +133,10 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
             $previous = VenueCourtExternalScheduleImport::query()
                 ->where('venue_court_id', $court->id)->lockForUpdate()->first();
+            if ($previous?->snapshot?->parser_version === ScopedFindSportReconciliation::PARSER
+                && $snapshot->observed_at->lt(CarbonImmutable::parse(data_get($previous->snapshot->diagnostic, 'latest_observed_at')))) {
+                throw new RuntimeException('Полный снимок старше точечного обновления.');
+            }
             if ($previous !== null
                 && (int) $previous->external_availability_snapshot_id === (int) $snapshot->id) {
                 return $previous;
@@ -138,11 +145,16 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $policy = VenueBookingPolicy::query()
                 ->where('venue_id', $venue->id)
                 ->where('active_marker', true)->first();
-            if ($policy !== null && (30 % (int) $policy->time_step_minutes !== 0
-                || $policy->currency !== 'RUB')) {
-                throw new RuntimeException(
-                    'Шаг и валюта действующей политики аренды несовместимы. Для FindSport нужен шаг площадки 30 минут (или делитель 30) и RUB.'
-                );
+            $nativeStep = (int) ($court->time_step_minutes ?? $policy?->time_step_minutes ?? 30);
+            if (! FindSportGrid::supportsStep($nativeStep)
+                || ($policy !== null && ($policy->time_step_minutes < 1
+                    || $nativeStep % $policy->time_step_minutes !== 0 || $policy->currency !== 'RUB'))) {
+                throw new RuntimeException("FindSport: incompatible native rental step {$nativeStep} min or currency.");
+            }
+            $configuredMinimum = (int) ($court->minimum_duration_minutes ?? $policy?->minimum_duration_minutes ?? 0);
+            $minimum = (int) ceil(max(15, $configuredMinimum, $snapshot->minimum_minutes) / $nativeStep) * $nativeStep;
+            if ($policy !== null && $minimum > (int) ($court->maximum_duration_minutes ?? $policy->maximum_duration_minutes)) {
+                throw new RuntimeException('FindSport: source minimum exceeds the configured maximum rental duration.');
             }
 
             // For single-court venues also update the parent working hours;
@@ -205,15 +217,18 @@ final class ApplyFindSportSnapshotToNativeSchedule
                         ];
                     }
                 }
-                foreach ($slots as $slot) {
-                    if ($slot->price_minor === null) {
+                $day = CarbonImmutable::parse($date, 'Europe/Moscow')->startOfDay();
+                for ($minute = 0; $minute + $nativeStep <= 1440; $minute += $nativeStep) {
+                    $start = $day->addMinutes($minute);
+                    $projected = FindSportGrid::project($slots, $start, $start->addMinutes($nativeStep));
+                    if ($projected['price_minor'] === null) {
                         continue;
                     }
                     $priceRows[] = [
                         'venue_court_id' => $court->id,
                         'date' => $date,
-                        'starts_at' => $slot->starts_at->setTimezone('Europe/Moscow')->format('H:i:s'),
-                        'whole_price_per_step_minor' => $slot->price_minor,
+                        'starts_at' => $start->format('H:i:s'),
+                        'whole_price_per_step_minor' => $projected['price_minor'],
                         'half_price_per_step_minor' => null,
                         'created_at' => now(),
                         'updated_at' => now(),
@@ -230,8 +245,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $court->forceFill([
                 'requires_payment' => true,
                 'requires_booking' => true,
-                'time_step_minutes' => 30,
-                'minimum_duration_minutes' => $snapshot->minimum_minutes,
+                'time_step_minutes' => $court->time_step_minutes ?? ($policy === null ? $nativeStep : null),
+                'minimum_duration_minutes' => $court->minimum_duration_minutes !== null || $policy === null
+                    || $minimum > $policy->minimum_duration_minutes ? $minimum : null,
             ])->save();
 
             $court->calendarSlotPrices()->whereIn('date', $affectedDates)->delete();
@@ -280,9 +296,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
     private function validatedDays(ExternalAvailabilitySnapshot $snapshot): array
     {
         $slots = $snapshot->slots()->orderBy('starts_at')->get();
-        if ($slots->count() < 7 || $slots->count() > 7 * 48
+        if ($slots->count() < 7 || $slots->count() > 7 * intdiv(1440, $snapshot->step_minutes)
             || $slots->count() % 7 !== 0) {
-            throw new RuntimeException('Снимок содержит недопустимое количество получасовых интервалов.');
+            throw new RuntimeException('Снимок содержит недопустимое количество интервалов.');
         }
         $slotsPerDay = intdiv($slots->count(), 7);
         $days = [];
@@ -303,13 +319,15 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 throw new RuntimeException('Обнаружен разрыв в недельной сетке FindSport.');
             }
             foreach ($days[$date]->values() as $j => $slot) {
-                $expected = CarbonImmutable::parse($date.' '.$gridStart, 'Europe/Moscow')->addMinutes($j * 30);
+                $expected = CarbonImmutable::parse($date.' '.$gridStart, 'Europe/Moscow')->addMinutes($j * $snapshot->step_minutes);
                 if ($expected->toDateString() !== $date) {
                     throw new RuntimeException("Снимок {$date}: интервалы выходят за границы суток.");
                 }
                 $actual = $slot->starts_at->setTimezone('Europe/Moscow');
                 if ($actual->toIso8601String() !== $expected->toIso8601String()
-                    || $slot->ends_at->getTimestamp() - $slot->starts_at->getTimestamp() !== 1800
+                    || $slot->ends_at->getTimestamp() - $slot->starts_at->getTimestamp() !== $snapshot->step_minutes * 60
+                    || $slot->ends_at->setTimezone('Europe/Moscow')->greaterThan(CarbonImmutable::parse($date, 'Europe/Moscow')->addDay())
+                    || $slot->price_unit_minutes !== $snapshot->step_minutes
                     || ! $slot->day_complete
                     || ! in_array($slot->status, ['available', 'booked', 'unavailable'], true)
                     || ($slot->status === 'available' && ($slot->price_minor === null || $slot->price_minor <= 0))) {

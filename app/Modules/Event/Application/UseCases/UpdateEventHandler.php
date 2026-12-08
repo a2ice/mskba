@@ -107,7 +107,7 @@ final class UpdateEventHandler
                     'type' => $requestedType,
                     'visibility' => EventVisibilityEnum::from($data['visibility']),
                     'description' => $data['description'] ?? null,
-                ...($event->canManageFeedback($actor->user) ? array_intersect_key($data, array_flip(['discussion_enabled', 'report_comments_enabled'])) : []),
+                ...($event->canManageFeedback($actor->user) ? array_intersect_key($data, array_flip(['discussion_enabled', 'report_comments_enabled', 'participant_invitation_policy'])) : []),
                     'max_participants' => $maxParticipants,
                 ...app(\App\Modules\Event\Application\Services\EventParticipationPricing::class)->attributes($actor, $data, $event),
                 ...app(\App\Modules\Event\Application\Services\EventTimeComment::class)->attributes($actor, $data, $event),
@@ -154,8 +154,7 @@ final class UpdateEventHandler
                 throw new InvalidArgumentException('Выбранная игровая зона отсутствует на площадке.');
             }
 
-            $timezone = $targetVenue->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $bookingDataProvided = array_key_exists('venue_id', $data)
                 || array_key_exists('venue_court_id', $data)
                 || array_key_exists('starts_at', $data)
@@ -183,7 +182,7 @@ final class UpdateEventHandler
                 $targetVenue->id !== $event->venue_id
                 || (! $eventTimeOnly && $targetCourt?->id !== ($booking?->venue_court_id ?? $event->venue_court_id))
                 || (! $eventTimeOnly && $bookingScope !== ($booking?->scope ?? $event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE))
-                || $localStart->format('Y-m-d H:i') !== $event->starts_at->setTimezone($timezone)->format('Y-m-d H:i')
+                || intdiv($localStart->getTimestamp(), 60) !== intdiv($event->starts_at->getTimestamp(), 60)
                 || $durationMinutes !== $currentDuration
             );
             // SQL timestamp bindings have no explicit offset. Persist wall
@@ -252,7 +251,7 @@ final class UpdateEventHandler
                 'type' => $requestedType,
                 'visibility' => EventVisibilityEnum::from($data['visibility']),
                 'description' => $data['description'] ?? null,
-                ...($event->canManageFeedback($actor->user) ? array_intersect_key($data, array_flip(['discussion_enabled', 'report_comments_enabled'])) : []),
+                ...($event->canManageFeedback($actor->user) ? array_intersect_key($data, array_flip(['discussion_enabled', 'report_comments_enabled', 'participant_invitation_policy'])) : []),
                 'max_participants' => $maxParticipants,
                 ...app(\App\Modules\Event\Application\Services\EventParticipationPricing::class)->attributes($actor, $data, $event),
                 ...app(\App\Modules\Event\Application\Services\EventTimeComment::class)->attributes($actor, $data, $event),

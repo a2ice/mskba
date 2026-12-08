@@ -61,7 +61,7 @@ final class VenueSpecialTermsController extends Controller
         ]);
         try {
             $quote = $quotes->handle($venue,
-                CarbonImmutable::parse($data['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone')),
+                CarbonImmutable::parse($data['starts_at'], config('app.timezone')),
                 (int) $data['duration_minutes'], VenueBookingScopeEnum::from($data['scope']),
                 User::query()->findOrFail($data['recipient_id']), $venue->courts()->findOrFail($data['venue_court_id']),
                 $data['coupon_code'] ?? null);

@@ -1,6 +1,6 @@
 @php
     $title = 'Аренда для мероприятия';
-    $timezone = $event->venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $selectedRental ??= null;
     $currency = $quote === null || $quote->currency === 'RUB' ? '₽' : $quote->currency;
     $amount = $quote ? number_format($quote->amountMinor / 100, 2, ',', ' ') : '0';

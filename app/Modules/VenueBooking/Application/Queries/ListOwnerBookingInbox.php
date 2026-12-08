@@ -43,7 +43,11 @@ final readonly class ListOwnerBookingInbox
                 || ($booking->venue_court_id !== null && in_array($booking->venue_court_id, $paymentCourtIds, true));
             $actions = $this->actions->for($booking, $actor);
 
-            return $this->details->serialize($booking, $actions, $this->actions->primary($actions, false), $canViewPayment);
+            return $this->details->serialize($booking, $actions, $this->actions->primary($actions, false), $canViewPayment) + [
+                'venue_timezone' => config('app.timezone'),
+                'schedule_url' => $actor->user === null ? null : app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)
+                    ->forRecord($actor->user, $booking, actor: $actor),
+            ];
         })->all();
 
         return ['data' => $data, 'meta' => ['current_page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage(), 'per_page' => $paginator->perPage(), 'total' => $paginator->total()]];

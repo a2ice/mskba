@@ -49,8 +49,7 @@ final readonly class RequestEventVenueBookingHandler
 
                 return VenueBooking::query()->findOrFail($existingIntent->venue_booking_id);
             }
-            $timezone = $lockedVenue->schedule()->value('timezone')
-                ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $quote = $this->quotes->handle(
                 $lockedVenue,
                 CarbonImmutable::parse((string) $data['starts_at'], $timezone),

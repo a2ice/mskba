@@ -42,6 +42,7 @@ use App\Modules\Identity\Domain\Models\Participation\PlayerObjectiveAssessment;
 use App\Modules\Identity\Domain\Models\Participation\PlayerSelfAssessment;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Presentation\Http\Requests\CompleteAccountConfirmationWizardRequest;
+use App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession;
 use App\Modules\Notification\Application\Services\AccountConversationRail;
 use App\Modules\Notification\Application\Services\SystemNotificationTimeline;
 use App\Modules\Notification\Application\UseCases\CountNewUserNotificationsHandler;
@@ -157,8 +158,11 @@ class AccountController extends Controller
             $request->gender(),
         );
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $updatedUser)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $updatedUser);
+
         return redirect()
-            ->route($updatedUser->status === UserStatusEnum::CONFIRMED ? 'account' : 'account.confirmation')
+            ->to($returnTo ?? route($updatedUser->status === UserStatusEnum::CONFIRMED ? 'account' : 'account.confirmation'))
             ->with('status', 'Аккаунт подтвержден.');
     }
 
@@ -277,9 +281,12 @@ class AccountController extends Controller
                 : redirect()->route('account.confirmation')->withInput()->with('error', $e->getMessage());
         }
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $user) ?? route('account.confirmation');
+
         return $request->expectsJson()
-            ? response()->json(['message' => 'Контакт подтверждён.', 'redirect_url' => route('account.confirmation')])
-            : redirect()->route('account.confirmation')->with('status', 'Контакт подтвержден.');
+            ? response()->json(['message' => 'Контакт подтверждён.', 'redirect_url' => $returnTo])
+            : redirect()->to($returnTo)->with('status', 'Контакт подтвержден.');
     }
 
     public function settings(PersonalDataDistributionConsentService $distributionConsents): Response
@@ -678,12 +685,15 @@ class AccountController extends Controller
                 ->with('contactVerificationFeedbackContactId', $contact->id);
         }
 
+        $returnTo = app(InvitationIntentSession::class)->confirmationReturn($request, $user)
+            ?? app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->confirmationReturn($request, $user);
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Контакт подтверждён.',
-                'contact_id' => $contact->id, 'verified' => $contact->refresh()->hasBeenVerified()]);
+                'contact_id' => $contact->id, 'verified' => $contact->refresh()->hasBeenVerified(),
+                ...($returnTo === null ? [] : ['redirect_url' => $returnTo])]);
         }
 
-        return redirect()->route('account.contacts')->with('status', 'Контакт подтвержден.');
+        return redirect()->to($returnTo ?? route('account.contacts'))->with('status', 'Контакт подтвержден.');
     }
 
     public function destroyContact(Contact $contact, DeleteContactHandler $deleteContact): RedirectResponse
@@ -836,12 +846,20 @@ class AccountController extends Controller
             ]]);
         }
 
-        $details = [];
+        $model = \App\Modules\Contract\Domain\Models\Contract::query()
+            ->whereKey($contract->id)
+            ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
+            ->with(['membership', 'verification', 'evidenceDocuments', 'pendingRevision'])->firstOrFail();
+        $revision = $model->pendingRevision;
+        $canRespondRevision = $revision !== null && $model->status->value === 'active'
+            && app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)->snapshot($model) == $revision->base_snapshot;
+        $details = [
+            'model' => $model,
+            'pendingRevision' => $revision,
+            'canRespondRevision' => $canRespondRevision,
+            'effectiveRevision' => (int) ($model->revisions()->whereIn('state', ['applied', 'accepted'])->max('version') ?? 1),
+        ];
         if (app(ThemeResolver::class)->active() === 'mskba_app') {
-            $model = \App\Modules\Contract\Domain\Models\Contract::query()
-                ->whereKey($contract->id)
-                ->whereHas('membership', fn ($query) => $query->whereIn('user_id', $user->canonical()->identityIds()))
-                ->with(['membership', 'verification', 'evidenceDocuments'])->firstOrFail();
             $manager = app(\App\Modules\Contract\Application\Services\EntityContractManager::class);
             $membership = $model->membership;
             $permission = $membership ? $manager->managePermission($membership->scope_type) : null;
@@ -850,8 +868,7 @@ class AccountController extends Controller
                 'venue_court' => \App\Modules\Venue\Domain\Models\VenueCourt::query()->find($membership->scope_id)?->venue,
                 default => null,
             };
-            $details = [
-                'model' => $model,
+            $details += [
                 'canManage' => $permission !== null && $manager->allows($user, $membership->scope_type, (int) $membership->scope_id, $permission),
                 'canRespond' => $model->comment === $manager::COMMENT_MARKER && $membership?->invitation_status?->value === 'pending',
                 'venue' => $venue,

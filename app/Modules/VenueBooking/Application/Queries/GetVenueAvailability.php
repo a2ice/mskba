@@ -3,7 +3,11 @@
 namespace App\Modules\VenueBooking\Application\Queries;
 
 use App\Modules\Event\Domain\Enums\VenueBookingStatusEnum;
+use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Application\Services\ManualCourtOccupancy;
+use App\Modules\Venue\Application\Services\RentalOccupancyEvidence;
+use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Domain\Models\VenueBooking;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
@@ -12,7 +16,7 @@ use InvalidArgumentException;
 
 final class GetVenueAvailability
 {
-    public function __construct(private readonly AppliedImportedCourtAvailability $importedAvailability) {}
+    public function __construct(private readonly AppliedImportedCourtAvailability $importedAvailability, private readonly ManualCourtOccupancy $occupancy) {}
 
     /** @return array<string, mixed> */
     public function handle(
@@ -20,6 +24,7 @@ final class GetVenueAvailability
         CarbonImmutable $from,
         CarbonImmutable $to,
         ?VenueCourt $court = null,
+        VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
     ): array {
         if ($to->lessThanOrEqualTo($from) || $from->diffInDays($to) > 31) {
             throw new InvalidArgumentException('Диапазон доступности должен быть положительным и не превышать 31 день.');
@@ -37,8 +42,9 @@ final class GetVenueAvailability
                 $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
-            ->where('starts_at', '<', $to)
-            ->where('ends_at', '>', $from)
+            ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
+            ->where('starts_at', '<', $to->setTimezone(config('app.timezone')))
+            ->where('ends_at', '>', $from->setTimezone(config('app.timezone')))
             ->orderBy('starts_at')
             ->limit(500)
             ->get(['public_id', 'venue_court_id', 'scope', 'starts_at', 'ends_at', 'optimistic_version', 'updated_at']);
@@ -63,6 +69,41 @@ final class GetVenueAvailability
             ];
         }
 
+        $timezone = config('app.timezone');
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
+        $evidence = app(RentalOccupancyEvidence::class);
+        $evidenceRequired = $evidence->required($court, $policy, $applied !== null);
+        for ($day = $from->setTimezone($timezone)->startOfDay(); $day->lt($to); $day = $day->addDay()) {
+            $facts = $this->occupancy->rows($court, $day->toDateString());
+            if ($evidenceRequired) {
+                $nextDay = $day->addDay();
+                $normalDay = $nextDay->getTimestamp() - $day->getTimestamp() === 86400;
+                $gaps = $normalDay ? $evidence->gaps($facts) : [['start' => 0, 'end' => 1440]];
+                foreach ($gaps as $gap) {
+                    $start = $normalDay ? $day->addMinutes($gap['start']) : $day;
+                    $end = $normalDay ? $day->addMinutes($gap['end']) : $nextDay;
+                    $start = $start->lt($from) ? $from : $start;
+                    $end = $end->gt($to) ? $to : $end;
+                    if ($start->lt($end)) {
+                        $busyRows[] = ['scope' => 'whole', 'starts_at' => $start->utc()->toIso8601String(),
+                            'ends_at' => $end->utc()->toIso8601String(), 'source' => 'undetermined', 'status' => 'unknown'];
+                    }
+                }
+            }
+            foreach ($facts as $fact) {
+                if (! in_array($fact->status, ['booked', 'unknown'], true)) {
+                    continue;
+                }
+                $start = $day->addMinutes((int) $fact->start_minute);
+                $end = $day->addMinutes((int) $fact->end_minute);
+                if ($start->gte($to) || $end->lte($from)) {
+                    continue;
+                }
+                $busyRows[] = ['scope' => 'whole', 'starts_at' => $start->utc()->toIso8601String(),
+                    'ends_at' => $end->utc()->toIso8601String(), 'source' => 'manual', 'status' => $fact->status];
+            }
+        }
+
         $bookingVersion = $busy->max('updated_at');
         $importVersion = $applied?->applied_at;
         $projectionVersion = $bookingVersion !== null
@@ -78,6 +119,7 @@ final class GetVenueAvailability
             'projection_version' => $projectionVersion?->utc()->toIso8601String(),
             'external_snapshot_id' => $applied?->external_availability_snapshot_id,
             'external_stale' => $applied?->snapshot?->isStale() ?? false,
+            'occupancy_evidence_required' => $evidenceRequired,
             'busy' => $busyRows,
         ];
     }

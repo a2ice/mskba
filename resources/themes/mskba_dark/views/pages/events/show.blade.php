@@ -351,7 +351,7 @@
                     <div><dt><i class="ti ti-shield-check"></i>Бронирование</dt><dd>{{ $bookingLabel }}</dd></div>
                 </dl>
                 @if(auth()->user() && $event->organizerActor?->user?->canonical()->id === auth()->user()->canonical()->id && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
-                    @if($event->sourceBooking)<a class="btn btn--secondary" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>
+                    @if($event->sourceBooking?->public_id)<a class="btn btn--secondary" href="{{ route('account.venue-bookings.show',$event->sourceBooking) }}">К заявке на аренду</a>
                     @elseif(!$event->booking && $event->status === EventStatusEnum::PUBLISHED && $event->starts_at->isFuture())<a class="btn btn--secondary" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>@endif
                 @endif
                 @if($mapUrl)
@@ -396,6 +396,15 @@
 
             @include('theme::pages.events.partials.social-wall')
 
+            @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
+    <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
+@endif
+@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+@endif
+@if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>
+@endif
             <div class="event-participants-surface" data-event-participants-surface data-max-participants="{{ $event->max_participants }}" data-image-upload-surface>
                 @include('theme::partials.image-upload-loading', ['text' => 'Обновляем список участников…'])
             @foreach([
@@ -812,10 +821,10 @@
                             @endif
                             @if($allows(EventResponsibilityPermissionEnum::CANCEL_EVENT)
                                 && ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true))
-                                <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm('Вы уверены, что хотите отменить мероприятие и освободить бронь?')">
+                                <form method="POST" action="{{ route('events.cancel', $event->routeIdentifier()) }}" onsubmit="return confirm(@js($event->booking_id !== null ? 'К данному мероприятию привязана аренда. Она не будет отменена автоматически. Вы уверены, что хотите отменить мероприятие?' : 'Вы уверены, что хотите отменить мероприятие?'))">
                                     @csrf
                                     <label class="form-label" for="eventCancellationReason">Причина отмены</label>
-                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" maxlength="1000"></textarea>
+                                    <textarea id="eventCancellationReason" class="form-control" name="reason" rows="3" minlength="10" maxlength="1000" @required(app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->requiresCancellationReason($event))>{{ old('reason') }}</textarea>
                                     <button class="btn btn--danger btn--sm" type="submit">Отменить мероприятие</button>
                                 </form>
                             @endif

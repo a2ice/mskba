@@ -47,6 +47,7 @@ final readonly class VenueDetailsDTO
         public bool $canEditSchedule,
         public bool $canRemove,
         public array $publicContacts = [],
+        public array $publicRepresentatives = [],
     ) {}
 
     public function routeIdentifier(): string

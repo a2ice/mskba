@@ -27,6 +27,7 @@
         <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}"><svg aria-hidden="true"><use href="#refresh"/></svg> Сбросить</a>
     </form>
     @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    @include('account.partials.agent-agreements')
     <p class="account-contracts-workspace__count" role="status">Найдено: {{ $contracts->total() }}</p>
     <div class="account-contracts-workspace__cards">
         @forelse($contracts as $record)
@@ -40,6 +41,9 @@
                     <span class="account-contracts-workspace__status is-{{ $record['status']['tone'] }}">{{ $record['status']['label'] }}</span>
                 </div>
                 <p>Роль: <strong>{{ $record['role'] ?? '—' }}</strong></p>
+                @if($record['pending_revision'] ?? null)
+                    <p><a href="{{ $record['details_url'] }}">Редакция {{ $record['pending_revision'] }} ожидает вашего ответа</a></p>
+                @endif
                 @if($record['is_contract'])
                     <div class="account-contracts-workspace__meta">
                         <span>№ {{ $record['number'] }}</span>

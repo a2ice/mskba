@@ -59,6 +59,93 @@ final class VenueCourtPublicContextTest extends TestCase
             ->assertSee('Школьный комплекс с несколькими игровыми зонами.');
     }
 
+    public function test_r57_public_scene_uses_only_selected_court_and_its_visual_media(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update([
+            'environment' => 'indoor', 'length_meters' => 30, 'width_meters' => 18, 'ceiling_height_meters' => 8,
+            'hoops_count' => 2, 'marking_condition' => 'good',
+            'visual_settings' => [
+                'center_circle' => 'outline', 'three_point' => false, 'key_marking' => false, 'bench_position' => 'short',
+                'walls' => ['long_1' => ['mode' => 'two', 'bottom_color' => '#111111', 'top_color' => '#ffffff', 'bottom_percent' => 40]],
+                'banner' => ['mode' => 'text', 'wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 1,
+                    'text' => 'Public court', 'background_mode' => 'transparent', 'text_color' => '#ffffff'],
+                'center_logo' => ['enabled' => true, 'background_mode' => 'transparent', 'circle_size' => 3.6,
+                    'logo_scale' => 150, 'rotation_deg' => 45, 'allow_overflow' => true],
+            ],
+        ]);
+        $court->media()->create(['collection' => 'court_center_logo', 'source' => 'upload', 'disk' => 'public',
+            'path' => 'court-test/selected-logo.webp', 'mime' => 'image/webp', 'sort_order' => 0]);
+        $other = VenueCourt::query()->create(['venue_id' => $venue->id, 'name' => 'Other hall', 'alias' => 'other',
+            'environment' => 'outdoor', 'hoops_count' => 1, 'sort_order' => 20, 'is_primary' => false]);
+        $other->media()->create(['collection' => 'court_center_logo', 'source' => 'upload', 'disk' => 'public',
+            'path' => 'court-test/other-logo.webp', 'mime' => 'image/webp', 'sort_order' => 0]);
+        $response = $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]))
+            ->assertOk()->assertSee('data-public-court-scene', false)->assertDontSee('other-logo.webp');
+        preg_match('~<script type="application/json" data-court-scene-config>(.*?)</script>~s', $response->getContent(), $matches);
+        $config = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(30, $config['L']);
+        $this->assertSame('good', $config['marking']);
+        $this->assertSame('#111111', $config['walls']['long_1']['bottomColor']);
+        $this->assertSame('Public court', $config['banner']['text']);
+        $this->assertSame('/storage/court-test/selected-logo.webp', $config['centerLogo']['url']);
+        $this->assertSame(45, $config['centerLogo']['rotation']);
+        $this->assertSame('outline', $config['centerCircle']);
+        $this->assertFalse($config['threePoint']);
+        $this->assertFalse($config['keyMarking']);
+        $this->assertSame('short', $config['benchPosition']);
+        $response->assertSee('data-public-scene-expand', false);
+        $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
+            ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
+        $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $other->routeIdentifier()]))->assertOk()
+            ->assertSee('data-public-court-scene', false)->assertDontSee('Схематичная модель')
+            ->assertDontSee('selected-logo.webp')->assertDontSee('other-logo.webp');
+    }
+
+    public function test_r59_compact_court_summary_omits_price_and_duplicate_labels(): void
+    {
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['environment' => 'indoor', 'surface_type' => VenueSurfaceTypeEnum::PARQUET,
+            'hoops_count' => 2, 'requires_payment' => true, 'requires_booking' => true,
+            'requires_booking_approval' => true, 'whole_price_per_step_minor' => 350000,
+            'time_step_minutes' => 30]);
+        \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true, 'allows_whole' => true,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 480,
+            'time_step_minutes' => 60, 'currency' => 'RUB', 'whole_price_per_step_minor' => 100000,
+            'hold_duration_minutes' => 30, 'requires_payment' => true, 'payment_window_minutes' => 30,
+            'published_by_user_id' => \App\Modules\Identity\Domain\Models\User::factory()->create()->id,
+            'published_at' => now(), 'active_marker' => true,
+        ]);
+        $url = route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]);
+        $html = $this->get($url)->assertOk()->getContent();
+        preg_match('~<dl class="app-venue-court-properties">(.*?)</dl>~s', $html, $matches);
+        $facts = $matches[1];
+        $this->assertStringContainsString('<dt>Покрытие</dt><dd>Паркет</dd>', $facts);
+        $this->assertStringContainsString('<dt>Колец</dt><dd>2</dd>', $facts);
+        $this->assertStringContainsString('<dt>Доступ</dt><dd>Платно</dd>', $facts);
+        $this->assertStringNotContainsString('<dt>Стоимость</dt>', $facts);
+        $this->assertStringNotContainsString('3 500 руб. / 30 мин', $facts);
+        foreach (['Необходимо бронирование', 'Подтверждение', 'Базовая цена', 'RUB'] as $label) {
+            $this->assertStringNotContainsString($label, $facts);
+        }
+        $court->update(['requires_payment' => false]);
+        $html = $this->get($url)->assertOk()->getContent();
+        preg_match('~<dl class="app-venue-court-properties">(.*?)</dl>~s', $html, $matches);
+        $this->assertStringContainsString('<dt>Доступ</dt><dd>Бесплатно</dd>', $matches[1]);
+        $this->assertStringNotContainsString('<dt>Стоимость</dt>', $matches[1]);
+    }
+
     public function test_non_primary_court_has_compact_picker_and_own_characteristics(): void
     {
         $venue = Venue::factory()->create([
@@ -246,11 +333,19 @@ final class VenueCourtPublicContextTest extends TestCase
             'allows_halves' => false,
         ]);
 
-        $this->get(route('venues.show', $venue->routeIdentifier()))
+        $response = $this->get(route('venues.show', $venue->routeIdentifier()))
             ->assertOk()
             ->assertSee('Школа: крытый зал и уличный корт')
-            ->assertSee('Крытая площадка')
-            ->assertSee('Уличная площадка');
+            ->assertSee('app-venue-court-summary-text', false)
+            ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]).'">1 крытый зал</a>', false)
+            ->assertSee('href="'.route('venues.courts.show', [$venue->routeIdentifier(), $primary->routeIdentifier()]).'">1 уличный корт</a>', false);
+
+        $summary = explode('<p class="app-venue-court-summary-text">', $response->getContent(), 2)[1] ?? '';
+        $summary = explode('</p>', $summary, 2)[0];
+        $text = trim(preg_replace('/\s+/u', ' ', strip_tags($summary)));
+        $this->assertMatchesRegularExpression('/^На площадке «Школа тестовая» есть 1 (?:крытый зал и 1 уличный корт|уличный корт и 1 крытый зал)\. /u', $text);
+        $css = file_get_contents(resource_path('themes/mskba_app/css/venue-detail.css'));
+        $this->assertMatchesRegularExpression('/#app-venue-about \.app-venue-court-summary-text\{[^}]*white-space:normal/', $css);
 
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $second->routeIdentifier()]))
             ->assertOk()

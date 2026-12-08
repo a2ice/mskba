@@ -236,6 +236,10 @@ jobs:
         if: steps.change_scope.outputs.full_suite == 'true'
         run: node --test tests/JavaScript/event-draft-panels.test.mjs tests/JavaScript/section-scrollspy.test.mjs tests/JavaScript/venue-rental-search.test.mjs tests/JavaScript/native-datetime-controls.test.mjs
 
+      - name: Test Schedule Studio calendar, authorization projections and contextual rental actions
+        if: steps.change_scope.outputs.full_suite == 'true'
+        run: node --test tests/JavaScript/schedule-studio-*.test.mjs tests/JavaScript/rental-information-card.test.mjs tests/JavaScript/venue-time-label.test.mjs
+
       - name: Validate dynamic Page Builder and theme-owned JavaScript syntax
         if: steps.change_scope.outputs.full_suite == 'true'
         run: |

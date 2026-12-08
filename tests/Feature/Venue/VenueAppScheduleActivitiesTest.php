@@ -106,6 +106,11 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertStringNotContainsString('data-day-occupancy', $scheduleSection);
         $this->assertStringNotContainsString('Слоты', $scheduleSection);
         $response->assertSee('Открытая тренировка');
+        $sidebar = explode('class="app-venue-page__side-stack"', $html, 2)[1] ?? '';
+        $this->assertStringContainsString('Ближайшие мероприятия', $sidebar);
+        $this->assertStringContainsString('Открытая тренировка', $sidebar);
+        $this->assertStringContainsString(route('events.index', ['venue_id' => $venue->id]), $sidebar);
+        $this->assertStringContainsString('Сейчас работает', $html);
     }
 
     public function test_venue_overview_shows_separate_court_schedules_but_court_page_shows_only_its_own(): void
@@ -224,6 +229,7 @@ final class VenueAppScheduleActivitiesTest extends TestCase
             ->assertSee('Мероприятие по приглашению')
             ->assertSee('data-venue-slot-open', false)
             ->assertSee('data-has-event="true"', false)
+            ->assertDontSee('venue-side-events-title', false)
             ->assertDontSee('Секретная тренировка')
             ->assertDontSee('Закрытое содержание')
             ->assertDontSee('Подтвердили:')
@@ -242,20 +248,20 @@ final class VenueAppScheduleActivitiesTest extends TestCase
             ->assertSee('Расписание');
     }
 
-    public function test_cashback_is_in_about_section_not_day_dialog_and_respects_reward_toggle(): void
+    public function test_cashback_is_in_venue_popup_not_about_or_day_dialog_and_respects_reward_toggle(): void
     {
         [$venue] = $this->venueAndBooking();
 
         $url = route('venues.show', $venue->routeIdentifier());
         $before = $this->get($url)->assertOk()->getContent();
-        $this->assertStringNotContainsString('app-venue-about__promotions', $before);
+        $this->assertStringNotContainsString('data-venue-cashback=', $before);
 
         $reward = Reward::query()->where('code', 'venue_rental_completed')->firstOrFail();
         // This suite freezes time before the seed migration's default valid_from.
         $reward->currentVersion()->firstOrFail()->update(['valid_from' => Carbon::now()->subDay()]);
         $reward->update(['is_enabled' => true]);
         // A valid reward cannot make a rental promise while booking is disabled.
-        $this->get($url)->assertOk()->assertDontSee('app-venue-about__promotions', false);
+        $this->get($url)->assertOk()->assertDontSee('data-venue-cashback=', false);
 
         config()->set('features.venue_rental.rental_flow', true);
         $court = $venue->primaryCourt()->firstOrFail();
@@ -283,17 +289,25 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         ]);
         $html = $this->get($url)->assertOk()->getContent();
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]))
-            ->assertOk()->assertSee('app-venue-about__promotions', false);
+            ->assertOk()->assertSee('data-venue-cashback=', false);
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $unbookable->routeIdentifier()]))
-            ->assertOk()->assertDontSee('app-venue-about__promotions', false);
+            ->assertOk()->assertDontSee('data-venue-cashback=', false);
         $about = explode('<section class="panel app-venue-block" id="app-venue-about">', $html, 2)[1] ?? '';
         $about = explode('</section>', $about, 2)[0];
         $dialog = explode('<dialog class="app-venue-overlay app-venue-day-dialog"', $html, 2)[1] ?? '';
         $dialog = explode('</dialog>', $dialog, 2)[0];
 
-        $this->assertStringContainsString('app-venue-about__promotions', $about);
-        $this->assertSame(1, substr_count($about, '<strong>Арендуй зал — получи бонусы</strong>'));
-        $this->assertStringContainsString('Кешбэк: 100 ₽', $about);
+        $this->assertStringNotContainsString('data-venue-cashback=', $about);
+        $this->assertSame(1, substr_count($html, 'data-venue-cashback='));
+        $this->assertStringContainsString('Арендуй зал — получи бонусы', $html);
+        $this->assertStringContainsString('Кешбэк: 100 ₽', $html);
+        $this->assertStringContainsString('data-venue-cashback-ack data-venue-rental-open', $html);
+        $cashback = explode('<dialog class="mskba-modal app-venue-cashback-dialog"', $html, 2)[1] ?? '';
+        $cashback = explode('</dialog>', $cashback, 2)[0];
+        $this->assertStringContainsString('class="mskba-modal__header"', $cashback);
+        $this->assertStringContainsString('class="mskba-modal__body mskba-scroll"', $cashback);
+        $this->assertStringContainsString('class="mskba-modal__footer"', $cashback);
+        $this->assertStringContainsString('data-venue-cashback-close aria-label="Закрыть"', $cashback);
         $this->assertStringNotContainsString('app-venue-day-dialog__promotion', $dialog);
         $this->assertStringNotContainsString('app-venue-day-dialog__info', $dialog);
         $this->assertStringContainsString('data-venue-day-status hidden', $dialog);
@@ -311,7 +325,7 @@ final class VenueAppScheduleActivitiesTest extends TestCase
 
         $reward->update(['is_enabled' => false]);
         $after = $this->get($url)->assertOk()->getContent();
-        $this->assertStringNotContainsString('app-venue-about__promotions', $after);
+        $this->assertStringNotContainsString('data-venue-cashback=', $after);
     }
 
     /** @return array{0: Venue, 1: VenueBooking, 2: int} */

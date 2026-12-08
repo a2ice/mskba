@@ -3,14 +3,16 @@
     use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
     use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum as Permission;
     use App\Modules\Event\Domain\Enums\EventStatusEnum;
-    $timezone = $event->venue->schedule?->timezone ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $venue = $event->venue;
     $address = $venue->location?->address?->full_address ?: $venue->raw_address;
     $booking = $event->sourceBooking ?? $event->booking;
     $court = $event->court;
     $bookingCourtLabel = $booking?->court?->name ?? 'Любой зал';
     $courtLabel = $court?->name ?? 'Любой зал';
-    $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery') ?? $venue->media->first();
+    $photo = $court?->media?->first(fn ($item) => $item->collection === 'gallery')
+        ?? $venue->media->first()
+        ?? ($court === null ? $venue->courts->flatMap(fn ($item) => $item->media)->first() : null);
     $owner = auth()->user() && $event->organizerActor?->user?->canonical()?->id === auth()->user()->canonical()->id;
     // The public shell must not expose powers granted only by global admin status.
     $scopedPermissions = auth()->user() ? collect(app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
@@ -20,6 +22,7 @@
     $editable = !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
     $canEdit = $editable && $effectivePermissions->contains(Permission::UPDATE_EVENT->value);
     $canInvite = $editable && $event->status === EventStatusEnum::PUBLISHED && $effectivePermissions->contains(Permission::MANAGE_PARTICIPANTS->value);
+    $canPersonalInvite = $canInvite && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
     $canRespond = auth()->check() && $editable && (($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at) || ($event->status === EventStatusEnum::PUBLISHED && ($owner || $currentParticipant || $event->visibility->value === 'public')));
     $finished = $event->hasEnded();
     $feedbackManager = $event->canManageFeedback(auth()->user());
@@ -31,7 +34,8 @@
         ? app(\App\Modules\VenueBooking\Application\Queries\GetRentalReviewTimeline::class)->handle($event->sourceBooking, auth()->user()) : [];
     $rentalPayment = app(\App\Modules\VenueBooking\Application\Services\EventRentalPaymentSummary::class)
         ->forViewer($event->sourceBooking, auth()->user());
-    $rentalCreator = $booking?->creatorActor?->user?->canonical();
+    $externalRental = $event->sourceBooking?->flow === 'external';
+    $rentalCreator = $externalRental ? null : $booking?->creatorActor?->user?->canonical();
     $rentalCreatorName = $rentalCreator && app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class)->allows($rentalCreator, auth()->user()?->canonical(), \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE)
         ? ($rentalCreator->nickname ?: $rentalCreator->username ?: 'Организатор') : 'Организатор';
     $venueUrl = route('venues.show', $venue->routeIdentifier());
@@ -55,7 +59,7 @@
             @if($photo)
                 <div class="app-venue-gallery__stage"><img class="app-venue-gallery__slide is-active" src="{{ $photo->publicUrl() }}" alt="{{ $venue->name }}" data-gallery-slide></div>
             @else
-                <div class="app-venue-gallery__missing"><svg aria-hidden="true"><use href="#ball"/></svg></div>
+                <div class="app-venue-gallery__missing app-event-gallery-placeholder"><svg aria-hidden="true"><use href="#ball"/></svg></div>
             @endif
         </div>
         <div class="app-venue-intro panel app-event-intro">
@@ -90,7 +94,10 @@
             </div>
             @endif
             <div class="app-venue-intro__actions">
-                @if($canJoin)<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
+                @if(auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
+                    <a class="button primary large" href="{{ route('account.invitations.show', $reconfirmationInvite->public_id) }}">Подтвердить новые условия</a>
+                @endif
+                @if($canJoin && empty($reconfirmationInvite))<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
                 @if($event->visibility->value === 'public')<button type="button" class="button secondary large" data-event-dialog-open="event-share">Поделиться</button>@endif
             </div>
         </div>
@@ -182,10 +189,23 @@
                 data-event-status="{{ $currentParticipant?->confirmation_version === $event->participation_confirmation_version ? $currentParticipant?->status?->value : 'left' }}"
                 data-event-organizer="{{ $owner ? '1' : '0' }}"
                 data-event-page-url="{{ $shareUrl }}"
+                @if($event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC && $event->status === EventStatusEnum::PUBLISHED && !$event->hasEnded())
+                data-contextual-action-url="{{ route('contextual.event.stage', $event->routeIdentifier()) }}"
+                data-contextual-contact-required="{{ !auth()->check() || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready(auth()->user()) ? '1' : '0' }}"
+                @endif
                 data-event-participation-url="{{ route('events.participation', $event->routeIdentifier()) }}"
                 data-event-wall-url="{{ route('events.wall.index', $event->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $event->routeIdentifier()) }}">
                 <section class="panel app-venue-block" id="event-participants">
+                    @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
+    <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
+@endif
+@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+@endif
+@if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>
+@endif
                     @include('components.event-discussion', ['chatEvent'=>$event,'chatCanRespond'=>false,'chatShowRoster'=>true,'chatShowWall'=>false,'primaryButton'=>'button primary','secondaryButton'=>'button secondary'])
                 </section>
                 @include('theme::pages.events.partials.planned-games')
@@ -202,11 +222,14 @@
         @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
                 <header class="app-venue-block__header"><h2 id="event-management-title">Управление</h2></header>
-                @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}">Редактировать мероприятие</a>@endif
-                @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings">Обсуждение и комментарии</button>@endif
-                @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite">Пригласить участников</button>@endif
-                @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}">Переписка с площадкой</a>@endif
-                @if($owner)<button type="button" class="button secondary event-lifecycle-danger" data-event-lifecycle-open>Удалить мероприятие</button>@endif
+                @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}"><svg aria-hidden="true"><use href="#context-edit"/></svg>Редактировать</a>@endif
+                @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings"><svg aria-hidden="true"><use href="#sliders"/></svg>Обсуждение и комментарии</button>@endif
+                @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite"><svg aria-hidden="true"><use href="#people"/></svg>Пригласить участников</button>@endif
+                @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}"><svg aria-hidden="true"><use href="#message"/></svg>Переписка с площадкой</a>@endif
+                @if($owner)
+                    @if($canEdit || $feedbackManager || $canInvite || $interest)<hr class="app-event-aside__separator">@endif
+                    <button type="button" class="button danger" data-event-lifecycle-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>Удалить мероприятие</button>
+                @endif
         </aside>
         @endif
     </div>
@@ -233,16 +256,27 @@
 @endif
 @if($booking)
 <dialog class="mskba-modal app-event-dialog" id="event-booking" aria-labelledby="event-booking-title">
-    <header class="mskba-modal__header"><h2 id="event-booking-title">Бронирование №{{ $booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
+    <header class="mskba-modal__header"><h2 id="event-booking-title">{{ $externalRental ? 'Внешняя аренда' : 'Бронирование №'.$booking->id }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
     <div class="mskba-modal__body mskba-scroll app-event-panel"><p><strong>Бронирование:</strong> <span class="badge">{{ $rentalStatusLabel }}</span></p>
         @if($rentalPayment)
             <p data-event-rental-payment="{{ $rentalPayment['state'] }}"><strong>Оплата:</strong> {{ $rentalPayment['label'] }}</p>
             @if($rentalPayment['due_at'])<p class="muted">Оплатить до {{ $rentalPayment['due_at']->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
         @endif
-        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p><p>Организатор аренды: {{ $rentalCreatorName }}</p>
+        <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p>@unless($externalRental)<p>Организатор аренды: {{ $rentalCreatorName }}</p>@endunless
         <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
+    @if($owner && $externalRental && $booking->starts_at->isFuture() && $booking->status->value === 'confirmed' && $event->status !== EventStatusEnum::COMPLETED && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
+        <footer class="mskba-modal__footer">
+            <form method="POST" action="{{ route('events.booking.detach-external', $event->routeIdentifier()) }}">
+                @csrf
+                <input type="hidden" name="booking_id" value="{{ $booking->id }}">
+                <input type="hidden" name="booking_version" value="{{ $booking->optimistic_version }}">
+                <label class="check-label"><input type="checkbox" name="detach_confirmed" value="1" required><span>Снять только связь. Аренда и занятость сохраняются.</span></label>
+                <button class="button secondary" type="submit">Отвязать мероприятие</button>
+            </form>
+        </footer>
+    @endif
     @if($owner && $event->sourceBooking?->public_id)<footer class="mskba-modal__footer"><a class="button secondary" href="{{ route('account.venue-bookings.show', $event->sourceBooking) }}">Перейти к заявке</a></footer>@endif
 </dialog>
 @endif
@@ -259,15 +293,61 @@
 </dialog>
 @endif
 @if($canInvite)
-<dialog class="mskba-modal app-event-dialog" id="event-invite" aria-labelledby="event-invite-title" data-event-invite data-candidates-url="{{ route('events.participants.candidates', $event->routeIdentifier()) }}">
-    <header class="mskba-modal__header"><h2 id="event-invite-title">Пригласить участников</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
-    <form method="POST" action="{{ route('events.participants.manage.store', $event->routeIdentifier()) }}">@csrf
-        <div class="mskba-modal__body mskba-scroll app-event-panel"><label class="field-group">Найти пользователя<input type="search" data-event-invite-query placeholder="Имя или логин" autocomplete="off"></label>
-            <label class="field-group">Пользователь<span class="select-control"><select name="user_id" data-event-invite-results required></select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></label>
-            <p data-event-invite-feedback role="status"></p>
-        </div><footer class="mskba-modal__footer"><button type="submit" class="button primary">Пригласить</button></footer>
+<dialog class="mskba-modal app-event-dialog" id="event-invite" aria-labelledby="event-invite-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-title">Пригласить участников</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invite-choices">
+        @if($canPersonalInvite)
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Пригласить пользователя MSKBA</button>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Создать индивидуальную ссылку</button>
+            <a class="button secondary full" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Отправленные приглашения</a>
+        @else
+            <p>Персональные приглашения недоступны для этого мероприятия или текущих полномочий.</p>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Добавить в список «Подумаю»</button>
+        @endif
+    </div>
+    <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-close>Закрыть</button></footer>
+</dialog>
+<dialog class="mskba-modal app-event-dialog" id="event-invite-user" aria-labelledby="event-invite-user-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-user-title">{{ $canPersonalInvite ? 'Персональное приглашение' : 'Добавить в список «Подумаю»' }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <form method="POST" action="{{ $canPersonalInvite ? route('events.participation-invitations.store', $event->routeIdentifier()) : route('events.participants.manage.store', $event->routeIdentifier()) }}">@csrf
+        <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invitation-picker">
+            <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
+                data-search-url="{{ $canPersonalInvite ? route('events.participation-invitations.index', $event->routeIdentifier()) : route('events.participants.candidates', $event->routeIdentifier()) }}"
+                data-search-param="query" data-results-key="{{ $canPersonalInvite ? 'candidates' : 'users' }}">
+                <label for="event-invite-user-search">Найти пользователя</label>
+                <div class="predictive-search__input-wrap">
+                    <input id="event-invite-user-search" class="predictive-search__input" type="search" placeholder="Имя или логин" autocomplete="off" maxlength="100" data-entity-predictive-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="event-invite-user-results">
+                    <button class="predictive-search__control" type="button" data-entity-predictive-clear hidden aria-label="Очистить"></button>
+                    <div class="predictive-search__list d-none mskba-scroll" role="listbox" id="event-invite-user-results" data-entity-predictive-results></div>
+                </div>
+                <input type="hidden" name="user_id" data-entity-predictive-value>
+                <div class="account-privacy__selected" data-entity-predictive-chip hidden><span class="account-privacy__chip"><span data-entity-predictive-chip-label></span><button type="button" aria-label="Снять выбор">×</button></span></div>
+                <p class="predictive-search__message muted" data-entity-predictive-message role="status">Введите не менее двух символов.</p>
+            </div>
+            @if($canPersonalInvite)
+                <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
+                <p class="muted">Участник получит приглашение в личном кабинете. Место не резервируется до принятия.</p>
+            @else
+                <p class="muted">Это прежний способ добавления потенциального участника, а не персональное приглашение.</p>
+            @endif
+        </div>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary" data-entity-predictive-submit disabled>{{ $canPersonalInvite ? 'Отправить приглашение' : 'Добавить' }}</button></footer>
     </form>
 </dialog>
+@if($canPersonalInvite)
+<dialog class="mskba-modal app-event-dialog" id="event-invite-link" aria-labelledby="event-invite-link-title">
+    <header class="mskba-modal__header"><h2 id="event-invite-link-title">Приглашение по ссылке</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">@csrf
+        <input type="hidden" name="external" value="1">
+        <div class="mskba-modal__body mskba-scroll app-event-panel">
+            <p>Создай индивидуальную ссылку для человека, чей логин неизвестен. После подтверждённого ответа она закрепляется за одним аккаунтом.</p>
+            <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
+            <p class="muted">После создания откроется страница приглашений, где можно скопировать ссылку.</p>
+        </div>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary">Создать ссылку</button></footer>
+    </form>
+</dialog>
+@endif
 @endif
 @endsection
 @push('styles')
@@ -288,6 +368,10 @@
 .app-event-rental-review__popover{position:absolute;right:0;top:calc(100% + 6px);width:min(280px,calc(100vw - 64px));padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #0002;text-align:left;white-space:normal}
 .app-event-rental-review__timeline{list-style:none;margin:10px 0;padding:0;display:grid;gap:10px}.app-event-rental-review__timeline li{display:grid;gap:3px;font-size:13px}.app-event-rental-review__timeline time,.app-event-rental-review__popover p{font-size:12px;color:var(--muted)}
 .app-event-aside .app-venue-activity__title{font-size:14px}.app-event-aside{min-width:0}.app-event-page__columns--single{grid-template-columns:minmax(0,1fr)!important}.app-event-aside h2{margin:0;font-size:20px;line-height:26px}
+.app-event-gallery-placeholder{flex:1;align-self:stretch;width:100%;height:auto}
+.app-event-aside>.button{display:flex;align-items:center;justify-content:flex-start;gap:8px;text-align:left;white-space:nowrap;font-size:12px;padding-inline:12px}
+.app-event-aside>.button svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-event-aside__separator{width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}
 .app-event-report-chat{display:grid;gap:12px;min-width:0}.app-event-report-chat .venue-play-dialog__wall{border-top:0;padding-top:0}.app-event-report-divider{border:0;border-top:1px solid var(--line);margin:0;width:100%}.app-event-report-divider[hidden]{display:none}.app-event-report-chat [data-venue-play-comment-notice]{font-size:75%;line-height:1.5}.app-event-report-chat [data-report-reaction-dialog] .field-group{display:grid;gap:8px}.app-event-report-chat [data-report-reaction-dialog] textarea{width:100%}.app-event-report-chat [data-report-reaction-dialog] form{display:flex;flex-direction:column;min-height:0}
 .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
 .app-event-report-grid button{padding:0;overflow:hidden;aspect-ratio:4/3;border-radius:12px;border:1px solid var(--line);background:var(--surface-raised);position:relative;cursor:pointer}
@@ -460,13 +544,5 @@ document.querySelectorAll('[data-event-media-open]').forEach(b=>b.addEventListen
     body.replaceChildren(media);viewer.showModal();
 }));
 document.getElementById('event-media-viewer')?.addEventListener('close',e=>e.currentTarget.querySelector('[data-event-media-body]').replaceChildren());
-const invite=document.querySelector('[data-event-invite]');
-if(invite){
-    const query=invite.querySelector('[data-event-invite-query]'),results=invite.querySelector('[data-event-invite-results]'),feedback=invite.querySelector('[data-event-invite-feedback]');
-    let timer,request;
-    query.addEventListener('input',()=>{clearTimeout(timer);request?.abort();results.replaceChildren();feedback.textContent='';const q=query.value.trim();if(q.length<2)return;
-        timer=setTimeout(async()=>{request=new AbortController();try{const url=new URL(invite.dataset.candidatesUrl,location.href);url.searchParams.set('query',q);const response=await fetch(url,{headers:{Accept:'application/json'},signal:request.signal});if(!response.ok)throw Error('Не удалось найти пользователей');const data=await response.json();for(const user of data.users||[]){const option=document.createElement('option');option.value=String(user.id);option.textContent=user.name;results.append(option);}feedback.textContent=results.options.length?'':'Ничего не найдено';}catch(error){if(error.name!=='AbortError')feedback.textContent=error.message;}},250);
-    });
-}
 </script>
 @endpush

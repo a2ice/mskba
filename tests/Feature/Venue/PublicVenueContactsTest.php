@@ -61,7 +61,12 @@ final class PublicVenueContactsTest extends TestCase
                     ->assertDontSee('private-contact@example.test')
                     ->assertDontSee('deleted-contact@example.test');
                 if ($theme === 'mskba_app') {
-                    $response->assertSeeInOrder(['Хочешь здесь играть?', 'Контакты площадки']);
+                    $sidebar = explode('class="app-venue-page__side-stack"', $response->getContent(), 2)[1] ?? '';
+                    $contactsPosition = strpos($sidebar, 'id="venue-public-contacts-title"');
+                    $playPosition = strpos($sidebar, 'Хочешь здесь играть?');
+                    $this->assertNotFalse($contactsPosition);
+                    $this->assertNotFalse($playPosition);
+                    $this->assertLessThan($playPosition, $contactsPosition);
                 }
             }
         }

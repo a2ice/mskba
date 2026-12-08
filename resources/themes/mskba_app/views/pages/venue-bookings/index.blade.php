@@ -25,8 +25,8 @@
     <div class="app-rental-inbox__list" aria-live="polite">
         @forelse($bookingRows as $booking)
             @php
-                $startsAt = \Carbon\CarbonImmutable::parse($booking['starts_at'])->setTimezone('Europe/Moscow');
-                $endsAt = \Carbon\CarbonImmutable::parse($booking['ends_at'])->setTimezone('Europe/Moscow');
+                $startsAt = \Carbon\CarbonImmutable::parse($booking['starts_at'])->setTimezone($booking['venue_timezone'] ?? config('app.timezone'));
+                $endsAt = \Carbon\CarbonImmutable::parse($booking['ends_at'])->setTimezone($booking['venue_timezone'] ?? config('app.timezone'));
                 $durationMinutes = (int) $startsAt->diffInMinutes($endsAt);
             @endphp
             <article class="panel app-rental-inbox__entry">
@@ -40,6 +40,9 @@
                 @endif
                 <div class="app-rental-inbox__entry-bottom">
                     <span class="app-rental-inbox__muted">Версия {{ $booking['version'] ?? 1 }}</span>
+                    @if(!empty($booking['schedule_url']))
+                        <a class="button secondary" href="{{ $booking['schedule_url'] }}">В расписании</a>
+                    @endif
                     <a class="button primary" href="{{ route('account.venue-bookings.show', $booking['booking_id']) }}">Открыть заявку</a>
                 </div>
             </article>

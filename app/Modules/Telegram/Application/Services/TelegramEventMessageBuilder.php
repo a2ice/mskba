@@ -23,7 +23,7 @@ final class TelegramEventMessageBuilder
 {
     public function text(Event $event): string
     {
-        $timezone = $event->venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $startsAt = $event->starts_at->setTimezone($timezone);
         $endsAt = $event->ends_at->setTimezone($timezone);
         $counts = app(EventIdentityParticipationService::class)->publicStatusCounts($event);

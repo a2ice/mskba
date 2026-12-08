@@ -258,7 +258,7 @@ export function mountEventDraftPanels(root,{saveSection,publish,saveDraft=null,c
                 for(const key of (result?.invalidated||[])){const other=panels.find(p=>p.dataset.draftPanel===key);if(other)saved(other,false);}
                 if(result?.summary!==undefined)panel.querySelector('[data-draft-summary]').textContent=result.summary;
                 saved(panel,true);panel.open=false;scheduleCheck();
-                const next=panels[index+1];
+                const next=panels.slice(index+1).find(candidate=>candidate.querySelector('[data-draft-saved]').hidden);
                 if(next)reveal(next);else requestAnimationFrame(()=>{publishButton.focus({preventScroll:true});footer.scrollIntoView(scrollOptions());});
             }catch(error){setBusy(false);saved(panel,false);requestError(panel,failureMessage(error,'Не удалось сохранить данные. Проверьте соединение и повторите попытку.'));}
             finally{setBusy(false);}

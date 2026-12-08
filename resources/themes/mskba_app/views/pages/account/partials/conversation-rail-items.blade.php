@@ -20,7 +20,17 @@
             <span class="app-messages__group-chevron" aria-hidden="true"></span>
         </summary>
         <div class="app-messages__rail-group-items">
-@foreach ($group['items'] as $conversation)
+@foreach(app(\App\Modules\Notification\Presentation\Presenters\ConversationGroupPresenter::class)->rentalBlocks($group['items']) as $block)
+                @if($block['nested'])
+                    <details class="app-messages__rail-group" data-rental-group="{{ $block['key'] }}" @if($block['items']->contains(fn ($item) => (string) $item['id'] === (string) $activeConversationId)) open @endif>
+                        <summary class="app-messages__rail-group-summary" title="{{ $block['title'] }}">
+                            <span class="app-messages__rail-group-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ $block['title'] }}</span>
+                            @if($block['unread_count'] > 0)<span class="app-messages__unread">{{ $block['unread_count'] > 99 ? '99+' : $block['unread_count'] }}</span>@endif
+                            <span class="app-messages__group-chevron" aria-hidden="true"></span>
+                        </summary>
+                        <div class="app-messages__rail-group-items">
+                @endif
+                @foreach($block['items'] as $conversation)
     <a href="{{ $conversation['url'] }}"
        class="app-messages__rail-item{{ (string) $activeConversationId === (string) $conversation['id'] ? ' is-active' : '' }}"
        @if ((string) $activeConversationId === (string) $conversation['id']) aria-current="page" @endif
@@ -37,6 +47,8 @@
         @endif
     </a>
 @endforeach
+                @if($block['nested'])</div></details>@endif
+            @endforeach
         </div>
     </details>
 @empty

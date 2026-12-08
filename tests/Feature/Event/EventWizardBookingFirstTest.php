@@ -487,6 +487,13 @@ final class EventWizardBookingFirstTest extends TestCase
             'active_marker' => true,
         ]);
 
+        // Explicit evidence for the test day; working hours alone are not free time.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write(
+            $venue->primaryCourt()->firstOrFail(),
+            [['date' => CarbonImmutable::now('Europe/Moscow')->addDays(4)->toDateString(),
+                'start' => 540, 'end' => 1380]], 'available', $publisher->id,
+        );
+
         return $venue;
     }
 }

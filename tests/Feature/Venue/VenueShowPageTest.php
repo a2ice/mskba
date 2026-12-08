@@ -356,7 +356,7 @@ class VenueShowPageTest extends TestCase
 
     public function test_public_venue_show_page_renders_schedule_intervals(): void
     {
-        Carbon::setTestNow('2026-06-15 10:00:00');
+        Carbon::setTestNow('2026-06-15 10:00:00 Europe/Moscow');
 
         try {
             $venue = Venue::factory()->create([
@@ -409,7 +409,7 @@ class VenueShowPageTest extends TestCase
                 $html,
             );
 
-            Carbon::setTestNow('2026-06-15 13:00:00');
+            Carbon::setTestNow('2026-06-15 13:00:00 Europe/Moscow');
 
             $this
                 ->get(route('venues.show', $venue->alias))

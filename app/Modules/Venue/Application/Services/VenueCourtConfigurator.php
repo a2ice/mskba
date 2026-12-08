@@ -76,6 +76,7 @@ final class VenueCourtConfigurator
             }
             $usedAliases[] = $alias;
             $attributes = [
+                ...VenueCourtVisualConfiguration::attributes($row, $index),
                 'name' => $name,
                 'alias' => $alias,
                 'environment' => $environment->value,

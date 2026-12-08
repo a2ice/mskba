@@ -388,7 +388,14 @@ final class EventController extends Controller
             $availableVenues = $availableVenues->sortBy('name')->values();
         }
 
+        $invoiceService = app(\App\Modules\Event\Application\Services\EventParticipationInvoiceService::class);
+        $invoiceOverview = $invoiceService->canManage($item, $actor) && ($item->is_paid
+            || \App\Modules\Event\Domain\Models\EventParticipationInvoice::query()->where('event_id', $item->id)->exists())
+            ? $invoiceService->overview($item) : null;
+
         return ThemeResolver::page('events.edit', [
+            'invoiceOverview' => $invoiceOverview,
+            'canIssueParticipationInvoices' => $invoiceOverview !== null && $invoiceService->canIssue($item),
             'event' => $item,
             'venues' => $availableVenues,
             'types' => EventTypeEnum::cases(),
@@ -638,12 +645,14 @@ final class EventController extends Controller
         abort_if($actor === null, 403);
 
         try {
-            $events->handle($event, $actor, $request->validated('reason'));
+            $cancelled = $events->handle($event, $actor, $request->validated('reason'));
         } catch (InvalidArgumentException $exception) {
-            return back()->with('error', $exception->getMessage());
+            return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return back()->with('status', 'Мероприятие отменено, время площадки освобождено.');
+        return back()->with('status', $cancelled->booking_id !== null
+            ? 'Мероприятие отменено. Связанная аренда не изменена.'
+            : 'Мероприятие отменено.');
     }
 
     public function complete(
@@ -759,6 +768,7 @@ final class EventController extends Controller
 
     public function join(Request $request, string $event, JoinEventHandler $events): RedirectResponse
     {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         try {
             $events->handle($event, $request->user());
         } catch (InvalidArgumentException|SocialActionRateLimitException $exception) {
@@ -770,6 +780,7 @@ final class EventController extends Controller
 
     public function leave(Request $request, string $event, LeaveEventHandler $events): RedirectResponse
     {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         try {
             $events->handle($event, $request->user());
         } catch (InvalidArgumentException|SocialActionRateLimitException $exception) {
@@ -785,6 +796,7 @@ final class EventController extends Controller
         SetEventParticipationHandler $events,
         SocialWallService $wall,
     ): RedirectResponse|JsonResponse {
+        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user()), 403, 'Подтвердите контакт, чтобы изменить участие.');
         $validated = $request->validate([
             'status' => [
                 'required',

@@ -20,7 +20,8 @@ class UpdateVenueScheduleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'timezone' => ['required', 'string', 'timezone:all'],
+            // Legacy clients may still submit timezone; it never controls portal time.
+            'timezone' => ['sometimes', 'string', 'max:64'],
             'operational_status' => ['nullable', Rule::enum(VenueOperationalStatusEnum::class)],
             'intervals' => ['array'],
             'intervals.*' => ['array', 'max:3'],
@@ -174,7 +175,7 @@ class UpdateVenueScheduleRequest extends FormRequest
 
     public function timezone(): string
     {
-        return (string) $this->validated('timezone', 'Europe/Moscow');
+        return (string) config('app.timezone');
     }
 
     public function operationalStatus(): ?VenueOperationalStatusEnum

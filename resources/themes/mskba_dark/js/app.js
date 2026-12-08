@@ -1,4 +1,6 @@
+import '../../../js/message-submit-shortcut.js';
 import $ from 'jquery';
+import '../../../js/rental-conversation-read.js';
 import { bindRentalInvoiceActions, bindInvoiceIssuanceFields } from '../../../js/rental-invoice-card.js';
 bindRentalInvoiceActions(document);
 document.addEventListener('DOMContentLoaded', () => bindInvoiceIssuanceFields());

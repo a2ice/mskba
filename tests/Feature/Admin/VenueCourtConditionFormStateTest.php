@@ -27,6 +27,7 @@ final class VenueCourtConditionFormStateTest extends TestCase
         ])['requires_payment']);
 
         $selection = [
+            'is_published' => 'no',
             'requires_payment' => 'no',
             'requires_booking' => 'no',
             'requires_booking_approval' => 'no',
@@ -36,6 +37,7 @@ final class VenueCourtConditionFormStateTest extends TestCase
         $primary->update(VenueCourtConditionFormState::forDatabase($selection));
         $primary->refresh();
 
+        $this->assertFalse($primary->is_published);
         $this->assertFalse($primary->requires_payment);
         $this->assertFalse($primary->requires_booking);
         $this->assertFalse($primary->requires_booking_approval);

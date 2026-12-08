@@ -1,14 +1,15 @@
 import '../css/venue-creator.css';
-import { resolveVenueDock } from './venue-creator-scroll.js';
+import { resolveVenueR5Dock } from './venue-creator-scroll.js';
 import { saveVenueDraft, loadVenueDraft, clearVenueDraft, hasVenueDraft, draftCourtIndices, remapVenueFields } from './venue-creator-draft.js';
 
 function mountVenueCreator(root) {
-    const form = root.querySelector('[data-venue-wizard]');
+    const editing=root.hasAttribute('data-court-editor');
+    const form = editing?root:root.querySelector('[data-venue-wizard]');
     if (!form) return;
     const studio = form.hasAttribute('data-venue-studio');
     const panels = [...form.querySelectorAll('[data-wizard-step]')];
     const nav = form.querySelector('[data-wizard-nav]');
-    const tabs = [...nav.querySelectorAll('[data-wizard-go]')];
+    const tabs = [...(nav?.querySelectorAll('[data-wizard-go]')||[])];
     const back = form.querySelector('[data-wizard-back]');
     const next = form.querySelector('[data-wizard-next]');
     const submit = form.querySelector('[data-venue-submit]');
@@ -17,6 +18,19 @@ function mountVenueCreator(root) {
     const sticky = root.querySelector('[data-scene-sticky]');
     const hero = root.querySelector('.venue-landing__hero');
     const list = form.querySelector('[data-court-list]');
+    const stage = root.querySelector('[data-stage]');
+    const heroAnchor = root.querySelector('[data-hero-anchor]');
+    const previewAnchor = root.querySelector('[data-preview-anchor]');
+    const zonePicker = root.querySelector('[data-preview-zone]');
+    const expandButton = root.querySelector('[data-preview-expand]');
+    const cameraAngle = root.querySelector('[data-camera-angle]');
+    const cameraAuto = root.querySelector('[data-camera-auto]');
+    const placeholder = root.querySelector('[data-court-placeholder]');
+    const bonus = root.querySelector('[data-hero-bonus]');
+    const surfaceTints = {parquet:'#ffffff',sports_pvc:'#7eafbd',rubber:'#728f8e',rubber_crumb:'#aa6654',asphalt:'#6e7278',concrete:'#c0c0c0',acrylic:'#438c80',other:'#bdbdbd'};
+    const colorKeys = ['surfaceColor','lineColor','keyColor','centerColor','mountColor','wallColor'];
+    let expanded = false, manualCamera = false;
+
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let step = 0, furthest = 0, row = null, scene = null, lastGeometry = '', timer, scrollFrame = 0;
     let pinned = false, viewProgress = 0, restoredPhoto = null, savingDraft = false;
@@ -34,6 +48,154 @@ function mountVenueCreator(root) {
     const value = el => el?.value?.trim() || '';
     const amenity = (alias, entry = row) => !!entry?.querySelector('[data-amenity-alias="'+alias+'"] input:checked');
     const active = () => row && list.contains(row) ? row : (row = rows()[0]);
+    const visualField = (field, entry = active()) => entry?.querySelector('[name$="[visual_settings]['+field+']"]:not([type=hidden])');
+    const visualValue = (field, entry, fallback) => visualField(field,entry)?.value || fallback;
+    const visualFlag = (field, entry) => !!visualField(field,entry)?.checked;
+    const wallIds = ['long_1','long_2','end_1','end_2'];
+    const bannerUrls = new Map();
+    const nestedValue = (entry, path, fallback='') =>
+        entry?.querySelector('[name$="[visual_settings]'+path+'"]')?.value || fallback;
+    const wallConfig = entry => Object.fromEntries(wallIds.map(id=>{
+        const prefix='[walls]['+id+']';
+        return [id,{mode:nestedValue(entry,prefix+'[mode]',id==='long_1'?'single':'inherit'),
+            bottomColor:nestedValue(entry,prefix+'[bottom_color]','#b9c6c7'),
+            topColor:nestedValue(entry,prefix+'[top_color]','#f2f2ef'),
+            bottomPercent:Number(nestedValue(entry,prefix+'[bottom_percent]',40))}];
+    }));
+    function bannerUrl(input) {
+        const file=input?.files?.[0];
+        if(!file)return input?.dataset.existingUrl||'';
+        if(file.size>5*1024*1024 || !['image/jpeg','image/png','image/webp'].includes(file.type)) return '';
+        const previous=bannerUrls.get(input);
+        if(previous?.file===file)return previous.url;
+        if(previous)URL.revokeObjectURL(previous.url);
+        const url=URL.createObjectURL(file);
+        bannerUrls.set(input,{file,url});
+        return url;
+    }
+    function cleanupBannerUrls() {
+        for(const [input,item] of bannerUrls){
+            if(!form.contains(input)||input.files?.[0]!==item.file){
+                URL.revokeObjectURL(item.url);bannerUrls.delete(input);
+            }
+        }
+    }
+    window.addEventListener('pagehide',e=>{
+        if(!e.persisted){for(const item of bannerUrls.values())URL.revokeObjectURL(item.url);bannerUrls.clear();}
+    });
+    function bannerConfig(entry,factor) {
+        const read=(key,fallback)=>nestedValue(entry,'[banner]['+key+']',fallback);
+        const mode=read('mode','none');
+        if(mode==='none')return null;
+        return {mode,wall:read('wall','long_1'),width:Number(read('width_meters',4))*factor,
+            height:Number(read('height_meters',1)),text:read('text',''),
+            backgroundMode:read('background_mode','solid'),background:read('background_color','#ffffff'),textColor:read('text_color','#18212b'),
+            url:mode==='image'?bannerUrl(entry.querySelector('[data-banner-file]')):''};
+    }
+    function logoConfig(entry,factor){
+        if(!entry.querySelector('[data-logo-enabled]')?.checked)return null;
+        const read=(key,fallback)=>nestedValue(entry,'[center_logo]['+key+']',fallback);
+        return {diameter:Number(read('circle_size',3.6))*factor,scale:Number(read('logo_scale',100))/100,
+            rotation:Number(read('rotation_deg',0)),backgroundMode:read('background_mode','transparent'),
+            background:read('background_color','#ffffff'),overflow:!!entry.querySelector('input[type=checkbox][name$="[center_logo][allow_overflow]"]')?.checked,
+            url:bannerUrl(entry.querySelector('[data-logo-file]'))};
+    }
+    if(studio) root.addEventListener('venue-creator:inspect',e=>{if(typeof e.detail==='function')e.detail(scene?.inspect());});
+    const geometrySignature = cfg => JSON.stringify(Object.fromEntries(Object.entries(cfg).filter(([key])=>!colorKeys.includes(key))));
+    function syncVisual(entry) {
+        const indoor = courtField('environment',entry)?.value === 'indoor';
+        const half = courtField('hoops_count',entry)?.value === '1';
+        const marking = courtField('marking_condition',entry)?.value || 'good';
+        const mount = visualField('mount',entry);
+        if(mount){
+            for(const opt of mount.options)opt.disabled=!indoor&&['ceiling','wall'].includes(opt.value);
+            if(!indoor&&['ceiling','wall'].includes(mount.value))mount.value='fixed';
+        }
+        for(const label of entry.querySelectorAll('[data-indoor-field]')){
+            label.hidden=!indoor;
+            for(const field of label.querySelectorAll('input,select'))field.disabled=!indoor;
+        }
+        const conditional=(selector,enabled)=>{
+            for(const host of entry.querySelectorAll(selector)){
+                host.hidden=!enabled;
+                for(const field of host.querySelectorAll('input,select,textarea'))field.disabled=!enabled;
+            }
+        };
+        for(const wall of entry.querySelectorAll('[data-wall-group]')){
+            const mode=wall.querySelector('[data-wall-mode]').value;
+            for(const host of wall.querySelectorAll('[data-wall-bottom],[data-wall-two]')){
+                const enabled=indoor&&mode!=='inherit'&&(!host.hasAttribute('data-wall-two')||mode==='two');
+                host.hidden=!enabled;
+                for(const field of host.querySelectorAll('input'))field.disabled=!enabled;
+            }
+            const percent=wall.querySelector('input[type=range]');
+            wall.querySelector('[data-wall-percent]').textContent=percent.value+'%';
+        }
+        const logoEnabled=!!entry.querySelector('[data-logo-enabled]')?.checked;
+        conditional('[data-logo-option]',logoEnabled);
+        conditional('[data-logo-solid]',logoEnabled&&nestedValue(entry,'[center_logo][background_mode]','transparent')==='solid');
+        const logoFile=entry.querySelector('[data-logo-file]');
+        if(logoFile){
+            logoFile.required=logoEnabled&&!logoFile.dataset.existingUrl&&(!editing||form.querySelector('[name=save_visual_configuration]').checked);
+            const file=logoFile.files?.[0];
+            logoFile.setCustomValidity(file&&file.size>5*1024*1024?'Размер логотипа не должен превышать 5 МБ.':
+                file&&!['image/jpeg','image/png','image/webp'].includes(file.type)?'Выберите PNG, WebP или JPEG.':'');
+        }
+        const diameter=entry.querySelector('input[name$="[center_logo][circle_size]"]');
+        const scale=Number(nestedValue(entry,'[center_logo][logo_scale]',100))/100;
+        const overflow=entry.querySelector('input[type=checkbox][name$="[center_logo][allow_overflow]"]')?.checked;
+        const dim=dimensions(entry);
+        if(diameter)diameter.setCustomValidity(logoEnabled&&dim.valid&&Number(diameter.value)*(overflow?Math.max(1,scale):1)>Math.min(dim.L,dim.W)?'Размер логотипа превышает размеры игровой зоны.':'');
+        const angle=entry.querySelector('[data-logo-angle]');
+        if(angle)angle.textContent=nestedValue(entry,'[center_logo][rotation_deg]',0);
+        const bannerMode=entry.querySelector('[data-banner-mode]')?.value||'none';
+        conditional('[data-banner-enabled]',indoor&&bannerMode!=='none');
+        conditional('[data-banner-text]',indoor&&bannerMode==='text');
+        conditional('[data-banner-image]',indoor&&bannerMode==='image');
+        conditional('[data-banner-solid]',indoor&&bannerMode!=='none'&&nestedValue(entry,'[banner][background_mode]','solid')==='solid');
+        const banner=entry.querySelector('[data-banner-group]');
+        const image=banner?.querySelector('[data-banner-file]');
+        const text=banner?.querySelector('input[name$="[text]"]');
+        if(image){
+            image.required=indoor&&bannerMode==='image'&&!image.dataset.existingUrl&&(!editing||form.querySelector('[name=save_visual_configuration]').checked);
+            const file=image.files?.[0];
+            image.setCustomValidity(file&&file.size>5*1024*1024?'Размер изображения не должен превышать 5 МБ.':
+                file&&!['image/jpeg','image/png','image/webp'].includes(file.type)?'Выберите JPEG, PNG или WebP.':'');
+        }
+        if(text)text.required=indoor&&bannerMode==='text';
+        const bw=banner?.querySelector('input[name$="[width_meters]"]');
+        const bh=banner?.querySelector('input[name$="[height_meters]"]');
+        const long=nestedValue(entry,'[banner][wall]','long_1').startsWith('long_');
+        const d=dimensions(entry);
+        const width=long?d.L:d.W;
+        let height=Number(courtField('ceiling_height_meters',entry)?.value)||0;
+        if(long&&height&&visualFlag('windows',entry))height=height*.85-Math.min(1.5,height*.25);
+        if(bw){
+            bw.required=indoor&&bannerMode!=='none';
+            bw.setCustomValidity(d.valid&&Number(bw.value)>width?'Ширина баннера превышает длину стены.':'');
+        }
+        if(bh){
+            bh.required=indoor&&bannerMode!=='none';
+            bh.setCustomValidity(height&&Number(bh.value)>height?'Высота баннера превышает свободную высоту стены.':'');
+        }
+        if(editing){
+            for(const label of entry.querySelectorAll('[data-applicability]')){
+                const valid=['all',courtField('environment',entry)?.value].includes(label.dataset.applicability);
+                label.hidden=!valid;
+                label.querySelector('input').disabled=!valid;
+            }
+        }
+        conditional('[data-bench-position]',amenity('benches',entry)||amenity('team-benches',entry));
+        const disabled = {line_color:marking==='none',three_point:marking==='none',key_marking:marking==='none',
+            key_fill:marking==='none'||!visualFlag('key_marking',entry),
+            key_color:marking==='none'||!visualFlag('key_marking',entry)||!visualFlag('key_fill',entry),
+            center_circle:half||marking==='none',center_color:half||marking==='none'||visualValue('center_circle',entry,'outline')!=='filled'};
+        for(const [key,state] of Object.entries(disabled)){
+            const field=visualField(key,entry);
+            if(field)field.disabled=state;
+        }
+    }
+
     const dimensions = (entry = active()) => {
         const length = entry?.querySelector('[data-court-length]');
         const width = entry?.querySelector('[data-court-width]');
@@ -45,12 +207,26 @@ function mountVenueCreator(root) {
         const entry = active();
         const half = courtField('hoops_count',entry)?.value === '1';
         const d = dimensions(entry);
-        let L=d.valid?d.L:half?11:28, W=d.valid?d.W:15;
+        let L=d.valid?d.L:half?14:28, W=d.valid?d.W:15;
         // Limit geometry complexity without changing submitted dimensions.
         const factor = Math.min(1,60/Math.max(L,W));
         L=Math.max(1,L*factor); W=Math.max(1,W*factor);
-        return {half,L,W,known:d.known,valid:true,indoor:courtField('environment',entry)?.value==='indoor',
-            surface:courtField('surface_type',entry)?.value||'rubber',
+        const indoor = courtField('environment',entry)?.value==='indoor';
+        const surface = courtField('surface_type',entry)?.value || 'other';
+        const marking = courtField('marking_condition',entry)?.value || 'good';
+        return {half,L,W,known:d.known,valid:true,indoor,surface,marking,centerLogo:logoConfig(entry,factor),
+            ceiling:indoor?(Number(courtField('ceiling_height_meters',entry)?.value)||7.5):7.5,
+            surfaceColor:visualValue('surface_color',entry,surfaceTints[surface]||'#bdbdbd'),
+            lineColor:visualValue('line_color',entry,'#ffffff'),keyColor:visualValue('key_color',entry,'#a96a42'),
+            centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),
+            wallColor:visualValue('wall_color',entry,'#b9c6c7'),walls:indoor?wallConfig(entry):null,banner:indoor?bannerConfig(entry,factor):null,mount:visualValue('mount',entry,'fixed'),
+            board:visualValue('board',entry,'glass'),padding:visualFlag('padding',entry),
+            keyFill:marking!=='none'&&visualFlag('key_marking',entry)&&visualFlag('key_fill',entry),
+            keyMarking:marking!=='none'&&visualFlag('key_marking',entry),
+            threePoint:marking!=='none'&&visualFlag('three_point',entry),
+            centerCircle:half||marking==='none'?'none':visualValue('center_circle',entry,'outline'),
+            benchPosition:visualValue('bench_position',entry,'long'),
+            windows:indoor&&visualFlag('windows',entry),wallPads:indoor&&visualFlag('wall_pads',entry),
             net:amenity('hoop-nets',entry),fence:amenity('fence',entry),
             lights:amenity('lighting',entry),bench:amenity('benches',entry)||amenity('team-benches',entry)};
     }
@@ -69,33 +245,93 @@ function mountVenueCreator(root) {
         fields.hidden = picker.value !== 'custom';
         const needed = picker.value === 'custom';
         l.required = needed; w.required = needed;
+        const note=entry.querySelector('[data-size-note]');if(note)note.hidden=picker.value!=='';
         // Inputs remain enabled and part of the one canonical POST.
     }
     function updatePreview() {
+        cleanupBannerUrls();
         const entry=active(); if (!entry) return;
-        rows().forEach(e=>{
+        const allRows=rows();
+        allRows.forEach(e=>{
             e.classList.toggle('is-preview-active',e===entry);
             const button=e.querySelector('[data-preview-court]');
-            if(button){button.hidden=rows().length===1;button.setAttribute('aria-pressed',String(e===entry));}
+            if(button){button.hidden=allRows.length===1||e===entry;button.setAttribute('aria-pressed',String(e===entry));}
         });
-        const geometry=JSON.stringify(config());
+        zonePicker.closest('[data-preview-picker]').hidden=allRows.length<2;
+        zonePicker.replaceChildren(...allRows.map((e,i)=>{
+            const option=document.createElement('option');
+            option.value=e.dataset.index;
+            option.textContent=value(courtField('name',e))||'Игровая зона '+(i+1);
+            option.selected=e===entry;
+            return option;
+        }));
+        const cfg=config();
+        const geometry=geometrySignature(cfg);
         if (scene && geometry !== lastGeometry) {
             lastGeometry=geometry;
             clearTimeout(timer);
-            timer=setTimeout(()=>scene?.rebuild(),100);
+            timer=setTimeout(()=>{timer=undefined;scene?.rebuild();},80);
+        } else if(scene && timer===undefined) {
+            for(const key of colorKeys)scene.setColor(key,cfg[key]);
         }
     }
     function refreshRows() {
         rows().forEach(e=>{
             syncDimensions(e);
+            syncVisual(e);
             if(!e.querySelector('[data-preview-court]')){
                 const b=document.createElement('button');b.type='button';b.className='venue-wizard__preview-court';
-                b.dataset.previewCourt='';b.textContent='Предпросмотр';e.insertBefore(b,e.querySelector('.venue-wizard__court-layout')||e.querySelector('.venue-court-entry__grid'));
+                b.dataset.previewCourt='';b.textContent='Настроить';e.insertBefore(b,e.querySelector('.venue-wizard__court-layout')||e.querySelector('.venue-court-entry__grid'));
             }
         });
         updatePreview();
     }
     function selectRow(entry) { if(entry&&list.contains(entry)){row=entry;updatePreview();} }
+    zonePicker.addEventListener('change',()=>{
+        const entry=rows().find(e=>e.dataset.index===zonePicker.value);
+        selectRow(entry);
+        entry?.scrollIntoView({block:'nearest',behavior:reduced.matches?'auto':'smooth'});
+    });
+    function revealField(field){
+        const entry=field?.closest('[data-court-entry]');
+        if(entry)selectRow(entry);
+        for(let host=field?.closest('details');host;host=host.parentElement?.closest('details'))host.open=true;
+    }
+
+    if(editing){
+        root.classList.add('is-enhanced');
+        const entry=active();
+        const saveVisual=form.querySelector('[name=save_visual_configuration]');
+        function update(e){
+            if(e?.target?.matches('[data-court-dimensions]'))syncDimensions(entry,true);
+            if(e?.target?.name?.includes('[visual_settings]')||e?.target?.matches('[data-logo-file],[data-banner-file],[name$="[ceiling_height_meters]"],[name$="[marking_condition]"]'))saveVisual.checked=true;
+            if(e?.target?.name?.endsWith('[surface_type]')){
+                const field=visualField('surface_color',entry);
+                if(field)field.value=surfaceTints[e.target.value]||'#bdbdbd';
+            }
+            entry.querySelector('[data-court-caption]').textContent=value(courtField('name',entry));
+            syncVisual(entry);updatePreview();
+        }
+        syncDimensions(entry);update();
+        form.addEventListener('change',update);
+        form.addEventListener('input',update);
+        form.addEventListener('invalid',e=>revealField(e.target),true);
+        expandButton.addEventListener('click',()=>{
+            expanded=!expanded;sticky.classList.toggle('is-expanded',expanded);
+            stage.classList.toggle('is-expanded',expanded);
+            expandButton.setAttribute('aria-expanded',String(expanded));
+            expandButton.textContent=expanded?'×':'⛶';scene?.request();
+        });
+        window.addEventListener('keydown',e=>{if(e.key==='Escape'&&expanded)expandButton.click();});
+        cameraAngle.addEventListener('input',()=>scene?.setView(Number(cameraAngle.value)));
+        cameraAuto.addEventListener('change',()=>scene?.request());
+        import('./venue-creator-scene.js').then(({mountCourtScene})=>{
+            scene=mountCourtScene(root,config,()=>cameraAuto.checked);
+            lastGeometry=geometrySignature(config());scene?.setView(Number(cameraAngle.value));
+            if(scene)placeholder.hidden=true;
+        }).catch(()=>{root.querySelector('[data-scene-status]').textContent='3D недоступно.';});
+        return;
+    }
     const format = (label,text) => {const div=document.createElement('div');const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text||'Не указано';div.append(dt,dd);return div;};
     function review() {
         const host=form.querySelector('[data-wizard-review]'); host.replaceChildren();
@@ -110,22 +346,23 @@ function mountVenueCreator(root) {
         card('Детали площадки',2,[['Название',value(get('name'))],['Тип',selected(get('type'))],['Условия посещения',selected(get('access_type'))],['Фото',get('photo')?.files?.[0]?.name||restoredPhoto?.name||'Не добавлено'],['Удобства',[...form.querySelectorAll('.venue-court-creator__shared input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')],['Краткое описание',value(get('short_description'))],['Подробное описание',value(get('full_description'))]]);
         rows().forEach((entry,i)=>{
             const d=dimensions(entry);
-            card(value(courtField('name',entry))||'Зал / корт '+(i+1),0,[['Тип',selected(courtField('environment',entry))],['Кольца',selected(courtField('hoops_count',entry))],['Покрытие',selected(courtField('surface_type',entry))],['Размеры',d.valid?d.L+' × '+d.W+' м':'Не указаны'],['Оснащение',[...entry.querySelectorAll('.venue-court-entry__equipment input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')]]);
+            card(value(courtField('name',entry))||'Зал / корт '+(i+1),0,[['Тип',selected(courtField('environment',entry))],['Кольца',selected(courtField('hoops_count',entry))],['Покрытие',selected(courtField('surface_type',entry))],['Размеры',d.valid?d.L+' × '+d.W+' м':'Не указаны'],['Высота зала',courtField('environment',entry)?.value==='indoor'?value(courtField('ceiling_height_meters',entry)):'—'],['Разметка',selected(courtField('marking_condition',entry))],['Крепление',selected(visualField('mount',entry))],['Щит',selected(visualField('board',entry))],['Баннер',selected(entry.querySelector('[data-banner-mode]'))],['Оснащение',[...entry.querySelectorAll('[data-amenity-alias] input:checked')].map(e=>e.closest('label').textContent.trim()).join(', ')]]);
         });
     }
     function show(n, move=false) {
         step=Math.max(0,Math.min(3,n));furthest=Math.max(furthest,step);
+        root.dataset.wizardStep=String(step);
+        if(step!==0&&expanded)setExpanded(false);
+        sticky.hidden=step!==0;
+
         panels.forEach((p,i)=>{p.hidden=i!==step;});
         tabs.forEach((b,i)=>{b.disabled=i>furthest;if(i===step)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
         back.hidden=step===0;next.hidden=step===3;submit.hidden=step!==3;count.textContent='Шаг '+(step+1)+' из 4';
         if(step===3)review();
         if(move){
             tabs[step]?.focus({preventScroll:true});
-            const panelRect=panels[step].getBoundingClientRect();
-            const top=Math.max(sticky.getBoundingClientRect().bottom,nav.getBoundingClientRect().bottom)+18;
-            if(panelRect.top<top||panelRect.top>innerHeight*.65){
-                panels[step].scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
-            }
+            goWizard();
+            form.querySelector('.venue-r5-body').scrollTop=0;
         }
         scheduleLayout();
     }
@@ -143,8 +380,9 @@ function mountVenueCreator(root) {
         if(invalid.matches('[data-court-length],[data-court-width]')){
             const entry=invalid.closest('[data-court-entry]');entry.querySelector('[data-court-dimensions]').value='custom';syncDimensions(entry);
         }
+        revealField(invalid);
         invalid.reportValidity();
-        invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'start',behavior:reduced.matches?'auto':'smooth'});
+        invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'nearest',behavior:reduced.matches?'auto':'smooth'});
         return false;
     }
     function advance(){if(validate(step)&&step<3)show(step+1,true);}
@@ -160,21 +398,37 @@ function mountVenueCreator(root) {
             return;
         }
         if(button.hasAttribute('data-preview-court'))selectRow(button.closest('[data-court-entry]'));
-        if(button.hasAttribute('data-court-add')||button.hasAttribute('data-court-remove'))queueMicrotask(refreshRows);
+        if(button.hasAttribute('data-court-add')||button.hasAttribute('data-court-remove'))queueMicrotask(()=>{
+            if(button.hasAttribute('data-court-add'))row=rows().at(-1);
+            refreshRows();
+            if(button.hasAttribute('data-court-add'))active()?.scrollIntoView({block:'nearest',behavior:'smooth'});
+        });
     });
-    form.addEventListener('focusin',e=>selectRow(e.target.closest('[data-court-entry]')));
+    form.addEventListener('focusin',e=>{if(e.target.closest('.venue-r5-fields'))selectRow(e.target.closest('[data-court-entry]'));});
     form.addEventListener('change',e=>{
         const entry=e.target.closest('[data-court-entry]');
-        if(entry){row=entry;if(e.target.matches('[data-court-dimensions]'))syncDimensions(entry,true);updatePreview();}
+        if(entry){
+            row=entry;
+            if(e.target.matches('[data-court-dimensions]'))syncDimensions(entry,true);
+            if(e.target.name.endsWith('[surface_type]')){
+                const field=visualField('surface_color',entry);
+                if(field)field.value=surfaceTints[e.target.value]||'#bdbdbd';
+            }
+            syncVisual(entry);updatePreview();
+        }
     });
-    form.addEventListener('input',e=>{const entry=e.target.closest('[data-court-entry]');if(entry){row=entry;updatePreview();}});
-    form.addEventListener('invalid',e=>{const n=fieldPanel(e.target);if(n>=0&&n!==step)show(n);},true);
+    form.addEventListener('input',e=>{const entry=e.target.closest('[data-court-entry]');if(entry){row=entry;syncVisual(entry);updatePreview();}});
+    form.addEventListener('invalid',e=>{const n=fieldPanel(e.target);if(n>=0&&n!==step)show(n);revealField(e.target);},true);
     form.addEventListener('venue-create:server-errors',e=>{
         const keys=Object.keys(e.detail?.errors||{});
         const key=keys[0]||'';
         const n=key.startsWith('initial_courts')?0:key.startsWith('location')?1:2;
         show(n);
-        if(n===0 && /(?:length|width)_meters$/.test(key)){
+        if(n===0){
+            const field=[...form.elements].find(e=>e.type!=='hidden'&&e.name===key.replace(/\.([^.]*)/g,'[$1]'));
+            revealField(field);
+        }
+        if(n===0 && /^initial_courts\.\d+\.(?:length|width)_meters$/.test(key)){
             const field=[...form.elements].find(e=>e.name===key.replace(/\.([^.]*)/g,'[$1]'));
             const entry=field?.closest('[data-court-entry]');
             if(entry){entry.querySelector('[data-court-dimensions]').value='custom';syncDimensions(entry);}
@@ -234,7 +488,8 @@ function mountVenueCreator(root) {
             }
             const values=remapVenueFields(draft.fields,rows().map(e=>e.dataset.index));
             for(const field of form.elements) {
-                if(!field.name||['_token','photo'].includes(field.name)) continue;
+                if(!field.name||['_token','photo'].includes(field.name)||field.type==='file') continue;
+                if(field.type==='hidden'&&field.name.includes('[visual_settings]'))continue;
                 const entries=values.get(field.name)||[];
                 if(field.type==='checkbox'||field.type==='radio') field.checked=entries.includes(field.value);
                 else if(field.multiple&&field.options) for(const option of field.options) option.selected=entries.includes(option.value);
@@ -242,12 +497,34 @@ function mountVenueCreator(root) {
             }
             // Recompute conditional amenities only after all row fields are restored.
             for(const entry of rows()) {
+                const prefix='initial_courts['+entry.dataset.index+'][visual_settings]';
+                const marking=courtField('marking_condition',entry)?.value||'good';
+                if(!values.has(prefix+'[center_circle]')){
+                    const old=values.get(prefix+'[center_fill]');
+                    const field=visualField('center_circle',entry);
+                    if(field)field.value=marking==='good'?(old?.includes('1')?'filled':'outline'):'none';
+                }
+                for(const [key,enabled] of [['three_point',marking==='good'],['key_marking',marking!=='none']]){
+                    if(!values.has(prefix+'['+key+']')){
+                        const field=visualField(key,entry);if(field)field.checked=enabled;
+                    }
+                }
                 courtField('environment',entry)?.dispatchEvent(new Event('change',{bubbles:true}));
                 const picker=entry.querySelector('[data-court-dimensions]');
                 if(picker){
                     const d=dimensions(entry);
                     const preset=d.valid?d.L+'x'+d.W:'';
                     picker.value=d.known?([...picker.options].some(o=>o.value===preset)?preset:'custom'):'';
+                }
+            }
+            for(const [name,file] of draft.bannerFiles||[]){
+                const oldIndex=/^initial_courts\[(\d+)\]/.exec(name)?.[1];
+                const liveIndex=rows()[indices.indexOf(oldIndex)]?.dataset.index;
+                if(liveIndex===undefined)continue;
+                const input=get('initial_courts['+liveIndex+']['+ (name.endsWith('[center_logo_image]')?'center_logo_image':'banner_image') +']');
+                if(input&&file instanceof File){
+                    const transfer=new DataTransfer();
+                    transfer.items.add(file);input.files=transfer.files;
                 }
             }
             restoredPhoto=draft.photo||null;
@@ -279,45 +556,49 @@ function mountVenueCreator(root) {
     // Avoid a hidden invalid field being focused before its step can be revealed.
     form.noValidate=true;
     root.classList.add('is-enhanced');
+    const visibleHeader=()=>studio ? (document.querySelector('[data-studio-header]')?.offsetHeight||0) : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-sticky-offset'))||0);
+    function goWizard(){
+        // At the dock the primary header has scrolled away; target the remaining context bar.
+        const dockHeader=studio?visibleHeader():(document.querySelector('[data-app-context-bar]')?.offsetHeight||0);
+        const top=form.getBoundingClientRect().top+scrollY-dockHeader;
+        window.scrollTo({top:Math.max(0,top),behavior:reduced.matches?'instant':'smooth'});
+    }
+    root.querySelector('[data-hero-cta]').addEventListener('click',goWizard);
+    function setExpanded(value){
+        expanded=value;
+        sticky.classList.toggle('is-expanded',expanded);
+        expandButton.setAttribute('aria-expanded',String(expanded));
+        expandButton.setAttribute('aria-label',expanded?'Закрыть полноэкранный просмотр':'На весь экран');
+        expandButton.textContent=expanded?'×':'⛶';
+        scheduleLayout();
+    }
+    expandButton.addEventListener('click',()=>setExpanded(!expanded));
+    window.addEventListener('keydown',e=>{if(e.key==='Escape'&&expanded){setExpanded(false);expandButton.focus();}});
+    cameraAngle.addEventListener('input',()=>{manualCamera=true;scene?.setView(Number(cameraAngle.value));});
+    cameraAuto.addEventListener('change',()=>scene?.request());
     function layout(){
         scrollFrame=0;
-        const visibleHeader=studio ? (document.querySelector('[data-studio-header]')?.offsetHeight||0) : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-sticky-offset'))||0);
-        const heroRect=hero.getBoundingClientRect(), narrow=matchMedia('(max-width:699px)').matches;
-        const slot=root.querySelector('[data-mobile-scene-slot]');
-        const anchor=narrow&&slot ? slot.getBoundingClientRect() : null;
-        const rootRect=root.getBoundingClientRect();
-        const summaryHeight=0;
-        const startHeight=anchor ? Math.max(1,anchor.height) : Math.min(400,Math.max(270,heroRect.height));
-        const dockHeight=anchor ? Math.round(Math.max(100,Math.min(144,startHeight*.62))) : Math.round(Math.min(170,startHeight*.48,innerHeight*.23));
-        const offset=visibleHeader;
-        const dockPadding=12;
-        const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
+        const offset=visibleHeader(), narrow=matchMedia('(max-width:1049px)').matches;
+        const editable=document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true]');
         const keyboard=narrow&&editable&&window.visualViewport&&window.visualViewport.height<innerHeight*.75;
-        const initialTop=anchor?anchor.top-heroRect.top:Math.max(0,(heroRect.height-startHeight)/2);
-        // Finish the camera transition as the bottom of the hero reaches the dock.
-        const endBottom=heroRect.height;
-        const {progress,p,trackTop,modelHeight,paddingTop,groupHeight}=resolveVenueDock({
-            heroTop:heroRect.top,initialTop,initialHeight:startHeight,dockHeight,summaryHeight,endBottom,offset,dockPadding,reducedMotion:reduced.matches
-        });
-        const widthStart=narrow?100:60, widthEnd=narrow?100:51;
-        const width=widthStart+(widthEnd-widthStart)*p;
-        const leftStart=narrow?0:40, leftEnd=(100-widthEnd)/2;
-        const left=leftStart+(leftEnd-leftStart)*p;
-        pinned=progress>=1&&!keyboard;
-        viewProgress=p;
-        root.style.setProperty('--vc-track-top',(heroRect.top-rootRect.top+trackTop)+'px');
-        root.style.setProperty('--vc-height',modelHeight+'px');
-        root.style.setProperty('--vc-model-height',modelHeight+'px');
-        root.style.setProperty('--vc-group-height',groupHeight+'px');
-        root.style.setProperty('--vc-padding-top',paddingTop+'px');
-        root.style.setProperty('--vc-tabs-height',nav.offsetHeight+'px');
-        root.style.setProperty('--vc-width',width+'%');
-        root.style.setProperty('--vc-left',left+'%');
-        root.style.setProperty('--vc-dock-height',keyboard?'0px':(dockHeight+summaryHeight+dockPadding)+'px');
-        root.style.setProperty('--vc-glow',String(p));
-        root.style.setProperty('--vc-dock-top',offset+'px');
-        root.classList.toggle('is-scene-docked',pinned);
         root.classList.toggle('is-scene-unpinned',Boolean(keyboard));
+        root.style.setProperty('--vc-dock-top',offset+'px');
+        root.style.setProperty('--vc-tabs-height',nav.offsetHeight+'px');
+        root.style.setProperty('--vc-dock-height',narrow&&!keyboard&&step===0?(sticky.offsetHeight+12)+'px':'0px');
+        if(step!==0){stage.hidden=true;pinned=false;return;}
+        stage.hidden=false;
+        const heroRect=hero.getBoundingClientRect(), a=heroAnchor.getBoundingClientRect(), b=previewAnchor.getBoundingClientRect();
+        const {progress:p,rect}=resolveVenueR5Dock({header:offset,heroTop:heroRect.top,heroHeight:heroRect.height,
+            tabsTop:nav.getBoundingClientRect().top,heroAnchor:a,previewAnchor:b,expanded,reducedMotion:reduced.matches});
+        for(const k of ['left','top','width','height'])stage.style[k]=rect[k]+'px';
+        pinned=p>=.995&&!keyboard;
+        stage.classList.toggle('is-moving',!expanded&&p>.005&&p<.995);
+        stage.classList.toggle('is-expanded',expanded);
+        stage.classList.toggle('is-docked',pinned||expanded);
+        if(bonus)bonus.style.opacity=String(expanded?0:Math.max(0,1-p*2.7));
+        placeholder.style.opacity=String(.23*(1-Math.max(0,Math.min(1,(p-.45)/.45))));
+        viewProgress=manualCamera&&p>=.995?Number(cameraAngle.value):p;
+        if(!manualCamera)cameraAngle.value=String(p);
         scene?.setView(viewProgress);
     }
     function scheduleLayout(){if(!scrollFrame)scrollFrame=requestAnimationFrame(layout);}
@@ -325,14 +606,14 @@ function mountVenueCreator(root) {
     window.addEventListener('resize',scheduleLayout,{passive:true});
     window.addEventListener('mskba:header-visibility',scheduleLayout);
     window.visualViewport?.addEventListener('resize',scheduleLayout,{passive:true});
-    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);ro.observe(nav);
+    const ro=new ResizeObserver(scheduleLayout);ro.observe(hero);ro.observe(nav);ro.observe(sticky);
     refreshRows();show(0);layout();
     submit.disabled=false;
     if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>void restoreDraft(),{once:true});
     else void restoreDraft();
     import('./venue-creator-scene.js').then(({mountCourtScene})=>{
-        scene=mountCourtScene(root,config,()=>pinned);
-        lastGeometry=JSON.stringify(config());scene?.setView(viewProgress);
+        scene=mountCourtScene(root,config,()=>pinned&&cameraAuto.checked);
+        lastGeometry=geometrySignature(config());scene?.setView(viewProgress);
     }).catch(()=>{root.querySelector('[data-scene-status]').textContent='3D недоступно; показана схема площадки.';});
     if(studio){
         const address=form.querySelector('[data-address-suggest-input]');

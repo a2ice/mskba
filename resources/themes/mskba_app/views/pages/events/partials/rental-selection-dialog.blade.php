@@ -40,6 +40,7 @@
     </footer>
 </dialog>
 <dialog class="app-venue-overlay app-venue-day-dialog" data-venue-day-dialog data-event-rental-calendar
+    data-studio-timezone="{{ config('app.timezone') }}"
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
     data-court-id="{{ $calendarCourt?->id }}" data-court-name="{{ $calendarCourt?->publicName() }}"
     data-event-calendar-court="{{ $calendarCourt?->id }}" data-event-free="{{ !$policy && $venue->hasFreeAccess() ? '1' : '0' }}"
@@ -50,7 +51,7 @@
     </div>
     @include('theme::pages.venues.partials.day-calendar', ['court' => $calendarCourt])
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite" data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid" data-venue-day-slots aria-label="Интервалы бронирования"></div>
+    <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>
     <form method="POST" action="{{ route('events.booking.quote', $event->routeIdentifier()) }}" class="app-venue-day-dialog__footer" data-venue-day-booking-form>
         @csrf
         <input type="hidden" name="expected_version" value="{{ $event->participation_confirmation_version }}">

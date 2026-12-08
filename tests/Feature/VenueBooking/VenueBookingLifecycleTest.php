@@ -78,6 +78,331 @@ final class VenueBookingLifecycleTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_new_booking_stages_adjacent_conversations_once_without_granting_legacy_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $quote = $this->quote($venue, $owner, $customer, false);
+        $handler = app(RequestVenueBookingHandler::class);
+        $booking = $handler->handle($actor, $quote);
+        $this->assertSame($booking->id, $handler->handle($actor, $quote)->id);
+
+        $chains = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class);
+        $chain = $chains->forBooking($booking);
+        $this->assertNotNull($chain);
+        $this->assertTrue($chain->ready);
+        $this->assertSame([
+            ['role' => 'customer', 'user_ids' => [$customer->id]],
+            ['role' => 'portal', 'user_ids' => [$manager->id]],
+            ['role' => 'venue', 'user_ids' => [$owner->id]],
+        ], $chain->nodes);
+        $this->assertSame(['customer', 'portal'], $chain->edges->pluck('from_role')->all());
+        $this->assertSame(['portal', 'venue'], $chain->edges->pluck('to_role')->all());
+        $this->assertArrayNotHasKey('nodes', $chain->toArray());
+        $this->assertDatabaseCount('rental_conversation_chains', 1);
+        $this->assertDatabaseCount('rental_conversation_edges', 2);
+    }
+
+    public function test_private_rental_edges_isolate_messages_and_recheck_permissions(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [, $strangerActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managerActor = app(CurrentActorResolver::class)->resolve($manager, null);
+        $adminActor = app(CurrentActorResolver::class)->resolve($admin, null);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        $key = (string) \Illuminate\Support\Str::uuid();
+
+        $first = $messages->send($incoming, $actor, $key, 'Личное сообщение заказчика.');
+        $this->assertSame($first->id, $messages->send($incoming, $actor, $key, 'Личное сообщение заказчика.')->id);
+        $this->assertSame([$first->id], $messages->recent($incoming, $managerActor)->pluck('id')->all());
+        $this->assertCount(0, $messages->recent($outgoing, $managerActor));
+        $second = $messages->send($outgoing, $managerActor, $key, 'Сообщение для площадки.');
+        $this->assertSame([$second->id], $messages->recent($outgoing, $ownerActor)->pluck('id')->all());
+        $this->assertSame([$first->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+
+        $expect = function (string $code, callable $call): void {
+            try {
+                $call();
+                $this->fail('A private conversation command must be rejected.');
+            } catch (VenueBookingTransitionException $exception) {
+                $this->assertSame($code, $exception->errorCode);
+            }
+        };
+        $expect('RENTAL_MESSAGE_CONFLICT', fn () => $messages->send($incoming, $actor, $key, 'Другой текст.'));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($outgoing, $actor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $ownerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $strangerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $adminActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->send($outgoing, $actor, $key, 'Недопустимый доступ.'));
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+
+        $managers->revoke($venue, $assignment, $admin);
+        $this->assertNull($access->side($incoming, $manager));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $managerActor));
+        $expect('RENTAL_CONVERSATION_FORBIDDEN', fn () => $messages->recent($incoming, $adminActor));
+        $expect('RENTAL_CONVERSATION_UNAVAILABLE', fn () => $messages->send(
+            $incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Новый вопрос.',
+        ));
+        $this->assertSame([$first->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+    }
+
+    public function test_disabling_commissions_preserves_existing_agent_conversation_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$agent, $agentActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $agreements = app(\App\Modules\Venue\Application\Services\VenueAgentAgreementService::class);
+        $agreement = $agreements->propose($venue, $agent, $admin, 'percent', '5',
+            [VenuePermissionEnum::VIEW_BOOKING_REQUESTS], 'Согласованные условия сотрудничества.');
+        $agreement = $agreements->accept($venue, $agreement, $agent, $agreement->terms_hash);
+        $agreement = $agreements->verify($venue, $agreement, $admin, 'Договор №123', 'Проверены условия сотрудничества.');
+        $agreement = $agreements->activate($venue, $agreement, $admin);
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        $incoming = $chain->edges->firstOrFail(fn ($edge) => $edge->from_role === 'customer' && $edge->to_role === 'agent');
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $first = $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Вопрос до отключения комиссий.');
+
+        $commission = app(\App\Modules\VenueBooking\Application\Services\VenueCommissionManager::class);
+        $policy = $commission->setVenue($venue, $admin, 'inherit', '0', $agreement->commission_agent_id, true);
+        $this->assertTrue($policy->disable_all_commissions);
+        $this->assertSame('active', $agreement->fresh()->status);
+        $this->assertSame(['from' => [$customer->id], 'to' => [$agent->id]], $access->currentParticipants($incoming));
+        $this->assertSame([$first->id], $messages->recent($incoming, $agentActor)->pluck('id')->all());
+        $reply = $messages->send($incoming, $agentActor, (string) \Illuminate\Support\Str::uuid(), 'Ответ после отключения комиссий.');
+        $next = $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Следующий вопрос заказчика.');
+        $this->assertSame([$first->id, $reply->id, $next->id], $messages->recent($incoming, $actor)->pluck('id')->all());
+        $this->assertNull($access->side($incoming, $owner));
+        $this->assertNull($access->side($incoming, $manager));
+
+        $routing = app(\App\Modules\VenueBooking\Application\Services\RentalConversationRouting::class);
+        $this->assertSame($chain->nodes, $routing->plan($venue, $venue->primaryCourt()->firstOrFail(), $customer)['nodes']);
+        $commission->setVenue($venue, $admin, 'inherit', '0', $agreement->commission_agent_id, false);
+        $this->assertSame('to', $access->side($incoming, $agent));
+    }
+
+    public function test_private_rental_http_api_is_scoped_and_read_markers_are_individual(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$stranger] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $index = fn ($edge) => route('account.rental-conversations.index', $edge);
+        $store = fn ($edge) => route('account.rental-conversations.store', $edge);
+        $read = fn ($edge) => route('account.rental-conversations.read', $edge);
+
+        config()->set('features.venue_rental.conversations', true);
+        $this->actingAs($customer)->getJson($index($incoming))->assertNotFound();
+        config()->set('features.venue_rental.private_conversations', true);
+        $this->getJson($index($outgoing))->assertForbidden();
+        $payload = ['client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Личный вопрос заказчика.'];
+        $first = $this->postJson($store($incoming), $payload)->assertCreated()->assertJsonPath('is_own', true)->json('message_id');
+        $this->postJson($store($incoming), $payload)->assertCreated()->assertJsonPath('message_id', $first);
+        $this->getJson($index($incoming))->assertOk()->assertJsonPath('unread_count', 0);
+        $this->actingAs($manager)->getJson($index($incoming))->assertOk()
+            ->assertJsonPath('unread_count', 1)->assertJsonPath('messages.0.client_id', null)
+            ->assertJsonPath('messages.0.is_own', false)->assertJsonPath('other_role', 'customer');
+        $second = $this->postJson($store($outgoing), [
+            'client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Сообщение площадке.',
+        ])->assertCreated()->json('message_id');
+        $this->postJson($read($incoming), ['message_id' => $second])->assertNotFound();
+        $this->assertDatabaseCount('rental_conversation_reads', 0);
+        $this->postJson($read($incoming), ['message_id' => $first])->assertOk()
+            ->assertJsonPath('unread_count', 0)->assertJsonPath('last_read_message_id', $first);
+        $this->actingAs($owner)->getJson($index($outgoing))->assertOk()->assertJsonPath('unread_count', 1);
+        $this->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($stranger)->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($admin)->getJson($index($incoming))->assertForbidden();
+        $this->actingAs($customer)->getJson($index($incoming))->assertOk()->assertJsonPath('last_read_message_id', null);
+        $managers->revoke($venue, $assignment, $admin);
+        $this->actingAs($manager)->getJson($index($incoming))->assertForbidden();
+        $this->assertDatabaseCount('rental_conversation_messages', 2);
+    }
+
+    public function test_private_rental_cards_group_only_visible_edges_and_use_protected_page(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+        $managerActor = app(CurrentActorResolver::class)->resolve($manager, null);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+        $messages = app(\App\Modules\VenueBooking\Application\Services\RentalConversationMessages::class);
+        $messages->send($incoming, $actor, (string) \Illuminate\Support\Str::uuid(), 'Личный вопрос заказчика.');
+        $messages->send($outgoing, $managerActor, (string) \Illuminate\Support\Str::uuid(), 'Сообщение площадке.');
+        $cards = app(\App\Modules\VenueBooking\Application\Services\RentalConversationCards::class);
+        $presenter = app(\App\Modules\Notification\Presentation\Presenters\ConversationGroupPresenter::class);
+        $customerCards = $cards->handle($customer, $actor);
+        $this->assertCount(1, $customerCards);
+        $this->assertFalse($presenter->rentalBlocks($customerCards)->first()['nested']);
+        $managerCards = $cards->handle($manager, $managerActor);
+        $this->assertCount(2, $managerCards);
+        $block = $presenter->rentalBlocks($managerCards)->sole();
+        $this->assertTrue($block['nested']);
+        $this->assertSame(1, $block['unread_count']);
+        $this->assertSame($chain->public_id, $block['key']);
+        $this->assertSame(['Сообщение площадке.'], $cards->handle($owner, $ownerActor)->pluck('preview')->all());
+
+        $this->actingAs($customer)->get(route('account.rental-conversations.show', $outgoing))->assertForbidden();
+        $this->get(route('account.rental-conversations.show', $incoming))->assertOk()
+            ->assertSee('Личный вопрос заказчика.')->assertDontSee('Сообщение площадке.');
+        $this->post(route('account.rental-conversations.store', $incoming), [
+            'client_id' => (string) \Illuminate\Support\Str::uuid(), 'body' => 'Повторный вопрос.',
+        ])->assertRedirect(route('account.rental-conversations.show', $incoming));
+        $this->assertDatabaseCount('rental_conversation_messages', 3);
+    }
+
+    public function test_private_rental_broadcasts_are_personal_and_recheck_revoked_access(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        $managers = app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class);
+        $assignment = $managers->assign($venue, $manager, $admin);
+        $booking = $this->request($venue, $owner, $customer, $actor, false);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        [$incoming, $outgoing] = $chain->edges->all();
+        $channel = app(\App\Modules\VenueBooking\Infrastructure\Broadcasting\RentalConversationEdgeChannel::class);
+        $access = app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class);
+        config()->set('features.venue_rental.conversations', true);
+        $this->assertFalse($channel->join($customer, $incoming->public_id, (string) $customer->id));
+        config()->set('features.venue_rental.private_conversations', true);
+        $this->assertTrue($channel->join($customer, $incoming->public_id, (string) $customer->id));
+        $this->assertTrue($channel->join($manager, $incoming->public_id, (string) $manager->id));
+        $this->assertFalse($channel->join($customer, $incoming->public_id, (string) $manager->id));
+        $this->assertFalse($channel->join($owner, $incoming->public_id, (string) $owner->id));
+        $this->assertFalse($channel->join($admin, $incoming->public_id, (string) $admin->id));
+        $this->assertFalse($channel->join($customer, $outgoing->public_id, (string) $customer->id));
+
+        $type = \App\Modules\VenueBooking\Infrastructure\Broadcasting\RentalConversationChangedBroadcast::class;
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $job = new \App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange($incoming->id);
+        $job->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 2);
+        \Illuminate\Support\Facades\Event::assertDispatched($type, fn ($event) =>
+            $event->userId === $customer->id
+            && $event->broadcastWith() === ['changed' => true]
+            && $event->broadcastOn()[0]->name === 'private-rental-conversations.'.$incoming->public_id.'.'.$customer->id);
+        \Illuminate\Support\Facades\Event::assertNotDispatched($type, fn ($event) => $event->userId === $owner->id);
+
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $readerJob = new \App\Modules\VenueBooking\Infrastructure\Jobs\PublishRentalConversationChange($incoming->id, $manager->id);
+        $readerJob->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 1);
+        \Illuminate\Support\Facades\Event::assertDispatched($type, fn ($event) => $event->userId === $manager->id);
+
+        $managers->revoke($venue, $assignment, $admin);
+        $this->assertFalse($channel->join($manager, $incoming->public_id, (string) $manager->id));
+        \Illuminate\Support\Facades\Event::fake([$type]);
+        $job->handle($access);
+        \Illuminate\Support\Facades\Event::assertDispatchedTimes($type, 1);
+        \Illuminate\Support\Facades\Event::assertNotDispatched($type, fn ($event) => $event->userId === $manager->id);
+    }
+
+    public function test_customer_cancellation_assessment_is_read_only_and_requires_agreement_for_confirmed_rental(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        [, $strangerActor] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, false);
+        $assessment = app(\App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment::class);
+
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $this->assertSame(1, $booking->transitions()->count());
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor, 1);
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor, 2)['mode']);
+        $this->assertSame('BOOKING_VERSION_CONFLICT', $assessment->handle($booking->id, $applicantActor, 1)['code']);
+
+        app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor, 2);
+        $result = $assessment->handle($booking->id, $applicantActor, 3);
+        $this->assertSame('request_cancellation', $result['mode']);
+        $this->assertSame(3, $booking->transitions()->count());
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->refresh()->status);
+
+        try {
+            $assessment->handle($booking->id, $strangerActor);
+            $this->fail('A stranger must not assess cancellation.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('BOOKING_FORBIDDEN', $exception->errorCode);
+        }
+
+        Carbon::setTestNow(CarbonImmutable::parse('2026-08-25 13:00:00', 'Europe/Moscow'));
+        $result = $assessment->handle($booking->id, $applicantActor);
+        $this->assertSame('unavailable', $result['mode']);
+        $this->assertSame('CANCELLATION_WINDOW_CLOSED', $result['code']);
+        $this->assertSame(3, $booking->transitions()->count());
+    }
+
+    public function test_customer_cancellation_assessment_does_not_withdraw_a_payment_under_review(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, true);
+        $held = app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+        $assessment = app(\App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment::class);
+        $this->assertSame('withdraw', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $held->forceFill(['payment_state' => \App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState::CLAIMED])->save();
+        $this->assertSame('request_cancellation', $assessment->handle($booking->id, $applicantActor)['mode']);
+        $this->assertSame(VenueBookingStatusEnum::HELD, $booking->refresh()->status);
+        $this->assertSame(2, $booking->transitions()->count());
+    }
+
     public function test_request_is_separate_from_event_and_same_quote_is_idempotent(): void
     {
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
@@ -148,6 +473,148 @@ final class VenueBookingLifecycleTest extends TestCase
             'channel' => 'email',
             'status' => 'sent',
         ]);
+    }
+
+    public function test_accepted_personal_invitation_does_not_grant_rental_authority_or_bypass_payment(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        config()->set('features.invitations.personal_friends', true);
+        config()->set('features.invitations.directed_trust_privacy', true);
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$customer, $actor] = $this->userAndActor();
+        [$friend, $friendActor] = $this->userAndActor();
+        $admin = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN,
+        ]);
+        $manager = User::factory()->withVerifiedContact()->create([
+            'status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::MANAGER,
+        ]);
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $admin);
+
+        $friends = app(\App\Modules\Invitation\Application\Services\PersonalFriendInvitationService::class);
+        $offer = $friends->issue($owner, $friend);
+        $this->assertSame('completed', $friends->respond($offer, $friend, 'accept')->status);
+        $this->assertTrue(app(\App\Modules\Identity\Application\Services\UserConnectionAccessService::class)->allows($owner, $friend));
+
+        $booking = $this->request($venue, $owner, $customer, $actor, true);
+        $chain = app(\App\Modules\VenueBooking\Application\Services\RentalConversationChains::class)->forBooking($booking);
+        $this->assertTrue($chain->ready);
+        $this->assertSame([
+            ['role' => 'customer', 'user_ids' => [$customer->id]],
+            ['role' => 'portal', 'user_ids' => [$manager->id]],
+            ['role' => 'venue', 'user_ids' => [$owner->id]],
+        ], $chain->nodes);
+        $this->assertNotContains($friend->id, app(VenueMembershipAccess::class)
+            ->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $outbox = VenueBookingOutboxMessage::query()->where('venue_booking_id', $booking->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($outbox->id));
+        $this->assertDatabaseMissing('user_notifications', [
+            'user_id' => $friend->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $this->assertDatabaseCount('account_invitations', 1);
+        $this->assertDatabaseCount('user_trust_connections', 2);
+        $this->assertCount(0, app(\App\Modules\VenueBooking\Application\Services\RentalConversationCards::class)
+            ->handle($friend, $friendActor));
+
+        foreach ($chain->edges as $edge) {
+            $this->assertNull(app(\App\Modules\VenueBooking\Application\Services\RentalConversationAccess::class)->side($edge, $friend));
+            $this->actingAs($friend)->get(route('account.rental-conversations.show', $edge))->assertForbidden();
+        }
+        foreach ([
+            fn () => app(GetBookingDetails::class)->handle($booking, $friendActor),
+            fn () => app(AcceptVenueBookingHandler::class)->handle($booking->id, $friendActor),
+            fn () => app(RejectVenueBookingHandler::class)->handle($booking->id, $friendActor, 'Недопустимый отказ'),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Personal trust must not grant commercial authority.');
+            } catch (VenueBookingTransitionException $exception) {
+                $this->assertSame('BOOKING_FORBIDDEN', $exception->errorCode);
+            }
+        }
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $booking->fresh()->status);
+        $this->assertNull($booking->fresh()->hold_expires_at);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+        try {
+            app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor);
+            $this->fail('Personal trust must not waive payment requirements.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('PAYMENT_NOT_CONFIRMED', $exception->errorCode);
+        }
+        $this->assertSame(VenueBookingStatusEnum::HELD, $booking->fresh()->status);
+        $this->assertDatabaseCount('venue_booking_transitions', 2);
+    }
+
+    public function test_real_booking_notifies_only_accepted_representatives_not_venue_directory_contact(): void
+    {
+        Queue::fake();
+        Mail::fake();
+        [$owner, , $venue] = $this->ownedVenue();
+        [$delegate] = $this->userAndActor();
+        [$customer, $actor] = $this->userAndActor();
+
+        // A venue contact is a directory address, not a recipient identity.
+        $directory = $venue->contacts()->create([
+            'type' => ContactTypeEnum::EMAIL,
+            'value' => 'venue-directory@example.test',
+            'is_primary' => true,
+        ]);
+        $directory->forceFill(['verified_at' => now(), 'is_rental_contact' => true])->save();
+
+        $contract = Contract::query()->create([
+            'family' => ContractFamilyEnum::MEMBERSHIP,
+            'status' => ContractStatusEnum::ACTIVE,
+            'starts_at' => now()->subMinute(),
+            'assigned_by' => $owner->id,
+            'assigner' => UserParticipationRoleAssignerEnum::USER,
+            'comment' => EntityContractManager::COMMENT_MARKER,
+        ]);
+        $membership = $contract->membership()->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::VENUE,
+            'scope_id' => $venue->id,
+            'user_id' => $delegate->id,
+            'access_level' => 'responsible',
+            'invitation_status' => \App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum::PENDING,
+        ]);
+        $contract->permissions()->create(['permission' => VenuePermissionEnum::VIEW_BOOKING_REQUESTS->value]);
+
+        $access = app(VenueMembershipAccess::class);
+        $this->assertNotContains($delegate->id, $access->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $this->assertNotContains($delegate->id, $access->allowedUserIdsForCourt($venue->primaryCourt()->firstOrFail(), VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+
+        $first = $this->request($venue, $owner, $customer, $actor, false);
+        $message = VenueBookingOutboxMessage::query()->where('venue_booking_id', $first->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($message->id));
+        $this->assertDatabaseMissing('user_notifications', [
+            'user_id' => $delegate->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $ownerNotification = UserNotification::query()->where('user_id', $owner->id)
+            ->where('payload->source', UserNotificationSourceEnum::VENUE_BOOKING_REQUESTED->value)->sole();
+        (new SendUserNotificationEmailJob($ownerNotification->id))->handle();
+        Mail::assertNotSent(UserNotificationMail::class,
+            fn (UserNotificationMail $mail): bool => $mail->hasTo('venue-directory@example.test'));
+        $this->assertDatabaseCount('account_invitations', 0);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $first->fresh()->status);
+
+        // Only a real accepted contract can enter the recipient list.
+        app(EntityContractManager::class)->respond($membership, $delegate, true);
+        $this->assertContains($delegate->id, $access->allowedUserIdsForVenue($venue, VenuePermissionEnum::VIEW_BOOKING_REQUESTS));
+        $second = $this->request($venue, $owner, $customer, $actor, false, '2026-08-26 14:00:00');
+        $message = VenueBookingOutboxMessage::query()->where('venue_booking_id', $second->id)
+            ->where('event_type', VenueBookingRequested::class)->firstOrFail();
+        $this->assertTrue(app(VenueBookingOutboxDispatcher::class)->dispatch($message->id));
+        $this->assertDatabaseHas('user_notifications', [
+            'user_id' => $delegate->id, 'title' => 'Новая заявка на аренду',
+        ]);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $second->fresh()->status);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('account_invitations', 0);
     }
 
     public function test_primary_manager_contract_receives_requests_and_unrelated_superadmin_does_not(): void
@@ -407,6 +874,35 @@ final class VenueBookingLifecycleTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 2);
     }
 
+    public function test_hidden_court_invalidates_unused_quote_without_cancelling_existing_booking(): void
+    {
+        [$owner, , $venue] = $this->ownedVenue();
+        [$firstUser, $firstActor] = $this->userAndActor();
+        [$secondUser, $secondActor] = $this->userAndActor();
+        $firstQuote = $this->quote($venue, $owner, $firstUser, false);
+        $secondQuote = $this->quote($venue, $owner, $secondUser, false);
+        $requests = app(RequestVenueBookingHandler::class);
+        $existing = $requests->handle($firstActor, $firstQuote);
+
+        $venue->primaryCourt()->firstOrFail()->update(['is_published' => false]);
+        $this->getJson(route('venues.rental.quote.status', [
+            'venue' => $venue->id, 'quote_id' => $secondQuote,
+        ]))->assertOk()->assertJsonPath('available', false)
+            ->assertJsonPath('reason', 'unavailable');
+
+        try {
+            $requests->handle($secondActor, $secondQuote);
+            $this->fail('A hidden court must not accept a new public rental request.');
+        } catch (VenueBookingTransitionException $exception) {
+            $this->assertSame('BOOKING_SCOPE_UNAVAILABLE', $exception->errorCode);
+        }
+
+        $this->assertSame($existing->id, $requests->handle($firstActor, $firstQuote)->id);
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $existing->fresh()->status);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
     public function test_live_quote_status_marks_expired_without_creating_a_booking(): void
     {
         [$owner, , $venue] = $this->ownedVenue();
@@ -510,6 +1006,31 @@ final class VenueBookingLifecycleTest extends TestCase
         }
 
         $this->assertDatabaseCount('venue_booking_transitions', 2);
+    }
+
+    public function test_cancellation_assessment_http_is_private_and_read_only(): void
+    {
+        [$owner, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        [$stranger] = $this->userAndActor();
+        $booking = $this->request($venue, $owner, $applicant, $applicantActor, false);
+        $url = route('account.venue-bookings.cancellation-assessment', $booking);
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($stranger)->getJson($url)->assertForbidden();
+        $this->actingAs($owner)->getJson($url)->assertForbidden();
+        $response = $this->actingAs($applicant)->getJson($url)
+            ->assertOk()->assertJsonPath('mode', 'withdraw')->assertJsonPath('version', 1);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->getJson($url.'?version=invalid')->assertUnprocessable();
+        app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor, 1);
+        app(ConfirmVenueBookingHandler::class)->handle($booking->id, $ownerActor, 2);
+        $this->getJson($url.'?version=1')->assertOk()
+            ->assertJsonPath('mode', 'unavailable')->assertJsonPath('code', 'BOOKING_VERSION_CONFLICT');
+        $this->getJson($url.'?version=3')->assertOk()
+            ->assertJsonPath('mode', 'request_cancellation');
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->refresh()->status);
+        $this->assertSame(3, $booking->transitions()->count());
     }
 
     public function test_status_api_returns_server_actions_and_blocks_idor(): void
@@ -649,13 +1170,15 @@ final class VenueBookingLifecycleTest extends TestCase
 
         [$thirdApplicant, $thirdActor] = $this->userAndActor();
         $rental = $this->request($venue, $owner, $thirdApplicant, $thirdActor, false, '2026-08-26 18:00:00');
+        // Mirror the legacy event writer: normalize venue-local instants before SQL binding.
+        $databaseTimezone = \Illuminate\Support\Facades\DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
         $event = Event::factory()->create([
             'venue_id' => $venue->id,
             'organizer_actor_id' => $ownerActor->id,
-            'starts_at' => CarbonImmutable::parse('2026-08-26 18:00:00', 'Europe/Moscow'),
-            'ends_at' => CarbonImmutable::parse('2026-08-26 19:00:00', 'Europe/Moscow'),
+            'starts_at' => CarbonImmutable::parse('2026-08-26 18:00:00', 'Europe/Moscow')->setTimezone($databaseTimezone),
+            'ends_at' => CarbonImmutable::parse('2026-08-26 19:00:00', 'Europe/Moscow')->setTimezone($databaseTimezone),
         ]);
-        LegacyVenueBooking::query()->create([
+        $legacy = LegacyVenueBooking::query()->create([
             'venue_id' => $venue->id,
             'event_id' => $event->id,
             'created_by_actor_id' => $ownerActor->id,
@@ -665,7 +1188,14 @@ final class VenueBookingLifecycleTest extends TestCase
             'ends_at' => $event->ends_at,
         ]);
 
+        $legacy->refresh();
+        $rental->refresh();
+        $this->assertTrue($rental->starts_at->equalTo($legacy->starts_at));
+        $this->assertTrue($rental->ends_at->equalTo($legacy->ends_at));
+        $this->assertSame($rental->venue_court_id, $legacy->venue_court_id);
         $this->expectConflict(fn () => app(AcceptVenueBookingHandler::class)->handle($rental->id, $ownerActor));
+        $this->assertSame(VenueBookingStatusEnum::REQUESTED, $rental->fresh()->status);
+        $this->assertSame(VenueBookingStatusEnum::PENDING, $legacy->fresh()->status);
     }
 
     public function test_half_is_revalidated_when_hold_is_acquired(): void
@@ -673,7 +1203,7 @@ final class VenueBookingLifecycleTest extends TestCase
         [$owner, $ownerActor, $venue] = $this->ownedVenue();
         [$applicant, $applicantActor] = $this->userAndActor();
         $booking = $this->request($venue, $owner, $applicant, $applicantActor, false, '2026-08-26 12:00:00', VenueBookingScopeEnum::HALF_A);
-        $venue->primaryCourt()->firstOrFail()->update(['supports_halves' => false]);
+        $venue->primaryCourt()->firstOrFail()->update(['supports_halves' => false, 'allows_halves' => false]);
 
         try {
             app(AcceptVenueBookingHandler::class)->handle($booking->id, $ownerActor);
@@ -873,6 +1403,9 @@ final class VenueBookingLifecycleTest extends TestCase
             VenueMembershipAccessLevelEnum::OWNER->defaultPermissions(),
         ));
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($venue->primaryCourt()->firstOrFail(),
+            [['date' => '2026-08-26', 'start' => 0, 'end' => 1440]], 'available', $owner->id);
         return [$owner, $actor, $venue];
     }
 

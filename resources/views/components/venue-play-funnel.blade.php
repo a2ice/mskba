@@ -32,7 +32,7 @@
             @forelse($upcomingVenueEvents as $upcoming)
                 @php
                     $venueEventStart = $upcoming->starts_at?->setTimezone(
-                        $upcoming->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow')
+                        config('app.timezone')
                     );
                 @endphp
                 <button type="button" class="venue-play-dialog__event" data-venue-play-preview="{{ $upcoming->id }}">
@@ -65,12 +65,16 @@
                 $currentStatus = $participant?->confirmation_version === $upcoming->participation_confirmation_version ? $participant?->status?->value : null;
                 $organizer = $upcoming->organizerActor?->user?->canonical();
                 $isMyEvent = $organizer && in_array((int) $organizer->id, $viewerIdentityIds, true);
-                $venueEventStart = $upcoming->starts_at?->setTimezone($upcoming->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow'));
+                $venueEventStart = $upcoming->starts_at?->setTimezone(config('app.timezone'));
             @endphp
             <article class="venue-play-dialog__detail" data-venue-play-pane="{{ $upcoming->id }}"
                 data-event-status="{{ $currentStatus ?? '' }}"
                 data-event-organizer="{{ $isMyEvent ? '1' : '0' }}"
                 data-event-page-url="{{ route('events.show', $upcoming->routeIdentifier()) }}"
+                @if($isAppTheme && $upcoming->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC && $upcoming->status === \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED && !$upcoming->hasEnded())
+                data-contextual-action-url="{{ route('contextual.event.stage', $upcoming->routeIdentifier()) }}"
+                data-contextual-contact-required="{{ !auth()->check() || !app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready(auth()->user()) ? '1' : '0' }}"
+                @endif
                 data-event-participation-url="{{ route('events.participation', $upcoming->routeIdentifier()) }}"
                 data-event-wall-url="{{ route('events.wall.index', $upcoming->routeIdentifier()) }}"
                 data-event-post-url="{{ route('events.wall.store', $upcoming->routeIdentifier()) }}"

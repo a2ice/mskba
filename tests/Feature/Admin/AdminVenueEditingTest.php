@@ -139,25 +139,24 @@ final class AdminVenueEditingTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_superadmin_can_manage_venue_schedule_from_admin_panel(): void
+    public function test_legacy_admin_schedule_redirects_to_filament_and_cannot_write(): void
     {
         $superadmin = $this->user(UserSystemRoleEnum::SUPERADMIN);
+        $admin = $this->user(UserSystemRoleEnum::ADMIN);
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $legacy = route('admin.venues.schedule.edit', $venue);
 
-        $this->actingAs($superadmin)
-            ->get(route('admin.venues.schedule.edit', $venue))
-            ->assertOk()
-            ->assertSee('Расписание площадки');
+        $this->actingAs($superadmin)->get($legacy)
+            ->assertRedirect(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice'));
 
-        $this->actingAs($superadmin)
-            ->put(route('admin.venues.schedule.update', $venue), [
-                'timezone' => 'Europe/Moscow',
-                'intervals' => [1 => [['starts_at' => '08:00', 'ends_at' => '22:00']]],
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.venues.schedule.update'));
+        $this->actingAs($superadmin)->put($legacy, [
+            'timezone' => 'Europe/Moscow',
+            'intervals' => [1 => [['starts_at' => '08:00', 'ends_at' => '22:00']]],
+        ])->assertStatus(405);
 
-        $this->assertDatabaseHas('venue_schedules', ['venue_id' => $venue->id]);
+        $this->actingAs($admin)->get($legacy)->assertForbidden();
+        $this->assertDatabaseMissing('venue_schedules', ['venue_id' => $venue->id]);
     }
 
     public function test_superadmin_can_edit_venue_while_moderation_is_pending(): void

@@ -10,6 +10,7 @@ use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Events\EventChanged;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Social\Application\Services\SocialActionLimiter;
 use App\Modules\Social\Application\Services\SocialWallService;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
@@ -24,26 +25,63 @@ final class JoinEventHandler
         private readonly SocialWallService $wall,
     ) {}
 
-    public function handle(string $identifier, User $user): Event
+    public function handle(string $identifier, User $user, bool $deferEventChanged = false): Event
+    {
+        return $this->join($identifier, $user, $deferEventChanged, null);
+    }
+
+    /**
+     * Internal entry point after the personal invitation service has locked and
+     * verified issuer, recipient, context, privacy and the invitation lifecycle.
+     * Never used by public RSVP controllers.
+     */
+    public function handleValidatedInvitation(Event $event, User $user, AccountInvitation $invitation, bool $reconfirmation = false): Event
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new InvalidArgumentException('Приглашение должно обрабатываться в общей транзакции.');
+        }
+
+        return $this->join($event->routeIdentifier(), $user, true, $invitation, $reconfirmation);
+    }
+
+    private function join(string $identifier, User $user, bool $deferEventChanged, ?AccountInvitation $invitation, bool $reconfirmation = false): Event
     {
         $user = $user->canonical();
 
         $eventId = Event::query()->whereRouteIdentifier($identifier)->firstOrFail()->id;
         $changed = false;
         $event = $this->socialActions->run($user, 'event', $eventId, 'rsvp', function () use (
-            $identifier, $user, &$changed
+            $identifier, $user, $invitation, $reconfirmation, &$changed
         ): array {
-            $event = DB::transaction(function () use ($identifier, $user, &$changed): Event {
+            $event = DB::transaction(function () use ($identifier, $user, $invitation, $reconfirmation, &$changed): Event {
             $event = Event::query()->whereRouteIdentifier($identifier)->lockForUpdate()->firstOrFail();
 
-            if ($event->status !== EventStatusEnum::PUBLISHED || $event->visibility !== EventVisibilityEnum::PUBLIC) {
+            $addressedAccess = $invitation !== null && config('features.invitations.event_participation')
+                && AccountInvitation::query()->eventParticipation()
+                ->whereKey($invitation->id)->where('scope_id', $event->id)
+                ->whereIn('recipient_user_id', $user->identityIds())
+                ->when($reconfirmation, fn ($query) => $query->where('status', 'completed')->whereIn('accepted_user_id', $user->identityIds()),
+                    fn ($query) => $query->where('status', 'pending')->whereNull('accepted_user_id')->where('expires_at', '>', now()))
+                ->exists();
+            $planning = $addressedAccess && ! $reconfirmation
+                && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->isPlanningContext($event);
+
+            if (($invitation !== null && ! $addressedAccess) || ($event->status !== EventStatusEnum::PUBLISHED && ! $planning)
+                || ($event->visibility !== EventVisibilityEnum::PUBLIC && ! $addressedAccess)) {
                 throw new InvalidArgumentException('К этому мероприятию сейчас нельзя присоединиться.');
             }
 
-            if ($event->ends_at->lessThanOrEqualTo(now())) {
+            if (! $planning && $event->ends_at === null) {
+                throw new InvalidArgumentException('Дата и время мероприятия ещё не определены.');
+            }
+            if ($event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('Мероприятие уже завершилось.');
             }
 
+            if ($invitation === null && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)
+                ->pendingReconfirmationInvitation($event, $user) !== null) {
+                throw new InvalidArgumentException('Подтвердите обновлённые условия в разделе «Мои приглашения».');
+            }
             $participant = $this->identityParticipation->effectiveParticipant($event, $user);
 
             if ($participant?->status === EventParticipantStatusEnum::CONFIRMED
@@ -68,7 +106,7 @@ final class JoinEventHandler
                 'role' => $participant?->role === EventParticipantRoleEnum::ORGANIZER
                     ? EventParticipantRoleEnum::ORGANIZER
                     : EventParticipantRoleEnum::PARTICIPANT,
-'participation_roles' => $roles,
+                'participation_roles' => $roles,
                 'status' => EventParticipantStatusEnum::CONFIRMED,
                 'joined_at' => now(),
                 'left_at' => null,
@@ -103,7 +141,11 @@ final class JoinEventHandler
         });
 
         if ($changed) {
-            event(new EventChanged($event->id));
+            if ($deferEventChanged && DB::transactionLevel() > 0) {
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+            } else {
+                event(new EventChanged($event->id));
+            }
         }
 
         return $event;

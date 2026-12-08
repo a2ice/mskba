@@ -84,19 +84,19 @@
               method="POST" enctype="multipart/form-data">
             @csrf
             <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-            <textarea name="body" rows="3" maxlength="4000" aria-label="Сообщение по заявке"
+            <textarea data-message-submit-shortcut name="body" rows="3" maxlength="4000" aria-label="Сообщение по заявке"
                       placeholder="Введите сообщение…" @disabled(!$canWrite) @if(!$canWrite) hidden @endif></textarea>
             <p class="app-messages__team-closed" data-rental-closed @if($canWrite) hidden @endif>
                 Просмотр переписки доступен, отправка сообщений запрещена.
             </p>
             <div class="app-messages__compose-footer">
                 @if($canWrite)
+                    <span class="app-messages__rental-file-name" data-rental-file-name></span>
                     <label class="app-messages__rental-attach" title="Прикрепить файл">
                         <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.pdf,.txt" data-rental-file>
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.6-9.2 9.2a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9.2-9.2"/></svg>
                         <span class="sr-only">Прикрепить файл</span>
                     </label>
-                    <span class="app-messages__rental-file-name" data-rental-file-name></span>
                 @endif
                 <div class="app-messages__rental-actions" data-rental-actions>
                     <details class="app-context-actions app-messages__actions" data-chat-actions>
@@ -109,6 +109,9 @@
                                 <button type="button" data-rental-action="cancel" hidden>Отменить бронирование</button>
                             @else
                                 <button type="button" data-rental-action="offer" hidden>Предложить бронь</button>
+                                @if($canWrite && $actor->user?->canonical()->id !== $pre->requester_user_id && app(\App\Modules\VenueBooking\Application\Services\VenueRentalPreRequests::class)->can($actor->user, $pre, 'offer'))
+                                    <a href="{{ route('account.venue-pre-requests.show', $pre) }}#rental-information-compose">Отправить информацию по аренде</a>
+                                @endif
                                 <button type="button" data-rental-action="accept_offer" hidden>Принять предложение</button>
                                 <button type="button" data-rental-action="decline_offer" hidden>Отклонить предложение</button>
                                 <button type="button" data-rental-action="withdraw" hidden>Отозвать предзаявку</button>
@@ -129,6 +132,7 @@
             </div>
             <p class="app-messages__read-error" data-rental-error role="alert" hidden></p>
         </form>
+        @include('components.message-submit-hint')
         <dialog class="app-messages__review-dialog app-messages__team-review-dialog" data-rental-review-dialog>
             <form method="dialog">
                 <h3 data-rental-dialog-title>Подтвердить действие</h3>

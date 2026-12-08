@@ -67,7 +67,7 @@ final class CoordinationFlowAdvancer
                 continue;
             }
 
-            $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             // PostgreSQL connection uses the application timezone, therefore
             // bindings must remain in venue-local time instead of being shifted
             // to UTC and interpreted as local time for a second time.

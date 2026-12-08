@@ -1,5 +1,6 @@
 import { subscribePrivate } from '../../../js/realtime.js';
 import { renderRentalInvoiceCard } from '../../../js/rental-invoice-card.js';
+import { renderRentalInformationCard } from '../../../js/rental-information-card.js';
 
 const root = document.querySelector('[data-rental-chat-root]');
 
@@ -96,6 +97,10 @@ if (root) {
             body.className='app-messages__bubble-body';
             body.textContent=message.body;
             article.append(body);
+        }
+        if(message.rental_information){
+            const card=renderRentalInformationCard(message.rental_information);
+            if(card)article.append(card);
         }
         if(message.invoice){
             const invoiceCard = renderRentalInvoiceCard(message.invoice);
@@ -351,11 +356,6 @@ if (root) {
             await refresh();
         }catch(e){showError(e.message);}
         finally{busy=false;send.disabled=Boolean(input.disabled);}
-    });
-    input?.addEventListener('keydown',event=>{
-        if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)&&!event.isComposing){
-            event.preventDefault();form.requestSubmit();
-        }
     });
 
     const runCommand=async(action,reason='')=>{

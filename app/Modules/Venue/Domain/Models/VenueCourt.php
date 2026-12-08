@@ -4,6 +4,7 @@ namespace App\Modules\Venue\Domain\Models;
 
 use App\Modules\Media\Domain\Models\Media;
 use App\Modules\Venue\Domain\Enums\VenueSurfaceTypeEnum;
+use App\Modules\Venue\Domain\Enums\VenueMarkingConditionEnum;
 use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,12 +27,16 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'surface_type',
     'length_meters',
     'width_meters',
+    'ceiling_height_meters',
+    'marking_condition',
+    'visual_settings',
     'environment',
     'short_description',
     'full_description',
     'allows_whole',
     'allows_halves',
     'operational_status',
+    'is_published',
     'requires_payment',
     'requires_booking',
     'requires_booking_approval',
@@ -61,6 +66,18 @@ final class VenueCourt extends Model
         return $this->belongsToMany(Amenity::class, 'venue_court_amenities')
             ->where('amenities.scope', 'court')
             ->withTimestamps();
+    }
+
+    /** Local publication flag; parent visibility remains a separate access boundary. */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q): Builder => $q
+            ->whereNull('venue_courts.is_published')->orWhere('venue_courts.is_published', true));
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->is_published !== false;
     }
 
     public function publicName(): string
@@ -145,10 +162,14 @@ final class VenueCourt extends Model
             'surface_type' => VenueSurfaceTypeEnum::class,
             'length_meters' => 'decimal:2',
             'width_meters' => 'decimal:2',
+            'ceiling_height_meters' => 'decimal:2',
+            'marking_condition' => VenueMarkingConditionEnum::class,
+            'visual_settings' => 'array',
             'environment' => \App\Modules\Venue\Domain\Enums\VenueCourtEnvironmentEnum::class,
             'allows_whole' => 'boolean',
             'allows_halves' => 'boolean',
             'operational_status' => VenueOperationalStatusEnum::class,
+            'is_published' => 'boolean',
             'requires_payment' => 'boolean',
             'requires_booking' => 'boolean',
             'requires_booking_approval' => 'boolean',

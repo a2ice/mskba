@@ -14,6 +14,7 @@ use App\Modules\Venue\Application\Builders\ListVenuesBuilder;
 use App\Modules\Venue\Application\DTO\VenueListItemDTO;
 use App\Modules\Venue\Application\DTO\VenueMetroStationDTO;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
+use App\Modules\Venue\Application\Services\PublicVenueRepresentatives;
 use App\Modules\Venue\Application\Services\VenueProximityService;
 use App\Modules\Venue\Application\Services\VenueCourtDiscoveryAccess;
 use App\Modules\Venue\Application\Services\VenueTypeFilter;
@@ -50,7 +51,7 @@ final class ListVenuesHandler
             // Hidden venues are managed through Filament/account rather than
             // published in cards, map pins or search, even for their owners.
             $query->when($onlyVenueIds !== null, fn ($subset) => $subset->whereIn('id', $onlyVenueIds))
-                ->where('is_published', true)->where(function ($visible) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds): void {
+                ->where('is_published', true)->whereHas('courts', fn ($courts) => $courts->published())->where(function ($visible) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds): void {
                 $visible->where('status', VenueStatusEnum::CONFIRMED->value)
                     ->orWhereIn('id', $contractViewableVenueIds)
                     ->orWhereIn('id', $bootstrapOwnedVenueIds)
@@ -95,7 +96,7 @@ final class ListVenuesHandler
                         ->whereBetween('starts_at', [$now, $until]));
                 });
         })
-            ->with('courts.media')
+            ->with(['courts' => fn ($query) => $query->published(), 'courts.media'])
             ->when(
                 in_array($filters['sort'] ?? null, ['new', 'old'], true),
                 fn ($query) => $query->orderBy('created_at', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc')->orderBy('id', ($filters['sort'] ?? null) === 'old' ? 'asc' : 'desc'),
@@ -174,6 +175,7 @@ final class ListVenuesHandler
             }
         }
         $statusFilter = $filters['operational_status'] ?? null;
+        $representativeFlags = app(PublicVenueRepresentatives::class)->flagsForVenues($venues);
 
         return $venues
             ->map(function (Venue $venue) use ($policies, $accessFilter, $environments, $passportTypes, $statusFilter, $configuredRentalOnly): array {
@@ -211,7 +213,7 @@ final class ListVenuesHandler
             ->filter(fn (array $row): bool => $row['eligible'])
             ->map(function (array $row) use (
                 $contractViewableVenueIds, $contractEditableVenueIds,
-                $contractScheduleEditableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds,
+                $contractScheduleEditableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $representativeFlags,
             ) {
                 /** @var Venue $venue */
                 $venue = $row['venue'];
@@ -222,6 +224,8 @@ final class ListVenuesHandler
 
                 return new VenueListItemDTO(
                     id: $venue->id,
+                    hasPublicAgent: $representativeFlags[$venue->id]['agent'] ?? false,
+                    hasPublicAssignedManager: $representativeFlags[$venue->id]['manager'] ?? false,
                     rating: $venue->published_reviews_avg_rating === null ? null : round((float) $venue->published_reviews_avg_rating, 1),
                     name: $venue->name,
                     alias: $venue->alias,

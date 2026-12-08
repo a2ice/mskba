@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Modules\Invitation\Presentation\Http\Controllers;
+
+use App\Modules\Event\Application\Services\EventIdentityParticipationService;
+use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Identity\Application\Services\SearchDiscoverableUsers;
+use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+final class EventParticipationManagementController
+{
+    private const HEADERS = [
+        'Cache-Control' => 'private, no-store, max-age=0',
+        'Referrer-Policy' => 'no-referrer',
+        'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+    ];
+
+    public function __construct(private readonly EventParticipationInvitationService $invitations) {}
+
+    public function index(Request $request, string $event, SearchDiscoverableUsers $search,
+        EventIdentityParticipationService $participants): Response|JsonResponse
+    {
+        [$record, $issuer] = $this->context($request, $event);
+        $data = $request->validate(['query' => ['nullable', 'string', 'max:100']]);
+        $query = trim((string) ($data['query'] ?? ''));
+        $excluded = array_merge($participants->confirmedIdentityIds($record),
+            AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                ->where('status', 'pending')->where('expires_at', '>', now())
+                ->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->all());
+        $candidates = mb_strlen($query) >= 2
+            ? $search->handle($issuer, $query, $excluded, 15, UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED)
+            : collect();
+        // Keep the search surface consistent with block suppression before showing candidates.
+        $candidates = $candidates->filter(function (User $candidate) use ($issuer, $record): bool {
+            $owner = $record->organizerActor?->user?->canonical();
+            if ($owner === null || $owner->isSameIdentity($candidate)) {
+                return false;
+            }
+            $trust = app(\App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle::class);
+            foreach ([$issuer, $owner] as $sender) {
+                $pair = $trust->inspect($sender, $candidate);
+                if ($pair === null || $pair->hasBlock) {
+                    return false;
+                }
+            }
+
+            return true;
+        })->values();
+        if ($request->expectsJson()) {
+            return response()->json(['candidates' => $candidates->map(fn (User $candidate): array => [
+                'id' => $candidate->id,
+                'name' => $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id,
+            ])->values()])->withHeaders(self::HEADERS);
+        }
+        $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+            ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
+
+        $link = null;
+        $telegramLink = null;
+        $issued = $request->session()->get('participation_invitation_issued');
+        if (is_array($issued) && ($issued['event_id'] ?? null) === $record->id
+            && ($issued['issuer_id'] ?? null) === $issuer->id && is_string($issued['token'] ?? null)) {
+            $fresh = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                ->whereKey($issued['id'] ?? 0)->where('token_hash', hash('sha256', $issued['token']))->first();
+            if ($fresh !== null && $fresh->recipient_mode === 'single_use_link' && $fresh->canManageLink() && ! $fresh->isExpired()) {
+                $link = route('event-invitations.show', $issued['token']);
+                $bot = ltrim(trim((string) config('telegram.bot_username')), '@');
+                if (config('features.invitations.mini_app') && preg_match('/^[A-Za-z0-9_]{5,32}$/D', $bot)) {
+                    $telegramLink = 'https://t.me/'.$bot.'?startapp=event_invite_'.$issued['token'];
+                }
+            }
+        }
+
+        return response()->view('invitations.event-participation-management', [
+            'event' => $record, 'friendMode' => ! $this->invitations->canIssue($record, $issuer), 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
+        ])->withHeaders(self::HEADERS);
+    }
+
+    public function store(Request $request, string $event, SearchDiscoverableUsers $search): RedirectResponse
+    {
+        [$record, $issuer] = $this->context($request, $event);
+        $data = $request->validate(['user_id' => ['required_without:external', 'nullable', 'integer', 'min:1'], 'external' => ['nullable', 'boolean'], 'days' => ['required', 'integer', 'between:1,30']]);
+        if ($request->boolean('external')) {
+            abort_if(isset($data['user_id']), 422);
+            [$invitation, $token] = $this->invitations->issue($record, $issuer, null, (int) $data['days']);
+
+            return redirect()->route('events.participation-invitations.index', $record->routeIdentifier())
+                ->with('participation_invitation_issued', [
+                    'event_id' => $record->id, 'issuer_id' => $issuer->id,
+                    'id' => $invitation->id, 'token' => $token,
+                ])->withHeaders(self::HEADERS);
+        }
+        $recipient = $search->findVisibleById($issuer, (int) ($data['user_id'] ?? 0),
+            UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED);
+        abort_unless($recipient !== null, 403);
+        [$invitation] = $this->invitations->issue($record, $issuer, $recipient, (int) $data['days']);
+
+        return redirect()->route('account.invitations.show', $invitation->public_id)
+            ->with('status', 'Приглашение отправлено. Получатель увидит его в личном кабинете.')
+            ->withHeaders(self::HEADERS);
+    }
+
+    private function context(Request $request, string $event): array
+    {
+        abort_unless(config('features.invitations.event_participation'), 404);
+        $record = Event::query()->whereRouteIdentifier($event)->firstOrFail();
+        $issuer = $request->user()?->canonical();
+        abort_unless($issuer !== null && $this->invitations->canOpenInvitationWorkspace($record, $issuer), 403);
+
+        return [$record, $issuer];
+    }
+}

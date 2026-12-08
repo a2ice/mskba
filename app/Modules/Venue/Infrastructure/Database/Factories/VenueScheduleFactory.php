@@ -20,7 +20,7 @@ class VenueScheduleFactory extends Factory
     {
         return [
             'venue_id' => Venue::factory(),
-            'timezone' => 'Europe/Moscow',
+            'timezone' => config('app.timezone'),
         ];
     }
 }

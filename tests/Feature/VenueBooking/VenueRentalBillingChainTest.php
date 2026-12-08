@@ -119,6 +119,9 @@ final class VenueRentalBillingChainTest extends TestCase
             $manager->setVenue($venue, $admin, 'inherit', selectedAgentId: $assignment->id);
         }
 
+        // Test fixture: the representative has confirmed this day's occupancy.
+        app(\App\Modules\Venue\Application\Services\ManualCourtOccupancy::class)->write($venue->primaryCourt()->firstOrFail(),
+            [['date' => '2026-08-26', 'start' => 720, 'end' => 840]], 'available', $admin->id);
         return [$admin, $adminActor, $venue, $client, $clientActor];
     }
 

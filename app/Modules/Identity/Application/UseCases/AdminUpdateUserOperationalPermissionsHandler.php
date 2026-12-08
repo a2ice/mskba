@@ -72,6 +72,8 @@ final class AdminUpdateUserOperationalPermissionsHandler
                 }
                 if ($actor->system_role !== UserSystemRoleEnum::SUPERADMIN
                     && in_array($permission, [
+                        UserOperationalPermissionEnum::EDIT_VENUES,
+                        UserOperationalPermissionEnum::EDIT_VENUE_BANNERS,
                         UserOperationalPermissionEnum::MANAGE_SYSTEM_ROLES,
                         UserOperationalPermissionEnum::REVIEW_PROFILE_CHANGES,
                         UserOperationalPermissionEnum::HANDLE_SUPPORT_TICKETS,
@@ -83,6 +85,10 @@ final class AdminUpdateUserOperationalPermissionsHandler
                         || ! app(\App\Modules\Identity\Application\Services\UserOperationalPermissionChecker::class)->allows($actor, $permission))) {
                     // Legacy bulk forms remain conservative. Unified Filament
                     // forms delegate only rights already held by the actor.
+                    continue;
+                }
+                // Older bulk editors do not expose the new venue editorial grants.
+                if ($scope === null && in_array($permission, [UserOperationalPermissionEnum::EDIT_VENUES, UserOperationalPermissionEnum::EDIT_VENUE_BANNERS], true)) {
                     continue;
                 }
                 $enabled = $allowed->has($permission->value);

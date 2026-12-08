@@ -94,7 +94,7 @@ final class VenueSpecialTermsManager
         if ($data['discount_type'] === 'percent' && $data['discount_value'] > 99) {
             throw ValidationException::withMessages(['discount_value' => 'Процент должен быть от 1 до 99.']);
         }
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $start = empty($data['valid_from']) ? CarbonImmutable::now('UTC') : CarbonImmutable::parse($data['valid_from'], $timezone)->utc();
         $end = empty($data['valid_until']) ? null : CarbonImmutable::parse($data['valid_until'], $timezone)->utc();
         if ($end !== null && $end->lessThanOrEqualTo($start)) {

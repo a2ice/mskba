@@ -292,3 +292,6 @@ Schedule::command('vk:resume-awaiting-auth')
     ->everyFiveMinutes()
     ->onOneServer()
     ->withoutOverlapping();
+
+Schedule::call(static fn () => app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->prune())
+    ->name('identity:prune-contextual-intents')->everyFiveMinutes()->onOneServer()->withoutOverlapping();

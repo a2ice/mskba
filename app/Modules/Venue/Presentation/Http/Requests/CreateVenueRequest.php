@@ -6,6 +6,7 @@ use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Location\Application\DTO\CreateLocationDTO;
 use App\Modules\Venue\Application\Services\VenueOwnershipClaimDraftManager;
 use App\Modules\Venue\Application\Services\VenueProximityService;
+use App\Modules\Venue\Application\Services\VenueCourtVisualConfiguration;
 use App\Modules\Venue\Domain\Enums\VenueCreationRoleEnum;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
@@ -41,6 +42,9 @@ class CreateVenueRequest extends FormRequest
             'initial_courts.*.length_meters' => ['nullable', 'required_with:initial_courts.*.width_meters', 'numeric', 'between:1,200'],
             'initial_courts.*.width_meters' => ['nullable', 'required_with:initial_courts.*.length_meters', 'numeric', 'between:1,200'],
             'initial_courts.*.surface_type' => ['nullable', Rule::enum(VenueSurfaceTypeEnum::class)],
+            ...VenueCourtVisualConfiguration::rules('initial_courts.*.'),
+            'initial_courts.*.banner_image' => ['nullable', 'required_if:initial_courts.*.visual_settings.banner.mode,image', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
+            'initial_courts.*.center_logo_image' => ['nullable', 'required_if:initial_courts.*.visual_settings.center_logo.enabled,1,true', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000'],
             'initial_courts.*.amenity_ids' => ['nullable', 'array'],
             'initial_courts.*.amenity_ids.*' => ['integer', 'distinct', 'exists:amenities,id'],
             'amenity_ids' => ['nullable', 'array'],

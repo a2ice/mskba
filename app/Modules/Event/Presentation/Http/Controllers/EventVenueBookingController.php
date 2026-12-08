@@ -115,11 +115,11 @@ final class EventVenueBookingController extends Controller
             $selectedRental = $selection === null ? null : [
                 'venue_court_id' => $court->id,
                 'court_name' => $court->publicName(),
-                'starts_at' => $startsAt->setTimezone($venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'))->format('Y-m-d\\TH:i'),
+                'starts_at' => $startsAt->setTimezone(config('app.timezone'))->format('Y-m-d\\TH:i'),
                 'duration_minutes' => $duration,
                 'scope' => $scope->value,
-                'date_label' => $startsAt->setTimezone($venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'))->format('d.m.Y H:i')
-                    .'–'.$startsAt->addMinutes($duration)->setTimezone($venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow'))->format('H:i'),
+                'date_label' => $startsAt->setTimezone(config('app.timezone'))->format('d.m.Y H:i')
+                    .'–'.$startsAt->addMinutes($duration)->setTimezone(config('app.timezone'))->format('H:i'),
                 'changes_event' => $this->selectionChangesEvent($item, $selection),
             ];
 
@@ -364,7 +364,7 @@ final class EventVenueBookingController extends Controller
     private function rentalSelection(Event $event, array $input): array
     {
         $court = $event->venue->courts()->findOrFail((int) $input['venue_court_id']);
-        $timezone = $event->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
 
         return [
             'court' => $court,
@@ -390,7 +390,7 @@ final class EventVenueBookingController extends Controller
             throw new InvalidArgumentException($refresh['message'] ?? 'Не удалось проверить актуальное расписание.');
         }
         $databaseTimezone = DB::connection()->getConfig('timezone') ?: config('app.timezone', 'UTC');
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         app(VenueEventAvailability::class)->assertAvailable($venue, $start->setTimezone($databaseTimezone), $end->setTimezone($databaseTimezone), scope: $scope, court: $court);
         if (app(EffectiveVenueHours::class)->intervals($venue, $court, $start->setTimezone($timezone)) === null) {
             throw new InvalidArgumentException('Для выбранного времени нет подтверждённого расписания.');

@@ -9,6 +9,7 @@ use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
 use App\Modules\Identity\Application\Services\AccountCheckForPresentationService;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
+use App\Modules\Venue\Application\Services\AccountAgentAgreements;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -20,6 +21,7 @@ final class AccountContractsWorkspaceController extends Controller
         Request $request,
         AccountCheckForPresentationService $check,
         AccountContractsWorkspace $workspace,
+        AccountAgentAgreements $agentAgreements,
     ): Response {
         $unified = app(ThemeResolver::class)->active() === 'mskba_app';
         $statuses = $unified ? array_keys(AccountContractsWorkspace::unifiedStatuses()) : array_column(ContractStatusEnum::cases(), 'value');
@@ -40,12 +42,14 @@ final class AccountContractsWorkspaceController extends Controller
         if ($unified) {
             return ThemeResolver::page('account.contracts', [
                 ...$workspace->unifiedContracts($user, $filters),
+                'agentAgreements' => $agentAgreements->forRecipient($user),
                 'filters' => $filters,
             ])->header('Cache-Control', 'private, no-store');
         }
 
         return ThemeResolver::page('account.contracts', [
             'contracts' => $workspace->contracts($user, $filters),
+            'agentAgreements' => $agentAgreements->forRecipient($user),
             'filters' => $filters,
             'contractTypes' => ContractMembershipScopeTypeEnum::cases(),
             'contractStatuses' => ContractStatusEnum::cases(),

@@ -15,6 +15,7 @@ final class EditContract extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['permissions'] = $this->getRecord()->permissions()->pluck('permission')->all();
+        $data['contextual_permissions'] = $data['permissions'];
         return $data;
     }
 

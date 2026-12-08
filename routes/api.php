@@ -125,6 +125,13 @@ Route::middleware(['auth:sanctum', EnsureActiveMobileApiUser::class])->group(fun
         ->middleware('throttle:5,1,mobile-account-confirm')
         ->name('api.v1.account.confirmation.complete');
 
+    Route::get('/v1/me/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'apiIndex'])
+        ->middleware('throttle:60,1,mobile-invitations-index')->name('api.v1.me.invitations.index');
+    Route::get('/v1/me/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'apiShow'])
+        ->whereUuid('invitation')->middleware('throttle:60,1,mobile-invitations-show')->name('api.v1.me.invitations.show');
+    Route::post('/v1/me/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
+        ->whereUuid('invitation')->middleware('throttle:10,1,mobile-invitations-respond')->name('api.v1.me.invitations.respond');
+
     Route::get('/v1/me/privacy', [MobilePrivacyController::class, 'show'])
         ->middleware('throttle:60,1,mobile-me-privacy-show')
         ->name('api.v1.me.privacy.show');

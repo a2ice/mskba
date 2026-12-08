@@ -2,7 +2,7 @@
     $title = 'Мероприятие без даты: '.$event->title;
     $isApp = app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app';
     $button = $isApp ? 'button primary' : 'btn btn--primary';
-    $timezone = $event->venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
 @section('content')
@@ -11,12 +11,15 @@
         <header class="{{ $isApp ? 'app-account-section__heading' : '' }}">
             <p><a href="{{ route('venues.show', $event->venue->routeIdentifier()) }}">← К площадке</a></p>
             <h1>{{ $event->title }}</h1>
+            @if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+                <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+            @endif
             <p>{{ $event->type->label() }} · {{ $event->venue->name }}</p>
             @include('components.event-participation-price', ['pricingEvent' => $event])
         </header>
         <section class="{{ $isApp ? 'panel' : 'card' }} event-draft-panel">
             <h2>Мероприятие сохранено как черновик</h2>
-            <p>Дата и время пока не выбраны. Мероприятие не опубликовано, участники не получили уведомлений, аренда не оформлена.</p>
+            <p>Дата и время пока не выбраны. Мероприятие не опубликовано. Можно пригласить участников заранее. Аренда не оформлена.</p>
             <p>Когда выберешь желаемый интервал, мы отправим предварительную заявку представителю площадки. Это не гарантирует бронирование.</p>
             @if($errors->any())
                 <div role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>

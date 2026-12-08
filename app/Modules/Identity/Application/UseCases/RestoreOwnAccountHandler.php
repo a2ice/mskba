@@ -156,6 +156,10 @@ final class RestoreOwnAccountHandler
                 return false;
             }
 
+            // Public restoration routes remain disabled; preserve this guard
+            // if the legacy internal handler is ever invoked.
+            app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class)
+                ->suppressLocked([(int) $lockedCanonical->id], $lockedCanonical);
             $members->each->restore();
             $lockedCanonical->forceFill(['self_deleted_at' => null])->save();
 

@@ -24,7 +24,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class ContactVerification extends Model
 {
-    use Auditable;
+    use Auditable { shouldWriteAuditLog as private baseShouldWriteAuditLog; }
+
+    protected function shouldWriteAuditLog(): bool
+    {
+        return $this->baseShouldWriteAuditLog()
+            && ! Contact::query()->withTrashed()->whereKey($this->contact_id)
+                ->where('contactable_type', 'contextual_action_intent')->exists();
+    }
 
     public function contact(): BelongsTo
     {

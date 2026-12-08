@@ -12,6 +12,8 @@ use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\VenueBooking\Application\Services\IdempotentVenueBookingCommand;
 use App\Modules\VenueBooking\Application\Services\LockedVenueBooking;
+use App\Modules\VenueBooking\Application\Services\RentalCancellationAssessment;
+use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Application\Services\VenueBookingAuthorization;
 use App\Modules\VenueBooking\Application\Services\VenueBookingOutbox;
 use App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState;
@@ -36,15 +38,35 @@ final readonly class CancelVenueBookingHandler
         private VenueBookingOutbox $outbox,
     ) {}
 
-    public function handle(int $bookingId, Actor $actor, ?string $reason = null, ?int $expectedVersion = null, ?string $idempotencyKey = null, ?string $correlationId = null): VenueBooking
+    public function handle(int $bookingId, Actor $actor, ?string $reason = null, ?int $expectedVersion = null, ?string $idempotencyKey = null, ?string $correlationId = null, bool $withdrawOnly = false): VenueBooking
     {
         $this->features->ensureEnabled(VenueRentalFeature::RENTAL_FLOW);
         $reason = trim((string) $reason) ?: null;
 
-        return $this->commands->execute('venue_booking.cancel', $actor, [
+        if ($withdrawOnly && ($expectedVersion === null || mb_strlen((string) $reason) < 10 || mb_strlen((string) $reason) > 1000)) {
+            throw new VenueBookingTransitionException('Для отзыва необходимы актуальная версия и причина от 10 до 1000 символов.', 'WITHDRAWAL_INPUT_REQUIRED');
+        }
+
+        return $this->commands->execute($withdrawOnly ? 'venue_booking.withdraw' : 'venue_booking.cancel', $actor, [
             'booking_id' => $bookingId, 'reason' => $reason, 'expected_version' => $expectedVersion,
-        ], fn (): VenueBooking => $this->lockedBooking->run($bookingId, function (VenueBooking $booking, $venue) use ($actor, $reason, $expectedVersion): VenueBooking {
+        ], fn (): VenueBooking => $this->lockedBooking->run($bookingId, function (VenueBooking $booking, $venue) use ($actor, $reason, $expectedVersion, $withdrawOnly): VenueBooking {
             $this->authorization->assertCanCancel($actor, $booking, $venue);
+            if ($withdrawOnly) {
+                $assessment = app(RentalCancellationAssessment::class)->withinLock($booking, $venue, $actor, $expectedVersion);
+                if ($assessment['mode'] !== 'withdraw') {
+                    throw new VenueBookingTransitionException(
+                        $assessment['reason'] ?? 'Аренда требует согласования отмены.',
+                        $assessment['code'] ?? 'CANCELLATION_AGREEMENT_REQUIRED',
+                    );
+                }
+                // Do not close financial or external obligations with the legacy
+                // cancellation command until their dedicated release is wired.
+                if ($booking->pre_request_id !== null || $booking->event_venue_interest_id !== null
+                    || $booking->invoices()->exists() || $booking->externalHold()->exists()
+                    || $booking->contributionCommitments()->exists()) {
+                    throw new VenueBookingTransitionException('Для этой заявки требуется отдельная обработка отмены.', 'WITHDRAWAL_DEPENDENCIES_UNSUPPORTED');
+                }
+            }
             $wasConfirmed = $booking->status === VenueBookingStatusEnum::CONFIRMED;
             $paymentAttempt = VenueBookingPaymentAttempt::query()->where('venue_booking_id', $booking->id)->lockForUpdate()->first();
             if ($paymentAttempt !== null && in_array($paymentAttempt->status, [VenueBookingPaymentState::WINDOW_OPEN, VenueBookingPaymentState::CLAIMED], true)) {

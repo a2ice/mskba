@@ -110,7 +110,7 @@ final class CreateEventHandler
             if ($draftFirst && $court === null && $venue !== null && $venue->courts()->count() === 1) {
                 $court = $venue->courts()->first();
             }
-            $timezone = $venue?->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             // The event-first funnel may create an unscheduled draft. Other
             // creation flows retain their obligatory date/time requirement.
             $dateOnly = $draftFirst && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) ($data['starts_at'] ?? ''));

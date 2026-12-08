@@ -82,6 +82,11 @@ final class VenueCommercialMembershipTest extends TestCase
         $this->assertTrue(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_PAYMENTS));
 
         $membership = $handler->change($venue, $membership, VenueMembershipAccessLevelEnum::BOOKING_OPERATOR, $owner);
+        $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS));
+        $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::VIEW_PAYMENTS));
+        $proposal = $membership->contract->pendingRevision;
+        app(\App\Modules\Contract\Application\Services\ContractRevisionService::class)
+            ->respond($membership->contract_id, $proposal->id, $target, true);
         $this->assertTrue(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::CONFIRM_BOOKING_REQUESTS));
         $this->assertFalse(app(VenueCommercialAccess::class)->allows($target, $venue, VenuePermissionEnum::VIEW_PAYMENTS));
 
@@ -147,6 +152,28 @@ final class VenueCommercialMembershipTest extends TestCase
             VenueMembershipAccessLevelEnum::MANAGER,
             $owner,
         );
+    }
+
+    public function test_commercial_handler_cannot_change_or_revoke_primary_manager(): void
+    {
+        $admin = User::factory()->create(['status' => UserStatusEnum::CONFIRMED, 'system_role' => UserSystemRoleEnum::SUPERADMIN]);
+        $target = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $venue = Venue::factory()->create();
+        $membership = $this->createMembership($target, $venue, VenueMembershipAccessLevelEnum::OWNER);
+        $membership->forceFill(['access_level' => 'primary_manager'])->save();
+        $handler = app(ManageVenueMembershipHandler::class);
+        foreach ([
+            fn () => $handler->change($venue, $membership, VenueMembershipAccessLevelEnum::MANAGER, $admin),
+            fn () => $handler->revoke($venue, $membership, $admin),
+        ] as $operation) {
+            try {
+                $operation();
+                $this->fail('Primary manager must use the dedicated transfer workflow.');
+            } catch (VenueMembershipException) {
+                $this->assertSame('primary_manager', $membership->fresh()->access_level);
+                $this->assertSame(ContractStatusEnum::ACTIVE, $membership->contract->refresh()->status);
+            }
+        }
     }
 
     public function test_superadmin_override_is_allowed_and_auditable_in_contract_comment(): void

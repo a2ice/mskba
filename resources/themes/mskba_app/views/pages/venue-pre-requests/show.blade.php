@@ -1,6 +1,6 @@
 @php
     $title = 'Запрос на аренду';
-    $timezone = $pre->venue->schedule()->value('timezone') ?: config('app.timezone');
+    $timezone = config('app.timezone');
     $active = $pre->status === \App\Modules\VenueBooking\Domain\Enums\VenueRentalPreRequestStatus::ACTIVE;
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
@@ -13,6 +13,7 @@
             <p>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</p>
         </header>
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
+        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         <section class="panel app-rental-pricing__panel">
             <h2>{{ $pre->status->label() }}</h2>
@@ -22,6 +23,9 @@
             @if($pre->resolved_at)<p>Согласована: {{ $pre->resolved_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
             @if($pre->withdrawn_at)<p>Отозвана: {{ $pre->withdrawn_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
             <div class="app-rental-pricing__actions">
+                @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $pre, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
+                    <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
+                @endif
                 @if($active && $canOffer)
                     <form method="POST" action="{{ route('account.venue-pre-requests.offer', $pre) }}">@csrf
                         <button class="button primary" type="submit">Предложить бронирование</button>
@@ -57,11 +61,16 @@
         <section class="panel app-rental-pricing__panel" aria-labelledby="pre-request-messages">
             <h2 id="pre-request-messages">Переписка</h2>
             <p><a href="{{ request()->fullUrl() }}">Обновить сообщения</a></p>
+            @include('partials.venues.rental-information-compose')
             @foreach($messages->getCollection()->reverse() as $message)
                 <article>
                     <p><strong>{{ $message->authorActor?->user?->username ?? 'Система' }}</strong>
                         <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->setTimezone($timezone)->format('d.m.Y H:i') }}</time></p>
                     <p>{{ $message->body }}</p>
+                    @if($message->type === 'rental_info')
+                        @php($informationCard = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class)->card($message, $pre, $actor))
+                        @include('partials.venues.rental-information-card')
+                    @endif
                     @if($message->attachment_path)<a href="{{ route('account.venue-pre-requests.download', [$pre, $message]) }}">{{ $message->attachment_name }}</a>@endif
                 </article>
             @endforeach
@@ -69,7 +78,7 @@
             @if($canWrite && config('features.venue_rental.conversations'))
                 <form method="POST" enctype="multipart/form-data" class="app-rental-pricing__form" action="{{ route('account.venue-pre-requests.send', $pre) }}">@csrf
                     <input type="hidden" name="client_id" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                    <label class="field-group">Сообщение<textarea name="body" maxlength="4000" rows="4"></textarea></label>
+                    <label class="field-group">Сообщение<textarea id="pre-request-compose" name="body" maxlength="4000" rows="4"></textarea></label>
                     <label class="field-group">Файл (JPG, PNG, PDF, TXT, до 10 МБ)<input type="file" name="attachment" accept=".jpg,.jpeg,.png,.pdf,.txt"></label>
                     <button class="button primary" type="submit">Отправить</button>
                 </form>

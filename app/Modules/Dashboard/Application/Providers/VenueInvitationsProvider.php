@@ -38,7 +38,7 @@ final readonly class VenueInvitationsProvider implements DashboardDataProvider
 
     public function canInvalidateFor(User $user, AccountInvitation $record): bool
     {
-        return $record->scope_type === 'venue'
+        return $record->isVenueAdministration()
             && in_array((int) $record->scope_id, $this->venueIds($user->canonical()), true);
     }
 
@@ -60,6 +60,7 @@ final readonly class VenueInvitationsProvider implements DashboardDataProvider
             'expired' => $expired,
             'completed' => (clone $query)->where('status', 'completed')->count(),
             'revoked' => (clone $query)->where('status', 'revoked')->count(),
+            'declined' => (clone $query)->where('status', 'declined')->count(),
             'url' => $url,
         ];
         $records = (clone $query)->orderByDesc('updated_at')->orderByDesc('id')->limit($limit)->get([

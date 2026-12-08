@@ -248,6 +248,9 @@ final class VenueTariffGrid
 
         $import = $court === null ? null : VenueCourtExternalScheduleImport::query()
             ->where('venue_court_id', $court->id)->first();
+        if ($import !== null && $import->snapshot?->timezone !== config('app.timezone')) {
+            throw ValidationException::withMessages(['court' => 'Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.']);
+        }
         $fromImport = $mode === 'date' && $import !== null
             && $date >= $import->first_date->format('Y-m-d')
             && $date <= $import->last_date->format('Y-m-d');
@@ -255,7 +258,7 @@ final class VenueTariffGrid
             ? ExternalAvailabilitySlot::query()
                 ->where('external_availability_snapshot_id', $import->external_availability_snapshot_id)
                 ->whereDate('local_date', $date)->get()
-                ->keyBy(fn ($slot) => $slot->starts_at->setTimezone('Europe/Moscow')->format('H:i'))
+                ->keyBy(fn ($slot) => $slot->starts_at->setTimezone(config('app.timezone'))->format('H:i'))
             : collect();
 
         $days = $mode === 'date'
@@ -448,6 +451,53 @@ final class VenueTariffGrid
         }
 
         return $parsed;
+    }
+
+    /**
+     * Change one calendar tariff field without replacing the other field, the
+     * weekly tariff or the imported native rows. Caller holds the venue/court
+     * locks and has checked version, authorization and protected intervals.
+     *
+     * @param list<array{date: string, start: int}> $slots
+     */
+    public function applyCalendarField(Venue $venue, VenueBookingPolicy $policy, ?VenueCourt $court,
+        array $slots, string $scope, ?string $amount, ?int $userId): int
+    {
+        if (! in_array($scope, ['whole', 'half'], true)) {
+            throw ValidationException::withMessages(['scope' => 'Неизвестный тариф.']);
+        }
+        $step = $this->step($policy, $court);
+        $venueStep = (int) $policy->time_step_minutes;
+        if ($venueStep < 1 || $step < 1 || $step > 240 || $step % $venueStep !== 0) {
+            throw ValidationException::withMessages(['court_id' => 'Несовместимый шаг аренды.']);
+        }
+        $column = $scope.'_price_per_step_minor';
+        $parsed = $amount === null ? null : $this->parsePrices($policy, $court, [$scope.'_price_per_step' => $amount])[$column];
+        if ($parsed !== null && ($court?->requires_payment ?? $policy->requires_payment)
+            && $parsed < (int) ($policy->{$column} ?? 0) * intdiv($step, $venueStep)) {
+            throw ValidationException::withMessages(['amount' => 'Цена ниже минимального тарифа площадки за шаг.']);
+        }
+        $count = 0;
+        foreach ($slots as $slot) {
+            $time = self::clock($slot['start']);
+            $query = $court === null
+                ? DB::table('venue_calendar_slot_prices')->where('venue_id', $venue->id)
+                : DB::table('venue_court_manual_slot_prices')->where('venue_court_id', $court->id)->whereNull('day_of_week');
+            $old = $query->where('date', $slot['date'])->where('starts_at', $time.':00')->first();
+            $values = [
+                'whole_price_per_step_minor' => $old?->whole_price_per_step_minor === null ? null : (int) $old->whole_price_per_step_minor,
+                'half_price_per_step_minor' => $old?->half_price_per_step_minor === null ? null : (int) $old->half_price_per_step_minor,
+            ];
+            if ($values[$column] === $parsed) {
+                continue;
+            }
+            $values[$column] = $parsed;
+            $this->writeStep($venue, $court, $slot['date'], null, $time,
+                $values['whole_price_per_step_minor'] === null && $values['half_price_per_step_minor'] === null ? null : $values,
+                $userId);
+            $count++;
+        }
+        return $count;
     }
 
     /** @param array<string, int|null>|null $price */

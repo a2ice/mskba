@@ -34,6 +34,1084 @@
     }
   ],
   "paths": {
+    "/api/v1/me/invitations": {
+      "get": {
+        "tags": [
+          "Приглашения"
+        ],
+        "operationId": "listMyInvitations",
+        "summary": "Мои приглашения",
+        "description": "Feature-gated; requires invitations:read. Canonical incoming/outgoing invitations, cursor pagination.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta",
+                    "links"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "purpose",
+                          "direction",
+                          "decision_status",
+                          "interaction_status",
+                          "status_label",
+                          "created_at",
+                          "expires_at",
+                          "requires_friend_acknowledgement",
+                          "requires_trust_acknowledgement",
+                          "web_url",
+                          "participation_cost_terms",
+                          "game_participation_result",
+                          "participation_reconfirmation"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "purpose": {
+                            "type": "string",
+                            "enum": [
+                              "event_participation",
+                              "event_attendance",
+                              "personal_connection",
+                              "group_membership"
+                            ]
+                          },
+                          "direction": {
+                            "type": "string",
+                            "enum": [
+                              "incoming",
+                              "outgoing"
+                            ]
+                          },
+                          "decision_status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "accepted",
+                              "declined",
+                              "revoked",
+                              "expired"
+                            ]
+                          },
+                          "interaction_status": {
+                            "type": "string",
+                            "enum": [
+                              "created",
+                              "sent",
+                              "viewed",
+                              "interested"
+                            ]
+                          },
+                          "status_label": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "expires_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "requires_friend_acknowledgement": {
+                            "type": "boolean"
+                          },
+                          "requires_trust_acknowledgement": {
+                            "type": "boolean"
+                          },
+                          "web_url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "participation_cost_terms": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                            "required": [
+                              "amount_minor",
+                              "confirmation_version",
+                              "currency",
+                              "comment",
+                              "inclusions",
+                              "version"
+                            ],
+                            "properties": {
+                              "amount_minor": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "confirmation_version": {
+                                "type": "integer"
+                              },
+                              "currency": {
+                                "type": "string",
+                                "enum": [
+                                  "RUB"
+                                ]
+                              },
+                              "comment": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "inclusions": {
+                                "type": [
+                                  "object",
+                                  "array"
+                                ]
+                              },
+                              "version": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            }
+                          },
+                          "game_participation_result": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                            "required": [
+                              "admission_active",
+                              "participation_confirmed"
+                            ],
+                            "properties": {
+                              "admission_active": {
+                                "type": "boolean"
+                              },
+                              "participation_confirmed": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "participation_reconfirmation": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                            "required": [
+                              "version",
+                              "cost_terms"
+                            ],
+                            "properties": {
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "cost_terms": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                                "required": [
+                                  "amount_minor",
+                                  "confirmation_version",
+                                  "currency",
+                                  "comment",
+                                  "inclusions",
+                                  "version"
+                                ],
+                                "properties": {
+                                  "amount_minor": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "confirmation_version": {
+                                    "type": "integer"
+                                  },
+                                  "currency": {
+                                    "type": "string",
+                                    "enum": [
+                                      "RUB"
+                                    ]
+                                  },
+                                  "comment": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "inclusions": {
+                                    "type": [
+                                      "object",
+                                      "array"
+                                    ]
+                                  },
+                                  "version": {
+                                    "type": "string",
+                                    "pattern": "^[a-f0-9]{64}$"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "has_more",
+                        "next_cursor"
+                      ],
+                      "properties": {
+                        "has_more": {
+                          "type": "boolean"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "links": {
+                      "type": "object",
+                      "required": [
+                        "next"
+                      ],
+                      "properties": {
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "incoming",
+                "outgoing"
+              ],
+              "default": "incoming"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "event_participation",
+                "event_attendance",
+                "personal_connection",
+                "group_membership"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "accepted",
+                "declined",
+                "revoked",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}": {
+      "get": {
+        "tags": [
+          "Приглашения"
+        ],
+        "operationId": "getMyInvitation",
+        "summary": "Карточка приглашения",
+        "description": "Feature-gated; requires invitations:read. Only the sender or scoped recipient can read the minimal projection.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "purpose",
+                        "direction",
+                        "decision_status",
+                        "interaction_status",
+                        "status_label",
+                        "created_at",
+                        "expires_at",
+                        "requires_friend_acknowledgement",
+                        "requires_trust_acknowledgement",
+                        "web_url",
+                        "participation_cost_terms",
+                        "game_participation_result",
+                        "participation_reconfirmation"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "enum": [
+                            "event_participation",
+                            "event_attendance",
+                            "personal_connection",
+                            "group_membership"
+                          ]
+                        },
+                        "direction": {
+                          "type": "string",
+                          "enum": [
+                            "incoming",
+                            "outgoing"
+                          ]
+                        },
+                        "decision_status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "revoked",
+                            "expired"
+                          ]
+                        },
+                        "interaction_status": {
+                          "type": "string",
+                          "enum": [
+                            "created",
+                            "sent",
+                            "viewed",
+                            "interested"
+                          ]
+                        },
+                        "status_label": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "expires_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "requires_friend_acknowledgement": {
+                          "type": "boolean"
+                        },
+                        "requires_trust_acknowledgement": {
+                          "type": "boolean"
+                        },
+                        "web_url": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "participation_reconfirmation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                          "required": [
+                            "version",
+                            "cost_terms"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cost_terms": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                              "required": [
+                                "amount_minor",
+                                "confirmation_version",
+                                "currency",
+                                "comment",
+                                "inclusions",
+                                "version"
+                              ],
+                              "properties": {
+                                "amount_minor": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "confirmation_version": {
+                                  "type": "integer"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "RUB"
+                                  ]
+                                },
+                                "comment": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "inclusions": {
+                                  "type": [
+                                    "object",
+                                    "array"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "invitation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/invitations/{invitation}/respond": {
+      "post": {
+        "tags": [
+          "Приглашения"
+        ],
+        "operationId": "respondToMyInvitation",
+        "summary": "Ответ на приглашение",
+        "description": "Feature-gated; requires invitations:write. Explicit decision; acceptance requires applicable acknowledgements.",
+        "security": [
+          {
+            "sanctumBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "purpose",
+                        "direction",
+                        "decision_status",
+                        "interaction_status",
+                        "status_label",
+                        "created_at",
+                        "expires_at",
+                        "requires_friend_acknowledgement",
+                        "requires_trust_acknowledgement",
+                        "web_url",
+                        "participation_cost_terms",
+                        "game_participation_result",
+                        "participation_reconfirmation"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "purpose": {
+                          "type": "string",
+                          "enum": [
+                            "event_participation",
+                            "event_attendance",
+                            "personal_connection",
+                            "group_membership"
+                          ]
+                        },
+                        "direction": {
+                          "type": "string",
+                          "enum": [
+                            "incoming",
+                            "outgoing"
+                          ]
+                        },
+                        "decision_status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "revoked",
+                            "expired"
+                          ]
+                        },
+                        "interaction_status": {
+                          "type": "string",
+                          "enum": [
+                            "created",
+                            "sent",
+                            "viewed",
+                            "interested"
+                          ]
+                        },
+                        "status_label": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "expires_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "requires_friend_acknowledgement": {
+                          "type": "boolean"
+                        },
+                        "requires_trust_acknowledgement": {
+                          "type": "boolean"
+                        },
+                        "web_url": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "participation_cost_terms": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                          "required": [
+                            "amount_minor",
+                            "confirmation_version",
+                            "currency",
+                            "comment",
+                            "inclusions",
+                            "version"
+                          ],
+                          "properties": {
+                            "amount_minor": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "confirmation_version": {
+                              "type": "integer"
+                            },
+                            "currency": {
+                              "type": "string",
+                              "enum": [
+                                "RUB"
+                              ]
+                            },
+                            "comment": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "inclusions": {
+                              "type": [
+                                "object",
+                                "array"
+                              ]
+                            },
+                            "version": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          }
+                        },
+                        "game_participation_result": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current standalone individual admission outcome; an accepted invitation does not necessarily mean a confirmed roster.",
+                          "required": [
+                            "admission_active",
+                            "participation_confirmed"
+                          ],
+                          "properties": {
+                            "admission_active": {
+                              "type": "boolean"
+                            },
+                            "participation_confirmed": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        "participation_reconfirmation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Current event revision requiring a new explicit RSVP after scheduling or changes.",
+                          "required": [
+                            "version",
+                            "cost_terms"
+                          ],
+                          "properties": {
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cost_terms": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "description": "Current participation conditions for an actionable personal event invitation. Acceptance requires the matching version and explicit cost_acknowledged; it does not charge a wallet or settle a rental.",
+                              "required": [
+                                "amount_minor",
+                                "confirmation_version",
+                                "currency",
+                                "comment",
+                                "inclusions",
+                                "version"
+                              ],
+                              "properties": {
+                                "amount_minor": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "confirmation_version": {
+                                  "type": "integer"
+                                },
+                                "currency": {
+                                  "type": "string",
+                                  "enum": [
+                                    "RUB"
+                                  ]
+                                },
+                                "comment": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "inclusions": {
+                                  "type": [
+                                    "object",
+                                    "array"
+                                  ]
+                                },
+                                "version": {
+                                  "type": "string",
+                                  "pattern": "^[a-f0-9]{64}$"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "JSON response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "invitation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "accept",
+                      "decline",
+                      "interested",
+                      "revoke",
+                      "reconfirm",
+                      "decline_reconfirmation"
+                    ]
+                  },
+                  "friend_acknowledged": {
+                    "type": "boolean"
+                  },
+                  "trust_acknowledged": {
+                    "type": "boolean"
+                  },
+                  "cost_acknowledged": {
+                    "type": "boolean",
+                    "description": "Explicit acceptance of the current participation cost."
+                  },
+                  "cost_terms_version": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "confirmation_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Required for reconfirm decision."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [

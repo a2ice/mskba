@@ -419,7 +419,7 @@
                                             <div>
                                                 <span>Уточняется</span>
                                                 @if($timelineItem['bookable'] && in_array('whole', array_column($venue->rental['scopes'], 'value'), true))
-                                                    <a class="fc-link" href="{{ route('venues.pre-requests.prepare', ['venue' => $venue->id, 'venue_court_id' => $venue->rental['courtId'], 'starts_at' => $day['date'].'T'.$timelineItem['startsAt'], 'duration_minutes' => $venue->rental['minimumDurationMinutes'], 'scope' => 'whole']) }}">Отправить заявку</a>
+                                                    <a class="fc-link" href="{{ route('venues.pre-requests.prepare', ['venue' => $venue->id, 'venue_court_id' => $venue->rental['courtId'], 'starts_at' => $day['date'].'T'.$timelineItem['startsAt'], 'duration_minutes' => $venue->rental['minimumDurationMinutes'], 'scope' => 'whole']) }}">Уточнить аренду</a>
                                                 @endif
                                             </div>
                                         </article>
@@ -506,6 +506,12 @@
                 <section class="venue-show-section" aria-labelledby="venue-public-contacts-title">
                     <div class="venue-show-section__heading"><h2 id="venue-public-contacts-title">Контакты площадки</h2></div>
                     @include('components.venue-public-contact-list', ['contacts' => $venue->publicContacts])
+                </section>
+            @endif
+            @if(!empty($venue->publicRepresentatives))
+                <section class="venue-show-section" aria-labelledby="venue-public-representatives-title">
+                    <div class="venue-show-section__heading"><h2 id="venue-public-representatives-title">Представители площадки</h2></div>
+                    @include('components.venue-public-representatives', ['representatives' => $venue->publicRepresentatives])
                 </section>
             @endif
 

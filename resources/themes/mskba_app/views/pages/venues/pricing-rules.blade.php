@@ -263,7 +263,7 @@
                 </label>
                 <label class="field-group" for="preview-start"><span>Начало</span>
                     <input id="preview-start" name="starts_at" type="datetime-local" required
-                        value="{{ now($venue->schedule?->timezone ?: 'Europe/Moscow')->addDay()->format('Y-m-d\T12:00') }}">
+                        value="{{ now(config('app.timezone'))->addDay()->format('Y-m-d\T12:00') }}">
                 </label>
                 <label class="field-group" for="preview-duration"><span>Длительность, мин</span>
                     <input id="preview-duration" name="duration_minutes" type="number" min="15" max="1440" value="120" required>

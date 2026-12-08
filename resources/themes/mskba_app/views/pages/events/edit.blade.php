@@ -1,6 +1,6 @@
 @php
     $title = 'Редактирование мероприятия';
-    $timezone = $event->venue?->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+    $timezone = config('app.timezone');
 @endphp
 @extends('theme::layouts.app', ['title' => $title])
 @section('content')
@@ -128,6 +128,9 @@
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </span>
             </div>
+            @if($event->canManageFeedback(auth()->user()))
+                @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
+            @endif
             @include('components.event-social-publication-fields', ['socialEvent' => $event])
             @if($event->canManageFeedback(auth()->user())) @include('components.event-feedback-fields', ['feedbackEvent'=>$event]) @endif
             </section>
@@ -136,6 +139,7 @@
                 <a class="button secondary" href="{{ route('events.show', $event->routeIdentifier()) }}">Назад</a>
             </div>
         </form>
+        @include('events.partials.invoice-overview', ['invoiceOverview' => $invoiceOverview ?? null])
     </div>
 </section>
 @endsection

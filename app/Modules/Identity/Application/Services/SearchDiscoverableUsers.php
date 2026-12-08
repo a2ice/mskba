@@ -105,7 +105,17 @@ final class SearchDiscoverableUsers
             ...array_map('intval', $excludeUserIds),
         ]);
 
-        return User::query()
+        $query = User::query();
+        if (config('features.invitations.directed_trust_privacy')
+            && in_array($requiredAccess, [UserPrivacySettingTypeEnum::MESSAGES, UserPrivacySettingTypeEnum::GROUP_INVITATIONS], true)) {
+            $query->whereNull('users.anonymized_at');
+            app(RecordedTrustDirectory::class)->withoutBlocks($query, $viewer);
+            if ($viewer->isBlocked() || $viewer->trashed() || $viewer->isAnonymized()) {
+                $query->whereRaw('1 = 0');
+            }
+        }
+
+        return $query
             ->where(function (Builder $query): void {
                 $query->whereNull('personal_data_distribution_required_at')
                     ->orWhereNotNull('personal_data_distribution_setup_completed_at');

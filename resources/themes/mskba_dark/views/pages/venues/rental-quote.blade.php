@@ -1,4 +1,7 @@
-@php $title = 'Расчёт аренды · '.$venue->name; @endphp
+@php
+    $title = 'Расчёт аренды · '.$venue->name;
+    $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
+@endphp
 
 @extends('theme::layouts.app', ['title' => $title])
 
@@ -6,9 +9,27 @@
     <section class="first-screen"><div class="inner">
         @include('theme::partials.breadcrumbs')
         <h1 class="section-title mb-4">{{ $title }}</h1>
+    @if(isset($rentalInformationPreview))
+        @php
+            $historical = $rentalInformationPreview['historical'];
+            $current = $rentalInformationPreview['current'];
+            $moneyFormatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
+        @endphp
+        <section class="panel card card-body mb-3">
+            <h2>Актуальные условия аренды</h2>
+            <p>Текущая стоимость: <strong>{{ $moneyFormatter->format($current['amount_minor'], $current['currency']) }} {{ $current['currency'] }}</strong></p>
+            @if($historical['amount_minor'] !== $current['amount_minor'] || $historical['currency'] !== $current['currency'])
+                <p role="status">Стоимость изменилась: ранее {{ $moneyFormatter->format($historical['amount_minor'], $historical['currency']) }} {{ $historical['currency'] }}. Проверьте новые условия.</p>
+            @endif
+            <p>Интервал не зарезервирован. Продолжите обычный расчёт и подтвердите актуальные условия перед арендой.</p>
+        </section>
+    @endif
         @if(isset($error))<div class="alert alert-danger">{{ $error['message'] }}</div>@endif
         @if(session('error'))<div class="alert alert-danger" role="alert">{{ session('error') }}</div>@endif
         @if($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
+    @if(($inquiryOnly ?? false) && !auth()->check())
+        @include('partials.venues.rental-inquiry-guest')
+    @else
         <div class="card mb-4"><div class="card-body">
             <p>Расчёт выполняется по версии условий №{{ $policy->version }}. Он не резервирует зал.</p>
             <form method="POST" action="{{ route('venues.rental.quote', $venue) }}" data-venue-rental-court-form>
@@ -35,14 +56,14 @@
                             <div class="form-control" aria-readonly="true">{{ $court->name }}</div>
                         @endif
                     </div>
-                    <div class="col-md-4"><label class="form-label">Начало</label><input class="form-control" type="datetime-local" name="starts_at" required data-venue-rental-start step="{{ ($court->time_step_minutes ?? $policy->time_step_minutes) * 60 }}" value="{{ old('starts_at') }}"></div>
-                    <div class="col-md-2"><label class="form-label">Длительность, мин</label><input class="form-control" type="number" name="duration_minutes" data-venue-rental-duration required min="{{ $court->minimum_duration_minutes ?? $policy->minimum_duration_minutes }}" max="{{ $court->maximum_duration_minutes ?? $policy->maximum_duration_minutes }}" step="{{ $court->time_step_minutes ?? $policy->time_step_minutes }}" value="{{ old('duration_minutes', $court->minimum_duration_minutes ?? $policy->minimum_duration_minutes) }}"></div>
+                    <div class="col-md-4"><label class="form-label">Начало</label><input class="form-control" type="datetime-local" name="starts_at" required data-venue-rental-start step="{{ ($court->time_step_minutes ?? $policy->time_step_minutes) * 60 }}" value="{{ old('starts_at', isset($submitted['starts_at']) ? \Carbon\CarbonImmutable::parse($submitted['starts_at'], $venue->schedule()->value('timezone') ?: config('app.timezone'))->setTimezone($venue->schedule()->value('timezone') ?: config('app.timezone'))->format('Y-m-d\TH:i') : '') }}"></div>
+                    <div class="col-md-2"><label class="form-label">Длительность, мин</label><input class="form-control" type="number" name="duration_minutes" data-venue-rental-duration required min="{{ $court->minimum_duration_minutes ?? $policy->minimum_duration_minutes }}" max="{{ $court->maximum_duration_minutes ?? $policy->maximum_duration_minutes }}" step="{{ $court->time_step_minutes ?? $policy->time_step_minutes }}" value="{{ old('duration_minutes', $submitted['duration_minutes'] ?? $court->minimum_duration_minutes ?? $policy->minimum_duration_minutes) }}"></div>
                     <div class="col-md-2">
                         <label class="form-label" for="venue-rental-scope">Область</label>
                         <select id="venue-rental-scope" class="form-select" name="scope" data-venue-rental-scope>
-                            <option value="whole" data-scope-whole @if(!$court->allows_whole) hidden disabled @endif>Весь зал</option>
-                            <option value="half_a" data-scope-half @if(!($court->supports_halves && $court->allows_halves)) hidden disabled @endif>Половина A</option>
-                            <option value="half_b" data-scope-half @if(!($court->supports_halves && $court->allows_halves)) hidden disabled @endif>Половина B</option>
+                            <option value="whole" data-scope-whole @selected(old('scope', $submitted['scope'] ?? 'whole') === 'whole') @if(!$court->allows_whole) hidden disabled @endif>Весь зал</option>
+                            <option value="half_a" data-scope-half @selected(old('scope', $submitted['scope'] ?? 'whole') === 'half_a') @if(!($court->supports_halves && $court->allows_halves)) hidden disabled @endif>Половина A</option>
+                            <option value="half_b" data-scope-half @selected(old('scope', $submitted['scope'] ?? 'whole') === 'half_b') @if(!($court->supports_halves && $court->allows_halves)) hidden disabled @endif>Половина B</option>
                         </select>
                     </div>
                 </div>
@@ -50,21 +71,24 @@
                 @if(config('features.venue_rental.special_terms'))
                     <label class="form-label">Промокод <input class="form-control" name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
                 @endif
-                @if(!$venue->occupancy_requires_confirmation || !auth()->check())
-                     <button class="btn btn--primary btn--sm mt-3" type="submit" data-venue-rental-submit>{{ $venue->occupancy_requires_confirmation ? 'Отправить заявку' : 'Рассчитать' }}</button>
+                @if(!$requestOnly || !auth()->check())
+                     <button class="btn btn--primary btn--sm mt-3" type="submit" data-venue-rental-submit>{{ $requestOnly ? 'Уточнить аренду' : 'Рассчитать' }}</button>
                  @endif
                 @auth
                     <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <label class="form-label">Комментарий к запросу на аренду (необязательно)<textarea class="form-control" name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
-                    <button class="{{ $venue->occupancy_requires_confirmation ? 'btn btn--primary btn--sm' : 'btn btn--secondary btn--sm' }}" type="submit" formaction="{{ route('venues.pre-requests.store', $venue) }}">{{ $venue->occupancy_requires_confirmation ? 'Отправить заявку' : 'Запрос на аренду' }}</button>
-                    <p>Запрос на аренду открывает переписку. Время не резервируется, оплата не требуется.</p>
+                    <label class="form-label">Комментарий к уточнению аренды (необязательно)<textarea class="form-control" name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
+                    <button class="{{ $requestOnly ? 'btn btn--primary btn--sm' : 'btn btn--secondary btn--sm' }}" type="submit" formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                    <p>Уточнение аренды открывает переписку по выбранному времени. Время не резервируется, оплата не требуется.</p>
                 @else
-                    <a class="btn btn--secondary btn--sm" href="{{ route('login') }}">Запрос на аренду · войти</a>
+                    <a class="btn btn--secondary btn--sm" href="{{ route('login') }}">Уточнить аренду · войти</a>
                 @endauth
             </form>
         </div></div>
 
-        @if($quote && !$venue->occupancy_requires_confirmation)
+    @endif
+    @include('partials.venues.public-manager-contacts')
+
+        @if($quote && !$requestOnly)
             <div class="card"><div class="card-body">
                 <h2 class="h4">Итог предложения</h2>
                 <p><strong>{{ $court->name }}</strong></p>

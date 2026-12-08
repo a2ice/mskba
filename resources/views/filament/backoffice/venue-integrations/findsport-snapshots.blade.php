@@ -20,6 +20,9 @@
         <div class="space-y-1 text-sm">
             <p><strong>Последний снимок #{{ $latest->id }}</strong> · {{ $latest->provider }} · внешний зал #{{ $latest->external_court_id }}</p>
             <p>Получен {{ $latest->observed_at->setTimezone($latest->timezone)->format('d.m.Y H:i:s') }} ({{ $latest->timezone }})</p>
+            @if($latest->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER)
+                <p>Составной снимок: точечное обновление {{ data_get($latest->diagnostic, 'latest_observed_at') }}. Общая свежесть не изменена.</p>
+            @endif
             <p>Источник #{{ $latest->venue_integration_source_id }} · зал MSKBA #{{ $latest->venue_court_id }} · шаг {{ $latest->step_minutes }} мин · минимальная аренда {{ $latest->minimum_minutes }} мин</p>
             <p>
                 <strong>{{ $latest->isStale() ? 'Снимок устарел (TTL истёк)' : 'Снимок в пределах TTL' }}</strong>
@@ -67,7 +70,7 @@
                         <div class="rounded-md border border-gray-200 p-2 text-xs dark:border-gray-700">
                             <div class="font-medium">{{ $slot->starts_at->setTimezone($latest->timezone)->format('H:i') }}–{{ $slot->ends_at->setTimezone($latest->timezone)->format('H:i') }}</div>
                             <div>{{ $statusLabel }}</div>
-                            <div>{{ $slot->price_minor !== null ? number_format($slot->price_minor / 100, 0, ',', ' ').' ₽ / '.$slot->price_unit_minutes.' мин' : 'Цена не определена' }}</div>
+                            <div>{{ $slot->price_minor !== null ? number_format($slot->price_minor / 100, $slot->price_minor % 100 === 0 ? 0 : 2, ',', ' ').' ₽ / '.$slot->price_unit_minutes.' мин' : 'Цена не определена' }}</div>
                         </div>
                     @endforeach
                 </div>
@@ -81,7 +84,7 @@
                 <tbody>
                     @foreach ($history as $snapshot)
                         <tr>
-                            <td data-label="Снимок">#{{ $snapshot->id }}</td>
+                            <td data-label="Снимок">#{{ $snapshot->id }} @if($snapshot->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER) · точечный @endif</td>
                             <td data-label="Получен">{{ $snapshot->observed_at->setTimezone($snapshot->timezone)->format('d.m.Y H:i:s') }}</td>
                             <td data-label="Покрытие">{{ $snapshot->complete ? 'Полное' : 'Частичное' }}</td>
                             <td data-label="Актуальность">{{ $snapshot->isStale() ? 'Устарел' : 'В пределах TTL' }}</td>

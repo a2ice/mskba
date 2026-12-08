@@ -21,6 +21,14 @@ final class BreadcrumbsResolver
 
         $items = $breadcrumbs;
 
+        if ($items === null && $routeName === 'account.rental-conversations.show') {
+            $items = [
+                ['label' => $routes->getByName('account')?->defaults['breadcrumb'] ?? 'Аккаунт', 'url' => route('account')],
+                ['label' => $routes->getByName('account.notifications')?->defaults['breadcrumb'] ?? 'Сообщения', 'url' => route('account.notifications')],
+                ['label' => $title, 'url' => null],
+            ];
+        }
+
         if ($items === null && app(ThemeResolver::class)->active() === 'mskba_app') {
             $accountCrumb = ['label' => 'Аккаунт', 'url' => route('account')];
             $profileCrumb = ['label' => 'Профиль', 'url' => route('account.profile.overview')];

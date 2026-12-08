@@ -82,7 +82,7 @@ final class SuggestPollOptionHandler
             $venue = Venue::query()
                 ->with(['schedule.intervals', 'schedule.exceptions.intervals'])
                 ->findOrFail((int) $configuration['venue_id']);
-            $timezone = $venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow');
+            $timezone = config('app.timezone');
             $startsAt = CarbonImmutable::parse($configuration['date'].' '.$value['time'], $timezone);
             $this->availability->resolveEndsAt($venue, $startsAt, $duration);
         }
@@ -93,7 +93,7 @@ final class SuggestPollOptionHandler
                 ->with(['schedule.intervals', 'schedule.exceptions.intervals'])
                 ->findOrFail((int) $value['venue_id']);
             $startsAt = CarbonImmutable::parse((string) $configuration['starts_at'])
-                ->setTimezone($venue->schedule?->timezone ?: config('app.timezone', 'Europe/Moscow'));
+                ->setTimezone(config('app.timezone'));
             $this->availability->resolveEndsAt($venue, $startsAt, $duration);
         }
     }

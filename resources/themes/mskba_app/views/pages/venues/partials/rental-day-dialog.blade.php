@@ -1,10 +1,13 @@
 @php
     $rentalPricePreview = $rentalPricePreview ?? false;
+    $calendarMaxDatePayload = (object) collect($venue->courtSchedules)->pluck('calendarMaxDate', 'id')->all();
     $dayDialogTitleId = $rentalPricePreview ? 'event-price-day-dialog-title' : 'app-venue-day-dialog-title';
 @endphp
 <dialog class="app-venue-overlay app-venue-day-dialog" data-venue-day-dialog @if($rentalPricePreview) data-event-rental-price-preview @endif
     data-venue-name="{{ $rentalPricePreview ? '' : $venue->name }}"
+    data-studio-timezone="{{ config('app.timezone') }}"
     data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
+    data-calendar-max-dates='@json($calendarMaxDatePayload, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
     data-court-id="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['id'] : '' }}"
     data-court-name="{{ count($rentalSearchCourts) === 1 ? $rentalSearchCourts[0]['name'] : '' }}"
     aria-labelledby="{{ $dayDialogTitleId }}">
@@ -20,16 +23,18 @@
         <div class="app-rental-search__tabs mskba-scroll" data-rental-result-courts role="group" aria-label="Залы"></div>
     </div>
     @include($rentalPricePreview ? 'rental-preview::day-calendar' : 'theme::pages.venues.partials.day-calendar')
+    <label data-venue-extra-date-label hidden>Перейти к дате <input type="date" data-venue-extra-date></label>
     <p class="app-venue-day-dialog__status" role="status" aria-live="polite"
         data-venue-day-status hidden></p>
-    <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots aria-label="{{ $rentalPricePreview ? 'Интервалы для расчёта стоимости' : 'Интервалы бронирования' }}"></div>
+    <div class="app-venue-day-dialog__grid mskba-scroll" data-venue-day-slots data-schedule-studio="1" aria-label="{{ $rentalPricePreview ? 'Интервалы для расчёта стоимости' : 'Интервалы бронирования' }}"></div>
     @if($rentalPricePreview)
         <form method="dialog" class="app-venue-day-dialog__footer" data-venue-day-booking-form>
     @else
         <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
             class="app-venue-day-dialog__footer" data-venue-day-booking-form
             data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-            data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}">
+            data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
+            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
     @endif
@@ -43,7 +48,10 @@
         </div>
         <button type="button" class="button secondary" data-rental-result-back hidden>Назад</button>
         <button type="submit" class="button primary" data-venue-day-book disabled>
-            {{ $rentalPricePreview ? 'Применить цену' : 'Забронировать' }}
+            {{ $rentalPricePreview ? 'Применить цену и время' : 'Забронировать' }}
         </button>
     </form>
+    @unless($rentalPricePreview)
+        @include('partials.venues.schedule-inquiry-drawer')
+    @endunless
 </dialog>

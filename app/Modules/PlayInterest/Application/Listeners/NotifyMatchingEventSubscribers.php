@@ -49,7 +49,7 @@ final class NotifyMatchingEventSubscribers implements ShouldQueueAfterCommit
         }
 
         $venue = $event->venue;
-        $timezone = $venue->schedule()->value('timezone') ?: config('app.timezone', 'Europe/Moscow');
+        $timezone = config('app.timezone');
         $start = $event->starts_at->setTimezone($timezone);
         // A single event may offer several non-binding times. Match interests
         // against every proposed interval, not only the first one displayed.

@@ -46,6 +46,11 @@ final class UpdateVenueHandler
                 throw new VenueAccessDeniedException;
             }
 
+            if (! $this->access->canEditConditions($user, $venue, $actor)
+                && array_intersect(['access_type', 'requires_booking_approval', 'requires_booking'], array_keys($data)) !== []) {
+                throw new VenueAccessDeniedException;
+            }
+
             if ($venue->hasPendingModerationRequest()) {
                 throw new VenuePendingModerationException;
             }

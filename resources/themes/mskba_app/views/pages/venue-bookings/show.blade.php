@@ -1,6 +1,6 @@
 @php
     $title = 'Заявка на аренду · '.$booking->venue->name;
-    $timezone = $booking->venue->schedule()->value('timezone') ?: 'Europe/Moscow';
+    $timezone = config('app.timezone');
     $startLocal = $booking->starts_at->setTimezone($timezone);
     $endLocal = $booking->ends_at->setTimezone($timezone);
     $durationMinutes = (int) $booking->starts_at->diffInMinutes($booking->ends_at);
@@ -31,6 +31,9 @@
     <nav class="app-rental-inbox__tabs" aria-label="Навигация по заявке">
         <a class="button secondary" href="{{ $backUrl }}">{{ $isRequester ? 'Мои бронирования' : 'Входящие заявки' }}</a>
         <a class="button secondary" href="{{ route('venues.show', $booking->venue->routeIdentifier()) }}">К площадке</a>
+                @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $booking, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
+                    <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
+                @endif
     </nav>
 
     @if(session('status'))<p class="app-rental-inbox__notice" role="status">{{ session('status') }}</p>@endif
@@ -100,6 +103,7 @@
             @else
                 <p>Связано с черновиком мероприятия.</p>
             @endif
+            @include('partials.venues.rental-reschedule')
         </div>
     @elseif($isRequester && config('features.venue_rental.booking_events') && $booking->flow === 'rental' && $booking->starts_at->isFuture() && in_array($booking->status, [\App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::REQUESTED, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD, \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED], true))
         <div class="panel app-rental-inbox__summary">

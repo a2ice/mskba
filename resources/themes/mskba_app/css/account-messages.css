@@ -152,14 +152,16 @@
 .app-messages__load .spinner{width:18px;height:18px;flex:none}
 /* One composer outline for both textarea and its actions, no nested input border. */
 .app-messages--thread .app-messages__compose{
-    display:grid;gap:0;max-width:none;width:100%;padding:0;
+    --message-text-inset:18px;display:grid;gap:0;max-width:none;width:100%;padding:0;
     border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);
     transition:border-color .2s ease;
 }
+.app-messages--thread .app-messages__compose + .mskba-message-submit-hint{flex:none;margin-top:-6px;padding-inline:18px}
+.app-messages--thread .app-messages__compose:not(:has(textarea[data-message-submit-shortcut]:not([hidden]):not(:disabled))) + .mskba-message-submit-hint{display:none!important}
 .app-messages--thread .app-messages__compose:focus-within{border-color:var(--control-line)}
 .app-messages--thread .app-messages__compose textarea{
     display:block;box-sizing:border-box;width:100%;max-width:none;
-    min-height:90px;resize:vertical;padding:16px 18px 12px;
+    min-height:90px;resize:vertical;padding:16px var(--message-text-inset) 12px;
     color:var(--text);background:transparent;border:0;border-radius:var(--radius-card);
     outline:none;box-shadow:none;
 }
@@ -191,7 +193,9 @@
     .app-messages--thread .app-messages__thread-header{gap:9px;padding:10px 12px}
     .app-messages--thread .app-messages__thread-contact h2{font-size:14px}
     .app-messages__chat-log{min-height:220px;padding:12px}
-    .app-messages--thread .app-messages__compose textarea{padding:12px 14px}
+    .app-messages--thread .app-messages__compose{--message-text-inset:14px}
+    .app-messages--thread .app-messages__compose + .mskba-message-submit-hint{padding-inline:14px}
+    .app-messages--thread .app-messages__compose textarea{padding:12px var(--message-text-inset)}
     .app-messages__compose-footer{gap:6px;padding:6px 8px 8px}
 }
 

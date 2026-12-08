@@ -26,6 +26,8 @@ use Illuminate\Support\Str;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability;
 use App\Modules\VenueIntegration\Application\Services\FindSportOnDemandRefresh;
+use App\Modules\VenueIntegration\Application\Services\FindSportGrid;
+use App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -50,7 +52,7 @@ final readonly class PublicVenueDaySchedule
     ) {}
 
     /** Configuration eligibility, independent of a particular day's free slots. */
-    public function bookingEnabled(Venue $venue, VenueCourt $court, int $sourceMinimum = 0, ?VenueBookingPolicy $policy = null): bool
+    public function bookingEnabled(Venue $venue, VenueCourt $court, int $sourceMinimum = 0, ?VenueBookingPolicy $policy = null, VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE): bool
     {
         $policy ??= VenueBookingPolicy::query()->where('venue_id', $venue->id)
             ->where('active_marker', true)->first();
@@ -59,14 +61,56 @@ final readonly class PublicVenueDaySchedule
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), $sourceMinimum);
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
 
-        return in_array($step, [30, 60], true)
+        return FindSportGrid::supportsStep($step)
             && config('features.venue_rental.rental_flow', false)
             && $policy !== null && $policy->is_enabled
             && (bool) $effective['rental_enabled']
-            && $court->allows_whole
+            && $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE)
             && $maximum >= $minimum
             && (int) $policy->time_step_minutes > 0
             && $step % (int) $policy->time_step_minutes === 0;
+    }
+
+    /** Display horizon follows the rental policy, not external snapshot coverage. */
+    public function maximumDisplayDate(Venue $venue, VenueCourt $court, ?VenueBookingPolicy $policy = null): CarbonImmutable
+    {
+        $policy ??= VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
+        $effective = $this->policies->resolve($venue, $court, $policy);
+        // Informational display is at least 31 dates, independent of the
+        // booking policy. Selection and inquiry still check the actual policy.
+        $days = $policy?->is_enabled ? max(30, (int) ($effective['maximum_advance_days'] ?? 30)) : 30;
+
+        return CarbonImmutable::now(config('app.timezone'))->startOfDay()->addDays(min(365, $days));
+    }
+
+    /** Reuse the visit queue when configured, never wait on another visitor's external fetch. */
+    public function refreshForCourt(Venue $venue, VenueCourt $court): array
+    {
+        if (VisitScheduleRefresh::enabled() && config('queue.default') !== 'sync') {
+            $state = app(VisitScheduleRefresh::class)->forVenue((int) $venue->id, (int) $court->id, true)[$court->id]['state'] ?? null;
+            if ($state !== null) {
+                return ['state' => $state, 'message' => match ($state) {
+                    'updating' => 'Расписание обновляется в фоне.',
+                    'failed' => 'Обновление пока недоступно, показаны последние сохранённые данные.',
+                    default => null,
+                }];
+            }
+        }
+
+        return $this->refresher->forCourt($court);
+    }
+
+    /**
+     * Only for a bounded read-only browsing request; the authoritative
+     * single-day preview and write paths keep their independent reads.
+     */
+    public function prepareCalendarPricing(Venue $venue, VenueCourt $court, CarbonImmutable $first, CarbonImmutable $last): array
+    {
+        return [
+            'tariffs' => $this->slotPricing->prepare($venue, $court, $first->toDateString(), $last->addDay()->toDateString()),
+            'rules' => $this->pricingRules->prepare($venue, $court),
+            'commissions' => $this->commissions->prepare($venue, $court),
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -76,24 +120,35 @@ final readonly class PublicVenueDaySchedule
         ?User $viewer = null,
         ?Actor $viewerActor = null,
         bool $pricePreviewOnly = false,
+        VenueBookingScopeEnum $scope = VenueBookingScopeEnum::WHOLE,
+        ?array $refreshContext = null,
+        ?array $calendarPricing = null,
     ): array
     {
         if ($court->venue_id !== $venue->id || $court->trashed()) {
             throw new InvalidArgumentException('Указанный зал не принадлежит площадке.');
         }
-        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, 'Europe/Moscow');
+        $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, config('app.timezone'));
         if ($day === false || $day->format('Y-m-d') !== $date) {
             throw new InvalidArgumentException('Некорректная дата.');
         }
 
-        $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
-        if ($day->lessThan($today) || $day->greaterThan($today->addDays(8))) {
-            throw new InvalidArgumentException('Доступен просмотр текущего дня и следующих восьми дней.');
+        $today = CarbonImmutable::now(config('app.timezone'))->startOfDay();
+        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
+            ->where('active_marker', true)->first();
+        if ($day->lessThan($today) || $day->greaterThan($this->maximumDisplayDate($venue, $court, $policy))) {
+            throw new InvalidArgumentException('Дата за пределами доступного периода просмотра.');
         }
 
-        $refresh = $this->refresher->forCourt($court);
+        if ($day->addDay()->getTimestamp() - $day->getTimestamp() !== 86400) {
+            throw new InvalidArgumentException('Календарная дата включает перевод часов. Выберите другой день.');
+        }
+        $refresh = $refreshContext ?? $this->refreshForCourt($venue, $court);
         $import = $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        if ($snapshot !== null && $snapshot->timezone !== config('app.timezone')) {
+            throw new InvalidArgumentException('Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.');
+        }
         $stale = $snapshot !== null && ($snapshot->isStale()
             || (config('venue_integrations.public_schedule_refresh_enabled', false)
                 && $snapshot->observed_at->lessThan(
@@ -102,9 +157,20 @@ final readonly class PublicVenueDaySchedule
         $rangeStart = $day;
         $rangeEnd = $day->addDay();
         $projection = $this->availability->handle(
-            $venue, $rangeStart->utc(), $rangeEnd->utc(), $court,
+            $venue, $rangeStart->utc(), $rangeEnd->utc(), $court, $scope,
         );
-        $busy = collect($projection['busy'] ?? []);
+        $busy = collect($projection['busy'] ?? [])->filter(static fn (array $entry): bool =>
+            ($entry['scope'] ?? null) === null || in_array($entry['scope'], $scope->conflictingValues(), true));
+        $busyBounds = $busy->reject(static fn (array $entry): bool =>
+            isset($entry['source']) && ($entry['status'] ?? null) !== 'booked')
+            ->map(static function (array $entry): ?array {
+                try {
+                    return [CarbonImmutable::parse($entry['starts_at'])->getTimestamp(),
+                        CarbonImmutable::parse($entry['ends_at'])->getTimestamp()];
+                } catch (\Throwable) {
+                    return null;
+                }
+            });
         // Group only single, fully covering MSKBA-owned reservations, not
         // arbitrary adjacent imported busy cells. Never return private data.
         $bookings = VenueBooking::query()
@@ -113,8 +179,9 @@ final readonly class PublicVenueDaySchedule
                 $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id);
             })
             ->whereIn('status', VenueBookingStatusEnum::occupyingValues())
-            ->where('starts_at', '<', $rangeEnd->utc())
-            ->where('ends_at', '>', $rangeStart->utc())
+            ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $scope->conflictingValues()))
+            ->where('starts_at', '<', $rangeEnd->setTimezone(config('app.timezone')))
+            ->where('ends_at', '>', $rangeStart->setTimezone(config('app.timezone')))
             ->with([
                 'event.organizerActor.user.profile',
                 'event.participants',
@@ -131,24 +198,34 @@ final readonly class PublicVenueDaySchedule
             ->with(['organizerActor.user.profile', 'participants'])
             ->get()
             ->keyBy('booking_id');
-        $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
-            ->where('active_marker', true)->first();
         $effective = $this->policies->resolve($venue, $court, $policy);
         $step = (int) ($effective['time_step_minutes'] ?? 30);
-        // The portal's current booking UI supports the 30/60-minute pilot.
-        $supportedStep = in_array($step, [30, 60], true);
+        // The native calendar uses the configured rental step.
+        $supportedStep = FindSportGrid::supportsStep($step);
         $step = $supportedStep ? $step : 30;
         $minimum = max($step, (int) ($effective['minimum_duration_minutes'] ?? 60), (int) ($snapshot?->minimum_minutes ?? 0));
         $maximum = (int) ($effective['maximum_duration_minutes'] ?? 480);
         $leadTime = (int) ($effective['minimum_lead_time_minutes'] ?? 0);
-        $latestStart = CarbonImmutable::now('Europe/Moscow')->addDays((int) ($effective['maximum_advance_days'] ?? 90));
-        $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy);
+        $latestStart = CarbonImmutable::now(config('app.timezone'))->addDays((int) ($effective['maximum_advance_days'] ?? 90));
+        $rentalEnabled = $this->bookingEnabled($venue, $court, (int) ($snapshot?->minimum_minutes ?? 0), $policy, $scope);
         // This is a read-only planning estimate, not a quote or a booking permission.
         $pricePreviewEnabled = $pricePreviewOnly && $supportedStep && $effective['is_open']
-            && $court->allows_whole && $maximum >= $minimum;
+            && $court->allowsScope($scope === VenueBookingScopeEnum::WHOLE) && $maximum >= $minimum;
         $canSelect = $pricePreviewOnly ? $pricePreviewEnabled : $rentalEnabled;
 
         $intervals = $this->hours->intervals($venue, $court, $day);
+        $occupancyService = app(ManualCourtOccupancy::class);
+        $evidenceRequired = app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
+        $occupancyTimezone = config('app.timezone');
+        $occupancyDays = [];
+        for ($localDay = $rangeStart->setTimezone($occupancyTimezone)->startOfDay();
+            $localDay->lt($rangeEnd); $localDay = $localDay->addDay()) {
+            $occupancyDays[$localDay->toDateString()] = $occupancyService->rows($court, $localDay->toDateString());
+        }
+        $inquiryHours = $snapshot === null ? $intervals : $this->hours->intervals($venue, null, $day);
+        $manualClosures = $snapshot === null ? collect() : app(ManualVenueHours::class)
+            ->rows($venue, $court, $date)->filter(fn ($row) => ! (bool) $row->is_open);
+
         $openings = ($intervals ?? collect())->map(static function (object $row) use ($snapshot): array {
             $endsAt = substr((string) $row->ends_at, 0, 5);
             // FindSport's native importer stores 23:59 as the HTML-time-safe
@@ -168,16 +245,22 @@ final readonly class PublicVenueDaySchedule
 
         $sourceSlots = $snapshot === null ? collect() : $snapshot->slots()
             ->whereDate('local_date', $date)->orderBy('starts_at')->get();
-        $byStart = $sourceSlots->keyBy(fn ($slot): string =>
-            $slot->starts_at->setTimezone('Europe/Moscow')->format('H:i'),
-        );
+        // Eloquent date casts are relatively expensive. Decode each raw
+        // source interval once; keep its original row for the existing grid
+        // projection and scoped observation freshness checks.
+        $sourceBounds = $sourceSlots->map(static fn ($row): array => [
+            'from' => $row->starts_at->getTimestamp(),
+            'to' => $row->ends_at->getTimestamp(),
+            'row' => $row,
+        ]);
         // Fetch the whole native day in a single pricing resolution. This
         // includes inherited weekly and calendar tariff overrides exactly as
         // the authoritative booking quote does, without N queries per slot.
         $nativePrices = $policy !== null && $supportedStep
             && (int) $policy->time_step_minutes > 0 && $step % (int) $policy->time_step_minutes === 0
             ? $this->slotPricing->calculate(
-                $venue, $policy, $day, 1440, VenueBookingScopeEnum::WHOLE, $court, $effective,
+                $venue, $policy, $day, 1440, $scope, $court, $effective,
+                prepared: $calendarPricing['tariffs'] ?? null,
             )['prices_per_step_minor']
             : null;
 
@@ -190,9 +273,9 @@ final readonly class PublicVenueDaySchedule
         // their earlier booked slots must still be shown from 00:00 onwards.
         if ($sourceSlots->isNotEmpty()) {
             $firstSourceTime = $sourceSlots->first()->starts_at
-                ->setTimezone('Europe/Moscow');
+                ->setTimezone(config('app.timezone'));
             $lastSourceEnd = $sourceSlots->last()->ends_at
-                ->setTimezone('Europe/Moscow');
+                ->setTimezone(config('app.timezone'));
             $firstMinute = $firstSourceTime->hour * 60 + $firstSourceTime->minute;
             $lastMinute = $lastSourceEnd->toDateString() !== $date
                 ? 1440 : $lastSourceEnd->hour * 60 + $lastSourceEnd->minute;
@@ -204,6 +287,9 @@ final readonly class PublicVenueDaySchedule
         $endIndex = (int) ceil($maxMinute / $step);
         $slots = [];
         $publicEventCache = [];
+        $ruleContext = $calendarPricing['rules'] ?? null;
+        $commissionContext = $calendarPricing['commissions'] ?? null;
+        $publicLocationCards = null;
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
         $isSuperadmin = $viewer?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
@@ -216,44 +302,34 @@ final readonly class PublicVenueDaySchedule
             $inHours = collect($openings)->contains(static fn (array $row): bool =>
                 $startTime >= $row['from'] && $endTime <= $row['to']);
 
-            $isBusy = $busy->contains(static function (array $entry) use ($start, $end): bool {
-                try {
-                    return CarbonImmutable::parse($entry['starts_at'])->lessThan($end)
-                        && CarbonImmutable::parse($entry['ends_at'])->greaterThan($start);
-                } catch (\Throwable) {
-                    return true;
-                }
-            });
+            $startTimestamp = $start->getTimestamp();
+            $endTimestamp = $end->getTimestamp();
+            $isBusy = $busyBounds->contains(static fn (?array $bounds): bool =>
+                $bounds === null || ($bounds[0] < $endTimestamp && $bounds[1] > $startTimestamp));
 
+            $sourceParts = $sourceBounds->filter(static fn (array $bounds): bool =>
+                $bounds['from'] < $endTimestamp && $bounds['to'] > $startTimestamp)->pluck('row');
+            $cellStale = $snapshot !== null && ($sourceParts->isEmpty() || $sourceParts->contains(fn ($row) => $snapshot->slotIsStale($row)));
             $priceMinor = 0;
             $status = $inHours ? 'available' : 'unavailable';
             if ($snapshot !== null) {
-                $parts = [];
-                for ($minute = 0; $minute < $step; $minute += 30) {
-                    $part = $byStart->get($start->addMinutes($minute)->format('H:i'));
-                    $parts[] = $part;
+                $projected = FindSportGrid::project($sourceParts, $start, $end);
+                if ($projected['status'] !== 'available') {
+                    $status = $projected['status'];
                 }
-                if (in_array(null, $parts, true) || collect($parts)->contains(
-                    fn ($part): bool => $part === null || ! $part->day_complete || $part->status === 'unknown'
-                )) {
-                    $status = 'unknown';
-                } elseif (collect($parts)->contains(fn ($part): bool => $part->status === 'booked')) {
-                    $status = 'booked';
-                } elseif (collect($parts)->contains(fn ($part): bool => $part->status === 'unavailable')) {
-                    $status = 'unavailable';
-                }
-                if (collect($parts)->every(fn ($part): bool => $part !== null && $part->price_minor !== null)) {
+                if ($projected['price_minor'] !== null) {
                     // The native court calendar is authoritative after an import.
                     // It includes later manual edits and the venue minimum price,
                     // matching the booking quote instead of stale source prices.
-                    $priceMinor = $nativePrices[$index] ?? (int) collect($parts)->sum('price_minor');
+                    $priceMinor = $nativePrices[$index] ?? ($scope === VenueBookingScopeEnum::WHOLE ? $projected['price_minor'] : null);
                 } else {
                     $priceMinor = null;
                 }
             } else {
+                $column = $scope === VenueBookingScopeEnum::WHOLE ? 'whole_price_per_step_minor' : 'half_price_per_step_minor';
                 $priceMinor = $nativePrices[$index]
-                    ?? $court->whole_price_per_step_minor
-                    ?? $policy?->whole_price_per_step_minor;
+                    ?? $court->{$column}
+                    ?? $policy?->{$column};
                 $priceMinor = $priceMinor === null ? null : (int) $priceMinor;
             }
 
@@ -262,18 +338,70 @@ final readonly class PublicVenueDaySchedule
             } elseif (! $inHours && $status === 'available') {
                 $status = 'unavailable';
             }
-            if ($snapshot === null && $intervals === null) {
+            if (! $isBusy && $snapshot === null && $intervals === null) {
                 $status = 'unknown';
             }
+            if (! $isBusy && ! $effective['is_open']) {
+                $status = 'unavailable';
+            }
+            $factStates = [];
+            for ($cursor = $start; $cursor->lt($end); $cursor = $boundary) {
+                $local = $cursor->setTimezone($occupancyTimezone);
+                $midnight = $local->startOfDay()->addDay();
+                $boundary = $end->lt($midnight) ? $end : $midnight;
+                $localEnd = $boundary->setTimezone($occupancyTimezone);
+                $normalDay = $local->startOfDay()->addDay()->getTimestamp() - $local->startOfDay()->getTimestamp() === 86400;
+                $localFrom = $local->hour * 60 + $local->minute;
+                $localTo = $localEnd->isSameDay($local) ? $localEnd->hour * 60 + $localEnd->minute : 1440;
+                if ($evidenceRequired && (! $normalDay || $localTo <= $localFrom)) {
+                    $factStates[] = 'unknown';
+                    continue;
+                }
+                $factStates[] = $occupancyService->project($occupancyDays[$local->toDateString()] ?? collect(),
+                    $local->hour * 60 + $local->minute,
+                    $localEnd->isSameDay($local) ? $localEnd->hour * 60 + $localEnd->minute : 1440)['status'];
+            }
+            $fact = ['status' => in_array('booked', $factStates, true) ? 'booked'
+                : (in_array('unknown', $factStates, true) ? 'unknown'
+                    : (count(array_filter($factStates, fn ($state) => $state === 'available')) === count($factStates) ? 'available' : null))];
+            if ($fact['status'] === 'booked') {
+                $status = 'booked';
+                $isBusy = true;
+            } elseif (! $isBusy && $effective['is_open'] && $status !== 'unavailable') {
+                if ($fact['status'] === 'unknown' || ($evidenceRequired && $fact['status'] !== 'available')) {
+                    $status = 'unknown';
+                } elseif ($fact['status'] === 'available' && $snapshot === null && ($inHours || $intervals === null)) {
+                    $status = 'available';
+                }
+            }
 
-            $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now('Europe/Moscow')->addMinutes($leadTime));
-            $selectable = $canSelect && ! $stale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
+            // A zero tariff for a paid court is undefined, not free.
+            if (! $pricePreviewOnly && $effective['requires_payment'] && $priceMinor !== null && $priceMinor <= 0) {
+                $priceMinor = null;
+            }
+            $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now(config('app.timezone'))->addMinutes($leadTime));
+            $selectable = $canSelect && ! $cellStale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
                 && $status === 'available' && $priceMinor !== null;
 
             if ($venue->occupancy_requires_confirmation && $status === 'available') {
                 // Not booked in MSKBA does not mean externally confirmed free.
                 $status = 'requestable';
             }
+
+            $inquiryWithinHours = $inquiryHours === null || $inquiryHours->contains(static fn ($row): bool =>
+                $startTime >= substr((string) $row->starts_at, 0, 5)
+                && $endTime <= VenueScheduleClock::end((string) $row->ends_at));
+            $sourceBlocked = $sourceParts->contains(static fn ($row): bool =>
+                in_array($row->status, ['booked', 'unavailable'], true));
+            $manualClosed = $manualClosures->contains(static fn ($row): bool =>
+                $row->start_minute < ($index + 1) * $step && $row->end_minute > $index * $step);
+            // Separate capability: no successful quote or fresh full source
+            // coverage is required to ask a question. Explicit blocked
+            // intervals and read-only previews never advertise this action.
+            $inquiryAllowed = ! $pricePreviewOnly && $rentalEnabled && $inFuture && $start->lessThanOrEqualTo($latestStart)
+                && $inquiryWithinHours && ! $manualClosed && ! $isBusy && ! $sourceBlocked
+                && in_array($status, ['unknown', 'requestable', 'available'], true)
+                && ($status !== 'available' || $cellStale || $priceMinor === null || $refresh['state'] === 'failed');
 
             // Source tariffs remain untouched; public prices include the
             // effective commission and tariffs for one individual interval.
@@ -285,10 +413,11 @@ final readonly class PublicVenueDaySchedule
                 $basePriceMinor = $effective['requires_payment'] ? (int) $basePriceMinor : 0;
                 $adjusted = $this->pricingRules->evaluate(
                     $venue, $court, $start, $step, $step,
-                    VenueBookingScopeEnum::WHOLE, $basePriceMinor,
+                    $scope, $basePriceMinor, $ruleContext ??= $this->pricingRules->prepare($venue, $court),
                 );
                 $priceBreakdown = $this->commissions->calculate(
                     $venue, $court, $adjusted['total_minor'], $policy?->currency ?? 'RUB',
+                    $commissionContext ??= $this->commissions->prepare($venue, $court),
                 );
                 $priceMinor = $priceBreakdown['total_minor'];
             }
@@ -328,8 +457,28 @@ final readonly class PublicVenueDaySchedule
                     'organizer_name' => null,
                     'organizer_user_id' => null,
                     'participation' => null,
+                    'discussion' => null,
                 ];
                 if ($isPublicEvent) {
+                    if ($publicLocationCards === null && $venue->isPubliclyVisible() && $court->isPublished()) {
+                        $address = $venue->location?->address?->full_address ?: $venue->raw_address;
+                        $venuePhoto = $venue->representativePhoto();
+                        $courtPhoto = $court->media->where('collection', 'gallery')->sortBy('sort_order')->first();
+                        $publicLocationCards = [
+                            'venue' => [
+                                'name' => $venue->name, 'address' => $address,
+                                'image_url' => $venuePhoto?->publicUrl(),
+                                'url' => route('venues.show', $venue->routeIdentifier()),
+                                'display_tags' => [],
+                            ],
+                            'court' => [
+                                'name' => $court->publicName(), 'address' => $address,
+                                'image_url' => $courtPhoto?->publicUrl(),
+                                'url' => route('venues.courts.show', [$venue->routeIdentifier(), $court->routeIdentifier()]),
+                                'display_tags' => array_values(array_filter([$court->surface_type?->label()])),
+                            ],
+                        ];
+                    }
                     $organizer = $event->organizerActor?->user;
                     $organizerName = trim(implode(' ', array_filter([
                         $organizer?->profile?->first_name,
@@ -369,8 +518,18 @@ final readonly class PublicVenueDaySchedule
                             ? route('events.join', $event->routeIdentifier())
                             : route('events.participation', $event->routeIdentifier()))
                         : null;
+                    $wall = app(\App\Modules\Social\Application\Services\SocialWallService::class);
+                    $discussion = $isOpen && ($event->discussion_enabled ?? true) && $wall->canViewEvent($event, $viewer)
+                        ? ['url' => route('events.show', $event->routeIdentifier()).'#event-discussion',
+                            'can_post' => $wall->canCommentOnEvent($event, $viewer)]
+                        : null;
                     $details = [
                         ...$details,
+                        'discussion' => $discussion,
+                        'location_cards' => $publicLocationCards === null || (int) $event->venue_id !== (int) $venue->id ? null : [
+                            'venue' => $publicLocationCards['venue'],
+                            'court' => (int) $event->venue_court_id === (int) $court->id ? $publicLocationCards['court'] : null,
+                        ],
                         'description' => Str::limit(trim(strip_tags((string) $event->description)), 500),
                         'url' => route('events.show', $event->routeIdentifier()),
                         'confirmed_count' => $counts['confirmed'],
@@ -409,7 +568,8 @@ final readonly class PublicVenueDaySchedule
             $bookingUrl = null;
             $requesterLogin = null;
             $requesterIsViewer = false;
-            if ($booking !== null && $booking->status === VenueBookingStatusEnum::CONFIRMED
+            if ($booking !== null && $booking->public_id !== null && $booking->flow !== 'external'
+                && $booking->status === VenueBookingStatusEnum::CONFIRMED
                 && $viewer !== null && $viewerActor !== null) {
                 $isRequester = in_array((int) $booking->requester_user_id, $viewerIdentityIds, true);
                 $confirmedByUserId = $booking->transitions->last()?->actor?->user_id;
@@ -445,6 +605,10 @@ final readonly class PublicVenueDaySchedule
                 'ends_at' => $endTime,
                 'status' => $status,
                 'selectable' => $selectable,
+                'future' => $start->greaterThanOrEqualTo(CarbonImmutable::now(config('app.timezone'))),
+                'stale' => $cellStale,
+                'observed_at' => $snapshot === null ? null : $sourceParts->map(fn ($row) => $snapshot->slotObservedAt($row)->utc()->toIso8601String())->min(),
+                'inquiry_allowed' => $inquiryAllowed,
                 'base_price_minor' => $basePriceMinor,
                 'price_minor' => $priceMinor,
                 'pricing_breakdown' => $priceBreakdown === null ? null : [
@@ -479,7 +643,7 @@ final readonly class PublicVenueDaySchedule
             $baseAmount = array_sum(array_column($selected, 'base_price_minor'));
             $priceAfterRules = $this->pricingRules->evaluate(
                 $venue, $court, $day->setTimeFromTimeString($previewStart),
-                $previewDurationMinutes, $step, VenueBookingScopeEnum::WHOLE, $baseAmount,
+                $previewDurationMinutes, $step, $scope, $baseAmount,
             );
             $breakdown = $this->commissions->calculate(
                 $venue, $court, $priceAfterRules['total_minor'], $policy?->currency ?? 'RUB',
@@ -494,24 +658,40 @@ final readonly class PublicVenueDaySchedule
             ];
         }
 
+        // A display cache must not extend an imported observation's freshness.
+        $displayCacheSeconds = FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS;
+        if ($snapshot !== null) {
+            $ttl = min($displayCacheSeconds, $snapshot->freshness_ttl_seconds);
+            $oldest = $sourceSlots->isEmpty() ? $snapshot->observed_at->getTimestamp()
+                : $sourceSlots->map(fn ($row) => $snapshot->slotObservedAt($row)->getTimestamp())->min();
+            $displayCacheSeconds = max(0, min($ttl, $oldest + $ttl - now()->getTimestamp()));
+        }
+        if (in_array($refresh['state'], ['updating', 'failed', 'stale'], true)) {
+            $displayCacheSeconds = min($displayCacheSeconds, 15);
+        }
+
         return [
             'viewer_authenticated' => $viewer !== null,
             'price_preview' => $preview,
             'date' => $date,
             'venue_court_id' => $court->id,
+            'scope' => $scope->value,
             'venue_court_name' => $court->publicName(),
-            'timezone' => 'Europe/Moscow',
+            'timezone' => config('app.timezone'),
             'step_minutes' => $step,
             'minimum_minutes' => $minimum,
             'maximum_minutes' => $maximum,
             'booking_enabled' => $rentalEnabled,
             'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
-            'last_updated_at' => $snapshot?->observed_at?->setTimezone('Europe/Moscow')->format('d.m.Y H:i:s'),
+            'occupancy_evidence_required' => $evidenceRequired,
+            'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
+            'display_cache_seconds' => $displayCacheSeconds,
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,
+            'freshness_mode' => $snapshot?->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER ? 'interval' : 'snapshot',
             'slots' => $slots,
         ];
     }

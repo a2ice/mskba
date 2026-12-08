@@ -270,6 +270,21 @@ Route::post('/site-summary/heartbeat', SiteSummaryController::class)
     ->middleware('throttle:30,1')
     ->name('site-summary.heartbeat');
 
+Route::post('/events/{event}/contextual-action', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class, 'stageEvent'])
+    ->middleware('throttle:10,1')->block(10, 10)->name('contextual.event.stage');
+Route::prefix('contextual-action/{intent}')->whereUuid('intent')->group(function (): void {
+    $controller = \App\Modules\Identity\Presentation\Http\Controllers\ContextualActionController::class;
+    Route::get('/', [$controller, 'show'])->middleware('throttle:60,1')->name('contextual.show');
+    Route::post('/contact', [$controller, 'start'])->middleware('throttle:5,1')->block(10, 10)->name('contextual.contact.start');
+    Route::post('/verify', [$controller, 'verify'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.contact.verify');
+    Route::post('/complete', [$controller, 'complete'])->middleware(['auth', 'throttle:10,1'])->block(10, 10)->name('contextual.complete');
+    Route::post('/cancel', [$controller, 'cancel'])->middleware('throttle:10,1')->block(10, 10)->name('contextual.cancel');
+});
+Route::get('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'show'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:10,1'])->name('contextual.password.show');
+Route::post('/contextual-password/{user}/{contact}', [\App\Modules\Identity\Presentation\Http\Controllers\ContextualPasswordController::class, 'store'])
+    ->whereNumber('user')->whereNumber('contact')->middleware(['signed', 'throttle:5,1'])->name('contextual.password.store');
+
 Route::get('/login', function () use ($themeResolver) {
     return $themeResolver->page('auth.login');
 })->name('login');
@@ -496,13 +511,13 @@ Route::prefix('admin')
         Route::put('/venues/{venue}', [AdminVenuesController::class, 'update'])
             ->middleware('can:edit-venues-as-superadmin')
             ->name('admin.venues.update');
-        Route::get('/venues/{venue}/schedule', [AdminVenuesController::class, 'editSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.edit')
-            ->defaults('breadcrumb', 'Расписание площадки');
-        Route::put('/venues/{venue}/schedule', [AdminVenuesController::class, 'updateSchedule'])
-            ->middleware('can:edit-venues-as-superadmin')
-            ->name('admin.venues.schedule.update');
+        // Keep old bookmarks working, without retaining a separate editor or write endpoint.
+        Route::get('/venues/{venue}/schedule', function (\App\Modules\Venue\Domain\Models\Venue $venue) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venue)
+                && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue), 403);
+
+            return redirect()->to(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('schedule-studio', ['record' => $venue->id], panel: 'backoffice'));
+        })->middleware('can:edit-venues-as-superadmin')->name('admin.venues.schedule.edit');
         Route::post('/venues/{venue}/photos', [AdminVenuesController::class, 'storePhoto'])
             ->middleware('can:edit-venues-as-superadmin', 'throttle:10,1')->name('admin.venues.photos.store');
         Route::patch('/venues/{venue}/photos/{photo}/active', [AdminVenuesController::class, 'activatePhoto'])
@@ -678,11 +693,38 @@ Route::prefix('account/venue-ownership-claims')
             ->name('account.venue-ownership-claims.cancel');
     });
 
-Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
-    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+Route::middleware(['venue-rental-feature:rental_flow', 'throttle:20,1'])->group(function (): void {
     Route::get('/venues/{venue}/pre-requests/prepare', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'prepareRequest'])
         ->whereNumber('venue')->name('venues.pre-requests.prepare');
+    Route::post('/venues/{venue}/pre-requests/stage', [\App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalQuoteController::class, 'stageInquiry'])
+        ->whereNumber('venue')->name('venues.pre-requests.stage');
+    Route::get('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'show'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.registration');
+    Route::post('/venues/{venue}/pre-requests/register/{token}', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'register'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.store');
+});
+
+Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function (): void {
+    $controller = \App\Modules\VenueBooking\Presentation\Http\Controllers\VenueRentalPreRequestController::class;
+    Route::get('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'resumeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->name('venues.pre-requests.resume');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}', [$controller, 'completeInquiry'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:20,1')->name('venues.pre-requests.complete');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/code', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'sendCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:5,1')->name('venues.pre-requests.registration.code');
+    Route::post('/venues/{venue}/pre-requests/resume/{token}/verify', [\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalInquiryRegistrationController::class, 'confirmCode'])
+        ->whereNumber('venue')->whereUuid('token')->middleware('throttle:10,1')->name('venues.pre-requests.registration.verify');
     Route::post('/venues/{venue}/pre-requests', [$controller, 'store'])->middleware('throttle:20,1')->name('venues.pre-requests.store');
+    Route::get('/account/venues/{venue}/schedule-studio/requests', \App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioRequestsController::class)
+        ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.requests');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'index'])
+        ->whereNumber('venue')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'store'])
+        ->whereNumber('venue')->middleware('throttle:20,1')->name('account.venues.schedule-studio.external-rentals.store');
+    Route::get('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'linkCandidates'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:30,1')->name('account.venues.schedule-studio.external-rentals.link');
+    Route::post('/account/venues/{venue}/schedule-studio/external-rentals/{record}/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ScheduleStudioExternalRentalsController::class, 'proposeLink'])
+        ->whereNumber('venue')->whereUuid('record')->middleware('throttle:10,1')->name('account.venues.schedule-studio.external-rentals.propose-link');
     Route::get('/account/venue-pre-requests', [$controller, 'index'])->name('account.venue-pre-requests.index');
     Route::get('/account/venue-pre-requests/{preRequest}', [$controller, 'show'])->name('account.venue-pre-requests.show');
     Route::post('/account/venue-pre-requests/{preRequest}/offer', [$controller, 'offer'])->middleware('throttle:20,1')->name('account.venue-pre-requests.offer');
@@ -690,6 +732,8 @@ Route::middleware(['venue-rental-feature:rental_flow', 'auth'])->group(function 
     Route::post('/account/venue-pre-requests/{preRequest}/withdraw', [$controller, 'withdraw'])->name('account.venue-pre-requests.withdraw');
     Route::middleware('venue-rental-feature:conversations')->group(function () use ($controller): void {
         Route::post('/account/venue-pre-requests/{preRequest}/messages', [$controller, 'send'])->middleware('throttle:20,1')->name('account.venue-pre-requests.send');
+        Route::post('/account/venue-pre-requests/{preRequest}/information', [$controller, 'information'])->middleware('throttle:20,1')->name('account.venue-pre-requests.information');
+        Route::get('/account/venue-pre-requests/{preRequest}/information/{message}/{choice}', [$controller, 'reviewInformation'])->middleware('throttle:30,1')->name('account.venue-pre-requests.information.review');
         Route::get('/account/venue-pre-requests/{preRequest}/files/{message}', [$controller, 'download'])->name('account.venue-pre-requests.download');
     });
 });
@@ -718,6 +762,9 @@ Route::prefix('account/venue-bookings')
                 ->name('account.venue-bookings.timeline')
                 ->defaults('breadcrumb', 'История заявки');
         });
+        Route::get('/{venueBooking}/cancellation-assessment', [VenueBookingController::class, 'cancellationAssessment'])
+            ->middleware('throttle:30,1')
+            ->name('account.venue-bookings.cancellation-assessment');
         Route::get('/{venueBooking}/status', [VenueBookingController::class, 'status'])
             ->middleware('throttle:5,1')
             ->name('account.venue-bookings.status');
@@ -779,6 +826,16 @@ Route::prefix('account/venue-bookings')
             Route::post('/{venueBooking}/contributions', [BookingContributionController::class, 'store'])->name('account.venue-bookings.contributions.store');
             Route::delete('/{venueBooking}/contributions/me', [BookingContributionController::class, 'destroy'])->name('account.venue-bookings.contributions.destroy');
         });
+    });
+
+Route::prefix('account/rental-conversations')
+    ->middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
+    ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalConversationEdgeController::class)
+    ->group(function (): void {
+        Route::get('/{edge}', 'show')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.show');
+        Route::get('/{edge}/messages', 'index')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.index');
+        Route::post('/{edge}/messages', 'store')->whereUuid('edge')->middleware('throttle:20,1')->name('account.rental-conversations.store');
+        Route::post('/{edge}/read', 'read')->whereUuid('edge')->middleware('throttle:60,1')->name('account.rental-conversations.read');
     });
 
 Route::prefix('account/venue-booking-attendance')
@@ -868,6 +925,10 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events'])->name('events.booking.link');
         Route::post('/{event}/booking/link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'attachFromEvent'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
+        Route::post('/{event}/booking/request-external-link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'requestExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.request-external-link');
+        Route::post('/{event}/booking/detach-external', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachExternal'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach-external');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])
             ->middleware('throttle:20,1')->name('events.booking.quote');
         Route::post('/{event}/booking', [EventVenueBookingController::class, 'store'])
@@ -890,6 +951,28 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('entry')->name('events.wall.update');
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
+        Route::get('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.participation-invoices.index')->defaults('breadcrumb', 'Счета за участие');
+        Route::post('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.store');
+        Route::post('/{event}/participation-invoices/preview', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'preview'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.preview');
+        Route::post('/{event}/participation-invoices/apply', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'apply'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.apply');
+        Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
+            ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
+        Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.participation-invitations.index')->defaults('breadcrumb', 'Персональные приглашения');
+        Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.participation-invitations.store');
+        Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.attendance-invitations.index')->defaults('breadcrumb', 'Фактические участники');
+        Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
+            ->middleware('throttle:20,1')->name('events.attendance-invitations.store');
+        Route::post('/{event}/attendance-invitations/{invitation}/rotate', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'rotate'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.rotate');
+        Route::post('/{event}/attendance-invitations/{invitation}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'revoke'])
+            ->whereNumber('invitation')->middleware('throttle:20,1')->name('events.attendance-invitations.revoke');
         Route::get('/{event}/participants/candidates', [EventController::class, 'participantCandidates'])
             ->middleware('throttle:60,1')
             ->name('events.participants.candidates');
@@ -928,6 +1011,12 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::patch('/{event}/games/{game}/cancel', [NestedGameController::class, 'cancel'])->whereNumber('game')->name('events.games.cancel');
         Route::patch('/{event}/games/{game}/roster', [NestedGameController::class, 'roster'])->whereNumber('game')->name('events.games.roster');
         Route::patch('/{event}/games/{game}/score', [NestedGameController::class, 'score'])->whereNumber('game')->name('events.games.score');
+        Route::get('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'index'])
+            ->whereNumber('game')->middleware('throttle:60,1')->name('events.games.historical-corrections.index');
+        Route::post('/{event}/games/{game}/historical-corrections', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'store'])
+            ->whereNumber('game')->middleware('throttle:20,1')->name('events.games.historical-corrections.store');
+        Route::post('/{event}/games/{game}/historical-corrections/{correction}/decision', [\App\Modules\Event\Presentation\Http\Controllers\GameHistoricalCorrectionController::class, 'decide'])
+            ->whereNumber('game')->whereNumber('correction')->middleware('throttle:20,1')->name('events.games.historical-corrections.decide');
         Route::patch('/{event}/games/{game}/statistics', [NestedGameController::class, 'statistics'])->whereNumber('game')->name('events.games.statistics');
         Route::patch('/{event}/games/{game}/statistics/complete', [NestedGameController::class, 'completeStatistics'])->whereNumber('game')->name('events.games.statistics.complete');
         Route::post('/{event}/games/{game}/statistics/confirm', [NestedGameController::class, 'confirmStatistics'])->whereNumber('game')->name('events.games.statistics.confirm');
@@ -1343,6 +1432,24 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->name('account.contacts.verification.confirm');
         Route::post('/backoffice-contracts/{contract}/verification', [BackofficeContractVerificationController::class, 'review'])
             ->whereNumber('contract')->middleware('throttle:10,1')->name('backoffice.contracts.verification.review');
+        Route::post('/contracts/agent-agreements/{agreement}/accept', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'accept'])
+            ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.accept');
+        Route::post('/contracts/agent-agreements/{agreement}/decline', [\App\Modules\Contract\Presentation\Http\Controllers\AccountAgentAgreementController::class, 'decline'])
+            ->whereNumber('agreement')->middleware('throttle:10,1')->name('account.agent-agreements.decline');
+        Route::get('/connections', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.connections')->defaults('breadcrumb', 'Мои связи');
+        Route::delete('/connections/{peer}', [\App\Modules\Identity\Presentation\Http\Controllers\AccountConnectionsController::class, 'remove'])
+            ->whereNumber('peer')->middleware('throttle:10,1')->name('account.connections.remove');
+        Route::get('/invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('account.invitations')->defaults('breadcrumb', 'Мои приглашения');
+        Route::post('/invitations/friends', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'issueFriend'])
+            ->middleware('throttle:10,1')->name('account.invitations.friends.store');
+        Route::get('/invitations/{invitation}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'show'])
+            ->whereUuid('invitation')->middleware('throttle:60,1')->name('account.invitations.show')->defaults('breadcrumb', 'Приглашение');
+        Route::post('/invitations/{invitation}/messages', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'sendMessage'])
+            ->whereUuid('invitation')->middleware('throttle:15,1')->name('account.invitations.messages.store');
+        Route::post('/invitations/{invitation}/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'respond'])
+            ->whereUuid('invitation')->middleware('throttle:10,1')->name('account.invitations.respond');
         Route::get('/contracts', [AccountContractsWorkspaceController::class, 'index'])
             ->name('account.contracts')->defaults('breadcrumb', 'Мои контракты');
         // Must precede /contracts/{number}; this is the canonical venue collection.
@@ -1371,6 +1478,8 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->whereNumber('membership')->middleware('throttle:5,1')->name('account.contracts.transfer');
         Route::post('/contracts/memberships/{membership}/respond', [EntityContractController::class, 'respond'])
             ->whereNumber('membership')->middleware('throttle:10,1')->name('account.contracts.respond');
+        Route::post('/contracts/{contract}/revisions/{revision}/respond', [EntityContractController::class, 'respondRevision'])
+            ->whereNumber('contract')->whereNumber('revision')->middleware('throttle:10,1')->name('account.contracts.revisions.respond');
         Route::delete('/contracts/memberships/{membership}/delegates/{target}', [EntityContractController::class, 'revoke'])
             ->whereNumber('membership')->whereNumber('target')->name('account.contracts.revoke');
         Route::get('/contracts/{number}', [AccountController::class, 'contract'])
@@ -1389,6 +1498,7 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             Route::patch('/{sportsSection}/coaches/{membership}/head-coach', [SportsSectionPeopleController::class, 'headCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.head-coach');
             Route::delete('/{sportsSection}/coaches/{membership}', [SportsSectionPeopleController::class, 'removeCoach'])->whereNumber('membership')->name('account.sports-sections.coaches.destroy');
             Route::post('/{sportsSection}/trainees', [SportsSectionPeopleController::class, 'addTrainee'])->name('account.sports-sections.trainees.store');
+            Route::post('/{sportsSection}/trainee-invitations', [SportsSectionPeopleController::class, 'inviteTrainee'])->middleware('throttle:10,1')->name('account.sports-sections.trainees.invite');
             Route::patch('/{sportsSection}/trainees/{membership}/deactivate', [SportsSectionPeopleController::class, 'deactivateTrainee'])->whereNumber('membership')->name('account.sports-sections.trainees.deactivate');
 
             Route::post('/{sportsSection}/plans', [SportsSectionResourceController::class, 'addPlan'])->name('account.sports-sections.plans.store');
@@ -1638,11 +1748,51 @@ Route::get('/invites/{token}', [\App\Modules\Invitation\Presentation\Http\Contro
     ->name('account-invitations.show');
 Route::post('/invites/continue/interest', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'interest'])
     ->middleware('throttle:10,1')->name('account-invitations.interest');
+Route::post('/invites/continue/decline', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'decline'])
+    ->middleware('throttle:10,1')->name('account-invitations.decline');
+Route::post('/invites/continue/undo-decline', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'undoDecline'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.undo-decline');
 Route::post('/invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'register'])
     ->middleware('throttle:5,1')->name('account-invitations.register');
 Route::post('/invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'accept'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.accept');
+Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'resume'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.resume');
+Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
+    ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// Token-free continuation for individual external event invitations.
+Route::get('/event-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'show'])
+    ->middleware('throttle:60,1')->name('event-invitations.continue')->defaults('breadcrumb', 'Приглашение на мероприятие');
+Route::post('/event-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'begin'])
+    ->middleware('throttle:10,1')->name('event-invitations.begin');
+Route::post('/event-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'register'])
+    ->middleware('throttle:5,1')->name('event-invitations.register');
+Route::post('/event-invites/telegram', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'telegram'])
+    ->middleware('throttle:5,1')->name('event-invitations.telegram');
+Route::post('/event-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'confirmation'])
+    ->middleware('throttle:10,1')->name('event-invitations.confirmation');
+Route::post('/event-invites/continue/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'respond'])
+    ->middleware(['auth', 'throttle:10,1'])->name('event-invitations.respond');
+
+// An addressed invitation link redirects to its authenticated account detail.
+Route::get('/event-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'entry'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:60,1')->name('event-invitations.show');
+
+// Individual attendance links use the same token-free session/intent boundary.
+Route::get('/attendance-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'show'])
+    ->middleware('throttle:60,1')->name('attendance-invitations.continue')->defaults('breadcrumb', 'Подтверждение фактического участия');
+Route::get('/attendance-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'entry'])
+    ->middleware('throttle:60,1')->where('token', '[a-f0-9]{64}')->name('attendance-invitations.show');
+Route::post('/attendance-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'begin'])
+    ->middleware('throttle:10,1')->name('attendance-invitations.begin');
+Route::post('/attendance-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'register'])
+    ->middleware('throttle:5,1')->name('attendance-invitations.register');
+Route::post('/attendance-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'confirmation'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.confirmation');
+Route::post('/attendance-invites/continue/accept', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceInvitationController::class, 'accept'])
+    ->middleware(['auth', 'throttle:10,1'])->name('attendance-invitations.accept');
 
 Route::post('/backoffice/portal-contacts/save', \App\Http\Controllers\Backoffice\PortalContactSettingsController::class)
     ->middleware(['auth:web', 'throttle:10,1'])->name('backoffice.portal-contacts.save');

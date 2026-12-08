@@ -6,6 +6,7 @@ enum VenuePermissionEnum: string
 {
     case VIEW = 'view';
     case EDIT = 'edit';
+    case EDIT_BANNER = 'edit.banner';
     case EDIT_SCHEDULE = 'edit.schedule';
 
     case REMOVE = 'remove';
@@ -29,7 +30,8 @@ enum VenuePermissionEnum: string
     {
         return match ($this) {
             self::VIEW => 'Просмотр',
-            self::EDIT => 'Редактирование',
+            self::EDIT => 'Редактирование параметров площадки',
+            self::EDIT_BANNER => 'Управление баннером площадки',
             self::EDIT_SCHEDULE => 'Редактирование расписания',
 
             self::REMOVE => 'Удаление',

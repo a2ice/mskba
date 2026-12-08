@@ -8,6 +8,7 @@ use App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum;
 use App\Modules\Contract\Domain\Enums\ContractStatusEnum;
 use App\Modules\Contract\Domain\Models\ContractMembership;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Notification\Application\Services\DirectMessageBlockService;
 use App\Modules\SportsSection\Domain\Enums\SportsSectionStatusEnum;
 use App\Modules\SportsSection\Domain\Enums\TraineeMembershipStatusEnum;
 use App\Modules\SportsSection\Domain\Models\SectionTraineeMembership;
@@ -18,10 +19,10 @@ use App\Modules\Team\Domain\Models\Team;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
-  * A connection is mutual, not an invitation or a manually maintained allow-list.
-  * Two users are connected while they both belong to the same active team or
-  * section (accepted coach contracts or active trainee memberships).
-  */
+ * Existing shared active group membership remains an independent source.
+ * When enabled, directed personal trust is an additional privacy source:
+ * subject -> viewer. The inverse candidate lookup uses the same direction.
+ */
 final class UserConnectionAccessService
 {
     public function allows(User $subject, User $viewer): bool
@@ -35,6 +36,16 @@ final class UserConnectionAccessService
             return false;
         }
 
+        if ($this->directedEnabled()) {
+            if (! $this->available($subject) || ! $this->available($viewer)
+                || app(DirectMessageBlockService::class)->blockedBetween($subject, $viewer)) {
+                return false;
+            }
+            if (app(RecordedTrustDirectory::class)->peers($subject)->whereKey($viewer->id)->exists()) {
+                return true;
+            }
+        }
+
         $subjectScopes = $this->groupScopes($subject);
 
         return $subjectScopes !== []
@@ -45,9 +56,15 @@ final class UserConnectionAccessService
     public function connectedCanonicalIds(User $viewer): array
     {
         $viewer = $viewer->canonical();
-        $scopes = $this->groupScopes($viewer);
-        if ($scopes === []) {
+        if ($this->directedEnabled() && ! $this->available($viewer)) {
             return [];
+        }
+        $scopes = $this->groupScopes($viewer);
+        $personalIds = $this->directedEnabled()
+            ? app(RecordedTrustDirectory::class)->peers($viewer, inverse: true)->pluck('id')->all()
+            : [];
+        if ($scopes === []) {
+            return array_map('intval', $personalIds);
         }
 
         $teamIds = [];
@@ -86,6 +103,22 @@ final class UserConnectionAccessService
                 ->all());
         }
 
+        if ($this->directedEnabled()) {
+            // Derive group roots from live physical memberships; do not
+            // mistake a deleted alias for a current membership or a blocked
+            // alias for a blocked canonical root.
+            $groupRoots = User::query()->whereIn('id', array_unique($memberIds))
+                ->get(['id', 'canonical_user_id'])
+                ->map(fn (User $user): int => (int) ($user->canonical_user_id ?: $user->id))->all();
+            $roots = array_values(array_unique([...$groupRoots, ...$personalIds]));
+            $query = User::query()->whereIn('users.id', $roots)->whereNull('users.canonical_user_id')
+                ->whereNull('users.anonymized_at')->where('users.status', '!=', 'blocked')
+                ->whereKeyNot($viewer->id);
+
+            return app(RecordedTrustDirectory::class)->withoutBlocks($query, $viewer)
+                ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        }
+
         if ($memberIds === []) {
             return [];
         }
@@ -99,6 +132,17 @@ final class UserConnectionAccessService
             ->unique()
             ->values()
             ->all();
+    }
+
+    private function directedEnabled(): bool
+    {
+        return (bool) config('features.invitations.directed_trust_privacy');
+    }
+
+    private function available(User $user): bool
+    {
+        return User::query()->whereKey($user->id)->whereNull('canonical_user_id')
+            ->whereNull('anonymized_at')->where('status', '!=', 'blocked')->exists();
     }
 
     /** @return array<string, int> */
