@@ -1,4 +1,8 @@
-@php($appearanceTheme = ($appearanceTheme ?? null) ?: app(\App\Presentation\Theming\DesignThemeManager::class)->current())
+@php
+    $appearanceTheme = ($appearanceTheme ?? null) ?: app(\App\Presentation\Theming\DesignThemeManager::class)->current();
+    $isTelegramMiniApp = session()->get('telegram_mini_app_context') === true;
+    $shouldBootstrapTelegramAuth = ($telegramAuthBootstrap ?? false) === true;
+@endphp
 <!DOCTYPE html>
 <html lang="{{ config('seo.html_lang', 'ru') }}" data-design-theme="{{ $appearanceTheme->slug }}" data-appearance-mode="{{ $appearanceTheme->mode }}">
     <head>
@@ -17,9 +21,22 @@
         @if ($themeScript = app(\App\Presentation\Theming\DesignThemeManager::class)->jsUrl($appearanceTheme))
             <script defer src="{{ $themeScript }}"></script>
         @endif
+        @if($isTelegramMiniApp)
+            <script async src="https://telegram.org/js/telegram-web-app.js" data-telegram-sdk></script>
+        @endif
         @stack('styles')
     </head>
-    <body>
+    <body @if($isTelegramMiniApp) data-telegram-mini-app data-account-url="{{ route('account') }}"
+        @if($shouldBootstrapTelegramAuth) data-telegram-auth-bootstrap data-telegram-auth-url="{{ route('integrations.telegram.auth') }}"
+            data-telegram-auth-fallback="{{ route('welcome', [], false) }}" @endif
+        @endif>
+        @if($shouldBootstrapTelegramAuth)
+            <section class="container panel" data-telegram-bootstrap-screen role="status" aria-live="polite">
+                <strong>Открываем MSKBA</strong>
+                <p data-telegram-bootstrap-status>Проверяем данные Telegram…</p>
+                <a class="button secondary" href="{{ route('welcome') }}">Перейти на сайт</a>
+            </section>
+        @endif
         @if(in_array(strtolower(request()->getHost()), array_map('strtolower', (array) config('seo.indexable_hosts', ['mskba.ru'])), true))
             @include('partials.analytics.yandex-metrika-noscript')
         @endif

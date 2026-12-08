@@ -951,6 +951,16 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->whereNumber('entry')->name('events.wall.update');
         Route::delete('/{event}/wall/{entry}', [\App\Modules\Social\Presentation\Http\Controllers\EventSocialWallController::class, 'destroy'])
             ->whereNumber('entry')->name('events.wall.delete');
+        Route::get('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'index'])
+            ->middleware('throttle:60,1')->name('events.participation-invoices.index');
+        Route::post('/{event}/participation-invoices', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'store'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.store');
+        Route::post('/{event}/participation-invoices/preview', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'preview'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.preview');
+        Route::post('/{event}/participation-invoices/apply', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'apply'])
+            ->middleware('throttle:10,1')->name('events.participation-invoices.apply');
+        Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
+            ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
         Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
             ->middleware('throttle:60,1')->name('events.participation-invitations.index');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
@@ -1751,6 +1761,20 @@ Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Ht
 Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// Token-free continuation for individual external event invitations.
+Route::get('/event-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'show'])
+    ->middleware('throttle:60,1')->name('event-invitations.continue');
+Route::post('/event-invites/continue/begin', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'begin'])
+    ->middleware('throttle:10,1')->name('event-invitations.begin');
+Route::post('/event-invites/continue/register', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'register'])
+    ->middleware('throttle:5,1')->name('event-invitations.register');
+Route::post('/event-invites/telegram', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'telegram'])
+    ->middleware('throttle:5,1')->name('event-invitations.telegram');
+Route::post('/event-invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'confirmation'])
+    ->middleware('throttle:10,1')->name('event-invitations.confirmation');
+Route::post('/event-invites/continue/respond', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'respond'])
+    ->middleware(['auth', 'throttle:10,1'])->name('event-invitations.respond');
 
 // An addressed invitation link redirects to its authenticated account detail.
 Route::get('/event-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\UserInvitationWorkspaceController::class, 'entry'])

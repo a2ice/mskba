@@ -135,6 +135,10 @@ jobs:
         run: >-
           php vendor/bin/phpunit tests/Unit/Invitation tests/Feature/Invitation
           tests/Feature/Event/GameHistoricalCorrectionTest.php
+          tests/Feature/Event/EventParticipationInvoiceTest.php
+          tests/Feature/Event/EventFirstFunnelTest.php
+          tests/Feature/Event/StandaloneGameRecruitmentWorkflowTest.php
+          tests/Feature/Telegram/TelegramMiniAppAuthTest.php
           tests/Feature/Identity/AccountConnectionsWorkspaceTest.php
           tests/Feature/Identity/MyConnectionsPrivacyTest.php
           tests/Feature/Identity/UserSocialDeletionTest.php
