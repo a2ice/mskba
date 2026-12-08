@@ -1082,6 +1082,18 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
         // Local manual price wins over the previously imported tariff.
         $this->getJson($path)->assertOk()->assertJsonMissingPath('slots.0.pricing_breakdown')->assertJsonPath('slots.0.price_minor', 250000);
+
+        // Schedule Studio writes its independent manual overlay, not the
+        // imported calendar. Verify the actual public cell and neighbor.
+        \Illuminate\Support\Facades\DB::table('venue_court_manual_slot_prices')->insert([
+            'venue_court_id' => $court->id, 'date' => '2026-11-13',
+            'starts_at' => '07:00:00', 'whole_price_per_step_minor' => 777700,
+            'updated_by_user_id' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('slots.0.starts_at', '07:00')
+            ->assertJsonPath('slots.0.price_minor', 777700)
+            ->assertJsonPath('slots.1.price_minor', 200000);
         $this->assertSame(162500, (int) $snapshot->slots()->orderBy('starts_at')
             ->firstOrFail()->price_minor);
 

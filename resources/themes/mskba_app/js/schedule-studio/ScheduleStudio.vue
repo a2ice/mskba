@@ -203,6 +203,11 @@ async function keyboardTraversal(event){
                 <span class="muted">{{ selectionInfo.court }}</span>
                 <span class="muted">{{ selectionInfo.status }}</span>
             </div>
+            <div class="schedule-studio__selection-total" aria-live="polite">
+                <small class="muted">Итого</small>
+                <strong>{{ selectionInfo.totalMinor===null?'—':money.format(selectionInfo.totalMinor/10**currencyExponent) }}</strong>
+                <small :class="{'is-price-error':selectionInfo.priceState==='error'}">{{ {estimate:'Предварительная стоимость',checking:'Проверяем цену и доступность…',confirmed:'Стоимость подтверждена',inquiry:'Стоимость требует уточнения',error:'Не удалось подтвердить стоимость'}[selectionInfo.priceState] }}</small>
+            </div>
         </aside>
         </div>
         <div v-if="showLegend" class="schedule-studio__legend">
@@ -319,4 +324,9 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 @keyframes studio-drawer-enter{from{transform:translateX(-100%)}to{transform:translateX(0)}}
 @media(max-width:640px){.schedule-studio__selection-info{width:clamp(150px,44%,220px);padding:10px}.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:clamp(150px,44%,220px)}.schedule-studio__selection-heading h3{font-size:13px}.schedule-studio__selection-facts{padding:8px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.schedule-studio__selection-info{animation:none}}
+
+.schedule-studio__selection-total{display:grid;gap:4px;margin-top:12px;padding:12px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.schedule-studio__selection-total strong{font-size:clamp(18px,2vw,25px);line-height:1.2;color:var(--text);overflow-wrap:anywhere}
+.schedule-studio__selection-total small{font-size:11px;color:var(--muted)}
+.schedule-studio__selection-total .is-price-error{color:var(--danger,#b42318)}
 </style>

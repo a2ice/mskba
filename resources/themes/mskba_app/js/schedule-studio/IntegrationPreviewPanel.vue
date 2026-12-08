@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,shallowRef,onBeforeUnmount} from 'vue';
 import {projectIntegrationPreview} from './integration-preview.js';
-const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,timezone:String,csrf:String});
+const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,timezone:String,csrf:String,showProvider:Boolean});
 const emit=defineEmits(['changed','lock']);
 const scope=ref('cell'),result=shallowRef(null),loading=ref(false),applying=ref(false),confirming=ref(false),error=ref(''),changedOnly=ref(true);
 let controller=null;
@@ -50,7 +50,7 @@ onBeforeUnmount(()=>{controller?.abort();emit('lock',false);});
 </script>
 <template>
     <section class="integration-preview">
-        <strong>Данные FindSport</strong>
+        <strong>{{ showProvider?'Данные FindSport':'Данные расписания' }}</strong>
         <label class="management-studio__field">Что проверить<select v-model="scope" :disabled="loading||applying" @change="reset">
             <option value="cell">Выбранная ячейка · {{ clock(start) }}</option><option value="day">День · {{ date }}</option>
             <option value="coverage">Весь доступный период</option>
