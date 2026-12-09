@@ -285,3 +285,5 @@ planned / deferred / needs-verification`. Ничего не закрываем �
 - [ ] 1284 - Schedule Studio: универсальное расписание, аренда и мероприятия ([описание](tasks/1284/description.md); DEV First)
 
 - [ ] 1321 - Административное закрытие мероприятия и расширение приглашений ([описание](tasks/1321/description.md); Epic #1202, DEV First)
+
+- [ ] 1337 - Filament: дубли пользователей и каноническое объединение ([описание](tasks/1337/description.md); DEV First)
