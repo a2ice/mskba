@@ -12,9 +12,7 @@
 ])
 
 @section('section-content')
-    @if(session('status'))
-        <div class="alert alert-success">{{ session('status') }}</div>
-    @endif
+    <x-flash-banner />
 
     <form method="POST" action="{{ route('account.roles.update') }}" class="account-roles-form">
         @csrf

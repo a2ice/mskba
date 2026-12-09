@@ -39,7 +39,7 @@
 @endsection
 @section('section-content')
 <article class="team-profile" data-team-management>
-    @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
     <div class="alert alert-danger" data-team-management-error hidden></div>
     <div class="alert alert-success" data-team-management-success hidden></div>

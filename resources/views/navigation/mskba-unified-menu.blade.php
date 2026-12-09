@@ -1,7 +1,16 @@
 <div class="app-context-actions__menu app-unified-menu" aria-label="Меню сайта">
     <nav class="app-unified-menu__navigation mskba-scroll" aria-label="Основная навигация в меню">
+        @php
+            $accountRendered = false;
+        @endphp
         @foreach ($items as $item)
             @continue(! $item['visible'])
+            @if (! $accountRendered && in_array($item['label'], ['Еще', 'Ещё'], true))
+                @include('navigation.mskba-unified-menu-account')
+                @php
+                    $accountRendered = true;
+                @endphp
+            @endif
             @php
         $children = array_values(array_filter($item['children'] ?? [], fn (array $child): bool => $child['visible'] ?? false));
             @endphp
@@ -24,14 +33,9 @@
         <a class="app-header-mobile-link" href="{{ $item['url'] }}" @if ($item['active']) aria-current="page" @endif>{{ $item['label'] }}</a>
             @endif
         @endforeach
-        <div class="app-header-mobile-account">
-            @if($menuAuthenticated)
-        <a href="{{ $menuAccountUrl }}"><svg aria-hidden="true"><use href="#user"/></svg> {{ $menuNeedsPrivacySetup ? 'Завершить регистрацию' : 'Личный кабинет' }}</a>
-        <a href="{{ $menuMessagesUrl }}"><svg aria-hidden="true"><use href="#message"/></svg> Сообщения</a>
-            @else
-        <a href="{{ $menuLoginUrl }}" data-auth-trigger><svg aria-hidden="true"><use href="#user"/></svg> Войти в аккаунт</a>
-            @endif
-        </div>
+        @unless ($accountRendered)
+            @include('navigation.mskba-unified-menu-account')
+        @endunless
     </nav>
     <div class="app-unified-menu__actions mskba-scroll" role="group" aria-label="Контекстные действия">
         @include('navigation.mskba-context-icons', ['items' => $contextItems])

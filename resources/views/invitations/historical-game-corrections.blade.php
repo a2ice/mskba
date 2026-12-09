@@ -10,7 +10,7 @@
             <p>{{ $event->title }} · Редакция статистики №{{ $game->statistics_version }}</p>
             <p>Подтверждённый счёт: @foreach($sides as $side) {{ $side->display_name }} — {{ $side->score }}{{ !$loop->last ? ';' : '' }} @endforeach</p>
             <p>Здесь можно добавить пропущенного игрока, который выходил на замену. Исходный счёт и стартовые составы не меняются. Добавление к мероприятию уже выполнено независимо от этой операции.</p>
-            @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+            <x-flash-banner />
             @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
             @php($labels = [
                 'minutes'=>'Минуты', 'close_made'=>'Ближние: попадания', 'close_attempted'=>'Ближние: попытки',

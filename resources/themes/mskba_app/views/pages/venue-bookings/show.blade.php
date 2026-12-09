@@ -36,7 +36,7 @@
                 @endif
     </nav>
 
-    @if(session('status'))<p class="app-rental-inbox__notice" role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if(session('error'))<p class="app-rental-inbox__notice is-error" role="alert">{{ session('error') }}</p>@endif
     @if($errors->any())<p class="app-rental-inbox__notice is-error" role="alert">{{ $errors->first() }}</p>@endif
 

@@ -14,7 +14,7 @@
         @endif
         <p>Учёт расчётов с организатором вне портала. Выставление счёта и отметка об оплате не списывают средства с кошелька и не оплачивают аренду.</p>
         </header>
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         <div class="panel app-invitation__panel participation-management__card">
             <h2>Сводка расчётов</h2>

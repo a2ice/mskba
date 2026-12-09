@@ -6,7 +6,7 @@
 ])
 
 @section('section-content')
-    @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+    <x-flash-banner :message="session('success')" />
     @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 
     <form method="GET" action="{{ route('admin.venue-ownership-claims.index') }}" class="admin-filter mb-4">

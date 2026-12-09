@@ -91,9 +91,9 @@
         data-game-live-url="{{ route('events.games.live', $gameRouteParameters) }}"
     >
         <div class="inner game-control__inner">
-            @if(session('status')) <div class="alert alert-success">{{ session('status') }}</div> @endif
+            <x-flash-banner />
             @if(session('error')) <div class="alert alert-danger">{{ session('error') }}</div> @endif
-            @if(session('photo_status')) <div class="alert alert-success">{{ session('photo_status') }}</div> @endif
+            <x-flash-banner :message="session('photo_status')" />
             @if(session('photo_error') || $errors->has('photo')) <div class="alert alert-danger">{{ session('photo_error') ?: $errors->first('photo') }}</div> @endif
             @include('theme::pages.events.partials.pending-booking-publication-notice')
             @include('theme::pages.events.partials.venue-interest-status')

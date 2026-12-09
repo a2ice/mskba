@@ -32,7 +32,7 @@
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
         <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}">@if($compactContractList ?? false)<svg aria-hidden="true"><use href="#refresh"/></svg>@endif Сбросить</a>
     </form>
-    @if(session('status')) <p role="status" class="mb-3">{{ session('status') }}</p> @endif
+    <x-flash-banner />
     @include('account.partials.agent-agreements')
     <p class="account-contracts-workspace__count" role="status">Найдено контрактов: {{ $contracts->total() }}</p>
     <div class="account-contracts-workspace__cards">

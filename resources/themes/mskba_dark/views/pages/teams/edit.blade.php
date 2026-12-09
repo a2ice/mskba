@@ -100,7 +100,7 @@
     cursor: default;
 }
 </style>
-@if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+<x-flash-banner />
 @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 <section class="section-card mb-4">
 <h2>Логотип</h2>

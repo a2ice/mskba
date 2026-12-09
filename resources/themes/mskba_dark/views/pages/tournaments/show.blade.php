@@ -42,7 +42,7 @@
 
 @section('section-content')
 @include('components.entity-public-banner', ['bannerUrl' => $tournament->bannerUrl()])
-    @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+    <x-flash-banner />
 
     <article class="section-card tournament-show-hero mb-4">
         @if($tournament->cover)
