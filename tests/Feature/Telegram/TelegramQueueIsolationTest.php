@@ -79,6 +79,27 @@ final class TelegramQueueIsolationTest extends TestCase
         $this->assertNotSame($first->uniqueId(), (new SyncTelegramEventPublicationJob(42))->uniqueId());
     }
 
+    public function test_pending_publication_jobs_share_unique_lock_and_allow_follow_up_after_release(): void
+    {
+        $lock = new \Illuminate\Bus\UniqueLock(app(\Illuminate\Contracts\Cache\Repository::class));
+        $first = new SyncTelegramEventPublicationJob(42, 'change', 100);
+        $later = new SyncTelegramEventPublicationJob(42, 'change', 100);
+        $other = new SyncTelegramEventPublicationJob(42, 'change', 101);
+
+        try {
+            $this->assertTrue($lock->acquire($first));
+            $this->assertFalse($lock->acquire($later));
+            $this->assertTrue($lock->acquire($other));
+
+            // ShouldBeUniqueUntilProcessing releases this pending lock before handle.
+            $lock->release($first);
+            $this->assertTrue($lock->acquire($later));
+        } finally {
+            $lock->release($later);
+            $lock->release($other);
+        }
+    }
+
     public function test_event_change_routes_immediate_and_start_refreshes_to_background_queue(): void
     {
         Queue::fake();
