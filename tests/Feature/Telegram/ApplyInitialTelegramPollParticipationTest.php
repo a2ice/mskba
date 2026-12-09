@@ -215,10 +215,41 @@ final class ApplyInitialTelegramPollParticipationTest extends TestCase
     public function test_closed_event_is_ineligible_even_if_its_schedule_is_future(): void
     {
         $event = $this->event();
-        // #1322 adds the column; this tests the in-memory boundary without
-        // requiring the concurrent migration to be present in this branch.
-        $event->forceFill(['closed_at' => now()]);
-        $this->assertFalse(app(ApplyInitialTelegramPollParticipation::class)->eligible($event));
+        $user = $this->user();
+        $poll = $this->poll($event, 'closed-event');
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('applied', $this->apply($event, $user));
+        $event->forceFill(['closed_at' => now(), 'closed_by_actor_id' => $event->organizer_actor_id])->save();
+        $this->assertFalse(app(ApplyInitialTelegramPollParticipation::class)->eligible($event->fresh()));
+        $this->vote($poll, 101, [1]);
+        $this->assertSame('event_requires_portal', $this->apply($event, $user));
+        $this->assertDatabaseHas('event_participants', [
+            'event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed',
+        ]);
+    }
+
+    public function test_pending_external_rental_prevents_poll_rsvp_without_booking(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'pending-rental');
+        $this->assertTrue(app(ApplyInitialTelegramPollParticipation::class)->eligible($event));
+        $court = $event->venue->primaryCourt()->firstOrFail();
+        $uuid = (string) \Illuminate\Support\Str::uuid();
+        \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->create([
+            'public_id' => $uuid, 'venue_id' => $event->venue_id, 'venue_court_id' => $court->id,
+            'requester_user_id' => $user->id, 'created_by_actor_id' => $event->organizer_actor_id,
+            'idempotency_key' => $uuid, 'payload_hash' => hash('sha256', $uuid), 'scope' => 'whole',
+            'starts_at' => $event->starts_at, 'ends_at' => $event->ends_at,
+            'planned_event_id' => $event->id, 'status' => 'pending',
+        ]);
+        $this->assertNull($event->fresh()->booking_id);
+        $this->assertFalse(app(ApplyInitialTelegramPollParticipation::class)->eligible($event->fresh()));
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('event_requires_portal', $this->apply($event, $user));
+        $this->assertFalse($event->participants()->where('user_id', $user->id)->exists());
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
     }
 
     private function event(array $attributes = []): Event

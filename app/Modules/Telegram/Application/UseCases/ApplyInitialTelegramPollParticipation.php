@@ -121,7 +121,7 @@ final readonly class ApplyInitialTelegramPollParticipation
     public function eligible(Event $event): bool
     {
         return ! $event->trashed()
-            && ($event->getAttributes()['closed_at'] ?? null) === null
+            && ! $event->isClosed()
             && $event->visibility === EventVisibilityEnum::PUBLIC
             && $event->status === EventStatusEnum::PUBLISHED
             && $event->type === EventTypeEnum::TRAINING
@@ -142,12 +142,9 @@ final readonly class ApplyInitialTelegramPollParticipation
 
     private function hasPendingExternalRental(Event $event): bool
     {
-        // #1332 introduces this model together with the planned_event_id schema.
-        // Keep the MVP independently testable before that PR is integrated.
-        // Remove the existence check when the centralized integration is complete.
-        return class_exists(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::class)
-            && \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
-                ->where('planned_event_id', $event->id)
-                ->where('status', 'pending')->exists();
+        return \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
+            ->where('planned_event_id', $event->id)
+            ->where('status', \App\Modules\VenueBooking\Domain\Enums\ExternalRentalClaimStatus::PENDING->value)
+            ->exists();
     }
 }
