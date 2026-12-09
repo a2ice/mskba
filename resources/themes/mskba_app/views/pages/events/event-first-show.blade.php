@@ -205,8 +205,8 @@
                     @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
     <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
 @endif
-@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canOpenInvitationWorkspace($event, auth()->user()))
-    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">{{ $canPersonalInvite ? 'Персональные приглашения' : 'Пригласить друга' }}</a></p>
+@if(app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">{{ $event->isClosed() ? 'История приглашений' : ($canPersonalInvite ? 'Персональные приглашения' : 'Пригласить друга') }}</a></p>
 @endif
 @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
     <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>

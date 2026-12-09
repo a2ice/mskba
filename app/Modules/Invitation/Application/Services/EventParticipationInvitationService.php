@@ -244,10 +244,13 @@ final class EventParticipationInvitationService
             $deadline = $standalone !== null && ! $event->hasEnded() ? $event->starts_at : null;
             $expires = $deadline === null ? $expiry : ($expiry === null ? $deadline : $expiry->min($deadline));
 
-            return EventInvitationLink::query()->create([
+            $source = EventInvitationLink::query()->create([
                 'event_id' => $event->id, 'created_by_user_id' => $issuer->id, 'organizer_user_id' => $owner->id,
                 'token_hash' => hash('sha256', $token), 'token_ciphertext' => $token, 'expires_at' => $expires,
             ]);
+            app(EventInvitationHistoryInvalidator::class)->changed((int) $event->id, (int) $issuer->id);
+
+            return $source;
         }, 3);
     }
 
@@ -401,6 +404,7 @@ final class EventParticipationInvitationService
                 return;
             }
             $source->forceFill(['revoked_at' => now()])->save();
+            app(EventInvitationHistoryInvalidator::class)->changed((int) $event->id, (int) $source->created_by_user_id);
             $source->invitations()->where('status', 'pending')->whereNull('accepted_user_id')->unexpired()
                 ->orderBy('id')->lockForUpdate()->chunkById(100, function ($records) use ($issuer): void {
                     foreach ($records as $record) {

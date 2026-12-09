@@ -37,6 +37,19 @@ final class EventInvitationLinkHistory
         return $actor !== null && $this->access->allows($event, $actor, EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS);
     }
 
+    public function canOpenWorkspace(Event $event, ?User $viewer): bool
+    {
+        $viewer = $viewer?->canonical();
+        if (! config('features.invitations.event_participation') || ! $this->available($viewer)) {
+            return false;
+        }
+
+        return $this->canManage($event, $viewer)
+            || app(EventParticipationInvitationService::class)->canOpenInvitationWorkspace($event, $viewer)
+            || EventInvitationLink::query()->where('event_id', $event->id)->whereIn('created_by_user_id', $viewer->identityIds())->exists()
+            || AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)->whereIn('created_by_user_id', $viewer->identityIds())->exists();
+    }
+
     /** Read authority is intentionally independent of closure and issuing capacity. */
     public function canRead(Event $event, EventInvitationLink $source, ?User $viewer): bool
     {

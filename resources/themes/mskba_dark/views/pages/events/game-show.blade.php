@@ -112,7 +112,7 @@
                 @include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
             @endif
 
-            @if(!$isEmbeddedGame && !$tournament && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+            @if(!$isEmbeddedGame && !$tournament && app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
                 <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
             @endif
             @if(!$isEmbeddedGame && !$tournament && $event->is_paid && $managementMode && $allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS))

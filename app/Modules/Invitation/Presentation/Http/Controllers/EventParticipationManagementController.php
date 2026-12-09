@@ -30,14 +30,19 @@ final class EventParticipationManagementController
     public function index(Request $request, string $event, SearchDiscoverableUsers $search,
         EventIdentityParticipationService $participants): Response|JsonResponse
     {
-        [$record, $issuer] = $this->context($request, $event);
+        [$record, $issuer] = $this->context($request, $event, readOnly: true);
+        $history = app(EventInvitationLinkHistory::class);
+        $canManage = $history->canManage($record, $issuer);
+        $canCreate = $this->invitations->canOpenInvitationWorkspace($record, $issuer);
+        $live = $request->expectsJson() && $request->boolean('workspace_state');
         $data = $request->validate(['query' => ['nullable', 'string', 'max:100']]);
         $query = trim((string) ($data['query'] ?? ''));
-        $excluded = array_merge($participants->confirmedIdentityIds($record),
+        $confirmedIds = $participants->confirmedIdentityIds($record);
+        $excluded = array_merge($confirmedIds,
             AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
                 ->where('status', 'pending')->unexpired()
                 ->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->all());
-        $candidates = mb_strlen($query) >= 2
+        $candidates = ! $live && $canCreate && mb_strlen($query) >= 2
             ? $search->handle($issuer, $query, $excluded, 15, UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED)
             : collect();
         // Keep the search surface consistent with block suppression before showing candidates.
@@ -56,27 +61,43 @@ final class EventParticipationManagementController
 
             return true;
         })->values();
-        if ($request->expectsJson()) {
+        if ($request->expectsJson() && ! $live) {
+            abort_unless($canCreate, 403);
             return response()->json(['candidates' => $candidates->map(fn (User $candidate): array => [
                 'id' => $candidate->id,
                 'name' => $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id,
             ])->values()])->withHeaders(self::HEADERS);
         }
+        $identityIds = $issuer->identityIds();
+        $pagination = $request->except('workspace_state');
         $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
-            ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
+            ->whereIn('created_by_user_id', $identityIds)->latest('id')->paginate(20)->appends($pagination);
 
         $sharedLinks = EventInvitationLink::query()->where('event_id', $record->id)
-            ->whereIn('created_by_user_id', $issuer->identityIds())
-            ->withCount(['invitations', 'invitations as joined_count' => fn ($q) => $q->where('status', 'completed')])
-            ->latest('id')->paginate(10, ['*'], 'shared_page')->withQueryString();
+            ->when(! $canManage, fn ($q) => $q->whereIn('created_by_user_id', $identityIds))
+            ->withCount(['visits' => fn ($q) => $q->whereNull('merged_into_id'), 'invitations',
+                'invitations as joined_count' => fn ($q) => $q->where('status', 'completed')
+                    ->whereIn('accepted_user_id', $confirmedIds)])
+            ->latest('id')->paginate(10, ['*'], 'shared_page')->appends($pagination);
         $individualLinks = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
             ->whereIn('created_by_user_id', $issuer->identityIds())->whereNull('event_invitation_link_id')
             ->where(fn ($q) => $q->where('recipient_mode', 'single_use_link')->orWhereNotNull('token_ciphertext'))
-            ->latest('id')->paginate(10, ['*'], 'individual_page')->withQueryString();
+            ->latest('id')->paginate(10, ['*'], 'individual_page')->appends($pagination);
+        $workspaceData = [
+            'event' => $record, 'canCreate' => $canCreate, 'canManageHistory' => $canManage,
+            'issuerIdentityIds' => $identityIds, 'sharedLinks' => $sharedLinks,
+            'individualLinks' => $individualLinks, 'records' => $records,
+        ];
+        if ($live) {
+            return response()->json([
+                'html' => view('invitations.partials.event-invitation-workspace-lists', $workspaceData)->render(),
+                'can_create' => $canCreate,
+            ])->withHeaders(self::HEADERS);
+        }
         $link = null;
         $telegramLink = null;
         $issued = $request->session()->get('participation_invitation_issued');
-        if (is_array($issued) && ($issued['event_id'] ?? null) === $record->id
+        if ($canCreate && is_array($issued) && ($issued['event_id'] ?? null) === $record->id
             && ($issued['issuer_id'] ?? null) === $issuer->id && is_string($issued['token'] ?? null)) {
             $fresh = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
                 ->whereKey($issued['id'] ?? 0)->where('token_hash', hash('sha256', $issued['token']))->first();
@@ -90,8 +111,9 @@ final class EventParticipationManagementController
         }
 
         return response()->view('invitations.event-participation-management', [
-            'event' => $record, 'friendMode' => ! $this->invitations->canIssue($record, $issuer), 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
-            'sharedLinks' => $sharedLinks, 'individualLinks' => $individualLinks,
+            ...$workspaceData,
+            'friendMode' => ! $canManage, 'query' => $query, 'candidates' => $candidates, 'link' => $link, 'telegramLink' => $telegramLink,
+            'historyChannel' => 'event-invitation-history.'.$record->id.($canManage ? '.managers' : '.issuer.'.$issuer->id),
         ])->withHeaders(self::HEADERS);
     }
 
@@ -172,12 +194,14 @@ final class EventParticipationManagementController
             ->with('status', 'Ссылка отозвана.')->withHeaders(self::HEADERS);
     }
 
-    private function context(Request $request, string $event): array
+    private function context(Request $request, string $event, bool $readOnly = false): array
     {
         abort_unless(config('features.invitations.event_participation'), 404);
         $record = Event::query()->whereRouteIdentifier($event)->firstOrFail();
         $issuer = $request->user()?->canonical();
-        abort_unless($issuer !== null && $this->invitations->canOpenInvitationWorkspace($record, $issuer), 403);
+        abort_unless($issuer !== null && ($readOnly
+            ? app(EventInvitationLinkHistory::class)->canOpenWorkspace($record, $issuer)
+            : $this->invitations->canOpenInvitationWorkspace($record, $issuer)), 403);
 
         return [$record, $issuer];
     }

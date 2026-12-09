@@ -87,7 +87,8 @@ final class EventInvitationVisitTracker
                     'identified_at' => $viewer === null ? null : now(),
                 ]);
             }
-            if ($account !== null && $guest !== null && $guest->id !== $account->id && $guest->merged_into_id === null) {
+            $merged = $account !== null && $guest !== null && $guest->id !== $account->id && $guest->merged_into_id === null;
+            if ($merged) {
                 $visit->first_seen_at = $visit->first_seen_at->min($guest->first_seen_at);
                 $visit->started_at ??= $guest->started_at;
                 $visit->registered_at ??= $guest->registered_at;
@@ -110,7 +111,11 @@ final class EventInvitationVisitTracker
             } elseif (in_array($stage, ['event', 'existing', 'reconfirm', 'receipt', 'draft_participant'], true)) {
                 $visit->destination = $stage;
             }
+            $changed = $merged || $visit->wasRecentlyCreated || $visit->isDirty(['account_invitation_id','identified_at','started_at','registered_at','destination','first_seen_at','viewer_user_id']);
             $visit->save();
+            if ($changed) {
+                app(EventInvitationHistoryInvalidator::class)->changed((int) $source->event_id, (int) $source->created_by_user_id);
+            }
 
             return $hash;
         }, 3);

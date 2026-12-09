@@ -9,7 +9,8 @@
 @extends('theme::layouts.app', ['title' => $managementTitle, 'breadcrumbs' => $managementBreadcrumbs])
 
 @section('content')
-<section class="container participation-management" data-participation-management>
+<section class="container participation-management" data-participation-management data-invitation-history-channel="{{ $historyChannel }}"
+    data-invitation-workspace-url="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">
     <a class="button ghost participation-management__back" href="{{ ($friendMode ?? false) && $event->status->value === 'draft' ? route('account.invitations') : route('events.show', $event->routeIdentifier()) }}">{{ ($friendMode ?? false) && $event->status->value === 'draft' ? 'Вернуться к приглашениям' : 'Вернуться к мероприятию' }}</a>
     <header class="participation-management__heading">
         <h1>{{ ($friendMode ?? false) ? 'Пригласить друга' : 'Персональные приглашения' }}</h1>
@@ -17,7 +18,10 @@
         <p class="muted">Приглашение не резервирует место. Наличие мест проверяется при принятии.</p>
     </header>
     @if($errors->any())<div class="panel participation-management__card" role="alert" data-surface-tone="error">{{ $errors->first() }}</div>@endif
-    <div class="participation-management__grid">
+    <p class="muted" data-invitation-workspace-status role="status"></p>
+    <p class="muted" data-invitation-readonly @if($canCreate) hidden @endif>Создание приглашений сейчас недоступно. История сохранена.</p>
+    @if($canCreate)
+    <div class="participation-management__grid" data-invitation-workspace-composer>
         <section class="panel participation-management__card">
             <h2>Пригласить пользователя</h2>
             <p class="muted">Найдите участника MSKBA по имени или логину.</p>
@@ -53,54 +57,8 @@
             @endif
         </section>
     </div>
-    <section class="panel participation-management__card" id="invitation-links">
-        <div class="section-heading participation-management__list-heading">
-            <h2>Ссылки на приглашение</h2>
-            <a class="button secondary" href="#create-invite-link">Создать</a>
-        </div>
-        @foreach($sharedLinks as $source)
-            @php($active = $source->isActive())
-            <article class="event-invite-link-record" data-invite-link-record>
-                <div class="event-invite-link-record__info">
-                    <strong>Общая ссылка №{{ $source->id }}</strong> <span class="badge">{{ $active ? 'Активна' : ($source->revoked_at ? 'Отозвана' : 'Истекла') }}</span>
-                    <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expires_at ? 'до '.$source->expires_at->format('d.m H:i') : 'до закрытия мероприятия' }}</p>
-                    <p>{{ $source->invitations_count }} приглашений · {{ $source->joined_count }} вступили</p>
-                </div>
-                @if($active)
-                    @include('components.event-invitation-link-record-actions',['recordUrl'=>route('event-shared-invitations.show',$source->token_ciphertext),'recordKind'=>'shared','recordId'=>$source->id])
-                @endif
-            </article>
-        @endforeach
-        @foreach($individualLinks as $source)
-            @php($active = $source->canManageLink() && !$source->isExpired())
-            <article class="event-invite-link-record" data-invite-link-record>
-                <div class="event-invite-link-record__info">
-                    <strong>Индивидуальная ссылка №{{ $source->id }}</strong> <span class="badge">{{ $source->invitationStatusLabel() }}</span>
-                    <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expiryLabel() }}</p>
-                </div>
-                @if($active)
-                    @include('components.event-invitation-link-record-actions',['recordUrl'=>$source->token_ciphertext ? route('event-invitations.show',$source->token_ciphertext) : null,'recordKind'=>'individual','recordId'=>$source->id])
-                @endif
-            </article>
-        @endforeach
-        @if($sharedLinks->isEmpty() && $individualLinks->isEmpty())<p class="muted">Ссылок пока нет.</p>@endif
-        {{ $sharedLinks->links() }} {{ $individualLinks->links() }}
-    </section>
-    <section class="panel participation-management__card">
-        <div class="section-heading participation-management__list-heading">
-            <h2>Мои отправленные приглашения</h2>
-            <a class="button secondary" href="{{ route('account.invitations', ['direction' => 'outgoing']) }}">Все исходящие приглашения</a>
-        </div>
-        @forelse($records as $record)
-            <article class="participation-management__record">
-                <div><strong>Приглашение №{{ $record->id }}</strong> <span class="badge">{{ $record->invitationStatusLabel() }}</span></div>
-                <a class="button secondary" href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
-            </article>
-        @empty
-            <p class="muted">Приглашений пока нет.</p>
-        @endforelse
-        {{ $records->links() }}
-    </section>
+    @endif
+    <div data-invitation-workspace-lists>@include('invitations.partials.event-invitation-workspace-lists')</div>
 </section>
 
 @endsection

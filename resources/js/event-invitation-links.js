@@ -42,12 +42,12 @@ async function copy(url, status) {
     }
 }
 
-function init() {
-    document.querySelectorAll('[data-invite-link-fields]').forEach(fields => {
+export function initInvitationLinks(scope = document) {
+    scope.querySelectorAll('[data-invite-link-fields]').forEach(fields => {
         syncFields(fields);
         fields.addEventListener('change', () => syncFields(fields));
     });
-    document.querySelectorAll('[data-invite-link-result]').forEach(root => {
+    scope.querySelectorAll('[data-invite-link-result]').forEach(root => {
         if (!root.hidden) void paintQR(root);
         const input = root.querySelector('[data-invite-result-url]');
         const status = root.querySelector('[data-invite-result-status]');
@@ -62,7 +62,7 @@ function init() {
         }
         input?.addEventListener('click', () => input.select());
     });
-    document.querySelectorAll('[data-invite-link-create]').forEach(form => {
+    scope.querySelectorAll('[data-invite-link-create]').forEach(form => {
         const setup = form.querySelector('[data-invite-link-setup]');
         const result = form.querySelector('[data-invite-link-result]');
         const submit = form.querySelector('[data-invite-create-submit]');
@@ -92,7 +92,7 @@ function init() {
             } finally { submit.disabled = false; }
         });
     });
-    document.querySelectorAll('[data-invite-link-record]').forEach(record => {
+    scope.querySelectorAll('[data-invite-link-record]').forEach(record => {
         const result = record.querySelector('[data-invite-link-result]');
         const toggle = record.querySelector('[data-invite-show-qr]');
         const status = record.querySelector('[data-invite-copy-status]');
@@ -102,10 +102,10 @@ function init() {
             if (!result.hidden) void paintQR(result);
         });
     });
-    document.querySelectorAll('[data-invite-revoke]').forEach(form => form.addEventListener('submit', event => {
+    scope.querySelectorAll('[data-invite-revoke]').forEach(form => form.addEventListener('submit', event => {
         if (!window.confirm('Отозвать ссылку и незавершённые приглашения по ней?')) event.preventDefault();
     }));
 }
 
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
-else init();
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initInvitationLinks(), {once:true});
+else initInvitationLinks();

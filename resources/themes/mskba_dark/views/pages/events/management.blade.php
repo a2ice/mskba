@@ -64,7 +64,7 @@
 @if($canManageParticipants)
 <section class="section-card mb-4" id="event-participant-management" data-event-participant-manager data-search-url="{{ route('events.participants.candidates', $event->routeIdentifier()) }}">
     <h2>Участники</h2>
-    @if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+    @if(app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
         <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
     @endif
     <form method="POST" action="{{ route('events.participants.manage.store', $event->routeIdentifier()) }}" data-event-participant-form class="mb-4">

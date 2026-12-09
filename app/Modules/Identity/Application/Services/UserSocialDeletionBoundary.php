@@ -56,6 +56,7 @@ final class UserSocialDeletionBoundary
             ->orderBy('id')->lockForUpdate()->get();
         foreach ($sources as $source) {
             $source->forceFill(['revoked_at' => $now])->save();
+            app(\App\Modules\Invitation\Application\Services\EventInvitationHistoryInvalidator::class)->changed((int) $source->event_id, (int) $source->created_by_user_id);
         }
         $records = AccountInvitation::query()->where('category', 'user')
             ->whereIn('purpose', ['personal_connection', 'event_participation', 'event_attendance', 'group_membership'])

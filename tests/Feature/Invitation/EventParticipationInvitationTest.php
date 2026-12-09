@@ -278,6 +278,101 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertNull($service->sharedContext($source->fresh()));
     }
 
+    public function test_history_workspace_live_fragment_respects_ownership_and_closure(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour(),'max_participants'=>10]);
+        $friend = $this->user();
+        $outsider = $this->user();
+        [$invite] = $service->issue($event,$owner,$friend);
+        $service->accept($invite,$friend);
+        $own = $service->createSharedLink($event,$owner,'days',7);
+        $foreign = $service->createSharedLink($event,$friend,'days',7);
+        $url = route('events.participation-invitations.index',$event->routeIdentifier());
+        $live = $url.'?workspace_state=1';
+        $this->actingAs($owner)->get($url)->assertOk()
+            ->assertSee('data-history-filter="visits"',false)
+            ->assertSee('data-history-filter="invitations"',false)
+            ->assertSee('data-history-filter="joined"',false)
+            ->assertSee('shared-'.$foreign->id)
+            ->assertSee($own->token_ciphertext)->assertDontSee($foreign->token_ciphertext);
+        $state = $this->getJson($live)->assertOk()->assertJsonPath('can_create',true)->json('html');
+        $this->assertStringContainsString('shared-'.$foreign->id,$state);
+        $this->assertStringNotContainsString($foreign->token_ciphertext,$state);
+        $this->actingAs($friend)->get($url)->assertOk()->assertSee('shared-'.$foreign->id)
+            ->assertDontSee('shared-'.$own->id)->assertDontSee($own->token_ciphertext);
+        $this->actingAs($outsider)->getJson($live)->assertForbidden();
+        $actor = app(CurrentActorResolver::class)->resolve($owner,null);
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(),$actor,true);
+        $this->actingAs($owner)->get($url)->assertOk()->assertSee('История сохранена')
+            ->assertDontSee('data-invitation-workspace-composer',false)->assertDontSee($own->token_ciphertext);
+        $this->getJson($live)->assertOk()->assertJsonPath('can_create',false);
+        $this->postJson(route('events.participation-invitations.store',$event->routeIdentifier()),['external'=>true,'days'=>7])->assertForbidden();
+        $this->actingAs($friend)->getJson($live)->assertOk()->assertJsonPath('can_create',false);
+    }
+
+    public function test_history_invalidation_is_dispatched_after_commit_and_not_on_rollback(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $broadcast = \App\Modules\Invitation\Infrastructure\Broadcasting\EventInvitationHistoryChanged::class;
+        \Illuminate\Support\Facades\Event::fake([$broadcast]);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($event,$owner,$service,$broadcast): void {
+            $service->createSharedLink($event,$owner,'days',7);
+            \Illuminate\Support\Facades\Event::assertNotDispatched($broadcast);
+        });
+        \Illuminate\Support\Facades\Event::assertDispatched($broadcast, fn ($signal) => $signal->eventId === $event->id && $signal->issuerId === $owner->id);
+        \Illuminate\Support\Facades\Event::fake([$broadcast]);
+        \Illuminate\Support\Facades\DB::beginTransaction();
+        $service->createSharedLink($event,$owner,'days',7);
+        \Illuminate\Support\Facades\DB::rollBack();
+        \Illuminate\Support\Facades\Event::assertNotDispatched($broadcast);
+        $source = \App\Modules\Invitation\Domain\Models\EventInvitationLink::query()->sole();
+        $this->get(route('event-shared-invitations.show',$source->token_ciphertext))->assertRedirect();
+        $this->get(route('event-shared-invitations.continue'))->assertOk();
+        \Illuminate\Support\Facades\Event::assertDispatched($broadcast);
+        \Illuminate\Support\Facades\Event::fake([$broadcast]);
+        $this->get(route('event-shared-invitations.continue'))->assertOk();
+        \Illuminate\Support\Facades\Event::assertNotDispatched($broadcast);
+    }
+
+    public function test_history_private_channel_authorization_checks_identity_and_manager_scope(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $event->update(['max_participants'=>10]);
+        $friend = $this->user();
+        $outsider = $this->user();
+        [$invite] = $service->issue($event,$owner,$friend);
+        $service->accept($invite,$friend);
+        $service->createSharedLink($event,$friend,'days',7);
+        $channels = \Illuminate\Support\Facades\Broadcast::getChannels();
+        $manager = $channels->get('event-invitation-history.{eventId}.managers');
+        $issuer = $channels->get('event-invitation-history.{eventId}.issuer.{issuerId}');
+        $this->assertTrue($manager($owner,$event->id));
+        $this->assertFalse($manager($friend,$event->id));
+        $this->assertFalse($manager($outsider,$event->id));
+        $this->assertTrue($issuer($friend,$event->id,$friend->id));
+        $this->assertFalse($issuer($outsider,$event->id,$friend->id));
+        $this->assertFalse($issuer($friend,$event->id,$owner->id));
+        $this->assertFalse($issuer($outsider,$event->id,$outsider->id));
+    }
+
+    public function test_history_broadcast_has_only_private_channels_and_invalidation_payload(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $broadcast = new \App\Modules\Invitation\Infrastructure\Broadcasting\EventInvitationHistoryChanged($event->id,$owner->id);
+        $this->assertSame(['changed'=>true],$broadcast->broadcastWith());
+        $this->assertSame('invitation.history.changed',$broadcast->broadcastAs());
+        $this->assertSame([
+            'private-event-invitation-history.'.$event->id.'.managers',
+            'private-event-invitation-history.'.$event->id.'.issuer.'.$owner->id,
+        ],array_map(fn ($channel)=>$channel->name,$broadcast->broadcastOn()));
+        $history = app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class);
+        $this->assertTrue($history->canManage($event,$owner));
+        $this->assertFalse($history->canManage($event,$this->user()));
+        $this->assertTrue($history->canOpenWorkspace($event,$owner));
+        $this->assertFalse($history->canOpenWorkspace($event,$this->user()));
+    }
+
     public function test_shared_history_counts_views_issuance_and_confirmed_attendance_separately(): void
     {
         [$event, $owner, $service] = $this->fixture();
