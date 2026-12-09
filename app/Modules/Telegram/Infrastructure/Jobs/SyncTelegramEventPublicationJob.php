@@ -9,6 +9,7 @@ use App\Modules\Telegram\Application\Services\TelegramEventMessageBuilder;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
 use App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException;
 use App\Modules\Telegram\Infrastructure\Services\TelegramBotApiClient;
+use App\Modules\Telegram\Infrastructure\Services\TelegramEventPublicationTransport;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -23,6 +24,10 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
     public int $timeout = 75;
 
+    public int $maxExceptions = 3;
+
+    public ?int $retryDeadline = null;
+
     // Default property preserves compatibility with previously serialized event-level jobs.
     public ?int $publicationId = null;
 
@@ -35,8 +40,14 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         ?int $publicationId = null,
     ) {
         $this->publicationId = $publicationId;
+        $this->retryDeadline = $publicationId === null ? null : now()->addHour()->getTimestamp();
         $this->onConnection((string) config('telegram.queue_connection', 'redis'));
         $this->onQueue((string) config('telegram.queues.background', 'telegram-background'));
+    }
+
+    public function retryUntil(): ?int
+    {
+        return $this->retryDeadline;
     }
 
     public function uniqueId(): string
@@ -96,8 +107,17 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        Cache::lock("telegram:event-publication:row:{$this->publicationId}", 120)
-            ->block(5, fn () => $this->sync($telegram, $messages));
+        try {
+            Cache::lock("telegram:event-publication:row:{$this->publicationId}", 120)
+                ->block(5, fn () => $this->sync($telegram, $messages));
+        } catch (TelegramBotApiException $exception) {
+            if ($exception->retryAfterSeconds === null) {
+                throw $exception;
+            }
+
+            // Release the worker immediately; never sleep for a remote cooldown.
+            $this->release($exception->retryAfterSeconds);
+        }
     }
 
     private function sync(
@@ -174,9 +194,11 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
+        $transport = app(TelegramEventPublicationTransport::class);
+
         if (! $isVisible) {
             if ($publication->message_id !== null) {
-                $telegram->call('deleteMessage', [
+                $transport->call($telegram, 'deleteMessage', [
                     'chat_id' => $publication->chat_id,
                     'message_id' => $publication->message_id,
                 ]);
@@ -228,7 +250,7 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             if ($creating) {
                 // Commit the attempt marker before the external side effect.
                 $publication->forceFill(['send_started_at' => now()])->save();
-                $response = $telegram->call('sendMessage', $payload);
+                $response = $transport->call($telegram, 'sendMessage', $payload);
                 $messageId = data_get($response, 'result.message_id');
 
                 if (! is_int($messageId)) {
@@ -241,7 +263,7 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
                 ]);
             } else {
                 try {
-                    $telegram->call('editMessageText', [
+                    $transport->call($telegram, 'editMessageText', [
                         ...$payload,
                         'message_id' => $publication->message_id,
                     ]);
@@ -263,6 +285,16 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         } catch (Throwable $exception) {
             // Discard any unsaved message ID if persisting the result failed.
             $publication->refresh();
+
+            if ($exception instanceof TelegramBotApiException && $exception->deferred) {
+                // No network call occurred. The current attempt marker can be cleared.
+                if ($creating) {
+                    $publication->forceFill(['send_started_at' => null])->save();
+                }
+
+                throw $exception;
+            }
+
             $definiteRejection = $exception instanceof TelegramBotApiException
                 && $exception->definitelyRejected;
             $unknownSend = $creating && ! $definiteRejection;
