@@ -14,6 +14,7 @@ use App\Filament\Backoffice\Pages\ProjectUpdatesAgentAccess;
 use App\Filament\Backoffice\Pages\RestApiExplorer;
 use App\Filament\Backoffice\Resources\AccountDashboardWidgets\AccountDashboardWidgetResource;
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
+use App\Filament\Backoffice\Resources\UserDuplicates\UserDuplicateResource;
 use App\Filament\Backoffice\Resources\AccountInvitations\AccountInvitationResource;
 use App\Filament\Backoffice\Resources\VenueOwnershipClaims\VenueOwnershipClaimResource;
 use App\Filament\Backoffice\Resources\Contracts\ContractResource;
@@ -198,6 +199,7 @@ final class BackofficePanelProvider extends PanelProvider
                 MetroStationResource::class,
                 VenueDuplicateResource::class,
                 BackofficeUserResource::class,
+                UserDuplicateResource::class,
                 AccountInvitationResource::class,
                 VenueOwnershipClaimResource::class,
                 SystemRoleProfileResource::class,
