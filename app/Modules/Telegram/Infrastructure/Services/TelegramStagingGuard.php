@@ -32,7 +32,7 @@ final class TelegramStagingGuard
         }
 
         if (! self::hasPinnedIdentity()) {
-            throw new TelegramBotApiException('DEV Telegram bot identity is not pinned.');
+            throw new TelegramBotApiException('DEV Telegram bot identity is not pinned.', definitelyRejected: true);
         }
 
         if (in_array($method, ['getMe', 'getWebhookInfo'], true)) {
@@ -45,7 +45,7 @@ final class TelegramStagingGuard
         }
 
         if (config('telegram.updates_transport') !== 'webhook' || self::allowedChats() === []) {
-            throw new TelegramBotApiException('DEV Telegram transport is not enabled.');
+            throw new TelegramBotApiException('DEV Telegram transport is not enabled.', definitelyRejected: true);
         }
 
         if ($method === 'setWebhook'
@@ -71,7 +71,7 @@ final class TelegramStagingGuard
             return;
         }
 
-        throw new TelegramBotApiException('DEV Telegram method or destination is not allowed.');
+        throw new TelegramBotApiException('DEV Telegram method or destination is not allowed.', definitelyRejected: true);
     }
 
     /** @param array<string, mixed> $update */

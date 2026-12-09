@@ -85,7 +85,7 @@ final class TelegramEventIntegrationTest extends TestCase
             ['slot' => 'A', 'display_name' => 'Оранжевые', 'score' => 7],
             ['slot' => 'B', 'display_name' => 'Чёрные', 'score' => 5],
         ]);
-        TelegramEventPublication::query()->create([
+        $publication = TelegramEventPublication::query()->create([
             'event_id' => $event->id,
             'chat_id' => '-1002136558099',
             'status' => 'pending',
@@ -98,7 +98,7 @@ final class TelegramEventIntegrationTest extends TestCase
             ]),
         ]);
 
-        app()->call([new SyncTelegramEventPublicationJob($event->id), 'handle']);
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
 
         $this->assertDatabaseHas('telegram_event_publications', [
             'event_id' => $event->id,
@@ -134,6 +134,162 @@ final class TelegramEventIntegrationTest extends TestCase
         $this->assertSame('Подробнее', $buttons[0][0]['text']);
         $this->assertArrayNotHasKey('callback_data', $buttons[0][0]);
         $this->assertSame("https://t.me/MSKBABot?startapp=event_{$event->id}", $buttons[0][0]['url']);
+    }
+
+    public function test_unchanged_publication_skips_edit_but_changed_card_is_synced(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create(['description' => 'Original']);
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002136558099', 'status' => 'pending',
+        ]);
+        Http::fake([
+            '*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 501]]),
+            '*/editMessageText' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        $hash = $publication->fresh()->content_hash;
+        $this->assertNotNull($hash);
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        Http::assertSentCount(1);
+
+        $event->forceFill(['description' => 'Changed'])->save();
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        Http::assertSentCount(2);
+        $this->assertNotSame($hash, $publication->fresh()->content_hash);
+    }
+
+    public function test_unknown_send_outcome_is_not_automatically_republished(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create();
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002136558099', 'status' => 'pending',
+        ]);
+        Http::fake(['*/sendMessage' => Http::response(['ok' => false], 502)]);
+
+        try {
+            app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+            $this->fail('Expected uncertain delivery failure.');
+        } catch (\App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException) {
+            $this->assertNotNull($publication->fresh()->send_started_at);
+        }
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        Http::assertSentCount(1);
+        $this->assertSame('failed', $publication->fresh()->status);
+        $this->assertNull($publication->fresh()->message_id);
+    }
+
+    public function test_explicit_telegram_rejection_can_be_retried(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create();
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002136558099', 'status' => 'pending',
+        ]);
+        Http::fake(['*/sendMessage' => Http::sequence()
+            ->push(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests'], 429)
+            ->push(['ok' => true, 'result' => ['message_id' => 501]])]);
+
+        try {
+            app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+            $this->fail('Expected explicit rejection.');
+        } catch (\App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException) {
+            $this->assertNull($publication->fresh()->send_started_at);
+        }
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        Http::assertSentCount(2);
+        $this->assertSame(501, $publication->fresh()->message_id);
+    }
+
+    public function test_existing_message_not_modified_response_backfills_hash(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create();
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002136558099',
+            'status' => 'published', 'message_id' => 501,
+        ]);
+        Http::fake(['*/editMessageText' => Http::response([
+            'ok' => false, 'error_code' => 400,
+            'description' => 'Bad Request: message is not modified',
+        ], 400)]);
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        $this->assertNotNull($publication->fresh()->content_hash);
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_aggregate_sync_fans_out_one_job_per_publication_without_network_calls(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $event = Event::factory()->create();
+        $first = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+        $second = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002222222222', 'status' => 'pending',
+        ]);
+        Queue::fake();
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id), 'handle']);
+
+        Http::assertNothingSent();
+        Queue::assertPushed(SyncTelegramEventPublicationJob::class, 2);
+        foreach ([$first, $second] as $publication) {
+            Queue::assertPushedOn('telegram-background', SyncTelegramEventPublicationJob::class,
+                fn (SyncTelegramEventPublicationJob $job): bool => $job->eventId === $event->id
+                    && $job->publicationId === $publication->id);
+        }
+    }
+
+    public function test_one_chat_failure_does_not_change_other_publication_retry_state(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create();
+        $first = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+        $second = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002222222222', 'status' => 'pending',
+        ]);
+        Http::fake(fn ($request) => (string) $request['chat_id'] === '-1001111111111'
+            ? Http::response(['ok' => false], 502)
+            : Http::response(['ok' => true, 'result' => ['message_id' => 602]]));
+
+        try {
+            app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $first->id), 'handle']);
+            $this->fail('Expected failure for the first chat.');
+        } catch (\App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException) {
+            $this->assertSame('failed', $first->fresh()->status);
+            $this->assertSame('pending', $second->fresh()->status);
+        }
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $second->id), 'handle']);
+        $this->assertSame(602, $second->fresh()->message_id);
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $first->id), 'handle']);
+        Http::assertSentCount(2);
+    }
+
+    public function test_publication_job_cannot_sync_row_from_another_event(): void
+    {
+        Queue::fake();
+        Http::fake();
+        $event = Event::factory()->create();
+        $other = Event::factory()->create();
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $other->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
+
+        Http::assertNothingSent();
+        $this->assertSame('pending', $publication->fresh()->status);
     }
 
     public function test_free_venue_with_inherited_booking_requirement_has_no_rental_requirement_in_post(): void

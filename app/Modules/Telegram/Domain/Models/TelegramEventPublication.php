@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'message_id',
     'status',
     'last_error',
+    'content_hash',
+    'send_started_at',
     'published_at',
     'synced_at',
 ])]
@@ -29,6 +31,7 @@ final class TelegramEventPublication extends Model
             'message_id' => 'integer',
             'published_at' => 'immutable_datetime',
             'synced_at' => 'immutable_datetime',
+            'send_started_at' => 'immutable_datetime',
         ];
     }
 }
