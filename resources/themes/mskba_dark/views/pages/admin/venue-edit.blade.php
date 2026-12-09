@@ -10,9 +10,7 @@
         <div class="alert alert-danger">{{ session('error') }}</div>
     @endif
 
-    @if(session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
 
     <div class="admin-card">
         @if(auth('web')->user() && app(\App\Modules\Venue\Application\Services\BackofficeScheduleAccess::class)->allows(auth('web')->user(), $venue))

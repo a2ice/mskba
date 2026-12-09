@@ -244,6 +244,7 @@ final class MskbaAppAccountRolesTest extends TestCase
 
     public function test_repeated_same_role_request_is_throttled_for_five_seconds_then_succeeds(): void
     {
+        $this->freezeSecond();
         $user = $this->user();
         $this->actingAs($user);
         $this->toggle('player')->assertOk();
@@ -262,6 +263,7 @@ final class MskbaAppAccountRolesTest extends TestCase
 
         $this->toggle('player')->assertOk()->assertJsonPath('enabled', true);
         $this->assertSame(1, $user->participationRoles(false)->count());
+        $this->travelBack();
     }
 
     public function test_invalid_ajax_inputs_are_rejected_without_mutations(): void

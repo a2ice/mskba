@@ -6,7 +6,7 @@
             <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $contextMessage }}</p>
             <p class="muted">{{ $contextNotice }}</p>
         @endif
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         @if($step === 'done')

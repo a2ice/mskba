@@ -48,6 +48,7 @@ final class ResolveUserDuplicateHandler
         ?User $resolvedBy,
         bool $selfService = false,
         ?string $selfServiceSessionId = null,
+        ?bool $privilegedConfirmed = null,
     ): User {
         return DB::transaction(function () use (
             $candidate,
@@ -55,6 +56,7 @@ final class ResolveUserDuplicateHandler
             $resolvedBy,
             $selfService,
             $selfServiceSessionId,
+            $privilegedConfirmed,
         ): User {
             $candidate = UserDuplicate::query()
                 ->whereKey($candidate->id)
@@ -124,6 +126,14 @@ final class ResolveUserDuplicateHandler
             }
 
             $this->assertRoleMergeAllowed($canonical, $sourceCanonical, $selfService);
+            // Administrative UI must recheck the separately confirmed risk
+            // against the roles locked in this transaction, not stale form data.
+            if (! $selfService && $privilegedConfirmed === false
+                && ($canonical->system_role !== UserSystemRoleEnum::USER
+                    || $sourceCanonical->system_role !== UserSystemRoleEnum::USER)) {
+                throw new InvalidArgumentException('Отдельно подтвердите объединение аккаунта с расширенными правами.');
+            }
+
             $this->assertStatusMergeAllowed($canonical, $sourceCanonical, $selfService);
 
             if ($selfService) {

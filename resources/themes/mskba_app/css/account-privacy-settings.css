@@ -36,3 +36,27 @@
 .app-event-invitation-picker .predictive-search__item{min-height:44px}
 .app-event-invitation-picker .predictive-search__item[aria-selected="true"]{background:var(--surface-raised)}
 .app-event-invite-choices>.button{width:100%;justify-content:center}
+
+/* Same sticky action pattern as the event draft footer; account form owns the boundary. */
+.account-privacy__form { --privacy-save-offset:12px; }
+.account-privacy__form .account-privacy__save-bar {
+    position:sticky; bottom:var(--privacy-save-offset); z-index:10;
+    display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+    gap:10px 16px; padding:10px 12px; min-width:0; background:var(--surface);
+}
+.account-privacy__save-bar .button { flex-shrink:0; }
+.account-privacy__save-bar .account-privacy__consent-hint { font-size:13px; color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
+.account-privacy__form :is(input,select,button) { scroll-margin-bottom:calc(var(--privacy-save-offset) + 100px); }
+.account-privacy__consent { display:grid; gap:12px; padding:20px; min-width:0; scroll-margin-top:calc(var(--app-sticky-offset,124px) + 16px); }
+.account-privacy__consent h3 { font-size:18px; line-height:24px; }
+.account-privacy__consent [data-distribution-consent-accept] { display:grid; gap:12px; }
+.account-privacy__consent p { font-size:14px; line-height:1.55; }
+.account-privacy__consent .check-label { align-items:flex-start; font-weight:400; }
+.account-privacy__consent .privacy-consent__text { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:768px) {
+    .account-privacy__form { --privacy-save-offset:calc(var(--app-mobile-primary-height,72px) + 23px + env(safe-area-inset-bottom,0px) + var(--app-mobile-keyboard-offset,0px)); }
+}
+@media(max-width:639px) {
+    .account-privacy__consent { padding:16px; }
+    .account-privacy__save-bar .button { width:100%; }
+}

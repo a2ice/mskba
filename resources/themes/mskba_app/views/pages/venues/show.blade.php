@@ -349,10 +349,20 @@
                                     1 => 0, 2, 3, 4 => 1, default => 2,
                                 }];
                             };
-                            $activeCourtCount = collect($venue->courts)->where('isOpen', true)->count();
+                            $activeCourts = collect($venue->courts)->where('isOpen', true);
+                            $activeCourtCount = $activeCourts->count();
                             $courtCount = count($venue->courts);
-                            $openNowCount = collect($venue->courts)->where('isOpenNow', true)->count();
-                            $hasUnknownHours = collect($venue->courts)->contains(fn ($court) => !$court['hasWorkingHours']);
+                            $temporarilyClosedCount = $courtCount - $activeCourtCount;
+                            // Unknown hours may be treated as unrestricted by the backend, but are not proof of opening.
+                            $knownHoursCourts = $activeCourts->where('hasWorkingHours', true);
+                            $unknownHoursCount = $activeCourtCount - $knownHoursCourts->count();
+                            $openNowCount = $knownHoursCourts->where('isOpenNow', true)->count();
+                            [$statusForms, $pluralCourt, $singleOpen, $oneClosed] = match ($courtGroups->count() === 1 ? $courtGroups->keys()->first() : null) {
+                                'indoor' => [['зал', 'зала', 'залов'], 'залы', 'зал открыт', 'Один зал'],
+                                'outdoor' => [['корт', 'корта', 'кортов'], 'корты', 'корт открыт', 'Один корт'],
+                                default => [['игровая зона', 'игровые зоны', 'игровых зон'], 'игровые зоны', 'игровая зона открыта', 'Одна игровая зона'],
+                            };
+                            $closedCourtLabel = $courtWord($temporarilyClosedCount, $statusForms);
                         @endphp
                         <p class="app-venue-court-summary-text">
                             На площадке «{{ $venue->name }}» есть
@@ -372,16 +382,38 @@
                                 @endif
                             @endforeach
                             @if($activeCourtCount === 0)
-                                {{ $courtCount === 1 ? 'Сейчас площадка временно не работает.' : 'Сейчас все игровые зоны временно не работают.' }}
-                            @elseif($hasUnknownHours)
-                                @if($activeCourtCount < $courtCount) Часть игровых зон временно не работает. @endif
-                                Часы работы {{ $courtCount === 1 ? 'не указаны' : 'указаны не для всех игровых зон' }}. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
-                            @elseif($openNowCount === $courtCount)
-                                {{ $courtCount === 1 ? 'Сейчас работает' : 'Сейчас работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
-                            @elseif($openNowCount === 0)
-                                Сейчас закрыто. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                                @if($courtCount === 1)
+                                    Сейчас {{ $statusForms[0] }} временно не работает.
+                                @else
+                                    Все {{ $pluralCourt }} временно не работают.
+                                @endif
                             @else
-                                Сейчас открыто {{ $openNowCount }} из {{ $courtCount }} игровых зон. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
+                                @if($openNowCount === $courtCount)
+                                    Сейчас {{ $courtCount === 1 ? $singleOpen.' и работает' : 'все '.$pluralCourt.' открыты и работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
+                                @else
+                                    @if($openNowCount > 0)
+                                        Сейчас открыто {{ $unknownHoursCount > 0 ? 'как минимум ' : '' }}{{ $openNowCount }} из {{ $courtCount }} {{ $statusForms[2] }}.
+                                    @elseif($unknownHoursCount === 0)
+                                        @if($temporarilyClosedCount > 0)
+                                            Сейчас открытых {{ $statusForms[2] }} нет.
+                                        @else
+                                            Сейчас закрыто.
+                                        @endif
+                                    @elseif($knownHoursCourts->isNotEmpty())
+                                        По известному расписанию сейчас открытых {{ $statusForms[2] }} нет.
+                                    @endif
+                                    @if($temporarilyClosedCount > 0)
+                                        {{ $temporarilyClosedCount === 1 ? $oneClosed : $temporarilyClosedCount.' '.$closedCourtLabel }} временно {{ $closedCourtLabel === $statusForms[0] ? 'не работает' : 'не работают' }}.
+                                    @endif
+                                    @if($unknownHoursCount > 0)
+                                        @if($unknownHoursCount === $courtCount)
+                                            Часы работы не указаны.
+                                        @else
+                                            Часы работы не указаны для {{ $unknownHoursCount }} из {{ $courtCount }} {{ $statusForms[2] }}.
+                                        @endif
+                                    @endif
+                                    Подробнее в <a class="app-venue-court-link" href="#app-venue-schedule">расписании</a>.
+                                @endif
                             @endif
                         </p>
                     @endif

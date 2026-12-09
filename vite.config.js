@@ -10,6 +10,7 @@ export default defineConfig({
             input: [
                 'resources/css/app.css',
                 'resources/js/app.js',
+                'resources/js/flash-banner-entry.js',
                 'resources/js/backoffice-support-chat.js',
                 'resources/js/backoffice-schedule-studio.js',
                 'resources/js/backoffice-graphiql.jsx',

@@ -13,7 +13,7 @@
         <p class="muted">План: {{ $event->max_participants ?? 'Без ограничения' }} · Подтверждено игроков: {{ $confirmedCount }}</p>
         <p class="muted">Для добавления фактического участника создавать игры не нужно.</p>
     </header>
-    @if(session('status'))<div class="panel participation-management__card" role="status">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if($errors->any())<div class="panel participation-management__card" role="alert">{{ $errors->first() }}</div>@endif
     @if($canIssue)
         <div class="participation-management__grid">

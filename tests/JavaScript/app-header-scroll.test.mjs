@@ -147,9 +147,17 @@ test('only the contextual row owns the hamburger; the unified panel has independ
     assert.match(panel, /app-unified-menu__navigation mskba-scroll/);
     assert.match(panel, /app-unified-menu__actions mskba-scroll/);
     assert.match(panel, /data-context-help/);
+    assert.match(panel, /in_array\(\$item\['label'\], \['Еще', 'Ещё'\], true\)[\s\S]*?@include\('navigation\.mskba-unified-menu-account'\)[\s\S]*?@if \(\$children !== \[\]\)/);
+    assert.doesNotMatch(panel, /menuMessagesUrl|Сообщения/);
+    const account = readFileSync(new URL('../../resources/views/navigation/mskba-unified-menu-account.blade.php', import.meta.url), 'utf8');
+    assert.match(account, /Личный кабинет/);
+    assert.match(account, /Завершить регистрацию/);
+    assert.match(account, /Войти в аккаунт/);
+    assert.doesNotMatch(account, /menuMessagesUrl|Сообщения/);
     const menuCss = read('css/context-bar.css');
+    assert.equal((menuCss.match(/min\(450px, max\(100px,/g) || []).length, 2);
     assert.match(menuCss, /\.app-context-actions > \.app-unified-menu\s*\{[^}]*flex-direction: column;[^}]*height: auto;[^}]*max-height: var\(--unified-menu-max-height\)/);
-    assert.match(menuCss, /\.app-unified-menu__navigation\s*\{[^}]*flex: 1 1 auto;[^}]*background: var\(--surface\);[^}]*overflow-y: scroll/);
+    assert.match(menuCss, /\.app-unified-menu__navigation\s*\{[^}]*flex: 1 1 auto;[^}]*background: var\(--surface\);[^}]*overflow-y: auto/);
     assert.match(menuCss, /html\[data-appearance-mode="light"\] \.app-unified-menu__navigation \{ background: #fff; \}/);
     assert.match(menuCss, /\.app-unified-menu__actions\s*\{[^}]*flex: 0 0 auto;[^}]*justify-content: space-around;[^}]*padding: 8px/);
     assert.match(read('css/header.css'), /\.app-site-header\s*\{[^}]*position: relative/);

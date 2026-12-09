@@ -59,7 +59,7 @@ final class CancelEventHandler
                 return $event;
             }
 
-            if ($event->status === EventStatusEnum::COMPLETED) {
+            if ($event->isClosed() || $event->status === EventStatusEnum::COMPLETED) {
                 throw new InvalidArgumentException('Завершившееся мероприятие нельзя отменить.');
             }
             $reason = trim((string) $reason);

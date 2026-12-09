@@ -1,30 +1,16 @@
 <section class="panel app-venue-block" id="event-report">
     <header class="app-venue-block__header"><h2>Как это было</h2>
-        @if($finished && $feedbackManager)<button type="button" class="button secondary" data-event-dialog-open="event-report-editor">{{ filled($event->result_description) || $reportMedia->isNotEmpty() ? 'Редактировать' : 'Добавить отчёт' }}</button>@endif
+        @if($finished && $feedbackManager && !($reportReadOnly ?? false))<button type="button" class="button secondary" data-event-dialog-open="event-report-editor">{{ filled($event->result_description) || $reportMedia->isNotEmpty() ? 'Редактировать' : 'Добавить отчёт' }}</button>@endif
     </header>
-    @if(!$finished || (!filled($event->result_description) && $reportMedia->isEmpty()))
-        <p class="muted">Материалов по данному мероприятию пока нет</p>
-    @else
-        @if(filled($event->result_description))<p class="app-event-description">{{ $event->result_description }}</p>@endif
-        @foreach(['image'=>'Фотоотчёт','video'=>'Видеоотчёт'] as $kind=>$label)
-            @php
-                $items = $reportMedia->filter(fn($m)=>str_starts_with((string)$m->mime,$kind.'/'));
-            @endphp
-            @if($items->isNotEmpty())
-                <h3>{{ $label }}</h3>
-                <div class="app-event-report-grid">@foreach($items as $media)
-                    @php
-                        $mediaUrl = $media->collection === 'event_report_media' ? route('events.report.media', [$event->routeIdentifier(),$media->id]) : $media->publicUrl();
-                    @endphp
-                    <button type="button" data-event-media-open="{{ $mediaUrl }}" data-media-kind="{{ $kind === 'video' ? 'video' : 'photo' }}" aria-label="{{ $label }}">
-                        @if($kind === 'video')<video src="{{ $mediaUrl }}" muted playsinline preload="metadata"></video><span class="app-event-video-play">▶</span>
-                        @else<img src="{{ $mediaUrl }}" alt="Фото мероприятия" loading="lazy">@endif
-                    </button>
-                @endforeach</div>
-            @endif
-        @endforeach
-    @endif
-    @if($finished && $eventWallCanView)
+    @include('components.event-report-materials')
+    @if($finished && $eventWallCanView && ($reportReadOnly ?? false))
+        <div class="app-event-report-chat venue-play-dialog--app" data-venue-play-page data-event-report-wall data-event-report-readonly
+            data-venue-play-pane="report-{{ $event->id }}" data-authenticated="{{ auth()->check()?'1':'0' }}"
+            data-event-wall-url="{{ route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1,'invitation_readonly'=>1] + ($reportWallRouteParams ?? [])) }}">
+            <h3>Комментарии</h3>
+            @include('components.event-discussion', ['chatEvent'=>$event, 'chatCanRespond'=>false, 'chatIsReport'=>true, 'chatShowRoster'=>false, 'chatReadOnly'=>true, 'primaryButton'=>'button primary','secondaryButton'=>'button secondary'])
+        </div>
+    @elseif($finished && $eventWallCanView)
         <div class="app-event-report-chat venue-play-dialog--app" data-venue-play-page data-event-report-wall
             data-venue-play-pane="report-{{ $event->id }}" data-authenticated="{{ auth()->check()?'1':'0' }}"
             data-event-wall-url="{{ route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1]) }}"

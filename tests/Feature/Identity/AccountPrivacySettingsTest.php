@@ -295,13 +295,22 @@ final class AccountPrivacySettingsTest extends TestCase
             ->assertSee('Кто может писать мне сообщения')
             ->assertSee('Кто может добавлять меня в группы')
             ->assertSee('Видимость в поиске')
-            ->assertSee('Публичное распространение персональных данных');
+            ->assertSee('Публичное распространение персональных данных')
+            ->assertSee('data-privacy-save-bar', false)
+            ->assertSee('data-distribution-consent-hint', false)
+            ->assertSee('data-distribution-legal-open', false);
 
         $payload = $this->privatePayload();
         unset($payload['messenger_notifications'], $payload['email_notifications'], $payload['privacy']['wallet_transfer_requests']);
         $this->put(route('account.settings.privacy.update'), $payload)
             ->assertRedirect(route('account.settings.privacy'))
             ->assertSessionHasNoErrors();
+
+        $this->get(route('account.settings.privacy'))
+            ->assertOk()
+            ->assertSee('data-flash-banner-dismiss', false)
+            ->assertSee('Закрыть уведомление')
+            ->assertSee('Настройки приватности и уведомлений сохранены.');
 
         $this->assertDatabaseHas('user_notification_settings', [
             'user_id' => $user->id,

@@ -65,7 +65,7 @@
                     @auth <a class="button secondary" href="{{ route('account.teams') }}">Мои команды</a> @endauth
                 </div>
             </article>
-            @if(session('status'))<p class="notice app-team-feedback" role="status">{{ session('status') }}</p>@endif
+            <x-flash-banner />
             @if($errors->any())<div class="notice app-team-feedback" role="alert">{{ $errors->first() }}</div>@endif
             @if($leadership->isNotEmpty())
                 <section class="panel app-community-panel" id="team-leadership">

@@ -10,7 +10,7 @@
 @section('section-content')
     <p>Создание и управление промокодами доступно владельцу, администратору или делегированному менеджеру площадки.</p>
     <p><a href="{{ route('venues.interest-group', ['venue' => $venue->id]) }}">Публичная страница группы</a></p>
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     <div class="account-contracts-workspace">
         @forelse($visibleOffers as $offer)

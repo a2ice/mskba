@@ -61,7 +61,7 @@ final class JoinEventHandler
                 ->whereKey($invitation->id)->where('scope_id', $event->id)
                 ->whereIn('recipient_user_id', $user->identityIds())
                 ->when($reconfirmation, fn ($query) => $query->where('status', 'completed')->whereIn('accepted_user_id', $user->identityIds()),
-                    fn ($query) => $query->where('status', 'pending')->whereNull('accepted_user_id')->where('expires_at', '>', now()))
+                    fn ($query) => $query->where('status', 'pending')->whereNull('accepted_user_id')->unexpired())
                 ->exists();
             $planning = $addressedAccess && ! $reconfirmation
                 && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->isPlanningContext($event);
@@ -74,7 +74,7 @@ final class JoinEventHandler
             if (! $planning && $event->ends_at === null) {
                 throw new InvalidArgumentException('Дата и время мероприятия ещё не определены.');
             }
-            if ($event->ends_at?->lessThanOrEqualTo(now())) {
+            if ($event->isClosed() || $event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('Мероприятие уже завершилось.');
             }
 

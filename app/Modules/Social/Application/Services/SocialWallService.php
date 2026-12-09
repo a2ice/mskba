@@ -49,6 +49,10 @@ final class SocialWallService
 
     public function canCommentOnEvent(Event $event, ?User $user, bool $report = false): bool
     {
+        if ($event->isClosed()) {
+            return false;
+        }
+
         if ($report) {
             return ($event->report_comments_enabled ?? true) && $this->canReactToEvent($event, $user);
         }
@@ -61,7 +65,7 @@ final class SocialWallService
 
     public function canReactToEvent(Event $event, ?User $user): bool
     {
-        return $event->hasEnded() && $this->isEventMember($event, $user, true);
+        return ! $event->isClosed() && $event->hasEnded() && $this->isEventMember($event, $user, true);
     }
 
     private function isEventMember(Event $event, ?User $user, bool $confirmedOnly = false): bool

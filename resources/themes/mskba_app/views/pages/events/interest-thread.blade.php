@@ -17,7 +17,7 @@
             <h1>Предварительный интерес к аренде</h1>
             <p>{{ $event->title }}</p>
         </header>
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
     @if(count($event->proposed_time_options ?? []) > 1)
         <section class="panel mb-3" aria-label="Варианты времени">

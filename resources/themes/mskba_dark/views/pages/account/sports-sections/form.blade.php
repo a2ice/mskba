@@ -6,7 +6,7 @@
 ])
 
 @section('section-content')
-@if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+<x-flash-banner />
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
 <div class="sports-section-editor">

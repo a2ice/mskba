@@ -91,9 +91,9 @@
         data-game-live-url="{{ route('events.games.live', $gameRouteParameters) }}"
     >
         <div class="inner game-control__inner">
-            @if(session('status')) <div class="alert alert-success">{{ session('status') }}</div> @endif
+            <x-flash-banner />
             @if(session('error')) <div class="alert alert-danger">{{ session('error') }}</div> @endif
-            @if(session('photo_status')) <div class="alert alert-success">{{ session('photo_status') }}</div> @endif
+            <x-flash-banner :message="session('photo_status')" />
             @if(session('photo_error') || $errors->has('photo')) <div class="alert alert-danger">{{ session('photo_error') ?: $errors->first('photo') }}</div> @endif
             @include('theme::pages.events.partials.pending-booking-publication-notice')
             @include('theme::pages.events.partials.venue-interest-status')
@@ -107,7 +107,12 @@
                 @if(!$isEmbeddedGame && !$tournament) @include('components.event-participation-price', ['pricingEvent' => $event]) @endif
             </header>
 
-            @if(!$isEmbeddedGame && !$tournament && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+            @if(!$isEmbeddedGame && !$tournament && $event->hasEnded())
+                <p class="form-hint" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}</p>
+                @include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
+            @endif
+
+            @if(!$isEmbeddedGame && !$tournament && app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
                 <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
             @endif
             @if(!$isEmbeddedGame && !$tournament && $event->is_paid && $managementMode && $allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS))
