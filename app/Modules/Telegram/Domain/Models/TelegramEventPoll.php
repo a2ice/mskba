@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'publication_id', 'generation', 'bot_id', 'poll_id', 'message_id',
     'status', 'send_started_at', 'published_at', 'closed_at', 'last_error',
+    'vote_epoch', 'last_vote_received_at',
 ])]
 final class TelegramEventPoll extends Model
 {
-    protected $attributes = ['status' => 'pending'];
+    protected $attributes = ['status' => 'pending', 'vote_epoch' => 1];
 
     public function publication(): BelongsTo
     {
@@ -23,6 +24,8 @@ final class TelegramEventPoll extends Model
     {
         return [
             'generation' => 'integer',
+            'vote_epoch' => 'integer',
+            'last_vote_received_at' => 'immutable_datetime',
             'message_id' => 'integer',
             'send_started_at' => 'immutable_datetime',
             'published_at' => 'immutable_datetime',

@@ -2,6 +2,7 @@
 
 namespace App\Modules\Telegram\Infrastructure\Services;
 
+use App\Modules\Telegram\Domain\Models\TelegramEventPoll;
 use App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException;
 
 /** Server-owned, fail-closed staging boundary; editable DB settings cannot change the pins. */
@@ -104,7 +105,33 @@ final class TelegramStagingGuard
             }
         }
 
+        if (array_key_exists('poll_answer', $update)) {
+            if ($count !== 0) {
+                return false;
+            }
+
+            $pollId = data_get($update, 'poll_answer.poll_id');
+            $voterId = data_get($update, 'poll_answer.user.id');
+            if (! is_string($pollId) || $pollId === '' || strlen($pollId) > 128
+                || ! is_int($voterId) || $voterId <= 0 || ! self::allowsChat($voterId)) {
+                return false;
+            }
+
+            $poll = TelegramEventPoll::query()->with('publication')
+                ->where('poll_id', $pollId)
+                ->where('bot_id', (string) config('telegram.staging.bot_id'))->first();
+
+            return $poll !== null && self::allowsPollTarget($poll->publication?->chat_id, $voterId);
+        }
+
         return $count === 1;
+    }
+
+    public static function allowsPollTarget(mixed $chatId, int $voterId): bool
+    {
+        return ! self::isStaging() || (self::hasPinnedIdentity()
+            && config('telegram.updates_transport') === 'webhook'
+            && self::allowsChat($chatId) && self::allowsChat($voterId));
     }
 
     private static function isStaging(): bool
