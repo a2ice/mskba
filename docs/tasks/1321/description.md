@@ -62,3 +62,5 @@ B2b прошёл CI, RBAC PostgreSQL Migration и Environment checkpoints для
 ### Интеграционная приёмка
 
 C1: локальный регрессионный прогон 66 тестов / 1056 assertions; CI, PostgreSQL и Environment checkpoints для ed125ef93 зелёные. Синхронизация с dev 39b693a5a (#1331); проверка объединённой ревизии отдельно. Ручная приёмка: [E2E-064](../../testing/064/description.md), [E2E-065](../../testing/065/description.md), [E2E-066](../../testing/066/description.md). Статус NOT RUN до проверки deployed SHA. Main не изменять.
+
+Интеграционный head be92801bd: PostgreSQL и Environment checkpoints success, локально 77 тестов / 1099 assertions; полный CI — 3117 passed, 1 failed, 2 risky, 2 skipped. Единственный failure — MskbaAppAccountRolesTest: при пересечении границы секунды реальный retry_after=4 вместо ожидаемых 5. Исправлен тест (freezeSecond/travelBack), runtime-лимит не изменён. Ветка синхронизирована с dev 67fd1a24a (#1335, #1338); конфликт docs/tasks.md разрешён сохранением обеих задач #1321 и #1337. Следующий head требует полного зелёного CI перед merge. E2E-064–066 остаются NOT RUN.
