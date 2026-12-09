@@ -16,6 +16,8 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Rewards\Domain\Models\Reward;
 use App\Modules\Promotions\Domain\Models\Promotion;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
+use App\Modules\Venue\Domain\Enums\VenueCourtEnvironmentEnum;
+use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
 use App\Modules\Venue\Domain\Models\Venue;
@@ -110,7 +112,7 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertStringContainsString('Ближайшие мероприятия', $sidebar);
         $this->assertStringContainsString('Открытая тренировка', $sidebar);
         $this->assertStringContainsString(route('events.index', ['venue_id' => $venue->id]), $sidebar);
-        $this->assertStringContainsString('Сейчас открыта и работает', $html);
+        $this->assertStringContainsString('и работает согласно', $html);
     }
 
     public function test_venue_overview_shows_separate_court_schedules_but_court_page_shows_only_its_own(): void
@@ -158,6 +160,51 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertSame(1, substr_count($courtSchedule, 'data-venue-schedule-court="'));
         $this->assertStringContainsString('15:00–22:00', $courtSchedule);
         $this->assertStringNotContainsString('08:00–12:00', $courtSchedule);
+    }
+
+    public function test_venue_summary_distinguishes_scheduled_closure_temporary_closure_and_unknown_hours(): void
+    {
+        [$venue] = $this->venueAndBooking();
+        $first = $venue->primaryCourt()->firstOrFail();
+        $first->update(['environment' => VenueCourtEnvironmentEnum::INDOOR]);
+        $second = $venue->courts()->create([
+            'name' => 'Второй зал', 'alias' => 'second-hall', 'sort_order' => 20,
+            'environment' => VenueCourtEnvironmentEnum::INDOOR, 'allows_whole' => true,
+        ]);
+        $third = $venue->courts()->create([
+            'name' => 'Третий зал', 'alias' => 'third-hall', 'sort_order' => 30,
+            'environment' => VenueCourtEnvironmentEnum::INDOOR, 'allows_whole' => true,
+            'operational_status' => VenueOperationalStatusEnum::TEMPORARILY_CLOSED,
+        ]);
+        $first->schedule()->create(['weekly_intervals' => [
+            ['day_of_week' => 2, 'starts_at' => '08:00', 'ends_at' => '20:00'],
+        ]]);
+        $second->schedule()->create(['weekly_intervals' => [
+            ['day_of_week' => 2, 'starts_at' => '18:00', 'ends_at' => '22:00'],
+        ]]);
+
+        $url = route('venues.show', $venue->routeIdentifier());
+        $this->get($url)->assertOk()
+            ->assertSee('Сейчас открыто 1 из 3 залов.')
+            ->assertSee('Один зал временно не работает.')
+            ->assertDontSee('Часы работы не указаны для');
+
+        $third->update(['operational_status' => VenueOperationalStatusEnum::ACTIVE]);
+        $this->get($url)->assertOk()
+            ->assertSee('Сейчас открыто как минимум 1 из 3 залов.')
+            ->assertSee('Часы работы не указаны для 1 из 3 залов.')
+            ->assertDontSee('Один зал временно не работает.');
+
+        $third->update(['environment' => VenueCourtEnvironmentEnum::OUTDOOR,
+            'operational_status' => VenueOperationalStatusEnum::TEMPORARILY_CLOSED]);
+        $this->get($url)->assertOk()
+            ->assertSee('Сейчас открыто 1 из 3 игровых зон.')
+            ->assertSee('Одна игровая зона временно не работает.');
+
+        $first->update(['operational_status' => VenueOperationalStatusEnum::TEMPORARILY_CLOSED]);
+        $second->update(['operational_status' => VenueOperationalStatusEnum::TEMPORARILY_CLOSED]);
+        $this->get($url)->assertOk()
+            ->assertSee('Все игровые зоны временно не работают.');
     }
 
     public function test_public_booked_event_card_shows_type_description_and_canonical_status_counts(): void
