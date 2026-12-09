@@ -21,6 +21,9 @@ return [
     ],
     'polling_timeout' => (int) env('TELEGRAM_POLLING_TIMEOUT', 25),
     'polling_retry_delay' => (int) env('TELEGRAM_POLLING_RETRY_DELAY', 5),
+    'event_publication' => [
+        'coalesce_seconds' => (int) env('TELEGRAM_EVENT_PUBLICATION_COALESCE_SECONDS', 3),
+    ],
     'queue_connection' => env('TELEGRAM_QUEUE_CONNECTION', 'redis'),
     'queues' => [
         'inbound' => env('TELEGRAM_QUEUE_INBOUND', 'telegram-inbound'),

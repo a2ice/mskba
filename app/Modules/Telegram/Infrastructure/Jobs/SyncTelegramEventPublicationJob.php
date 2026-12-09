@@ -70,12 +70,26 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         if ($this->publicationId === null) {
             // The aggregate job only fans out. Each child has its own retry budget
             // and loads the latest event state when it actually runs.
+            // A bounded coalescing window starts with the first queued change.
+            // Pending children share the publication key; the worker reads fresh
+            // state and releases uniqueness before processing, so a change during
+            // a network call can enqueue a follow-up. Scheduled refreshes do not
+            // introduce an additional delay.
+            $delay = str_starts_with($this->syncKey, 'start:')
+                ? 0
+                : max(0, min(10, (int) config('telegram.event_publication.coalesce_seconds', 3)));
+
             TelegramEventPublication::query()
                 ->where('event_id', $this->eventId)
                 ->select('id')
-                ->chunkById(100, function ($publications): void {
+                ->chunkById(100, function ($publications) use ($delay): void {
                     foreach ($publications as $publication) {
-                        self::dispatch($this->eventId, 'change', (int) $publication->id)->afterCommit();
+                        $dispatch = self::dispatch($this->eventId, 'change', (int) $publication->id)
+                            ->afterCommit();
+
+                        if ($delay > 0) {
+                            $dispatch->delay($delay);
+                        }
                     }
                 });
 
