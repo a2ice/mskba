@@ -25,6 +25,9 @@ on:
       - 'app/Modules/Event/Application/Services/GameHistoricalCorrectionService.php'
       - 'tests/Feature/Identity/IdentityReferenceIntegrityTest.php'
       - 'tests/Feature/Telegram/ApplyInitialTelegramPollParticipationTest.php'
+      - 'tests/Feature/Telegram/NativeTelegramPollMvpTest.php'
+      - 'tests/Feature/Telegram/TelegramPollAnswerReceiptTest.php'
+      - 'tests/Feature/Telegram/TelegramEventPollPublisherTest.php'
       - 'app/Modules/Telegram/Application/UseCases/ApplyInitialTelegramPollParticipation.php'
       - 'app/Modules/Telegram/Application/Services/TelegramEventPollIntentions.php'
       - 'app/Modules/Telegram/Application/Services/TelegramEventPollTerms.php'
@@ -163,6 +166,9 @@ jobs:
           tests/Feature/Event/StandaloneGameRecruitmentWorkflowTest.php
           tests/Feature/Telegram/TelegramMiniAppAuthTest.php
           tests/Feature/Telegram/ApplyInitialTelegramPollParticipationTest.php
+          tests/Feature/Telegram/NativeTelegramPollMvpTest.php
+          tests/Feature/Telegram/TelegramPollAnswerReceiptTest.php
+          tests/Feature/Telegram/TelegramEventPollPublisherTest.php
           tests/Feature/Social/EventSocialWallTest.php
           tests/Feature/Identity/AccountConnectionsWorkspaceTest.php
           tests/Feature/Identity/MyConnectionsPrivacyTest.php
