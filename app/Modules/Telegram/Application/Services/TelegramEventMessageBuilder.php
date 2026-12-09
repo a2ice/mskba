@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 
 final class TelegramEventMessageBuilder
 {
-    public function text(Event $event): string
+    public function text(Event $event, bool $withPoll = false): string
     {
         $timezone = config('app.timezone');
         $startsAt = $event->starts_at->setTimezone($timezone);
@@ -88,6 +88,9 @@ final class TelegramEventMessageBuilder
             default => '⏳ Аренда не подтверждена',
         };
         $lines[] = $rentalStatus;
+        if ($withPoll) {
+            $lines[] = 'Участие (все источники)';
+        }
         $lines[] = '✅ Пойду: '.$capacity;
         $lines[] = '🤔 Подумаю: '.$counts['tentative'];
 

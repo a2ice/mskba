@@ -33,7 +33,7 @@ final class TelegramWebhookController extends Controller
             $updateId = $request->input('update_id');
             if (is_array($answer) && is_int($updateId)) {
                 // Commit the compact receipt before acknowledging Telegram.
-                // No Bot API call or participant mutation occurs on this path.
+                // No Bot API call or participant mutation occurs on this path; the background job handles it.
                 app(RecordTelegramPollAnswer::class)->handle($answer, $updateId);
             }
 

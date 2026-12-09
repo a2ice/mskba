@@ -43,6 +43,7 @@ final class EventDraftEditor
                 'participant_invitation_policy' => ['sometimes', Rule::in(['auto', 'allow', 'deny'])],
                 'discussion_enabled' => ['required', 'boolean'], 'report_comments_enabled' => ['required', 'boolean'],
                 'publish_to_telegram' => ['sometimes', 'boolean'],
+                'telegram_publication_mode' => ['sometimes', Rule::in(['card', 'card_with_poll'])],
                 'telegram_chat_ids' => ['required_if:publish_to_telegram,1,true', 'array', 'min:1'],
                 'telegram_chat_ids.*' => ['integer', 'distinct', Rule::exists('telegram_chats', 'id')->where('is_active', true)->where('publishes_events', true)]],
             default => abort(404),
@@ -148,6 +149,7 @@ final class EventDraftEditor
                 }
                 $draft->fill(['draft_visibility' => $data['visibility'], 'discussion_enabled' => $data['discussion_enabled'],
                     'report_comments_enabled' => $data['report_comments_enabled'], 'draft_telegram_chat_ids' => $ids,
+                    'draft_telegram_publication_mode' => $data['telegram_publication_mode'] ?? $draft->draft_telegram_publication_mode ?? 'card',
                     'participant_invitation_policy' => $data['participant_invitation_policy'] ?? $draft->participant_invitation_policy ?? 'auto']);
                 break;
         }
@@ -232,7 +234,7 @@ final class EventDraftEditor
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {
-                app(PrepareTelegramEventPublicationsHandler::class)->handle($draft, $ids);
+                app(PrepareTelegramEventPublicationsHandler::class)->handle($draft, $ids, $draft->draft_telegram_publication_mode ?? 'card');
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['telegram_chat_ids' => $exception->getMessage()]);
             }

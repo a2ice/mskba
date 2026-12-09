@@ -151,6 +151,64 @@ final class TelegramPollAnswerReceiptTest extends TestCase
         Http::assertSent(fn ($request): bool => in_array('poll_answer', $request['allowed_updates'], true));
     }
 
+    public function test_staging_early_vote_retries_until_poll_id_is_registered(): void
+    {
+        $poll = $this->poll();
+        $poll->update(['poll_id' => null, 'message_id' => null, 'status' => 'sending',
+            'send_started_at' => now()]);
+        config([
+            'app.env' => 'staging', 'app.url' => 'https://dev.mskba.ru',
+            'telegram.staging.bot_id' => '123456',
+            'telegram.staging.allowed_chat_ids' => '-100123,777',
+        ]);
+        $update = ['update_id' => 100, 'poll_answer' => $this->answer()];
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'receipt-secret')
+            ->postJson(route('integrations.telegram.webhook'), $update)->assertStatus(503);
+        $this->assertDatabaseCount('telegram_event_poll_receipts', 0);
+
+        $poll->update(['poll_id' => 'poll-receipt', 'message_id' => 502,
+            'status' => 'open', 'send_started_at' => null,
+            'terms_hash' => str_repeat('a', 64)]);
+        $this->postJson(route('integrations.telegram.webhook'), $update)->assertOk();
+        $this->postJson(route('integrations.telegram.webhook'), $update)->assertOk();
+        $this->assertDatabaseCount('telegram_event_poll_receipts', 1);
+        $this->assertDatabaseHas('telegram_event_poll_votes', [
+            'event_poll_id' => $poll->id, 'update_id' => 100, 'option_index' => 0,
+        ]);
+    }
+
+    public function test_staging_unknown_poll_is_not_retried_after_send_window(): void
+    {
+        $poll = $this->poll();
+        $poll->update(['poll_id' => null, 'message_id' => null, 'status' => 'sending',
+            'send_started_at' => now()->subMinutes(2)]);
+        config([
+            'app.env' => 'staging', 'app.url' => 'https://dev.mskba.ru',
+            'telegram.staging.bot_id' => '123456',
+            'telegram.staging.allowed_chat_ids' => '-100123,777',
+        ]);
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'receipt-secret')
+            ->postJson(route('integrations.telegram.webhook'), [
+                'update_id' => 100, 'poll_answer' => $this->answer(),
+            ])->assertOk();
+        $this->assertDatabaseCount('telegram_event_poll_receipts', 0);
+    }
+
+    public function test_started_event_rejects_late_native_mvp_vote_before_remote_stop(): void
+    {
+        $poll = $this->poll();
+        $poll->update(['terms_hash' => str_repeat('a', 64)]);
+        $poll->publication->event->forceFill([
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addHour(),
+        ])->save();
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'receipt-secret')
+            ->postJson(route('integrations.telegram.webhook'), [
+                'update_id' => 100, 'poll_answer' => $this->answer(),
+            ])->assertOk();
+        $this->assertDatabaseCount('telegram_event_poll_receipts', 0);
+        $this->assertDatabaseCount('telegram_event_poll_votes', 0);
+    }
+
     private function answer(array $options = [0]): array
     {
         return ['poll_id' => 'poll-receipt', 'user' => ['id' => 777, 'is_bot' => false], 'option_ids' => $options];
