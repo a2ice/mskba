@@ -66,6 +66,19 @@ final class TelegramQueueIsolationTest extends TestCase
         $this->assertSame('42:start:1900000000', $start->uniqueId());
     }
 
+    public function test_publication_children_have_independent_unique_keys(): void
+    {
+        $first = new SyncTelegramEventPublicationJob(42, 'change', 100);
+        $same = new SyncTelegramEventPublicationJob(42, 'start:1900000000', 100);
+        $second = new SyncTelegramEventPublicationJob(42, 'change', 101);
+
+        $this->assertSame('telegram-background', $first->queue);
+        $this->assertSame('publication:100', $first->uniqueId());
+        $this->assertSame($first->uniqueId(), $same->uniqueId());
+        $this->assertNotSame($first->uniqueId(), $second->uniqueId());
+        $this->assertNotSame($first->uniqueId(), (new SyncTelegramEventPublicationJob(42))->uniqueId());
+    }
+
     public function test_event_change_routes_immediate_and_start_refreshes_to_background_queue(): void
     {
         Queue::fake();

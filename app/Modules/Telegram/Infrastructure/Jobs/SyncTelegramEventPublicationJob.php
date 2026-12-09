@@ -23,25 +23,32 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
     public int $timeout = 75;
 
+    // Default property preserves compatibility with previously serialized event-level jobs.
+    public ?int $publicationId = null;
+
     /** @var list<int> */
     public array $backoff = [10, 30, 90];
 
     public function __construct(
         public readonly int $eventId,
         public readonly string $syncKey = 'change',
+        ?int $publicationId = null,
     ) {
+        $this->publicationId = $publicationId;
         $this->onConnection((string) config('telegram.queue_connection', 'redis'));
         $this->onQueue((string) config('telegram.queues.background', 'telegram-background'));
     }
 
     public function uniqueId(): string
     {
-        return $this->eventId.':'.$this->syncKey;
+        return $this->publicationId === null
+            ? $this->eventId.':'.$this->syncKey
+            : 'publication:'.$this->publicationId;
     }
 
     public function uniqueFor(): int
     {
-        if (str_starts_with($this->syncKey, 'start:')) {
+        if ($this->publicationId === null && str_starts_with($this->syncKey, 'start:')) {
             $scheduledAt = (int) substr($this->syncKey, strlen('start:'));
 
             if ($scheduledAt > 0) {
@@ -60,7 +67,22 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        Cache::lock("telegram:event-publication:{$this->eventId}", 120)
+        if ($this->publicationId === null) {
+            // The aggregate job only fans out. Each child has its own retry budget
+            // and loads the latest event state when it actually runs.
+            TelegramEventPublication::query()
+                ->where('event_id', $this->eventId)
+                ->select('id')
+                ->chunkById(100, function ($publications): void {
+                    foreach ($publications as $publication) {
+                        self::dispatch($this->eventId, 'change', (int) $publication->id)->afterCommit();
+                    }
+                });
+
+            return;
+        }
+
+        Cache::lock("telegram:event-publication:row:{$this->publicationId}", 120)
             ->block(5, fn () => $this->sync($telegram, $messages));
     }
 
@@ -92,12 +114,11 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        $publications = TelegramEventPublication::query()
+        $publication = TelegramEventPublication::query()
             ->where('event_id', $this->eventId)
-            ->orderBy('id')
-            ->get();
+            ->find($this->publicationId);
 
-        if ($publications->isEmpty()) {
+        if ($publication === null) {
             return;
         }
 
@@ -106,26 +127,15 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         $canCreate = $event->status === EventStatusEnum::PUBLISHED
             && $event->starts_at->isFuture()
             && $isPublic;
-        $firstException = null;
 
-        foreach ($publications as $publication) {
-            try {
-                $this->syncPublication(
-                    $telegram,
-                    $messages,
-                    $event,
-                    $publication,
-                    $isVisible,
-                    $canCreate,
-                );
-            } catch (Throwable $exception) {
-                $firstException ??= $exception;
-            }
-        }
-
-        if ($firstException !== null) {
-            throw $firstException;
-        }
+        $this->syncPublication(
+            $telegram,
+            $messages,
+            $event,
+            $publication,
+            $isVisible,
+            $canCreate,
+        );
     }
 
     private function syncPublication(

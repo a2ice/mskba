@@ -7,6 +7,7 @@ use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramCallbackJob;
 use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramMessageJob;
 use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramReactionCountJob;
 use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramReactionJob;
+use App\Modules\Telegram\Infrastructure\Services\TelegramStagingGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,6 +21,11 @@ final class TelegramWebhookController extends Controller
         $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token');
 
         abort_if($expectedSecret === '' || ! hash_equals($expectedSecret, $providedSecret), 403);
+
+        // Acknowledge unrelated staging updates without processing or retrying them.
+        if (! TelegramStagingGuard::allowsUpdate($request->all())) {
+            return response()->json(['ok' => true]);
+        }
 
         $callback = $request->input('callback_query');
 

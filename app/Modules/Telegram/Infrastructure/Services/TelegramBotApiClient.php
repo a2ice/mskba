@@ -18,7 +18,8 @@ final class TelegramBotApiClient
 
     public function isBotConfigured(): bool
     {
-        return filled(config('telegram.bot_token'));
+        return filled(config('telegram.bot_token'))
+            && TelegramStagingGuard::hasPinnedIdentity();
     }
 
     /** @param array<string, mixed> $payload
@@ -31,6 +32,8 @@ final class TelegramBotApiClient
         if ($token === '') {
             throw new TelegramBotApiException('Telegram bot token is not configured.');
         }
+
+        TelegramStagingGuard::assertMethodAllowed($method, $payload);
 
         try {
             $response = $this->request($timeoutSeconds)
@@ -65,6 +68,8 @@ final class TelegramBotApiClient
             throw new TelegramBotApiException('Telegram bot token is not configured.');
         }
 
+        TelegramStagingGuard::assertMethodAllowed($method, $payload);
+
         try {
             $request = $this->request($timeoutSeconds, asJson: false)->asMultipart();
 
@@ -98,6 +103,8 @@ final class TelegramBotApiClient
         if ($token === '' || $filePath === '' || str_contains($filePath, '..')) {
             throw new TelegramBotApiException('Telegram file path is invalid.');
         }
+
+        TelegramStagingGuard::assertMethodAllowed('downloadFile', []);
 
         try {
             return $this->request($timeoutSeconds, asJson: false)
