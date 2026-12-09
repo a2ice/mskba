@@ -110,6 +110,73 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame('completed', $forwarded->fresh()->status);
     }
 
+    public function test_ordinary_invitation_survives_end_and_records_actual_attendance_without_payment(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['is_paid' => true, 'participant_cost_minor' => 130000, 'max_participants' => 1]);
+        $player = $this->user();
+        $friend = $this->user();
+        [$record, $token] = $service->issue($event, $owner, $player, 7);
+        $this->assertTrue($record->expires_at->isAfter($event->ends_at));
+        $this->travel(2)->days();
+        $event->forceFill(['status' => EventStatusEnum::COMPLETED])->save();
+        $this->assertNotNull($service->externalContext($record));
+        $this->assertNotNull($service->preview($record, $player));
+        $this->assertHttp(409, fn () => $service->interested($record, $player));
+        $terms = $service->participationTerms($event->fresh());
+        $this->assertSame('completed', $service->accept($record, $player, false, $terms['version'])->status);
+        $this->assertSame(1, $record->events()->where('event', 'attendance_recorded')->count());
+        $this->assertTrue($record->events()->where('event', 'accepted')->sole()->details['actual_attendance']);
+        $this->assertTrue($service->canInviteFriend($event->fresh(), $player));
+        [$second, $secondToken] = $service->issue($event, $player);
+        $this->assertSame('completed', $service->respondExternal($secondToken, $friend, 'accept', false, $terms['version'])->status);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $friend->id, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+        $this->assertDatabaseCount('wallet_operations', 0);
+        $this->assertDatabaseCount('game_admissions', 0);
+        $this->travelBack();
+    }
+
+    public function test_ordinary_invitation_during_event_still_respects_capacity_and_expiry(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
+        $player = $this->user();
+        [$record] = $service->issue($event, $owner, $player, 1);
+        $this->assertSame('completed', $service->accept($record, $player)->status);
+        $this->assertSame(0, $record->events()->where('event', 'attendance_recorded')->count());
+        $friend = $this->user();
+        [$second] = $service->issue($event, $owner, $friend, 1);
+        try {
+            $service->accept($second, $friend);
+            $this->fail('Ordinary acceptance while playing must respect capacity.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('participation', $exception->errors());
+        }
+        $this->travel(2)->days();
+        $this->assertNull($service->externalContext($second->fresh()));
+        $this->assertHttp(410, fn () => $service->accept($second, $friend));
+        $this->travelBack();
+    }
+
+    public function test_after_end_decline_and_closed_boundary_for_ordinary_links(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $recipient = $this->user();
+        [$record, $token] = $service->issue($event, $owner);
+        $event->update(['starts_at' => now()->subHours(3), 'ends_at' => now()->subHour()]);
+        $this->assertHttp(409, fn () => $service->respondExternal($token, $recipient, 'interested'));
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $this->assertSame('declined', $service->respondExternal($token, $recipient, 'decline')->status);
+        [$pending, $pendingToken] = $service->issue($event, $owner);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(), $actor, true);
+        $this->assertNull($service->externalContext($pending->fresh()));
+        $this->assertHttp(410, fn () => $service->respondExternal($pendingToken, $recipient, 'accept'));
+        $this->assertHttp(410, fn () => $service->respondExternal($pendingToken, $recipient, 'decline'));
+        $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
+    }
+
     public function test_interested_is_not_rsvp_and_explicit_acceptance_records_mutual_trust_once(): void
     {
         [$event, $owner, $service] = $this->fixture();
@@ -163,7 +230,7 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id, 'status' => 'confirmed']);
     }
 
-    public function test_unauthorized_paid_past_and_revoked_invites_are_denied(): void
+    public function test_unauthorized_invalid_paid_closed_cancelled_and_revoked_invites_are_denied(): void
     {
         [$event, $owner, $service] = $this->fixture();
         $recipient = $this->user();
@@ -174,7 +241,14 @@ final class EventParticipationInvitationTest extends TestCase
         [$record] = $service->issue($event, $owner, $recipient);
         $service->revoke($record, $owner);
         $this->assertHttp(410, fn () => $service->accept($record, $recipient));
-        $event->update(['status' => EventStatusEnum::COMPLETED]);
+        $event->update(['status' => EventStatusEnum::COMPLETED, 'starts_at' => now()->subHours(3), 'ends_at' => now()->subHour()]);
+        [$historical] = $service->issue($event, $owner, $recipient);
+        $this->assertSame('pending', $historical->status);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(), $actor, true);
+        $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
+        $this->assertHttp(410, fn () => $service->accept($historical, $recipient));
+        $event->forceFill(['status' => EventStatusEnum::CANCELLED, 'closed_at' => null])->save();
         $this->assertHttp(409, fn () => $service->issue($event, $owner, $recipient));
     }
 

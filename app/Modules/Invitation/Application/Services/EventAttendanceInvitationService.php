@@ -4,7 +4,6 @@ namespace App\Modules\Invitation\Application\Services;
 
 use App\Modules\Event\Application\Services\EventIdentityParticipationService;
 use App\Modules\Event\Application\Services\EventManagementAccess;
-use App\Modules\Event\Domain\Enums\EventParticipantRoleEnum;
 use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
 use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
@@ -185,36 +184,7 @@ final class EventAttendanceInvitationService
                     && $this->privacy->allows($recipient, $issuer, UserPrivacySettingTypeEnum::GROUP_INVITATIONS), 403);
             }
 
-            $participant = $this->participants->effectiveParticipant($event, $recipient);
-            abort_if($participant?->role === EventParticipantRoleEnum::ORGANIZER, 409);
-            abort_if($participant?->status === EventParticipantStatusEnum::CONFIRMED
-                && $participant->confirmation_version === $event->participation_confirmation_version
-                && $participant->hasPlayerRole(), 409);
-            // Do not reactivate an unrelated delegated responsibility.
-            abort_if($participant !== null && ($participant->responsibility_contract_membership_id !== null
-                || $participant->responsibility_status !== null), 409);
-            $previous = $participant?->status?->value;
-            $attributes = [
-                'role' => EventParticipantRoleEnum::PARTICIPANT,
-                'participation_roles' => array_values(array_unique([...($participant?->participation_roles ?? []), 'player'])),
-                'status' => EventParticipantStatusEnum::CONFIRMED,
-                // Actual recording time, never a fabricated historical RSVP.
-                'joined_at' => $participant?->joined_at ?? now(),
-                'left_at' => null,
-                'confirmation_version' => $event->participation_confirmation_version,
-                'status_changed_by_actor_id' => $issuerActor->id,
-                'status_changed_at' => now(),
-            ];
-            if ($participant === null) {
-                $participant = $event->participants()->create(['user_id' => $recipient->id, ...$attributes]);
-            } else {
-                $participant->update($attributes);
-            }
-            $this->lifecycle->event($record, 'attendance_recorded', [
-                'event_participant_id' => $participant->id,
-                'issuer_id' => $issuer->id, 'recipient_user_id' => $recipient->id,
-                'previous_status' => $previous,
-            ]);
+            $participant = app(EventAttendanceRecorder::class)->record($event, $record, $issuer, $issuerActor, $recipient);
             $result = $this->lifecycle->completeAttendance($record, $recipient, $participant);
             if ($recordTrust) {
                 $this->recordTrust($result, $recipient, $organizer);

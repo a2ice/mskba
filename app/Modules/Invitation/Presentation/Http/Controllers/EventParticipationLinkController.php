@@ -111,8 +111,10 @@ final class EventParticipationLinkController
         $user = $request->user()?->canonical();
         abort_unless($user === null || ($this->availableAccount($user)
             && $this->matchesAddress($record, $user)), 403);
-        abort_unless($this->participation->externalContext($record) !== null, 410);
+        $event = $this->participation->externalContext($record);
+        abort_unless($event !== null, 410);
         $data = $request->validate(['decision' => ['required', 'in:accept,decline,interested'], 'decline_reason' => ['nullable', 'string', 'max:300']]);
+        abort_if($event->hasEnded() && $data['decision'] === 'interested', 409);
         $this->intents->remember($request, $record, $data['decision'], $data['decline_reason'] ?? null);
 
         if ($user === null) {

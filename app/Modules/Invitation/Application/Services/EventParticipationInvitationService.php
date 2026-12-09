@@ -74,7 +74,7 @@ final class EventParticipationInvitationService
         $allowed = match ($event->participant_invitation_policy ?? 'auto') {
             'allow' => true,
             'deny' => false,
-            default => $event->status === EventStatusEnum::PUBLISHED
+            default => in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true)
                 && $event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC,
         };
         if (! $allowed) {
@@ -98,7 +98,7 @@ final class EventParticipationInvitationService
     public function canInviteFriend(Event $event, ?User $issuer): bool
     {
         return $this->participantMayInvite($event, $issuer)
-            && ($event->max_participants === null || $this->participants->confirmedIdentityCount($event) < $event->max_participants);
+            && ($event->hasEnded() || $event->max_participants === null || $this->participants->confirmedIdentityCount($event) < $event->max_participants);
     }
 
     public function canSend(Event $event, ?User $issuer): bool
@@ -140,13 +140,13 @@ final class EventParticipationInvitationService
                 abort_if(AccountInvitation::query()->eventParticipation()
                     ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
                     ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
-                if ($standalone !== null) {
+                if ($standalone !== null && ! $event->hasEnded()) {
                     abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
                         ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
                 }
             }
             $expires = now()->addDays($days);
-            if ($event->starts_at !== null) {
+            if ($standalone !== null && $event->starts_at !== null && ! $event->hasEnded()) {
                 $expires = $expires->min($event->starts_at);
             }
             $record = AccountInvitation::query()->create([
@@ -197,7 +197,7 @@ final class EventParticipationInvitationService
             return null;
         }
         $event = Event::query()->find($invitation->scope_id);
-        if ($event === null || (! $this->isPlanningContext($event) && $event->status !== EventStatusEnum::PUBLISHED)) {
+        if ($event === null || (! $this->isPlanningContext($event) && ! in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true))) {
             return null;
         }
         if ($viewer->isSameIdentity((int) $invitation->created_by_user_id)) {
@@ -410,7 +410,7 @@ final class EventParticipationInvitationService
                     || ($action === 'decline' && $record->status === 'declined')) {
                     return $record;
                 }
-                abort_unless(! $event->isClosed() && $action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
+                abort_unless(! $event->isClosed() && $event->status !== EventStatusEnum::CANCELLED && $action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
                 $record->forceFill(['status' => 'declined', 'declined_at' => now(),
                     'declined_by_user_id' => $recipient->id])->save();
                 $reason = trim((string) $declineReason);
@@ -446,6 +446,7 @@ final class EventParticipationInvitationService
             }
             abort_if($this->consents->requiresSetup($recipient), 409);
             if ($action === 'interested') {
+                abort_if($event->hasEnded(), 409, 'Мероприятие уже состоялось. Подтвердите участие или отклоните приглашение.');
                 $this->lifecycle->markInterested($record);
 
                 return $record->refresh();
@@ -464,6 +465,25 @@ final class EventParticipationInvitationService
             $created = $record->events()->where('event', 'created')->first()?->details ?? [];
             abort_unless(($created['standalone_game_id'] ?? null) === $standalone?->id, 409,
                 'Формат мероприятия изменился. Необходимо новое приглашение.');
+            if ($event->hasEnded()) {
+                $issuerActor = $this->actors->resolve($issuer, null);
+                abort_unless($issuerActor !== null, 403);
+                $participant = app(EventAttendanceRecorder::class)->record($event, $record, $issuer, $issuerActor, $recipient);
+                $record->forceFill(['accepted_user_id' => $recipient->id, 'accepted_at' => now()])->save();
+                $this->lifecycle->event($record, 'accepted', [
+                    'recipient_user_id' => $recipient->id, 'event_participant_id' => $participant->id,
+                    'participation_terms' => $terms, 'confirmation_version' => (int) $event->participation_confirmation_version,
+                    'actual_attendance' => true,
+                ]);
+                $result = $this->lifecycle->complete($record);
+                if ($recordTrust) {
+                    $outcome = $this->trust->recordValidatedEventAcceptance($owner, $recipient, (int) $record->id);
+                    $this->lifecycle->event($result, 'trust_recording_result', ['result' => $outcome->value]);
+                }
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+
+                return $result;
+            }
             if ($standalone !== null) {
                 $issuerActor = $this->actors->resolve($issuer, null);
                 $recipientActor = $this->actors->resolve($recipient, null);
@@ -544,12 +564,11 @@ final class EventParticipationInvitationService
     private function eligible(Event $event): bool
     {
         return ! $event->isClosed()
-            && (($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
+            && ((in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true) && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
             && $this->supportsParticipationContext($event)
             && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
                 || ($event->is_paid && ((int) $event->participant_cost_minor > 0 || $this->isPlanningContext($event))))
-            && ($event->starts_at === null || $event->starts_at->isFuture())
-            && ($event->ends_at === null || $event->ends_at->isFuture());
+            && ($event->hasEnded() || $this->standaloneGame($event) === null || $event->starts_at?->isFuture());
     }
 
     /** Preparation drafts are shareable by invitation, never implicitly published. */
@@ -708,6 +727,10 @@ final class EventParticipationInvitationService
 
     private function supportsParticipationContext(Event $event): bool
     {
+        if ($event->hasEnded()) {
+            return app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->supports($event);
+        }
+
         $game = $this->standaloneGame($event);
         if ($game === null) {
             return true;
