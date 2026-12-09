@@ -429,6 +429,6 @@ final class UserInvitationWorkspaceController
     {
         // Invitation provenance alone does not grant access to a private event.
         return Event::query()->whereIn('id', $ids)->where('visibility', EventVisibilityEnum::PUBLIC->value)
-            ->whereIn('status', ['published', 'completed'])->get(['id', 'title', 'starts_at', 'ends_at', 'status', 'venue_id', 'venue_court_id'])->keyBy('id');
+            ->whereIn('status', ['published', 'completed'])->get(['id', 'alias', 'title', 'starts_at', 'ends_at', 'status', 'closed_at', 'venue_id', 'venue_court_id'])->keyBy('id');
     }
 }

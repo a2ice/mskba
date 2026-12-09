@@ -77,6 +77,9 @@ final class EventParticipationLinkController
         }
         $event = $this->participation->externalContext($record);
         $pending = $event !== null;
+        if ($event?->hasEnded() && $this->intents->current($request, $record) === 'interested') {
+            $this->intents->clear($request);
+        }
         $ready = $user !== null && $this->availableAccount($user)
             && $user->isConfirmed() && ! $this->consents->requiresSetup($user);
         if ($pending) {

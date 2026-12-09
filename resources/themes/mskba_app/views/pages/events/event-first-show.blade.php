@@ -22,7 +22,8 @@
     $editable = !$event->isClosed() && !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
     $canEdit = $editable && $effectivePermissions->contains(Permission::UPDATE_EVENT->value);
     $canInvite = $editable && $event->status === EventStatusEnum::PUBLISHED && $effectivePermissions->contains(Permission::MANAGE_PARTICIPANTS->value);
-    $canPersonalInvite = $canInvite && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
+    $canPersonalInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
+    $canInvite = $canInvite || ($event->hasEnded() && $canPersonalInvite);
     $canRespond = auth()->check() && $editable && (($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at) || ($event->status === EventStatusEnum::PUBLISHED && ($owner || $currentParticipant || $event->visibility->value === 'public')));
     $finished = $event->hasEnded();
     $feedbackManager = !$event->isClosed() && $event->canManageFeedback(auth()->user());
@@ -204,8 +205,8 @@
                     @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
     <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
 @endif
-@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
-    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canOpenInvitationWorkspace($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">{{ $canPersonalInvite ? 'Персональные приглашения' : 'Пригласить друга' }}</a></p>
 @endif
 @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
     <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>

@@ -2,7 +2,7 @@
     $pendingResponse = $ready && $selected->canManageLink() && !$selected->isExpired();
     $wallVisible = app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user())
         || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), $selected->public_id);
-    $questionTarget = $wallVisible ? '#event-discussion' : ($dialogVisible ? '#invitation-private-discussion' : null);
+    $questionTarget = $event->hasEnded() ? null : ($wallVisible ? '#event-discussion' : ($dialogVisible ? '#invitation-private-discussion' : null));
     $needsReconfirmation = ($participationReconfirmation ?? null) !== null;
     $gameReceipt = $gameParticipationResult ?? null;
     $confirmedReceipt = $selected->status === 'completed' && !$needsReconfirmation
@@ -12,8 +12,8 @@
 <x-event-invitation-landing :event="$event" :cost-terms="$landingCostTerms ?? $participationCostTerms ?? ($participationReconfirmation['cost_terms'] ?? null)" :invitation-context="$selected->public_id">
     @if($pendingResponse)
         <x-slot:actions>
-            <button type="button" class="button primary" data-invitation-open="invitation-accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
-            <button class="button secondary" form="invitation-maybe" name="decision" value="interested" type="submit"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
+            <button type="button" class="button primary" data-invitation-open="invitation-accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять участие' }}</span><span class="event-invitation-landing__short">{{ $event->hasEnded() ? 'Подтвердить' : 'Принять' }}</span></span></button>
+            @unless($event->hasEnded())<button class="button secondary" form="invitation-maybe" name="decision" value="interested" type="submit"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>@endunless
             <button type="button" class="button secondary" data-invitation-open="invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
             @if($questionTarget)<a class="button secondary" href="{{ $questionTarget }}" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>@endif
         </x-slot:actions>
@@ -30,7 +30,7 @@
         @if($preliminary)
             <div class="panel event-invitation-landing__panel"><p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p></div>
         @endif
-        @if($selected->interested_at)
+        @if($selected->interested_at && !$event->hasEnded())
             <p class="muted" role="status">Ваш ответ: «Подумаю». Приглашение остаётся действующим.</p>
         @endif
         <dialog class="mskba-modal app-event-dialog" id="invitation-accept" aria-labelledby="invitation-accept-title">
@@ -45,10 +45,10 @@
                         <input type="hidden" name="cost_terms_version" value="{{ $participationCostTerms['version'] }}">
                         <label class="check-label"><input type="checkbox" name="cost_acknowledged" value="1" required><span>Согласен со стоимостью. Принятие приглашения не является оплатой; расчёт производится отдельно.</span></label>
                     @endif
-                    @if($standaloneAdmission ?? false)<p>Принятие добавляет вас в пул игроков. Составы и участие утверждаются отдельно.</p>@endif
+                    @if(($standaloneAdmission ?? false) && !$event->hasEnded())<p>Принятие добавляет вас в пул игроков. Составы и участие утверждаются отдельно.</p>@endif
                     @if($trustRecording)<label class="check-label"><input type="checkbox" name="trust_acknowledged" value="1" required><span>Согласен на взаимную доверенную связь, если она разрешена.</span></label>@endif
                 </div>
-                <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="accept">Принять участие</button></footer>
+                <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="accept">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять участие' }}</button></footer>
             </form>
         </dialog>
         <dialog class="mskba-modal app-event-dialog" id="invitation-decline" aria-labelledby="invitation-decline-title">
@@ -59,7 +59,7 @@
                 <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="decline">Отклонить</button></footer>
             </form>
         </dialog>
-        <div class="invitation-workspace">@include('account.partials.invitation-conversation')</div>
+        @unless($event->hasEnded())<div class="invitation-workspace">@include('account.partials.invitation-conversation')</div>@endunless
     @else
         @include('account.partials.invitations-index')
     @endif
@@ -67,7 +67,7 @@
         <dialog class="mskba-modal app-event-dialog" id="invitation-success" aria-labelledby="invitation-success-title" data-invitation-auto-open>
             <header class="mskba-modal__header"><h2 id="invitation-success-title">Вы участвуете!</h2><button type="button" class="icon-button" data-invitation-close aria-label="Закрыть"><svg aria-hidden="true"><use href="#close"/></svg></button></header>
             <div class="mskba-modal__body mskba-scroll">
-                <p>Вы успешно присоединились к мероприятию.</p>
+                <p>{{ $event->hasEnded() ? 'Ваше фактическое участие подтверждено.' : 'Вы успешно присоединились к мероприятию.' }}</p>
                 @if($canInviteFriend ?? false)<div class="event-invitation-landing__friend"><svg aria-hidden="true"><use href="#user"/></svg><div><strong>Пригласить друга?</strong><p>Вместе играть ещё интереснее.</p></div></div>@endif
             </div>
             <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Закрыть</button>@if($canInviteFriend ?? false)<a class="button primary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Пригласить</a>@endif</footer>

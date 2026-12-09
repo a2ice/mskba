@@ -524,6 +524,85 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame('Не подходит время', $record->events()->where('event', 'declined')->sole()->details['reason']);
     }
 
+    public function test_app_ended_invitation_uses_read_only_report_and_two_decisions(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['is_paid' => true, 'participant_cost_minor' => 130000, 'participant_cost_auto' => true]);
+        $recipient = $this->user();
+        [$record, $token] = $service->issue($event, $owner, $recipient);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $url = route('account.invitations.show', $record->public_id);
+        $this->actingAs($recipient)->get($url)->assertOk()->assertSee('value="interested"', false);
+        $event->forceFill(['starts_at'=>now()->subHours(3), 'ends_at'=>now()->subHour(), 'result_description'=>'Итоги баскетбольной игры'])->save();
+        $this->get($url)->assertOk()
+            ->assertSee('Мероприятие уже состоялось')->assertSee('Подробнее')
+            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
+            ->assertSee('Подтвердить участие')->assertSee('Как это было')->assertSee('Итоги баскетбольной игры')
+            ->assertSee('data-event-report-readonly', false)->assertSee('data-invitation-sticky', false)
+            ->assertDontSee('value="interested"', false)->assertDontSee('data-invitation-question', false)
+            ->assertDontSee('data-report-reaction=', false)->assertDontSee('data-venue-play-message-form', false)
+            ->assertDontSee('Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников.')
+            ->assertDontSee('Свободных мест');
+        $service->accept($record, $recipient, false, $service->participationTerms($event->fresh())['version']);
+        $this->get($url)->assertOk()->assertSee('data-event-report-readonly', false)->assertDontSee('data-venue-play-message-form', false);
+        $report = route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1,'invitation_readonly'=>1]);
+        $this->getJson($report)->assertOk()->assertJsonPath('can_post', false)->assertJsonPath('can_react', false);
+        $this->getJson(route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1]))->assertOk()->assertJsonPath('can_post', true);
+    }
+
+    public function test_guest_external_landing_replaces_stale_interested_intent_after_end(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        [$record, $token] = $service->issue($event, $owner);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $url = route('event-invitations.continue');
+        $this->get(route('event-invitations.show', $token))->assertRedirect($url);
+        $formKey = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($record);
+        $this->post(route('event-invitations.begin'), ['invitation_form_key'=>$formKey,'decision'=>'interested'])->assertRedirect($url);
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour()]);
+        $this->get($url)->assertOk()->assertSee('Мероприятие уже состоялось')->assertSee('Как это было')
+            ->assertSee('data-event-report-readonly', false)->assertSee('Подтвердить участие')
+            ->assertDontSee('value="interested"', false)->assertDontSee('Ваш выбор:')
+            ->assertDontSee('data-venue-play-message-form', false);
+        $this->assertNull($record->fresh()->recipient_user_id);
+        $this->postJson(route('event-invitations.begin'), ['invitation_form_key'=>$formKey,'decision'=>'interested'])->assertConflict();
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(), $actor, true);
+        $this->get($url)->assertOk()->assertSee('Приглашение больше не действует')->assertDontSee('name="decision" value="accept"', false);
+    }
+
+    public function test_ended_private_report_is_readable_only_through_current_invitation_scope(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['visibility'=>EventVisibilityEnum::PRIVATE, 'starts_at'=>now()->subHours(3), 'ends_at'=>now()->subHour()]);
+        $recipient = $this->user();
+        [$record, $token] = $service->issue($event, $owner);
+        $this->actingAs($owner)->postJson(route('events.wall.store', ['event'=>$event->routeIdentifier(),'report'=>1]), [
+            'body'=>'Спасибо за игру','client_request_id'=>(string)\Illuminate\Support\Str::uuid(),
+        ])->assertCreated();
+        auth()->logout();
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('event-reports/test.webp', 'report-photo-fixture');
+        $photo = $event->media()->create(['collection'=>'event_report_media','source'=>'upload','disk'=>'local','path'=>'event-reports/test.webp','mime'=>'image/webp','size'=>20,'sort_order'=>1]);
+        $wall = route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1,'invitation_readonly'=>1,'invitation_context'=>'external']);
+        $media = route('events.report.media', [$event->routeIdentifier(),$photo->id,'invitation_context'=>'external']);
+        $this->getJson($wall)->assertNotFound();
+        $this->get($media)->assertNotFound();
+        $this->get(route('event-invitations.show', $token))->assertRedirect(route('event-invitations.continue'));
+        $this->getJson($wall)->assertOk()->assertJsonPath('can_post', false)->assertJsonPath('can_react', false)
+            ->assertJsonPath('entries.0.text', 'Спасибо за игру')->assertJsonPath('entries.0.can_edit', false)->assertJsonPath('entries.0.can_delete', false);
+        $this->get($media)->assertOk();
+        $this->getJson(route('events.wall.index', ['event'=>$event->routeIdentifier(),'report'=>1]))->assertNotFound();
+        $this->actingAs($recipient)->postJson(route('events.wall.store', ['event'=>$event->routeIdentifier(),'report'=>1,'invitation_context'=>'external']), ['body'=>'Недопустимый комментарий','client_request_id'=>(string)\Illuminate\Support\Str::uuid()])->assertForbidden();
+        $service->revoke($record, $owner);
+        $this->getJson($wall)->assertNotFound();
+        $this->get($media)->assertNotFound();
+    }
+
     public function test_app_recipient_price_hint_distinguishes_calculated_fixed_and_free_cost(): void
     {
         [$event, $owner, $service] = $this->fixture();

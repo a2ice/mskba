@@ -99,7 +99,15 @@ final class EventReportController extends Controller
 
     public function media(Request $request, string $event, int $media, ShowEventHandler $events, CurrentActorResolver $actors): BinaryFileResponse
     {
-        $item = $events->handle($event, $actors->resolveForRequest($request));
+        $item = Event::query()->whereRouteIdentifier($event)->firstOrFail();
+        $context = $request->query('invitation_context');
+        $token = $request->session()->get('account_invitation_token');
+        $scoped = $item->hasEnded() && is_string($context) && strlen($context) <= 36
+            && app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)
+                ->allows($item, $request->user(), $context, is_string($token) ? $token : null);
+        if (! $scoped) {
+            $item = $events->handle($event, $actors->resolveForRequest($request));
+        }
         $file = $item->media()->where('collection','event_report_media')->where('disk','local')->findOrFail($media);
         abort_unless(in_array($file->mime,['image/webp','video/mp4','video/webm'],true),404);
         return response()->file(Storage::disk('local')->path($file->path), ['Content-Type'=>$file->mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);

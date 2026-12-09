@@ -14,6 +14,7 @@
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · Действует до {{ $selected->expires_at->format('d.m.Y H:i') }}</p>
             @if($selected->isEventParticipation() && $event)
+                @if($event->hasEnded())<p>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}. <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a></p>@endif
                 <p>{{ $event->starts_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'Дата и время уточняются' }}{{ $event->ends_at ? '–'.$event->ends_at->setTimezone(config('app.timezone'))->format('H:i') : '' }}</p>
                 <p>{{ $event->venue?->name ?? 'Место уточняется' }}@if($event->court) · {{ $event->court->name }}@endif</p>
                 @if($event->description)<p>{{ $event->description }}</p>@endif
@@ -66,7 +67,7 @@
                             <input type="hidden" name="cost_terms_version" value="{{ $participationCostTerms['version'] }}">
                             <p><label><input type="checkbox" name="cost_acknowledged" value="1"> Согласен со стоимостью. Принятие приглашения не является оплатой; расчёт производится отдельно.</label></p>
                         @endif
-                        @if($selected->isEventParticipation() && ($standaloneAdmission ?? false))
+                        @if($selected->isEventParticipation() && ($standaloneAdmission ?? false) && !$event?->hasEnded())
                             <p>Принятие добавляет вас в пул игроков. Составы и участие утверждаются отдельно.</p>
                         @endif
                         @if($trustRecording)
@@ -82,9 +83,9 @@
                                 </select>
                             </label>
                         @endif
-                        <button @disabled($selected->isExternalRentalEventLink() && $rentalLinkContext['direction'] === 'organizer' && !$rentalLinkContext['candidates']) class="account-contracts-workspace__primary" name="decision" value="accept" type="submit">{{ $selected->isEventAttendance() ? 'Подтвердить фактическое участие' : 'Принять' }}</button>
+                        <button @disabled($selected->isExternalRentalEventLink() && $rentalLinkContext['direction'] === 'organizer' && !$rentalLinkContext['candidates']) class="account-contracts-workspace__primary" name="decision" value="accept" type="submit">{{ $selected->isEventAttendance() || ($selected->isEventParticipation() && $event?->hasEnded()) ? 'Подтвердить фактическое участие' : 'Принять' }}</button>
                         @if($selected->isEventParticipation() || $selected->isSectionTrainee() || $selected->isPersonalFriend() || $selected->isExternalRentalEventLink())
-                            <button class="account-contracts-workspace__secondary" name="decision" value="interested" type="submit">Подумаю</button>
+                            @unless($selected->isEventParticipation() && $event?->hasEnded())<button class="account-contracts-workspace__secondary" name="decision" value="interested" type="submit">Подумаю</button>@endunless
                             <button class="account-contracts-workspace__secondary" name="decision" value="decline" type="submit">Отказаться</button>
                         @endif
                     </form>
@@ -101,7 +102,11 @@
                 </form>
             @endif
         </article>
-        @include('account.partials.invitation-conversation')
+        @if($selected->isEventParticipation() && $event?->hasEnded())
+            @unless($eventInvitationLanding ?? false)@include('components.event-invitation-report-legacy', ['legacyInvitationContext'=>$selected->public_id])@endunless
+        @else
+            @include('account.partials.invitation-conversation')
+        @endif
     @else
         @if($friendEnabled)
             <section class="account-contracts-workspace__card">
