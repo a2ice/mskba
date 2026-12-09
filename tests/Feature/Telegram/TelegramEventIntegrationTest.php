@@ -442,6 +442,35 @@ final class TelegramEventIntegrationTest extends TestCase
             && $request['text'] === 'Все места на мероприятии уже заняты.');
     }
 
+    public function test_disabled_transport_does_not_change_remote_webhook_even_with_credentials(): void
+    {
+        config(['telegram.updates_transport' => 'disabled']);
+        Http::fake();
+
+        $this->artisan('telegram:configure-updates', [
+            '--url' => 'https://dev.mskba.ru/api/integrations/telegram/webhook',
+        ])
+            ->expectsOutputToContain('Telegram updates are disabled')
+            ->assertSuccessful();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_disabled_transport_rejects_even_validly_signed_webhook_updates(): void
+    {
+        config(['telegram.updates_transport' => 'disabled']);
+        Queue::fake();
+
+        $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-test-secret')
+            ->postJson(route('integrations.telegram.webhook'), [
+                'update_id' => 9001,
+                'callback_query' => $this->callbackPayload(10),
+            ])
+            ->assertForbidden();
+
+        Queue::assertNothingPushed();
+    }
+
     public function test_webhook_configuration_command_registers_callback_updates(): void
     {
         Http::fake([
