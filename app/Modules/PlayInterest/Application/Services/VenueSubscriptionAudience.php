@@ -15,7 +15,9 @@ final class VenueSubscriptionAudience
     public function forVenue(Venue $venue): array
     {
         $venue->loadMissing(['location.address', 'amenities']);
-        $viewerId = auth()->user()?->canonical()->id;
+        $viewer = auth()->user()?->canonical();
+        $viewerId = $viewer?->id;
+        $profiles = app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class);
         $subscriptions = PlayIntent::query()
             ->where('status', 'active')
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
@@ -98,7 +100,7 @@ final class VenueSubscriptionAudience
                     ? ($user->username ?: (trim(($user->profile?->first_name ?? '').' '.($user->profile?->last_name ?? '')) ?: 'Игрок'))
                     : ($user->username ?: 'Игрок'),
                 'avatar' => $canViewDetails
-                    ? ($user->profile?->avatarUrl() ?: $user->telegramAccount?->photo_url ?: $user->vkAccount?->avatar_url)
+                    ? $profiles->avatarProjection($user, $viewer)['avatar_url']
                     : null,
                 'positions' => $positions,
                 'experience_years' => $canViewDetails ? $experience : null,
