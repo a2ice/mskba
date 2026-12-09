@@ -85,8 +85,7 @@ final class PublicUserProfileService
             && $this->privacy->allowsDistribution($subject, Privacy::COACH_SECTIONS);
         $profileAllowed = $this->privacy->allows($subject, $viewer, Privacy::PROFILE);
 
-        $subject->loadMissing(['profile.activeAvatar', 'telegramAccount', 'vkAccount']);
-        $avatarAllowed = $profileAllowed && $this->privacy->allows($subject, $viewer, Privacy::AVATAR);
+        $avatar = $this->avatarProjection($subject, $viewer);
 
         $publicName = trim(($subject->profile?->first_name ?? '').' '.($subject->profile?->last_name ?? ''));
         $fallbackName = $subject->nickname ?: $subject->username ?: 'Пользователь';
@@ -112,10 +111,7 @@ final class PublicUserProfileService
             'id' => (int) $subject->id,
             'name' => $name,
             'nickname' => $profileAllowed && $subject->nickname ? $subject->nickname : null,
-            'avatar_url' => $avatarAllowed
-                ? ($subject->profile?->avatarUrl() ?: $subject->telegramAccount?->photo_url ?: $subject->vkAccount?->avatar_url)
-                : null,
-            'avatar_restricted' => ! $avatarAllowed,
+            ...$avatar,
             'avatar_placeholder_url' => $this->placeholderUrl($subject, $viewer),
             'url' => $url,
             'roles' => $activeRoles
@@ -183,6 +179,30 @@ final class PublicUserProfileService
             ->orderBy('name')->get();
     }
 
+    /**
+     * Avatar visibility is independent of PROFILE. Callers must still enforce
+     * access to the surrounding context and must not expose private profile links.
+     *
+     * @return array{avatar_url: ?string, avatar_restricted: bool}
+     */
+    public function avatarProjection(User $subject, ?User $viewer): array
+    {
+        $subject = $subject->canonical();
+        $allowed = ! $subject->trashed() && ! $subject->isBlocked()
+            && ! $subject->isAnonymized()
+            && $this->privacy->allows($subject, $viewer, Privacy::AVATAR);
+        if (! $allowed) {
+            return ['avatar_url' => null, 'avatar_restricted' => true];
+        }
+
+        $subject->loadMissing(['profile.activeAvatar', 'telegramAccount', 'vkAccount']);
+
+        return [
+            'avatar_url' => $subject->profile?->avatarUrl() ?: $subject->telegramAccount?->photo_url ?: $subject->vkAccount?->avatar_url,
+            'avatar_restricted' => false,
+        ];
+    }
+
     public function canPreview(User $subject, ?User $viewer): bool
     {
         $subject = $subject->canonical();
@@ -209,13 +229,11 @@ final class PublicUserProfileService
             && $this->privacy->allowsDistribution($subject, Privacy::PROFILE)
             && $this->privacy->allowsDistribution($subject, Privacy::ROLE_COACH)
             && $this->privacy->allowsDistribution($subject, Privacy::COACH_SECTIONS);
-        $subject->loadMissing(['profile.activeAvatar', 'telegramAccount', 'vkAccount']);
-        $avatarAllowed = $this->privacy->allows($subject, $viewer, Privacy::AVATAR);
+        $avatar = $this->avatarProjection($subject, $viewer);
 
         return [
             'name' => trim(($subject->profile?->first_name ?? '').' '.($subject->profile?->last_name ?? '')) ?: ($subject->nickname ?: $subject->username ?: 'Пользователь'),
-            'avatar_url' => $avatarAllowed ? ($subject->profile?->avatarUrl() ?: $subject->telegramAccount?->photo_url ?: $subject->vkAccount?->avatar_url) : null,
-            'avatar_restricted' => ! $avatarAllowed,
+            ...$avatar,
             'url' => $this->url($subject),
             'public_coach' => $publicCoach,
             'role_label' => $publicCoach ? 'Тренер' : ($subject->hasActiveRole('player') && $this->privacy->allows($subject, $viewer, Privacy::ROLE_PLAYER) ? 'Игрок' : 'Пользователь'),
