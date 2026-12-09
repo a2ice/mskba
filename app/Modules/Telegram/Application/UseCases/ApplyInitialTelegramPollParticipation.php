@@ -12,12 +12,12 @@ use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\ContextualActionIntents;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Telegram\Application\Services\TelegramEventPollIntentions;
+use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
 use Illuminate\Support\Facades\DB;
 
 /**
- * An explicitly invoked first-RSVP writer, not a queued reconciler yet.
- * Existing portal responses are authoritative until source ownership and
- * confirmation-version rules for subsequent changes have been implemented.
+ * Explicitly invoked, source-aware RSVP writer; not dispatched yet.
+ * Existing responses without a current ownership record remain authoritative.
  */
 final readonly class ApplyInitialTelegramPollParticipation
 {
@@ -43,33 +43,76 @@ final readonly class ApplyInitialTelegramPollParticipation
                 return 'event_requires_portal';
             }
 
-            if ($event->organizerActor()->whereIn('user_id', $user->identityIds())->exists()
-                || $this->participants->effectiveParticipant($event, $user) !== null) {
+            if ($event->organizerActor()->whereIn('user_id', $user->identityIds())->exists()) {
+                return 'existing_response';
+            }
+
+            $rows = $event->participants()->whereIn('user_id', $user->identityIds())->lockForUpdate()->get();
+            if ($rows->count() > 1 || ($rows->isNotEmpty() && (int) $rows->first()->user_id !== $canonicalUserId)) {
+                return 'existing_response';
+            }
+            $participant = $rows->first();
+            $termsHash = TelegramEventPollTerms::hash($event);
+            $ownership = $participant === null ? null : DB::table('event_participant_rsvp_sources')
+                ->where('participant_id', $participant->id)->first();
+            if ($participant !== null && ($ownership === null || $ownership->source !== 'telegram_poll'
+                || (int) $ownership->confirmation_version !== (int) $event->participation_confirmation_version
+                || $ownership->terms_hash !== $termsHash
+                || $participant->confirmation_version !== $event->participation_confirmation_version)) {
                 return 'existing_response';
             }
 
             // Re-read after locking the user and event. Do not trust a stale
             // option from an inbound queue payload or a caller-supplied status.
-            $projection = $this->intentions->forEvent($eventId);
+            $projection = $this->intentions->forEvent($eventId, $termsHash);
             if (in_array($canonicalUserId, $projection['conflicts'], true)) {
                 return 'conflict';
             }
             $option = $projection['intents'][$canonicalUserId] ?? null;
+            $evidence = $projection['evidence'][$canonicalUserId] ?? [];
             if ($option === null) {
-                return 'no_intention';
+                // Missing/closed/invalid polls are not retractions. Require
+                // explicit empty choices for every previously applied vote.
+                $previous = $ownership === null ? [] : json_decode($ownership->vote_ids, true, flags: JSON_THROW_ON_ERROR);
+                $retracted = $projection['retracted'][$canonicalUserId] ?? [];
+                if ($previous === [] || array_diff($previous, $retracted) !== []) {
+                    return 'no_intention';
+                }
+                $status = EventParticipantStatusEnum::LEFT;
+                $evidence = $previous;
+            } else {
+                $status = match ($option) {
+                    0 => EventParticipantStatusEnum::CONFIRMED,
+                    1 => EventParticipantStatusEnum::LEFT,
+                    2 => EventParticipantStatusEnum::TENTATIVE,
+                };
             }
 
-            $status = match ($option) {
-                0 => EventParticipantStatusEnum::CONFIRMED,
-                1 => EventParticipantStatusEnum::LEFT,
-                2 => EventParticipantStatusEnum::TENTATIVE,
-            };
+            if ($participant !== null && $participant->status === $status) {
+                // Do not invoke the portal reaffirmation branch or consume quota.
+                DB::table('event_participant_rsvp_sources')->where('participant_id', $participant->id)
+                    ->update(['vote_ids' => json_encode($evidence, JSON_THROW_ON_ERROR)]);
+
+                return 'unchanged';
+            }
 
             // Use the ordinary RSVP writer, including its limit, timeline,
             // verified contact and reconfirmation rules. Exceptions remain
             // visible to the caller; never mark a rejected vote as applied.
             $this->rsvp->handle($event->routeIdentifier(), $user, $status,
                 contextual: true, deferEventChanged: true);
+
+            $participant = $this->participants->effectiveParticipant($event, $user);
+            if ($participant === null || (int) $participant->user_id !== $canonicalUserId) {
+                throw new \LogicException('Poll RSVP did not produce the expected canonical participant.');
+            }
+            DB::table('event_participant_rsvp_sources')->updateOrInsert(['participant_id' => $participant->id], [
+                'source' => 'telegram_poll',
+                'confirmation_version' => $event->participation_confirmation_version,
+                'terms_hash' => $termsHash,
+                'vote_ids' => json_encode($evidence, JSON_THROW_ON_ERROR),
+                'applied_at' => now(),
+            ]);
 
             return 'applied';
         }, 3);

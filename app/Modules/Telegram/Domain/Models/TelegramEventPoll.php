@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'publication_id', 'generation', 'bot_id', 'poll_id', 'message_id',
     'status', 'send_started_at', 'published_at', 'closed_at', 'last_error',
-    'vote_epoch', 'last_vote_received_at',
+    'vote_epoch', 'last_vote_received_at', 'terms_hash',
 ])]
 final class TelegramEventPoll extends Model
 {
