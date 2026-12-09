@@ -169,8 +169,10 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         $polls = app(TelegramEventPollPublisher::class);
         $pollEligible = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
             && $isVisible && app(ApplyInitialTelegramPollParticipation::class)->eligible($event);
-        $poll = $publication->polls()->latest('generation')->first();
-        if ($poll !== null && (! $pollEligible || $poll->terms_hash !== TelegramEventPollTerms::hash($event))) {
+        $poll = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
+            ? $publication->polls()->latest('generation')->first() : null;
+        if ($poll !== null && (! $pollEligible || ($poll->send_started_at !== null || $poll->message_id !== null)
+            && $poll->terms_hash !== TelegramEventPollTerms::hash($event))) {
             // Make stale poll non-actionable locally before attempting remote closure.
             $polls->closeLocked($publication, $telegram);
         }

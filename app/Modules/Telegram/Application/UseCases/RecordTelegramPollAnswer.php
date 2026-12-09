@@ -11,7 +11,7 @@ use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob
 use Illuminate\Support\Facades\DB;
 
 /**
- * Durable ingress only. A Telegram vote is not yet a portal participation decision.
+ * Durable ingress. The separate background writer rechecks current participation rules.
  */
 final class RecordTelegramPollAnswer
 {

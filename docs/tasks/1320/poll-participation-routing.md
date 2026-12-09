@@ -24,3 +24,7 @@ publisher or receipt-to-RSVP dispatch merely because routing tests pass.
 
 The previous RSVP writer remains restricted until #1339 is merged, then
 the policy can be wired to the writer and game/application bridge.
+
+## MVP vertical slice
+
+The draft settings and published event edit form now persist the mode for new group publications. The first release intentionally limits native polls to public free trainings with confirmed time and no booking or games; other scenarios remain card-only. A publication job sends the card, then the poll; the receipt queues a separate RSVP job for a linked, ready account. Polls stop on start, cancellation/privacy/condition changes; no replacement generation or auto-account creation. Bounded early-send retry uses HTTP 503 rather than acknowledging unknown poll IDs in the 60-second plausible registration window. No poll is sent without explicit mode. A fake-API vertical regression covers draft selection, delivery, votes and closure; live DEV Telegram access, actual queue/worker and end-to-end testing remain required. Existing published group modes are not switched in place.
