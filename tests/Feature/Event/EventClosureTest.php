@@ -44,7 +44,7 @@ final class EventClosureTest extends TestCase
             'participant_cost_minor' => 0,
         ]);
 
-        return [$owner, $actor, $event];
+        return [$owner, $actor, $event->refresh()];
     }
 
     public function test_closure_is_distinct_from_completion_and_irreversibly_revokes_pending_links(): void
