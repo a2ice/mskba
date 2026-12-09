@@ -257,6 +257,7 @@ function initDistributionConsentForm(form) {
     const acceptance = form.querySelector('[data-distribution-consent-accept]');
     const revoke = form.querySelector('[data-distribution-consent-revoke]');
     const checkbox = form.querySelector('[data-distribution-consent-checkbox]');
+    const hint = form.querySelector('[data-distribution-consent-hint]');
     const rules = [...form.querySelectorAll('[data-distribution-consent-type]')];
 
     if (!panel || !acceptance || !revoke || !checkbox || rules.length === 0) {
@@ -275,6 +276,7 @@ function initDistributionConsentForm(form) {
         rule.querySelector('[data-privacy-visibility]')?.addEventListener('change', updateConsentState);
     });
 
+    checkbox.addEventListener('change', updateConsentState);
     updateConsentState();
 
     function updateConsentState() {
@@ -291,6 +293,7 @@ function initDistributionConsentForm(form) {
         acceptance.hidden = !needsAcceptance;
         revoke.hidden = !needsRevocation;
         checkbox.required = needsAcceptance;
+        if (hint) hint.hidden = !needsAcceptance || checkbox.checked;
 
         if (!needsAcceptance) {
             checkbox.checked = false;

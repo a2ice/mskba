@@ -17,7 +17,7 @@
     @if($user)
         <section class="panel app-appearance-settings app-settings-panel" aria-labelledby="account-privacy-title">
             <h2 id="account-privacy-title">Настройки приватности</h2>
-            <p class="muted">Для персональных данных режим «Все» означает публичное распространение. При изменении открытых категорий подтвердите отдельное согласие.</p>
+            <p class="muted">Режим «Всем» для персональных данных означает публичное распространение. Если изменится перечень публичных данных или версия согласия, потребуется новое подтверждение.</p>
             <form
                 method="POST"
                 action="{{ route('account.settings.privacy.update') }}"
@@ -110,18 +110,20 @@
 
                 @if($distributionConsentEnforced ?? false)
                     <section
-                        class="panel"
+                        class="panel account-privacy__consent"
+                        id="privacy-distribution-consent"
+                        aria-labelledby="privacy-distribution-consent-title"
                         data-distribution-consent-panel
                         @if(!$errors->has('distribution_consent')) hidden @endif
                     >
-                        <h3 class="h4 mb-2">Публичное распространение персональных данных</h3>
+                        <h3 id="privacy-distribution-consent-title">Публичное распространение персональных данных</h3>
 
                         <div data-distribution-consent-accept>
-                            <p class="muted mb-3">
-                                Вы изменяете набор персональных данных, доступных всем посетителям. Для этого требуется отдельное согласие.
+                            <p class="muted">
+                                Перечень публичных данных изменился либо требуется обновить согласие. Подтверди разрешение на распространение выбранных данных.
                             </p>
 
-                            <label class="check-label">
+                            <label class="check-label privacy-onboarding__consent-label">
                                 <input
                                     type="checkbox"
                                     name="distribution_consent"
@@ -132,9 +134,7 @@
                                 <span class="privacy-consent__text">
                                     Я разрешаю MSKBA распространять выбранные выше персональные данные в публичных разделах портала
                                     на условиях
-                                    <a href="{{ route('personal-data.distribution-consent') }}" target="_blank" rel="noopener">
-                                        отдельного согласия на распространение персональных данных
-                                    </a>.
+                                    <a href="{{ route('personal-data.distribution-consent') }}" target="_blank" rel="noopener" data-distribution-legal-open>отдельного согласия на распространение персональных данных</a>.
                                 </span>
                             </label>
                         </div>
@@ -149,7 +149,12 @@
                     </section>
                 @endif
 
-                <button type="submit" class="button primary">Сохранить настройки</button>
+                <footer class="panel account-privacy__save-bar" data-privacy-save-bar>
+                    @if($distributionConsentEnforced ?? false)
+                        <a class="account-privacy__consent-hint" href="#privacy-distribution-consent" data-distribution-consent-hint hidden>Необходимо подтвердить согласие</a>
+                    @endif
+                    <button type="submit" class="button primary">Сохранить настройки</button>
+                </footer>
             </form>
         </section>
     @endif
