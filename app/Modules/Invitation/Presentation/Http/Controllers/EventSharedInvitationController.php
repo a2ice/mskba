@@ -8,6 +8,7 @@ use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
+use App\Modules\Invitation\Application\Services\EventInvitationVisitTracker;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Invitation\Domain\Models\EventInvitationLink;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,9 @@ final class EventSharedInvitationController
         $user = $request->user()?->canonical();
         $event = $this->invitations->sharedViewerContext($source, $user);
         $destination = $event === null ? ['state' => 'unavailable'] : $this->destination($event, $source, $user);
+        if ($event !== null) {
+            app(EventInvitationVisitTracker::class)->record($request, $source, $user);
+        }
         $full = $event !== null && ! $event->hasEnded() && $event->max_participants !== null
             && $this->participants->confirmedIdentityCount($event) >= $event->max_participants;
         $event?->loadMissing(['venue', 'court']);
@@ -62,9 +66,11 @@ final class EventSharedInvitationController
         abort_unless($event !== null, 410);
         $destination = $this->destination($event, $source, $user);
         if ($destination['state'] === 'event') {
+            app(EventInvitationVisitTracker::class)->record($request, $source, $user, stage: 'event');
             return redirect()->route('events.show', $event->routeIdentifier())->withHeaders(self::HEADERS);
         }
         if (isset($destination['invitation'])) {
+            app(EventInvitationVisitTracker::class)->record($request, $source, $user, $destination['invitation'], $destination['state']);
             return redirect()->route('account.invitations.show', $destination['invitation']->public_id)->withHeaders(self::HEADERS);
         }
         if ($destination['state'] === 'draft_participant') {
@@ -87,6 +93,7 @@ final class EventSharedInvitationController
             return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
         }
         abort_unless($record->canManageLink() && ! $record->isExpired(), 410);
+        app(EventInvitationVisitTracker::class)->record($request, $source, $user, $record);
         $individual->installToken($request, $token);
 
         return redirect()->route('event-invitations.continue')->withHeaders(self::HEADERS);

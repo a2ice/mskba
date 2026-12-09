@@ -20,6 +20,7 @@ use App\Modules\Identity\Domain\Models\UserConsent;
 use App\Modules\Telegram\Application\UseCases\AuthenticateTelegramMiniAppUserHandler;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
 use App\Modules\Invitation\Application\Services\InvitationLifecycle;
+use App\Modules\Invitation\Application\Services\EventInvitationVisitTracker;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession;
 use App\Presentation\Theming\ThemeResolver;
@@ -75,6 +76,12 @@ final class EventParticipationLinkController
             && is_string($visitor) && $this->matchesAddress($record, $user)) {
             $resumed = $this->participation->resumeSharedAccount($record, $user, hash('sha256', 'guest:'.$visitor));
             if ($resumed->id !== $record->id) {
+                if ($record->event_invitation_link_id !== null) {
+                    $source = \App\Modules\Invitation\Domain\Models\EventInvitationLink::query()->find($record->event_invitation_link_id);
+                    if ($source !== null) {
+                        app(EventInvitationVisitTracker::class)->record($request, $source, $user, $resumed, 'existing');
+                    }
+                }
                 if ($resumed->recipient_user_id !== null && $this->matchesAddress($resumed, $user)) {
                     return redirect()->route('account.invitations.show', $resumed->public_id)->withHeaders(self::HEADERS);
                 }
@@ -99,6 +106,7 @@ final class EventParticipationLinkController
             && $user->isConfirmed() && ! $this->consents->requiresSetup($user);
         if ($pending) {
             $this->lifecycle->seen($record);
+            app(EventInvitationVisitTracker::class)->child($request, $record, $user);
         }
         $addressed = $record->matchesSourceViewer($user) && ($user === null || $this->matchesAddress($record, $user));
 
@@ -136,6 +144,7 @@ final class EventParticipationLinkController
         $this->intents->remember($request, $record, $data['decision'], $data['decline_reason'] ?? null);
 
         if ($user === null) {
+            app(EventInvitationVisitTracker::class)->child($request, $record, null, 'onboarding');
             $request->session()->put('url.intended', route('event-invitations.continue'));
         }
 
@@ -161,6 +170,7 @@ final class EventParticipationLinkController
         }
         $user = $result['user'];
         if ($result['created']) {
+            app(EventInvitationVisitTracker::class)->child($request, $record, $user, 'registered');
             DB::transaction(function () use ($user, $request): void {
                 $user->forceFill(['personal_data_distribution_required_at' => now()])->save();
                 $user->consents()->create([
@@ -229,6 +239,7 @@ final class EventParticipationLinkController
         $signedIn = $request->user()?->canonical();
         abort_unless($signedIn !== null && $signedIn->isSameIdentity($user), 403);
         $request->session()->forget('url.intended');
+        app(EventInvitationVisitTracker::class)->child($request, $record, $signedIn, 'registered');
 
         // Ordinary privacy/confirmation steps, with a fixed token-free return.
         return $this->continueAccountSetup($request, $record, $signedIn);

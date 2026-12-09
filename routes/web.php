@@ -966,6 +966,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware('throttle:60,1')->name('events.participation-invitations.index')->defaults('breadcrumb', 'Персональные приглашения');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.participation-invitations.store');
+        Route::get('/{event}/participation-invitations/links/{link}/history', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'history'])
+            ->whereNumber('link')->middleware('throttle:120,1')->name('events.participation-invitations.links.history');
         Route::post('/{event}/participation-invitations/links/{kind}/{link}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'revokeLink'])
             ->where('kind', 'shared|individual')->whereNumber('link')->middleware('throttle:10,1')->name('events.participation-invitations.links.revoke');
         Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])

@@ -9,6 +9,7 @@ use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
+use App\Modules\Invitation\Application\Services\EventInvitationLinkHistory;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use App\Modules\Invitation\Domain\Models\EventInvitationLink;
 use Illuminate\Http\JsonResponse;
@@ -136,6 +137,19 @@ final class EventParticipationManagementController
 
         return redirect()->route('account.invitations.show', $invitation->public_id)
             ->with('status', 'Приглашение отправлено. Получатель увидит его в личном кабинете.')
+            ->withHeaders(self::HEADERS);
+    }
+
+    public function history(Request $request, string $event, int $link, EventInvitationLinkHistory $history): JsonResponse
+    {
+        abort_unless(config('features.invitations.event_participation'), 404);
+        $record = Event::query()->whereRouteIdentifier($event)->firstOrFail();
+        $source = EventInvitationLink::query()->where('event_id', $record->id)->findOrFail($link);
+        $viewer = $request->user()?->canonical();
+        abort_unless($history->canRead($record, $source, $viewer), 403);
+        $data = $request->validate(['filter' => ['nullable', 'in:visits,invitations,joined'], 'page' => ['nullable', 'integer', 'min:1', 'max:1000000']]);
+
+        return response()->json($history->snapshot($record, $source, $viewer, $data['filter'] ?? 'visits', (int) ($data['page'] ?? 1)))
             ->withHeaders(self::HEADERS);
     }
 

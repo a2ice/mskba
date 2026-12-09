@@ -25,6 +25,11 @@ final class EventInvitationLink extends Model
         return $this->revoked_at === null && ($this->expires_at === null || $this->expires_at->isFuture());
     }
 
+    public function visits(): HasMany
+    {
+        return $this->hasMany(EventInvitationLinkVisit::class);
+    }
+
     public function invitations(): HasMany
     {
         return $this->hasMany(AccountInvitation::class, 'event_invitation_link_id');

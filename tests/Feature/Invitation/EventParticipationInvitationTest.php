@@ -278,6 +278,123 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertNull($service->sharedContext($source->fresh()));
     }
 
+    public function test_shared_history_counts_views_issuance_and_confirmed_attendance_separately(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour()]);
+        $player = $this->user();
+        $decliner = $this->user();
+        $outsider = $this->user();
+        $source = $service->createSharedLink($event,$owner,'until_closed',0);
+        $entry = route('event-shared-invitations.show',$source->token_ciphertext);
+        $continue = route('event-shared-invitations.continue');
+        $begin = route('event-shared-invitations.begin');
+        $history = route('events.participation-invitations.links.history',[$event->routeIdentifier(),$source->id]);
+        $this->get($entry)->assertRedirect($continue);
+        $this->get($continue)->assertOk();
+        $this->get($continue)->assertOk();
+        $this->assertSame(1,$source->visits()->count());
+        $this->assertSame(0,$source->invitations()->count());
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect();
+        $child = $source->invitations()->sole();
+        $this->post(route('event-invitations.begin'),[
+            'invitation_form_key'=>app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($child),
+            'decision'=>'accept',
+        ])->assertRedirect();
+        $this->assertNotNull($source->visits()->sole()->started_at);
+        $this->actingAs($player)->get(route('event-invitations.continue'))->assertOk();
+        $this->assertSame($player->id,$source->visits()->sole()->viewer_user_id);
+        $service->respondExternal($child->token_ciphertext,$player,'accept');
+        // A separate visitor who declined.
+        $this->withSession(['event_shared_visitor'=>null,'event_shared_visit_keys'=>[]]);
+        $this->actingAs($decliner)->get($entry)->assertRedirect();
+        $this->get($continue)->assertOk();
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect();
+        $second = $source->invitations()->whereKeyNot($child->id)->sole();
+        $service->respondExternal($second->token_ciphertext,$decliner,'decline');
+        // Another browser simply views; no invitation is created.
+        auth()->logout();
+        $this->withSession(['event_shared_visitor'=>null,'event_shared_visit_keys'=>[]]);
+        $this->get($entry)->assertRedirect();
+        $this->get($continue)->assertOk();
+        $this->get($continue)->assertOk();
+        $this->assertSame(3,$source->visits()->count());
+        $this->assertSame(2,$source->invitations()->count());
+        $this->actingAs($outsider)->getJson($history)->assertForbidden();
+        $this->actingAs($owner)->getJson($history)->assertOk()->assertHeader('Referrer-Policy','no-referrer')
+            ->assertJsonPath('counts.visits',3)->assertJsonPath('counts.invitations',2)->assertJsonPath('counts.joined',1)
+            ->assertJsonPath('rows.0.status','joined')->assertJsonPath('rows.1.status','declined')
+            ->assertJsonPath('rows.2.status','viewed')->assertJsonPath('rows.2.issued_at',null)
+            ->assertJsonPath('rows.0.key',$child->public_id)
+            ->assertJsonPath('rows.0.username',$player->username)
+            ->assertDontSee($child->token_ciphertext)->assertDontSee($source->token_ciphertext)
+            ->assertDontSee($source->visits()->first()->visitor_hash);
+        $this->getJson($history.'?filter=invitations')->assertOk()->assertJsonCount(2,'rows')->assertJsonPath('total',2);
+        $this->getJson($history.'?filter=joined')->assertOk()->assertJsonCount(1,'rows')->assertJsonPath('rows.0.status','joined');
+        $player->privacySettings()->updateOrCreate(['type'=>'profile'],['visibility'=>'nobody']);
+        $this->getJson($history.'?filter=joined')->assertOk()->assertJsonPath('rows.0.username',null);
+        $actor = app(CurrentActorResolver::class)->resolve($owner,null);
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(),$actor,true);
+        $this->getJson($history)->assertOk()->assertJsonPath('counts.joined',1);
+        $this->actingAs($outsider)->getJson($history)->assertForbidden();
+    }
+
+    public function test_shared_history_records_actual_registration_without_claiming_invitation(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        $this->get(route('event-shared-invitations.show',$source->token_ciphertext))->assertRedirect();
+        $this->get(route('event-shared-invitations.continue'))->assertOk();
+        $this->post(route('event-shared-invitations.begin'),['source_id'=>$source->id])->assertRedirect();
+        $child = $source->invitations()->sole();
+        $key = app(\App\Modules\Invitation\Presentation\Http\Support\InvitationIntentSession::class)->formKey($child);
+        $this->post(route('event-invitations.begin'),['invitation_form_key'=>$key,'decision'=>'accept'])->assertRedirect();
+        $this->post(route('event-invitations.register'),[
+            'invitation_form_key'=>$key,'username'=>'shared_history_player',
+            'first_name'=>'Ivan','password'=>'Secure1!','password_confirmation'=>'Secure1!','privacy_consent'=>'1',
+        ])->assertRedirect();
+        $user = User::query()->where('username','shared_history_player')->sole();
+        $this->assertAuthenticatedAs($user);
+        $visit = $source->visits()->sole();
+        $this->assertNotNull($visit->started_at);
+        $this->assertNotNull($visit->registered_at);
+        $this->assertNull($visit->viewer_user_id);
+        $this->assertNull($child->fresh()->recipient_user_id);
+        $this->assertDatabaseMissing('event_participants',['event_id'=>$event->id,'user_id'=>$user->id]);
+        $history = route('events.participation-invitations.links.history',[$event->routeIdentifier(),$source->id]);
+        $this->actingAs($owner)->getJson($history)->assertOk()
+            ->assertJsonPath('rows.0.status','registered')->assertJsonPath('rows.0.username',null);
+    }
+
+    public function test_shared_history_merges_anonymous_visits_after_identification(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $viewer = $this->user();
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        $entry = route('event-shared-invitations.show',$source->token_ciphertext);
+        $continue = route('event-shared-invitations.continue');
+        $this->actingAs($viewer)->get($entry)->assertRedirect();
+        $this->get($continue)->assertOk();
+        $accountVisit = $source->visits()->sole();
+        auth()->logout();
+        $this->withSession(['event_shared_visitor'=>null,'event_shared_visit_keys'=>[]]);
+        $this->get($entry)->assertRedirect();
+        $this->get($continue)->assertOk();
+        $this->assertSame(2,$source->visits()->count());
+        $this->actingAs($viewer)->get($continue)->assertOk();
+        $this->get($continue)->assertOk();
+        $this->assertSame(2,$source->visits()->count());
+        $this->assertSame($accountVisit->id,$source->visits()->whereNull('merged_into_id')->sole()->id);
+        $this->assertSame($accountVisit->id,$source->visits()->whereNotNull('merged_into_id')->sole()->merged_into_id);
+        $this->assertSame(0,$source->invitations()->count());
+        // Logging out in the same browser must not create a new row on every refresh.
+        auth()->logout();
+        $this->get($continue)->assertOk();
+        $this->get($continue)->assertOk();
+        $this->assertSame(3,$source->visits()->count());
+        $this->assertSame(2,$source->visits()->whereNull('merged_into_id')->count());
+    }
+
     public function test_hourly_and_until_closed_invitation_expiry(): void
     {
         [$event, $owner, $service] = $this->fixture();
