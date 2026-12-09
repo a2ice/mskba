@@ -34,6 +34,17 @@ final class UserDeletionObligationGuard
             $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL_PRE_REQUEST, 'Есть активная заявка на уточнение аренды.');
         }
 
+        if (\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->whereIn('requester_user_id', $identityIds)
+            ->where('status', 'pending')->where('ends_at', '>', now())->exists()) {
+            $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL_PRE_REQUEST, 'Есть заявка на подтверждение внешней аренды.');
+        }
+
+        if (\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->where('renter_kind', 'user')
+            ->whereIn('renter_user_id', $identityIds)->whereHas('booking', fn (Builder $query) => $query
+                ->where('status', 'confirmed')->where('ends_at', '>', now()))->exists()) {
+            $this->deny(AccountDeletionBlockReason::ACTIVE_RENTAL, 'Есть действующая внешняя аренда.');
+        }
+
         if (VenueBooking::query()->whereIn('requester_user_id', $identityIds)
             ->where(fn (Builder $query) => $query
                 ->whereIn('status', ['pending', 'requested', 'held'])

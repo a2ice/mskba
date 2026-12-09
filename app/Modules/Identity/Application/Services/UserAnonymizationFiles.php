@@ -67,6 +67,8 @@ final class UserAnonymizationFiles
             }
         }
 
+        $this->prepareExternalClaimFiles($user);
+
         // All file paths have been validated before any personal row is scrubbed.
         foreach ($media as $item) {
             DB::table('media')->where('id', $item->id)->update([
@@ -82,6 +84,23 @@ final class UserAnonymizationFiles
             ->whereIn('auditable_id', $mediaIds)
             ->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
         $this->scrubRemovedMediaAudits($user, $profileIds->all(), $designIds->all());
+    }
+
+    private function prepareExternalClaimFiles(User $user): void
+    {
+        $claims = DB::table('venue_external_rental_claims')->where('requester_user_id', $user->id)
+            ->orderBy('id')->lockForUpdate()->pluck('id');
+        $files = DB::table('venue_external_rental_claim_files')->whereIn('claim_id', $claims)->orderBy('id')->lockForUpdate()->get();
+        foreach ($files as $file) {
+            if (! $this->matches($file->path, 'venue-external-rental-claims/'.$user->id.'/', ['jpg', 'png', 'pdf', 'txt'])
+                || DB::table('venue_external_rental_claim_files')->where('path', $file->path)->where('id', '!=', $file->id)->exists()) {
+                $this->deny();
+            }
+            // Remove the reference and enqueue within the same SQL transaction.
+            // If another reference exists, rollback leaves both the file and row untouched.
+            DB::table('venue_external_rental_claim_files')->where('id', $file->id)->delete();
+            $this->enqueue($user, 'local', $file->path, []);
+        }
     }
 
     /** Recover ownership from full historical snapshots, not the audit actor. */
@@ -217,7 +236,8 @@ final class UserAnonymizationFiles
             ->where(fn ($q) => $q->where(fn ($q) => $q->where('disk', $disk)->where('path', $path))
                 ->orWhere(fn ($q) => $q->where('original_disk', $disk)->where('original_path', $path)))->exists()
             || DB::table('player_character_generations')->where('result_disk', $disk)->where('result_path', $path)->exists()
-            || DB::table('site_media_assets')->where('legacy_path', $path)->exists();
+            || DB::table('site_media_assets')->where('legacy_path', $path)->exists()
+            || ($disk === 'local' && DB::table('venue_external_rental_claim_files')->where('path', $path)->exists());
     }
 
     /** Retry only a committed cleanup entry belonging to an irreversible tombstone. */
@@ -281,7 +301,8 @@ final class UserAnonymizationFiles
 
     private function validQueuedPath(User $user, string $disk, string $path): bool
     {
-        if ($disk === 'local' && ($this->matches($path, 'player-generation-logos/'.$user->id.'/', ['webp'])
+        if ($disk === 'local' && ($this->matches($path, 'venue-external-rental-claims/'.$user->id.'/', ['jpg', 'png', 'pdf', 'txt'])
+            || $this->matches($path, 'player-generation-logos/'.$user->id.'/', ['webp'])
             || $this->matches($path, 'player-character-generations/'.$user->id.'/', ['png'])
             || $this->matches($path, 'uniform-designs/'.$user->id.'/', ['webp']))) {
             return true;

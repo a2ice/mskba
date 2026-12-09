@@ -1,3 +1,6 @@
+@if(!($ownerInbox ?? false) && app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimHandover::class)->allowed(auth()->user()))
+    <p><a href="{{ route('account.external-rental-claims.moderation') }}">Распределение внешних заявок</a></p>
+@endif
 @if(!($ownerInbox ?? false) && !empty($projection['external_claims']['data']))
     @php
         $external = $projection['external_claims'];

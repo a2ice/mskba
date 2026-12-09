@@ -834,6 +834,8 @@ Route::middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-fea
         Route::post('/venues/{venue}/external-rental-claims', 'store')->whereNumber('venue')->middleware('throttle:10,1')->name('venues.external-rental-claims.store');
         Route::post('/account/external-rental-claims/{claim}/link', 'saveLink')->whereUuid('claim')->middleware(['venue-rental-feature:booking_events', 'throttle:10,1'])->name('account.external-rental-claims.link.save');
         Route::get('/account/external-rental-claims/{claim}/link', 'link')->whereUuid('claim')->middleware(['venue-rental-feature:booking_events', 'throttle:30,1'])->name('account.external-rental-claims.link');
+        Route::get('/account/external-rental-claims/moderation', 'moderation')->middleware('throttle:30,1')->name('account.external-rental-claims.moderation');
+        Route::post('/account/external-rental-claims/{claim}/handover', 'handover')->whereUuid('claim')->middleware('throttle:10,1')->name('account.external-rental-claims.handover');
         Route::get('/account/external-rental-claims/{claim}', 'show')->whereUuid('claim')->middleware('throttle:60,1')->name('account.external-rental-claims.show');
         Route::post('/account/external-rental-claims/{claim}/review', 'review')->whereUuid('claim')->middleware('throttle:20,1')->name('account.external-rental-claims.review');
         Route::post('/account/external-rental-claims/{claim}/files', 'upload')->whereUuid('claim')->middleware('throttle:10,1')->name('account.external-rental-claims.upload');

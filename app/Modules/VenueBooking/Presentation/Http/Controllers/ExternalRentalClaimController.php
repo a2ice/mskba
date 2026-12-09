@@ -105,6 +105,20 @@ final class ExternalRentalClaimController extends Controller
         return redirect()->route('account.venue-bookings.index');
     }
 
+    public function moderation(Request $request): \Illuminate\Http\Response
+    {
+        return \App\Presentation\Theming\ThemeResolver::page('venue-bookings.external-claim-moderation',
+            app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimHandover::class)->listing($this->actor($request)))
+            ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function handover(Request $request, VenueExternalRentalClaim $claim): JsonResponse|RedirectResponse
+    {
+        app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimHandover::class)->transfer($claim, $this->actor($request), $request->all());
+        return $request->expectsJson() ? response()->json(['status' => 'transferred'])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('account.external-rental-claims.moderation')->with('status', 'Заявка передана сотруднику.');
+    }
+
     public function download(Request $request, VenueExternalRentalClaim $claim, string $file): StreamedResponse
     {
         $document = $this->service->file($claim, $this->actor($request), $file);

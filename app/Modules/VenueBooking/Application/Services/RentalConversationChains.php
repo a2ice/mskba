@@ -62,7 +62,7 @@ final readonly class RentalConversationChains
         }
 
         $plan = isset($root['external_claim_id'])
-            ? $this->routing->planExternalClaim($customer)
+            ? $this->routing->initialExternalClaim($venue, $customer)
             : $this->routing->plan($venue, $court, $customer, inquiry: isset($root['pre_request_id']));
         if (isset($root['external_claim_id'])) {
             abort_unless($plan['ready'], 503, 'Нет доступного представителя MSKBA. Попробуйте позже.');

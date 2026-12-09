@@ -284,6 +284,125 @@ final class VenueExternalRentalClaimTest extends TestCase
         $this->assertDatabaseCount('events', 1);
     }
 
+    public function test_anonymization_protects_active_claim_and_cleans_private_evidence_after_review(): void
+    {
+        Storage::fake('local');
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        $reviewer->forceFill(['password' => 'password'])->save();
+        $customer->forceFill(['username' => 'external_claim_fixture'])->save();
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), [
+            ...$input, 'comment' => 'private subject note', 'attachment' => UploadedFile::fake()->createWithContent('private.txt', 'private'),
+        ])->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $edge = $claim->chain->edges()->sole();
+        $this->postJson(route('account.rental-conversations.store', $edge), ['client_id' => (string) Str::uuid(), 'body' => 'private message'])->assertCreated();
+        $guard = app(\App\Modules\Identity\Application\Services\UserDeletionObligationGuard::class);
+        try {
+            $guard->assertMayDelete([$customer->id]);
+            $this->fail('Active external claim must prevent deletion.');
+        } catch (\App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException) {
+            $this->assertTrue(true);
+        }
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 1, 'decision' => 'reject', 'reason' => 'private review reason',
+            'attachment' => UploadedFile::fake()->createWithContent('review.txt', 'review proof'),
+        ])->assertOk();
+        $paths = $claim->files()->pluck('path')->all();
+        $this->assertCount(2, $paths);
+        foreach ($paths as $path) $this->assertStringStartsWith('venue-external-rental-claims/'.$customer->id.'/', $path);
+        $customer->delete();
+        app(\App\Modules\Identity\Application\UseCases\AdminForceDeleteUserHandler::class)->handle(
+            $reviewer, $customer->id, $customer->username, 'password', 'Synthetic external claim anonymization.',
+        );
+        $this->assertTrue(User::withTrashed()->findOrFail($customer->id)->isAnonymized());
+        $this->assertDatabaseHas('venue_external_rental_claims', ['id' => $claim->id, 'status' => 'rejected', 'comment' => null, 'review_reason' => null]);
+        $this->assertDatabaseHas('rental_conversation_messages', ['edge_id' => $edge->id, 'body' => 'deleted']);
+        $this->assertDatabaseCount('venue_external_rental_claim_files', 0);
+        $this->assertDatabaseCount('user_anonymization_file_cleanup', 2);
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('venue_external_rental_claim_revisions')->where('claim_id', $claim->id)->whereNotNull('comment')->count());
+        $this->getJson(route('account.external-rental-claims.show', $claim))->assertForbidden();
+        foreach (\Illuminate\Support\Facades\DB::table('user_anonymization_file_cleanup')->pluck('id') as $id) {
+            $this->assertTrue(app(\App\Modules\Identity\Application\Services\UserAnonymizationFiles::class)->clean($id));
+        }
+        Storage::disk('local')->assertMissing($paths);
+        $this->assertDatabaseCount('user_anonymization_file_cleanup', 0);
+    }
+
+    public function test_handover_is_explicit_audited_and_revokes_old_moderator_access(): void
+    {
+        Storage::fake('local');
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true]);
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), [
+            ...$input, 'comment' => 'confidential handover comment', 'attachment' => UploadedFile::fake()->createWithContent('secret.txt', 'private'),
+        ])->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $edge = $claim->chain->edges()->sole();
+        $file = $claim->files()->sole();
+        $url = route('account.external-rental-claims.handover', $claim);
+        $show = route('account.external-rental-claims.show', $claim);
+        $download = route('account.external-rental-claims.files', [$claim, $file->public_id]);
+        $list = route('account.external-rental-claims.moderation');
+        $replacement = $this->person(Role::SUPERADMIN);
+        $payload = ['version' => 1, 'moderator_id' => $replacement->id, 'reason' => 'Change of reviewer shift'];
+        $this->get($list)->assertForbidden();
+        $this->postJson($url, $payload)->assertForbidden();
+        $this->actingAs($replacement)->getJson($show)->assertForbidden();
+        $this->get($list)->assertOk()->assertDontSee('confidential handover comment')->assertDontSee('secret.txt');
+        $this->actingAs($reviewer)->postJson($url, [...$payload, 'moderator_id' => $customer->id])->assertUnprocessable();
+        $this->postJson($url, $payload)->assertOk();
+        $this->getJson($show)->assertForbidden();
+        $this->getJson(route('account.rental-conversations.index', $edge))->assertForbidden();
+        $this->get($download)->assertForbidden();
+        $this->postJson(route('account.external-rental-claims.review', $claim), ['version' => 2, 'comment' => 'former reviewer'])->assertForbidden();
+        $this->actingAs($replacement)->getJson($show)->assertOk()->assertJsonPath('version', 2)->assertJsonPath('comment', 'confidential handover comment');
+        $this->get($download)->assertOk();
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $replacement->id, 'title' => 'Вам передана заявка на внешнюю аренду']);
+        $this->assertDatabaseHas('audit_logs', ['auditable_type' => VenueExternalRentalClaim::class, 'auditable_id' => $claim->id, 'event' => 'external_claim_moderator_transferred']);
+        // Revocation closes access even before the next explicit transfer.
+        $replacement->forceFill(['status' => UserStatusEnum::BLOCKED])->save();
+        $this->getJson($show)->assertForbidden();
+        $this->actingAs($reviewer)->get($list)->assertOk()->assertSee('Действующих сотрудников: 0 из 1');
+        $this->postJson($url, ['version' => 2, 'moderator_id' => $reviewer->id, 'reason' => 'Restore eligible reviewer'])->assertOk();
+        $this->getJson($show)->assertOk()->assertJsonPath('version', 3);
+        $this->actingAs($customer)->getJson($show)->assertOk()->assertJsonPath('status', 'pending');
+    }
+
+    public function test_new_claim_prefers_authorized_assigned_manager_and_checks_live_permission(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        $manager = $this->person(Role::ADMIN);
+        foreach ([
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_ACCESS,
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_VIEW,
+            \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::BACKOFFICE_VENUE_BOOKINGS_MANAGE,
+        ] as $permission) {
+            $manager->operationalPermissions()->updateOrCreate(['permission' => $permission->value], ['is_allowed' => true]);
+        }
+        app(\App\Modules\Venue\Application\Services\VenueAssignedManagerService::class)->assign($venue, $manager, $reviewer);
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), $input)->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $show = route('account.external-rental-claims.show', $claim);
+        $this->assertSame([$manager->id], array_column($claim->chain->nodes, 'user_ids', 'role')['portal']);
+        $this->actingAs($reviewer)->getJson($show)->assertForbidden();
+        $this->actingAs($manager)->getJson($show)->assertOk();
+        $manager->operationalPermissions()->where('permission', 'backoffice.venue.bookings.manage')->update(['is_allowed' => false]);
+        $this->getJson($show)->assertForbidden();
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.handover', $claim), [
+            'version' => 1, 'moderator_id' => $manager->id, 'reason' => 'Permission revoked',
+        ])->assertUnprocessable();
+        $this->postJson(route('account.external-rental-claims.handover', $claim), [
+            'version' => 1, 'moderator_id' => $reviewer->id, 'reason' => 'Recover review assignment',
+        ])->assertOk();
+        $this->getJson($show)->assertOk();
+        $this->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 2, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked',
+        ])->assertOk();
+        $guard = app(\App\Modules\Identity\Application\Services\UserDeletionObligationGuard::class);
+        $this->expectException(\App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException::class);
+        $guard->assertMayDelete([$customer->id]);
+    }
+
     public function test_partial_occupancy_and_forged_interval_are_rejected(): void
     {
         [$reviewer, $customer, $venue, $court, $input] = $this->fixture();

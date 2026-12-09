@@ -274,6 +274,7 @@ final readonly class VenueExternalRentalClaims
         $path = null;
         try {
             $claim = DB::transaction(function () use ($reference, $actor, $data, $refresh, &$path): Claim {
+                User::query()->whereKey($reference->requester_user_id)->lockForUpdate()->firstOrFail();
                 Venue::query()->lockForUpdate()->findOrFail($reference->venue_id);
                 $claim = Claim::query()->lockForUpdate()->findOrFail($reference->id);
                 abort_unless($this->side($claim, $actor) === 'to', 403);
@@ -331,6 +332,13 @@ final readonly class VenueExternalRentalClaims
         }
         $this->publish($claim);
         return $claim;
+    }
+
+    public function recordModeratorChange(Claim $claim, Actor $actor): void
+    {
+        $this->revision($claim, $actor);
+        $this->notify($claim, 'to', 'Вам передана заявка на внешнюю аренду', 'Откройте заявку для рассмотрения.');
+        $this->publish($claim);
     }
 
     public function recordEventChange(Claim $claim, Actor $actor, ?int $previous): void
@@ -413,7 +421,12 @@ final readonly class VenueExternalRentalClaims
         abort_unless($file->isValid() && $file->getSize() > 0 && $file->getSize() <= 10 * 1024 * 1024
             && in_array($file->getMimeType(), self::MIMES, true), 422);
         abort_if($claim->files()->count() >= 20, 422, 'Превышено количество документов.');
-        $stored = $file->store('venue-external-rental-claims', 'local');
+        // Every proof belongs to the claim subject, even when uploaded by staff.
+        // Match the identity cleanup allowlist; never use a client-supplied path.
+        $extension = match ($file->getMimeType()) {
+            'image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf', 'text/plain' => 'txt',
+        };
+        $stored = $file->storeAs('venue-external-rental-claims/'.$claim->requester_user_id, Str::uuid().'.'.$extension, 'local');
         abort_unless(is_string($stored) && $stored !== '', 503, 'Не удалось сохранить документ.');
         $path = $stored;
         return $claim->files()->create([

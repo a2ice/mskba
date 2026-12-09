@@ -139,6 +139,21 @@ final readonly class RentalConversationRouting
         ];
     }
 
+    /** Prefer the assigned MSKBA manager only if they already have the required live authority. */
+    public function initialExternalClaim(Venue $venue, User $customer): array
+    {
+        $plan = $this->planExternalClaim($customer);
+        foreach ($this->assignments->routingAssignments($venue) as $entry) {
+            $id = (int) $entry['user']->id;
+            if (in_array('Закреплённый менеджер MSKBA', $entry['roles'], true)
+                && in_array($id, $plan['nodes'][1]['user_ids'], true)) {
+                $plan['nodes'][1]['user_ids'] = [$id];
+                break;
+            }
+        }
+        return $plan;
+    }
+
     private function eligible(User $user): bool
     {
         return $user->canonical_user_id === null && $user->isConfirmed()
