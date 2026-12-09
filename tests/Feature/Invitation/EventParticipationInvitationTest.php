@@ -161,6 +161,123 @@ final class EventParticipationInvitationTest extends TestCase
         $this->post($begin,['source_id'=>$source->id])->assertGone();
     }
 
+    public function test_shared_guest_continuation_is_reused_after_login_and_across_browser_sessions(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $player = $this->user();
+        $other = $this->user();
+        $source = $service->createSharedLink($event, $owner, 'until_closed', 0);
+        $entry = route('event-shared-invitations.show', $source->token_ciphertext);
+        $continue = route('event-shared-invitations.continue');
+        $begin = route('event-shared-invitations.begin');
+        $individual = route('event-invitations.continue');
+        $this->get($entry)->assertRedirect($continue);
+        $this->get($continue)->assertOk()->assertSee('data-shared-invitation-state="guest"', false);
+        $this->post($begin, ['source_id'=>$source->id])->assertRedirect($individual);
+        $child = $source->invitations()->sole();
+        $this->assertNull($child->source_viewer_user_id);
+        $this->actingAs($player)->get($individual)->assertOk();
+        $child->refresh();
+        $this->assertSame($player->id, $child->source_viewer_user_id);
+        $this->assertNull($child->recipient_user_id);
+        $this->assertNull($child->accepted_user_id);
+        $this->assertDatabaseMissing('event_participants',['event_id'=>$event->id,'user_id'=>$player->id]);
+        // A new browser has no guest identifier or saved individual token.
+        $this->withSession(['event_shared_visitor'=>null,'account_invitation_token'=>null]);
+        $this->get($entry)->assertRedirect($continue);
+        $this->get($continue)->assertOk()->assertSee('data-shared-invitation-state="resume"',false);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect($individual);
+        $this->assertSame(1,$source->invitations()->count());
+        $this->assertSame($child->token_ciphertext,session('account_invitation_token'));
+        $this->actingAs($other)->get($individual)->assertOk()->assertDontSee($event->title);
+        $this->assertHttp(403,fn ()=>$service->respondExternal($child->token_ciphertext,$other,'accept'));
+        $this->assertNull($child->fresh()->recipient_user_id);
+        $this->actingAs($player);
+        $this->assertSame('completed',$service->respondExternal($child->token_ciphertext,$player,'accept')->status);
+        $this->get($continue)->assertOk()->assertSee('data-shared-invitation-state="event"',false);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('events.show',$event->routeIdentifier()));
+        $this->assertSame(1,$source->invitations()->count());
+    }
+
+    public function test_two_guest_browsers_merge_into_existing_shared_child_without_claiming_recipient(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $player = $this->user();
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        $guestA = hash('sha256','guest:a');
+        $guestB = hash('sha256','guest:b');
+        [$first] = $service->openSharedLink($source,$guestA);
+        [$duplicate] = $service->openSharedLink($source,$guestB);
+        $chosen = $service->resumeSharedAccount($first,$player,$guestA);
+        $this->assertSame($first->id,$chosen->id);
+        $resumed = $service->resumeSharedAccount($duplicate,$player,$guestB);
+        $this->assertSame($first->id,$resumed->id);
+        $this->assertSame('revoked',$duplicate->fresh()->status);
+        $this->assertSame('shared_visitor_merged',$duplicate->events()->where('event','revoked')->sole()->details['reason']);
+        $this->assertNull($first->fresh()->recipient_user_id);
+        [$fromThirdBrowser] = $service->openSharedLink($source,hash('sha256','user:'.$player->id),$player);
+        $this->assertSame($first->id,$fromThirdBrowser->id);
+        $this->assertSame(2,$source->invitations()->count());
+    }
+
+    public function test_shared_entry_routes_existing_addressed_invitation_and_declined_receipt(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $player = $this->user();
+        $other = $this->user();
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        [$addressed] = $service->issue($event,$owner,$player);
+        $entry = route('event-shared-invitations.show',$source->token_ciphertext);
+        $continue = route('event-shared-invitations.continue');
+        $begin = route('event-shared-invitations.begin');
+        $this->actingAs($player)->get($entry)->assertRedirect($continue);
+        $this->get($continue)->assertOk()->assertSee('data-shared-invitation-state="existing"',false);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('account.invitations.show',$addressed->public_id));
+        $this->assertSame(0,$source->invitations()->count());
+        $this->actingAs($other)->get($continue)->assertOk()->assertSee('data-shared-invitation-state="new"',false);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('event-invitations.continue'));
+        $child = $source->invitations()->sole();
+        $this->assertSame($other->id,$child->source_viewer_user_id);
+        $this->assertSame('declined',$service->respondExternal($child->token_ciphertext,$other,'decline')->status);
+        $this->get($continue)->assertOk()->assertSee('data-shared-invitation-state="receipt"',false);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('account.invitations.show',$child->public_id));
+        $this->assertSame(1,$source->invitations()->count());
+    }
+
+    public function test_shared_guest_after_login_prefers_existing_addressed_invitation(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $player = $this->user();
+        [$addressed] = $service->issue($event,$owner,$player);
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        $this->get(route('event-shared-invitations.show',$source->token_ciphertext))->assertRedirect();
+        $this->post(route('event-shared-invitations.begin'),['source_id'=>$source->id])->assertRedirect();
+        $guest = $source->invitations()->sole();
+        $this->actingAs($player)->get(route('event-invitations.continue'))->assertRedirect(route('account.invitations.show',$addressed->public_id));
+        $this->assertSame('revoked',$guest->fresh()->status);
+        $this->assertNull($guest->fresh()->recipient_user_id);
+        $this->assertSame('pending',$addressed->fresh()->status);
+    }
+
+    public function test_shared_invitation_continuations_are_suppressed_by_account_lifecycle(): void
+    {
+        [$event,$owner,$service] = $this->fixture();
+        $player = $this->user();
+        $other = $this->user();
+        $source = $service->createSharedLink($event,$owner,'days',7);
+        [$child] = $service->openSharedLink($source,hash('sha256','user:'.$player->id),$player);
+        [$unrelated] = $service->openSharedLink($source,hash('sha256','user:'.$other->id),$other);
+        $boundary = app(\App\Modules\Identity\Application\Services\UserSocialDeletionBoundary::class);
+        \Illuminate\Support\Facades\DB::transaction(fn () => $boundary->suppressLocked([$player->id],$player));
+        $this->assertSame('revoked',$child->fresh()->status);
+        $this->assertSame('pending',$unrelated->fresh()->status);
+        $this->assertNull($source->fresh()->revoked_at);
+        \Illuminate\Support\Facades\DB::transaction(fn () => $boundary->suppressLocked([$owner->id],$owner));
+        $this->assertNotNull($source->fresh()->revoked_at);
+        $this->assertSame('revoked',$unrelated->fresh()->status);
+        $this->assertNull($service->sharedContext($source->fresh()));
+    }
+
     public function test_hourly_and_until_closed_invitation_expiry(): void
     {
         [$event, $owner, $service] = $this->fixture();

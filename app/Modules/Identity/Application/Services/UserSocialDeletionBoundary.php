@@ -6,6 +6,7 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserTrustConnection;
 use App\Modules\Invitation\Application\Services\InvitationLifecycle;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Invitation\Domain\Models\EventInvitationLink;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -50,10 +51,17 @@ final class UserSocialDeletionBoundary
         // Pending personal/domain invitations are not transferable consent
         // for a restored account. Completed and administrative history stays
         // intact; no membership, booking, contract or wallet is modified.
+        $sources = EventInvitationLink::query()->whereNull('revoked_at')
+            ->where(fn (Builder $q) => $q->whereIn('created_by_user_id', $ids)->orWhereIn('organizer_user_id', $ids))
+            ->orderBy('id')->lockForUpdate()->get();
+        foreach ($sources as $source) {
+            $source->forceFill(['revoked_at' => $now])->save();
+        }
         $records = AccountInvitation::query()->where('category', 'user')
             ->whereIn('purpose', ['personal_connection', 'event_participation', 'event_attendance', 'group_membership'])
             ->where('status', 'pending')->whereNull('accepted_user_id')
-            ->where(fn (Builder $q) => $q->whereIn('created_by_user_id', $ids)->orWhereIn('recipient_user_id', $ids))
+            ->where(fn (Builder $q) => $q->whereIn('created_by_user_id', $ids)->orWhereIn('recipient_user_id', $ids)
+                ->orWhereIn('source_viewer_user_id', $ids)->orWhereIn('event_invitation_link_id', $sources->modelKeys()))
             ->orderBy('id')->lockForUpdate()->get();
         $lifecycle = app(InvitationLifecycle::class);
         foreach ($records as $record) {

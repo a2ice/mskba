@@ -70,12 +70,27 @@ final class EventParticipationLinkController
     {
         $record = $this->record($request);
         $user = $request->user()?->canonical();
+        $visitor = $request->session()->get('event_shared_visitor');
+        if ($record->event_invitation_link_id !== null && $user !== null && $this->availableAccount($user)
+            && is_string($visitor) && $this->matchesAddress($record, $user)) {
+            $resumed = $this->participation->resumeSharedAccount($record, $user, hash('sha256', 'guest:'.$visitor));
+            if ($resumed->id !== $record->id) {
+                if ($resumed->recipient_user_id !== null && $this->matchesAddress($resumed, $user)) {
+                    return redirect()->route('account.invitations.show', $resumed->public_id)->withHeaders(self::HEADERS);
+                }
+                abort_unless($resumed->matchesSourceViewer($user) && is_string($resumed->token_ciphertext), 410);
+                $this->installToken($request, $resumed->token_ciphertext);
+
+                return $this->continuation();
+            }
+            $record = $resumed;
+        }
         if ($record->recipient_user_id !== null && $user !== null && $this->availableAccount($user)
             && $this->matchesAddress($record, $user) && $record->status !== 'pending') {
 
             return redirect()->route('account.invitations.show', $record->public_id)->withHeaders(self::HEADERS);
         }
-        $event = $this->participation->externalContext($record);
+        $event = $record->matchesSourceViewer($user) ? $this->participation->externalContext($record) : null;
         $pending = $event !== null;
         if ($event?->hasEnded() && $this->intents->current($request, $record) === 'interested') {
             $this->intents->clear($request);
@@ -85,7 +100,7 @@ final class EventParticipationLinkController
         if ($pending) {
             $this->lifecycle->seen($record);
         }
-        $addressed = $user === null || $this->matchesAddress($record, $user);
+        $addressed = $record->matchesSourceViewer($user) && ($user === null || $this->matchesAddress($record, $user));
 
         return response()->view('invitations.participation-link', [
             'invitation' => $record,
@@ -112,8 +127,8 @@ final class EventParticipationLinkController
         $this->intents->assertForm($request, $record);
         abort_unless($record->canManageLink() && ! $record->isExpired(), 410);
         $user = $request->user()?->canonical();
-        abort_unless($user === null || ($this->availableAccount($user)
-            && $this->matchesAddress($record, $user)), 403);
+        abort_unless($record->matchesSourceViewer($user) && ($user === null || ($this->availableAccount($user)
+            && $this->matchesAddress($record, $user))), 403);
         $event = $this->participation->externalContext($record);
         abort_unless($event !== null, 410);
         $data = $request->validate(['decision' => ['required', 'in:accept,decline,interested'], 'decline_reason' => ['nullable', 'string', 'max:300']]);
@@ -133,7 +148,7 @@ final class EventParticipationLinkController
         $record = $this->record($request);
         $this->intents->assertForm($request, $record);
         abort_unless(config('features.invitations.mini_app') && $request->user() === null
-            && $record->recipient_user_id === null && $record->canManageLink() && ! $record->isExpired()
+            && $record->recipient_user_id === null && $record->source_viewer_user_id === null && $record->canManageLink() && ! $record->isExpired()
             && $this->intents->current($request, $record) !== null
             && $this->participation->externalContext($record) !== null, 409);
         $identity = $this->telegramIdentity($request, $record);
@@ -182,7 +197,7 @@ final class EventParticipationLinkController
                 $event = Event::query()->lockForUpdate()->findOrFail($record->scope_id);
                 $fresh = AccountInvitation::query()->lockForUpdate()->findOrFail($record->id);
                 abort_unless($fresh->isEventParticipation() && $fresh->canManageLink()
-                    && ! $fresh->isExpired() && $fresh->recipient_user_id === null
+                    && ! $fresh->isExpired() && $fresh->recipient_user_id === null && $fresh->source_viewer_user_id === null
                     && (int) $fresh->scope_id === (int) $event->id
                     && hash_equals($fresh->token_hash, $record->token_hash), 410);
                 $issuer = User::query()->find($fresh->created_by_user_id);
@@ -309,7 +324,7 @@ final class EventParticipationLinkController
 
     private function matchesAddress(AccountInvitation $record, ?User $user): bool
     {
-        return $record->recipient_user_id === null || ($user !== null
-            && $this->availableAccount($user) && $user->isSameIdentity((int) $record->recipient_user_id));
+        return $record->matchesSourceViewer($user) && ($record->recipient_user_id === null || ($user !== null
+            && $this->availableAccount($user) && $user->isSameIdentity((int) $record->recipient_user_id)));
     }
 }

@@ -26,7 +26,7 @@ class AccountInvitation extends Model
 {
     protected $guarded = ['id'];
 
-    protected $hidden = ['token_ciphertext', 'source_visitor_hash'];
+    protected $hidden = ['token_ciphertext', 'source_visitor_hash', 'source_viewer_user_id'];
 
     protected $attributes = [
         'category' => 'administrative',
@@ -49,6 +49,7 @@ class AccountInvitation extends Model
             'accepted_at' => 'datetime',
             'declined_at' => 'datetime',
             'recipient_user_id' => 'integer',
+            'source_viewer_user_id' => 'integer',
             'declined_by_user_id' => 'integer',
             'views_count' => 'integer',
             'proposed_permissions' => 'array',
@@ -247,6 +248,13 @@ class AccountInvitation extends Model
     {
         return $this->status === 'pending' && $this->accepted_user_id === null && $this->isExpired()
             ? 'expired' : $this->status;
+    }
+
+    /** Shared-link continuation is account-scoped, but this is not an RSVP/recipient claim. */
+    public function matchesSourceViewer(?User $viewer): bool
+    {
+        return $this->source_viewer_user_id === null
+            || ($viewer !== null && $viewer->canonical()->isSameIdentity((int) $this->source_viewer_user_id));
     }
 
     public function canManageLink(): bool
