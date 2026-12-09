@@ -30,7 +30,9 @@ final class VenueCourtBannerManager
         if (! $enabled) {
             throw new InvalidArgumentException('Для зала не выбран баннер-изображение.');
         }
-        $image = $this->normalizer->normalize($contents, 1024);
+        $image = $collection === self::LOGO_COLLECTION
+            ? $this->normalizer->normalize($contents, 2048, quality: 94)
+            : $this->normalizer->normalize($contents, 1024);
         $disk = 'public';
         $path = sprintf('venues/%d/courts/%d/%s/%s.webp', $court->venue_id, $court->id, $collection === self::LOGO_COLLECTION ? 'logos' : 'banners', Str::uuid());
         if (! Storage::disk($disk)->put($path, $image['contents'])) {

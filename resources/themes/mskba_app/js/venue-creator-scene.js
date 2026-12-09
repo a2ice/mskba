@@ -11,7 +11,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  let renderer;
  try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:'low-power'}); } catch { status.textContent='3D недоступно на этом устройстве'; }
  if (renderer) {
- renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+ renderer.setPixelRatio(1); // fit() sizes the drawing buffer in physical pixels.
  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.25;
@@ -58,7 +58,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  const textureFor=(id,L,W)=>{
   const spec=materials[id]||materials.other;
   let texture=textures.get(spec.id);
-  if(!texture){texture=new THREE.TextureLoader().load(spec.url,request,undefined,()=>{status.textContent='Не удалось загрузить текстуру '+id;});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());textures.set(spec.id,texture);}
+  if(!texture){texture=new THREE.TextureLoader().load(spec.url,request,undefined,()=>{status.textContent='Не удалось загрузить текстуру '+id;});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());textures.set(spec.id,texture);}
   texture.repeat.set((L+.5)/spec.repeat_m[0],(W+.5)/spec.repeat_m[1]);
   return texture;
  };
@@ -67,12 +67,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  const surfaces={rubber:[0x365f68,0xd78b50],parquet:[0xc79561,0xaf6939],sports_pvc:[0x557ca0,0x446585],asphalt:[0x515b61,0x6a7378],concrete:[0x8d999c,0x6a7d85],acrylic:[0x4c7663,0xc17b4b],rubber_crumb:[0x80584c,0xb47552],other:[0x617580,0x9b775e]};
  // Keep the drawing buffer stable during scroll. Only a genuine width change
  // reallocates it, and that resize is immediately followed by render in the same RAF.
+ const gl=renderer.getContext();
+ const maxBufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),4096);
  const fit=()=>{
   if(!bounds)return;
   const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
 
-  const bw=Math.max(1,Math.min(1000,Math.round(compact?w:root.clientWidth*(root.clientWidth<700?1:.6))));
-  const bh=Math.max(1,Math.round(bw*(compact?h/w:.66)));
+  // Match the actual stage, including fullscreen. Cap physical pixels, not CSS width.
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const maxSide=maxBufferSide;
+  const scale=Math.min(dpr,maxSide/w,maxSide/h,Math.sqrt(6000000/(w*h)));
+  const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
   if(bw!==bufferWidth||bh!==bufferHeight){
    renderer.setSize(bw,bh,false);bufferWidth=bw;bufferHeight=bh;
   }
@@ -137,14 +142,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   if(logo){
    const diameter=Math.min(Math.min(L,W),Math.max(.1,logo.diameter));
    const span=Math.min(Math.min(L,W),diameter*Math.max(1,logo.overflow?logo.scale:1)*Math.SQRT2);
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=Math.min(2048,renderer.capabilities.maxTextureSize);
    const ctx=canvas.getContext('2d');
    if(ctx){
-    const c=512,r=diameter/span*c;
+    const c=canvas.width/2,r=diameter/span*c;
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     if(logo.backgroundMode==='solid'){ctx.fillStyle=logo.background;ctx.beginPath();ctx.arc(c,c,r,0,Math.PI*2);ctx.fill();}
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+    texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     bannerTextures.add(texture);
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005}));
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005,toneMapped:false}));
     mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.name='court-center-logo';model.add(mesh);
     if(logo.url){
      const img=new Image();
