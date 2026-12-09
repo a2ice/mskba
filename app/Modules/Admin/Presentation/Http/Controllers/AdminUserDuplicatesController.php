@@ -81,6 +81,7 @@ final class AdminUserDuplicatesController extends Controller
                 candidate: $userDuplicate,
                 canonicalUserId: (int) $validated['canonical_user_id'],
                 resolvedBy: $request->user(),
+                privilegedConfirmed: $request->boolean('confirm_privileged'),
             );
         } catch (InvalidArgumentException $exception) {
             $attemptLogger->mergeFailed(
