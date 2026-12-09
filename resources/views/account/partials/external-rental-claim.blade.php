@@ -35,6 +35,7 @@
             @endif
             @if($claim['preliminary_event_linked'] ?? false)<p>Предварительно связана с черновиком. Аренда ещё не подтверждена.</p>@endif
             @if($claim['event_link_url'] ?? null)<a class="{{ $buttonClass }}" href="{{ $claim['event_link_url'] }}">Связать с мероприятием</a>@endif
+            @if($claim['source_check_label'] ?? null)<p role="status">{{ $claim['source_check_label'] }} Подтверждённая аренда не отменяется автоматически.</p>@endif
             @if($claim['review_reason'])<p><strong>Решение:</strong> {{ $claim['review_reason'] }}</p>@endif
             <strong>Подтверждающие документы</strong>
             @forelse(collect($claim['files'])->where('evidence', true) as $file)

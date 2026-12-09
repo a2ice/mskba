@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 final class VenueExternalRentalClaim extends Model
 {
     protected $hidden = ['requester_user_id', 'created_by_actor_id', 'idempotency_key', 'payload_hash',
-        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'planned_event_id', 'files', 'chain', 'plannedEvent'];
+        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'planned_event_id', 'source_id', 'source_snapshot_id', 'source_check_state', 'files', 'chain', 'plannedEvent'];
 
     public function getRouteKeyName(): string { return 'public_id'; }
     public function venue(): BelongsTo { return $this->belongsTo(Venue::class)->withTrashed(); }

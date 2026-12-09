@@ -17,6 +17,7 @@
                     <span class="app-rental-inbox__status" data-status="{{ $row['status'] }}">{{ $row['status_label'] }}</span>
                 </div>
                 <p>{{ $row['court'] }} · {{ \Carbon\CarbonImmutable::parse($row['starts_at'])->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ \Carbon\CarbonImmutable::parse($row['ends_at'])->setTimezone(config('app.timezone'))->format('H:i') }}</p>
+                @if($row['source_check_label'] ?? null)<p class="muted">{{ $row['source_check_label'] }}</p>@endif
                 <div class="app-rental-inbox__entry-bottom" style="display:flex;gap:8px;flex-wrap:wrap">
                     <a class="{{ $button }}" href="{{ $row['conversation_url'] }}">К заявке и переписке</a>
                     @if($row['event_url'])

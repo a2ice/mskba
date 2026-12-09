@@ -617,7 +617,7 @@ final readonly class PublicVenueDaySchedule
                     ]);
                     $contradictory = $manualFacts->contains(static fn (array $fact): bool =>
                         $fact['start'] < $toMinute && $fact['end'] > $fromMinute && $fact['status'] !== 'booked');
-                    $externalClaimAllowed = ! $contradictory
+                    $externalClaimAllowed = $scope === VenueBookingScopeEnum::WHOLE && ! $contradictory
                         && $evidence::covers($sourceFacts, $startTimestamp, $endTimestamp);
                 }
             }

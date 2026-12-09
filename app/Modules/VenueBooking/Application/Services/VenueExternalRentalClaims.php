@@ -75,7 +75,7 @@ final readonly class VenueExternalRentalClaims
             $end = $claim->ends_at->setTimezone(config('app.timezone'));
             $result[$start->toDateString()][] = [
                 'starts_at' => $start->format('H:i'), 'ends_at' => $end->isStartOfDay() && $end->toDateString() !== $start->toDateString() ? '24:00' : $end->format('H:i'),
-                'status' => $claim->status->value, 'label' => $claim->status->label(),
+                'status' => $claim->status->value, 'label' => $claim->status->label().($claim->source_check_state && $claim->source_check_state !== ExternalClaimSourceReconciliation::BOOKED && $claim->status === Status::CONFIRMED ? ' · Требуется сверка с источником' : ''),
                 'mine' => in_array($claim->requester_user_id, $user->identityIds(), true),
                 'conversation_url' => route('account.rental-conversations.show', $edge),
             ];
@@ -107,6 +107,7 @@ final readonly class VenueExternalRentalClaims
                 'id' => $claim->public_id, 'venue' => $claim->venue?->name, 'court' => $claim->court?->publicName(),
                 'starts_at' => $claim->starts_at->toIso8601String(), 'ends_at' => $claim->ends_at->toIso8601String(),
                 'status' => $claim->status->value, 'status_label' => $claim->status->label(),
+                'source_check_label' => $claim->status === Status::CONFIRMED ? ExternalClaimSourceReconciliation::label($claim->source_check_state) : null,
                 'conversation_url' => route('account.rental-conversations.show', $edge),
                 'event_url' => $event !== null && $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists() ? route('events.show', $event->routeIdentifier()) : null,
                 'planned_event_url' => $planned && $planned->isPreparationDraft() && $planned->organizerActor()->whereIn('user_id', $user->identityIds())->exists() ? route('events.show', $planned->routeIdentifier()) : null,
@@ -244,6 +245,8 @@ final readonly class VenueExternalRentalClaims
             'id' => $claim->public_id, 'venue_id' => $claim->venue_id, 'court_id' => $claim->venue_court_id,
             'starts_at' => $claim->starts_at->toIso8601String(), 'ends_at' => $claim->ends_at->toIso8601String(),
             'scope' => $claim->scope->value, 'status' => $claim->status->value, 'status_label' => $claim->status->label(),
+            'source_check_state' => $claim->status === Status::CONFIRMED ? $claim->source_check_state : null,
+            'source_check_label' => $claim->status === Status::CONFIRMED ? ExternalClaimSourceReconciliation::label($claim->source_check_state) : null,
             'channel' => $claim->channel, 'comment' => $claim->comment, 'review_reason' => $claim->review_reason,
             'can_upload' => $claim->status === Status::PENDING,
             'version' => $claim->version, 'can_review' => $side === 'to' && $claim->status === Status::PENDING,
@@ -298,6 +301,7 @@ final readonly class VenueExternalRentalClaims
                         $record = app(VenueExternalRentalRecords::class)->recordFromClaim($claim, $actor, $refresh);
                         $claim->external_rental_record_id = $record->id;
                         $claim->status = Status::CONFIRMED;
+                        app(ExternalClaimSourceReconciliation::class)->initialize($claim, $claim->court);
                         $linkedPreliminaryEvent = app(ExternalRentalClaimEvents::class)->complete($claim, $record->booking);
                     } else {
                         $claim->status = $data['decision'] === 'block' ? Status::BLOCKED : Status::REJECTED;
@@ -332,6 +336,21 @@ final readonly class VenueExternalRentalClaims
         }
         $this->publish($claim);
         return $claim;
+    }
+
+    public function recordSourceCheck(Claim $claim, ?string $previous): void
+    {
+        AuditLog::query()->create([
+            'actor_id' => null, 'auditable_type' => Claim::class, 'auditable_id' => $claim->id,
+            'event' => 'external_claim_source_check_changed', 'old_values' => ['state' => $previous],
+            'new_values' => ['state' => $claim->source_check_state], 'metadata' => ['snapshot_id' => $claim->source_snapshot_id],
+        ]);
+        if ($this->available()) {
+            $label = ExternalClaimSourceReconciliation::label($claim->source_check_state);
+            $this->notify($claim, 'from', 'Сверка внешней аренды', $label);
+            $this->notify($claim, 'to', 'Сверка внешней аренды', $label);
+            $this->publish($claim);
+        }
     }
 
     public function recordModeratorChange(Claim $claim, Actor $actor): void

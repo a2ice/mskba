@@ -160,6 +160,7 @@ jobs:
           tests/Feature/VenueBooking/VenueBookingLifecycleTest.php
           tests/Feature/VenueBooking/VenueExternalRentalClaimTest.php
           tests/Unit/VenueBooking/ExternalRentalClaimEvidenceTest.php
+          tests/Feature/VenueIntegration/ExternalAvailabilitySnapshotRecorderTest.php
 
       - name: Verify schedule concurrency on PostgreSQL
         env:
