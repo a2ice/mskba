@@ -41,7 +41,8 @@ export function projectPublicDay(payload, expectedDate, expectedCourtId, expecte
         const price = finiteInteger(raw.price_minor) ? raw.price_minor : null;
         slots.set(start, {
             date: expectedDate, start, end, status, stale:cellStale, priceMinor: price,
-            selectable: !cellStale && raw.selectable === true && ['available', 'requestable'].includes(status),
+            selectable: !cellStale && raw.selectable === true && (['available', 'requestable'].includes(status)
+                || (payload.price_preview_enabled === true && status === 'unknown' && price !== null)),
             inquiryAllowed: raw.inquiry_allowed === true && ['available','requestable','unknown'].includes(raw.status),
             externalClaimAllowed: status === 'booked' && !cellStale && raw.external_claim_allowed === true,
             groupKey: key ? expectedDate + ':' + key : null, event,

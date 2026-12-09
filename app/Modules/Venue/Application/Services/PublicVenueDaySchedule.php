@@ -215,7 +215,7 @@ final readonly class PublicVenueDaySchedule
 
         $intervals = $this->hours->intervals($venue, $court, $day);
         $occupancyService = app(ManualCourtOccupancy::class);
-        $evidenceRequired = app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
+        $evidenceRequired = app(RentalOccupancyEvidence::class)->required($venue, $court, $policy, $import !== null, $intervals !== null);
         $occupancyTimezone = config('app.timezone');
         $occupancyDays = [];
         for ($localDay = $rangeStart->setTimezone($occupancyTimezone)->startOfDay();
@@ -381,7 +381,8 @@ final readonly class PublicVenueDaySchedule
             }
             $inFuture = $start->greaterThanOrEqualTo(CarbonImmutable::now(config('app.timezone'))->addMinutes($leadTime));
             $selectable = $canSelect && ! $cellStale && (! $pricePreviewOnly || $refresh['state'] !== 'failed') && $inFuture && $start->lessThanOrEqualTo($latestStart)
-                && $status === 'available' && $priceMinor !== null;
+                && ($status === 'available' || ($pricePreviewOnly && $status === 'unknown' && $inHours))
+                && $priceMinor !== null;
 
             if ($venue->occupancy_requires_confirmation && $status === 'available') {
                 // Not booked in MSKBA does not mean externally confirmed free.
@@ -668,7 +669,7 @@ final readonly class PublicVenueDaySchedule
             $selected = $first === false ? [] : array_slice($slots, $first, $count);
             if (count($selected) !== $count || collect($selected)->contains(
                 static fn (array $slot): bool =>
-                    ! $slot['selectable'] || ! in_array($slot['status'], $pricePreviewOnly ? ['available', 'requestable'] : ['available'], true)
+                    ! $slot['selectable'] || ! in_array($slot['status'], $pricePreviewOnly ? ['available', 'requestable', 'unknown'] : ['available'], true)
                     || $slot['base_price_minor'] === null,
             )) {
                 throw new InvalidArgumentException('Выбранные интервалы недоступны для расчёта.');

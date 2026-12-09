@@ -281,7 +281,7 @@ final class VenueEventAvailability
             $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)
                 ->where('active_marker', true)->first();
             $evidence = app(RentalOccupancyEvidence::class);
-            if ($evidence->required($court, $policy, $this->importedAvailability->activeFor($court) !== null)) {
+            if ($evidence->required($venue, $court, $policy, $this->importedAvailability->activeFor($court) !== null, $applicableIntervals !== null)) {
                 $evidence->assertConfirmedFree(
                     $this->occupancy->rows($court, $localStart->toDateString()), $localStart, $localEnd,
                 );
