@@ -50,7 +50,7 @@ final class UpdateManagedEventParticipantStatusHandler
                     && $permissions->allows($user, Permission::BACKOFFICE_ACCESS)
                     && $permissions->allows($user, Permission::BACKOFFICE_EVENT_MANAGE), 403);
             }
-            if (in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true)
+            if ($event->isClosed() || in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true)
                 || $event->ends_at->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('Состав этого мероприятия уже нельзя изменять.');
             }

@@ -591,6 +591,35 @@ final class EventNativePageTest extends TestCase
             ->assertSee('Материалов по данному мероприятию пока нет');
     }
 
+    public function test_owner_can_close_and_reopen_ended_event_and_report_becomes_read_only(): void
+    {
+        $owner = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $outsider = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $event = $this->createEvent($owner, $this->venue());
+        $url = route('events.show', $event->routeIdentifier());
+        $closure = route('events.closure', $event->routeIdentifier());
+        $event->forceFill(['status' => EventStatusEnum::PUBLISHED, 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2)])->save();
+        $this->patchJson($closure, ['closed' => true])->assertConflict();
+        $event->forceFill(['starts_at' => now()->subHours(3), 'ends_at' => now()->subHour(), 'result_description' => 'Итоги игры'])->save();
+        $this->get($url)->assertOk()->assertSee('Мероприятие уже состоялось')->assertSee('data-event-dialog-open="event-closure"', false);
+        $this->actingAs($outsider)->patchJson($closure, ['closed' => true])->assertForbidden();
+        $this->get($url)->assertOk()->assertDontSee('data-event-dialog-open="event-closure"', false);
+        $this->actingAs($owner)->from($url)->patch($closure, ['closed' => '1'])->assertRedirect($url);
+        $this->assertTrue($event->fresh()->isClosed());
+        $this->get($url)->assertOk()->assertSee('Мероприятие закрыто')
+            ->assertSee('Повторно открыть мероприятие')->assertSee('Итоги игры')
+            ->assertDontSee('id="event-report-editor"', false)
+            ->assertDontSee('data-event-participate aria-haspopup', false)
+            ->assertDontSee('data-event-dialog-open="event-invite"', false);
+        $this->getJson(route('events.wall.index', ['event' => $event->routeIdentifier(), 'report' => 1]))
+            ->assertOk()->assertJsonPath('can_post', false)->assertJsonPath('can_react', false);
+        $this->postJson(route('events.report.store', $event->routeIdentifier()), ['result_description' => 'Изменение'])->assertForbidden();
+        $this->assertSame('Итоги игры', $event->fresh()->result_description);
+        $this->from($url)->patch($closure, ['closed' => '0'])->assertRedirect($url);
+        $this->assertFalse($event->fresh()->isClosed());
+        $this->get($url)->assertOk()->assertSee('Мероприятие уже состоялось')->assertSee('id="event-report-editor"', false);
+    }
+
     public function test_finished_event_report_and_feedback_settings_permissions(): void
     {
         $owner = User::factory()->withVerifiedContact()->create(['status'=>UserStatusEnum::CONFIRMED]);

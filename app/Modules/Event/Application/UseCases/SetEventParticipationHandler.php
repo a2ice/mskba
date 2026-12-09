@@ -61,7 +61,7 @@ final class SetEventParticipationHandler
                 throw new InvalidArgumentException('Для этого мероприятия сейчас нельзя изменить участие.');
             }
 
-            if ($event->ends_at?->lessThanOrEqualTo(now())) {
+            if ($event->isClosed() || $event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('После завершения мероприятия изменить участие нельзя.');
             }
 

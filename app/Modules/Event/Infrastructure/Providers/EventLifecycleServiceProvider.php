@@ -25,6 +25,11 @@ final class EventLifecycleServiceProvider extends ServiceProvider
         Event::listen(EventChanged::class, BroadcastChangedGames::class);
         Event::listen(EventChanged::class, FinalizeGameInvitationTrust::class);
         Event::listen(EventChanged::class, NotifyEventInvitationReconfirmation::class);
+        Event::listen(EventChanged::class, static function (EventChanged $event): void {
+            if (config('features.invitations.event_participation')) {
+                app(\App\Modules\Invitation\Application\Services\EventInvitationHistoryInvalidator::class)->event($event->eventId);
+            }
+        });
         $this->app['router']->pushMiddlewareToGroup('web', EnsureGameLifecycleState::class);
 
         Route::middleware(['web', 'auth'])

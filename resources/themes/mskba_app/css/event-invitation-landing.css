@@ -157,3 +157,10 @@
 :is(.event-invitation-landing__price-line,.event-invitation-landing__date-line) .event-comment-tooltip summary>span{width:17px!important;height:17px!important;font-size:12px}
 :is(.event-invitation-landing__price-line,.event-invitation-landing__date-line) .event-comment-tooltip summary:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
 :is(.event-invitation-landing__price-line,.event-invitation-landing__date-line) .event-comment-tooltip [role="note"]{top:auto!important;bottom:calc(100% + 6px);left:0!important;width:min(280px,calc(100vw - 64px))!important;z-index:12!important;line-height:1.45}
+.event-invitation-landing__finished{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin:12px 0 0;color:#ffca91;font-weight:600;max-width:74%}
+.event-invitation-landing__finished a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.event-invitation-landing .app-event-report-grid>a{display:block;position:relative;overflow:hidden;border-radius:12px;aspect-ratio:4/3}
+.event-invitation-landing .app-event-report-grid>a :is(img,video){width:100%;height:100%;object-fit:cover}
+.event-invitation-landing .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
+.event-invitation-landing .app-event-video-play{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);color:#fff;background:#18212bcc;padding:12px;border-radius:50%}
+@media(max-width:600px){.event-invitation-landing .app-event-report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

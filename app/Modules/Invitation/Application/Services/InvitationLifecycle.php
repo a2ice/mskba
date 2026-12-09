@@ -126,6 +126,7 @@ final class InvitationLifecycle
     public function event(AccountInvitation $record, string $event, array $details = []): void
     {
         $record->events()->create(['event' => $event, 'details' => $details, 'created_at' => now()]);
+        app(EventInvitationHistoryInvalidator::class)->invitation($record);
     }
 
     private function assertTransaction(): void

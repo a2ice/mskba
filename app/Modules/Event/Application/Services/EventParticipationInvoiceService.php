@@ -8,6 +8,7 @@ use App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Event\Domain\Models\EventParticipationInvoice;
+use App\Modules\Event\Domain\Models\EventParticipationInvoiceAdjustment as Adjustment;
 use App\Modules\Event\Domain\Models\EventParticipationInvoiceTemplate;
 use App\Modules\Identity\Domain\Models\Actor;
 use App\Modules\Identity\Domain\Models\User;
@@ -114,6 +115,34 @@ final class EventParticipationInvoiceService
             && in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true);
     }
 
+    public function canRecalculate(Event $event): bool
+    {
+        return $this->canIssue($event) && $event->hasEnded()
+            && $event->participant_cost_auto && $event->total_cost_minor > 0;
+    }
+
+    /** Exact integer allocation over the confirmed player roster, never the invitation count/capacity. */
+    public function allocation(Event $event): array
+    {
+        abort_unless($this->canRecalculate($event), 409, 'Перерасчёт доступен после окончания платного мероприятия с распределяемой стоимостью.');
+        $ids = $event->participants()->occupiesPlayerSpot()
+            ->where('confirmation_version', $event->participation_confirmation_version)
+            ->with(['user' => fn ($q) => $q->withTrashed()])->get()
+            ->map(fn ($participant) => $participant->user?->canonical()->id)
+            ->filter()->unique()->sort()->values()->all();
+        $total = (int) $event->total_cost_minor;
+        $count = count($ids);
+        abort_unless($count > 0 && $total >= $count && $total <= 9999999999, 409);
+        $base = intdiv($total, $count);
+        $remainder = $total % $count;
+        $shares = [];
+        foreach ($ids as $index => $id) {
+            $shares[(int) $id] = $base + ($index < $remainder ? 1 : 0);
+        }
+
+        return ['total_minor' => $total, 'player_ids' => $ids, 'shares' => $shares];
+    }
+
     /** Only current confirmed canonical players can receive new accounts receivable. */
     public function recipients(Event $event): \Illuminate\Support\Collection
     {
@@ -132,27 +161,32 @@ final class EventParticipationInvoiceService
     {
         $rows = EventParticipationInvoice::query()->where('event_id', $event->id)->with('payer')->latest('id')->get();
         $active = $rows->whereIn('status', [Status::ISSUED, Status::PAID]);
+        $adjustments = Adjustment::query()->where('event_id',$event->id)->get();
+        $pending = $adjustments->where('status','pending');
         return [
             'invoices' => $rows,
             'count' => $active->count(),
             'paid_count' => $rows->where('status', Status::PAID)->count(),
             'outstanding_count' => $rows->where('status', Status::ISSUED)->count(),
             'void_count' => $rows->where('status', Status::VOID)->count(),
-            'paid' => $rows->where('status', Status::PAID)->sum('amount_minor'),
-            'outstanding' => $rows->where('status', Status::ISSUED)->sum('amount_minor'),
+            'paid' => $rows->where('status', Status::PAID)->sum('amount_minor') + $adjustments->where('status','settled')->sum('delta_minor'),
+            'outstanding' => $rows->where('status', Status::ISSUED)->sum('amount_minor') + $pending->where('delta_minor','>',0)->sum('delta_minor'),
+            'refund_pending' => -$pending->where('delta_minor','<',0)->sum('delta_minor'),
+            'can_recalculate' => $this->canRecalculate($event),
         ];
     }
 
     public function previewBatch(Event $event, Actor $actor, array $payerIds, array $template, string $mode, bool $cancelPrevious, ?string $saveName): array
     {
         abort_unless($this->canManage($event, $actor), 403);
-        abort_unless($this->canIssue($event) && in_array($mode, ['issue', 'reissue'], true), 409);
+        abort_unless($this->canIssue($event) && in_array($mode, ['issue', 'reissue', 'recalculate'], true), 409);
         $composer = app(EventParticipationInvoiceComposer::class);
         $template = $composer->validateTemplate($template);
         $payerIds = array_values(array_unique(array_map('intval', $payerIds)));
         sort($payerIds);
         abort_unless($payerIds !== [] && count($payerIds) <= 500, 422);
         $recipients = $this->recipients($event)->keyBy('id');
+        $allocation = $mode === 'recalculate' ? $this->allocation($event) : null;
         $rows = [];
         foreach ($payerIds as $id) {
             $payer = $recipients->get($id);
@@ -171,6 +205,21 @@ final class EventParticipationInvoiceService
                 default => 'issue',
             };
             $terms = $this->termsFor($event, $payer);
+            $calculation = null;
+            if ($allocation === null && $mode === 'reissue' && $existing->count() === 1
+                && ($existing->first()->terms_snapshot['pricing_basis'] ?? null) === 'actual_player_allocation') {
+                $terms = collect($existing->first()->terms_snapshot)->except(['document','replaces_invoice_id'])->all();
+            }
+            if ($allocation !== null) {
+                $target = $allocation['shares'][$id] ?? null;
+                abort_unless(is_int($target) && $target > 0, 409);
+                $terms = $this->invitations->participationTerms($event);
+                $terms['amount_minor'] = $target;
+                $terms['pricing_basis'] = 'actual_player_allocation';
+                $terms['allocation'] = ['total_minor' => $allocation['total_minor'], 'player_count' => count($allocation['player_ids'])];
+                $terms['version'] = hash('sha256', serialize([$terms, $allocation]));
+                [$action, $calculation] = $this->recalculationRow($event, $payer, $existing, $target, $cancelPrevious);
+            }
             $rows[] = [
                 'payer_id' => $id,
                 'payer_name' => $payer->nickname ?: $payer->username ?: 'Участник',
@@ -178,6 +227,7 @@ final class EventParticipationInvoiceService
                 'previous' => $existing->map(fn ($invoice) => ['id' => $invoice->id, 'status' => $invoice->status->value])->all(),
                 'terms' => $terms,
                 'document' => $composer->render($event, $payer, $terms, $template),
+                ...($calculation === null ? [] : ['calculation' => $calculation]),
             ];
         }
         return [
@@ -185,7 +235,38 @@ final class EventParticipationInvoiceService
             'actor_user_id' => $actor->user->canonical()->id,
             'payer_ids' => $payerIds, 'template' => $template, 'mode' => $mode,
             'cancel_previous' => $cancelPrevious, 'save_name' => $saveName, 'rows' => $rows,
+            ...($allocation === null ? [] : ['allocation' => $allocation]),
         ];
+    }
+
+    private function recalculationRow(Event $event, User $payer, $existing, int $target, bool $cancelPrevious): array
+    {
+        $adjustments = Adjustment::query()->where('event_id', $event->id)
+            ->whereIn('payer_user_id', $payer->identityIds())->whereIn('status', ['pending','settled'])->orderBy('id')->get();
+        $paid = $existing->where('status', Status::PAID);
+        $pending = $adjustments->where('status','pending')->values();
+        $net = (int) $paid->sum('amount_minor') + (int) $adjustments->where('status','settled')->sum('delta_minor');
+        $delta = $target - $net;
+        $action = match (true) {
+            $existing->count() > 1 || $pending->count() > 1 || ($adjustments->isNotEmpty() && $paid->count() !== 1) => 'skip_conflict',
+            $paid->isNotEmpty() && $pending->isNotEmpty() && $pending->first()->delta_minor === $delta => 'skip_adjustment_exists',
+            $paid->isNotEmpty() && $pending->isNotEmpty() && ! $cancelPrevious => 'skip_existing',
+            $paid->isNotEmpty() && $delta === 0 && $pending->isNotEmpty() => 'void_adjustment',
+            $paid->isNotEmpty() && $delta === 0 => 'skip_balanced',
+            $paid->isNotEmpty() => 'adjust',
+            $existing->isNotEmpty() && $existing->first()->amount_minor === $target => 'skip_balanced',
+            $existing->isNotEmpty() && ! $cancelPrevious => 'skip_existing',
+            $existing->isNotEmpty() => 'replace',
+            default => 'issue',
+        };
+
+        return [$action, [
+            'target_minor' => $target, 'paid_minor' => $net, 'delta_minor' => $delta,
+            'previous_amount_minor' => (int) $existing->sum('amount_minor'),
+            'paid_invoice_id' => $paid->first()?->id,
+            'adjustments' => $adjustments->map(fn (Adjustment $row) => $row->only(['id','status','delta_minor','target_minor','invoice_id']))->all(),
+            'pending_adjustment_id' => $pending->first()?->id,
+        ]];
     }
 
     /** Apply exactly the reviewed batch, atomically, after checking every participant and prior invoice. */
@@ -196,7 +277,7 @@ final class EventParticipationInvoiceService
             && $preview['actor_user_id'] === $actor->user->canonical()->id, 403);
         return DB::transaction(function () use ($event, $actor, $preview): array {
             $ids = $actor->user->canonical()->identityIds();
-            foreach (User::query()->whereIn('id', $preview['payer_ids'])->get() as $user) {
+            foreach (User::withTrashed()->whereIn('id', array_unique(array_merge($preview['payer_ids'], $preview['allocation']['player_ids'] ?? [])))->get() as $user) {
                 $ids = array_merge($ids, $user->canonical()->identityIds());
             }
             User::withTrashed()->whereIn('id', array_unique($ids))->orderBy('id')->lockForUpdate()->get(['id']);
@@ -206,7 +287,15 @@ final class EventParticipationInvoiceService
             abort_unless(hash_equals(hash('sha256', serialize($preview)), hash('sha256', serialize($fresh))), 409,
                 'Данные изменились после предпросмотра. Сформируйте счёта заново.');
             $result = ['issued' => 0, 'replaced' => 0, 'skipped' => 0];
+            if ($fresh['mode'] === 'recalculate') {
+                $result += ['adjusted' => 0, 'adjustments_voided' => 0];
+            }
             foreach ($fresh['rows'] as $row) {
+                if (in_array($row['action'], ['adjust','void_adjustment'], true)) {
+                    $this->applyAdjustment($event, $actor, $row, $fresh['allocation']);
+                    $result[$row['action'] === 'adjust' ? 'adjusted' : 'adjustments_voided']++;
+                    continue;
+                }
                 if (! in_array($row['action'], ['issue', 'replace'], true)) {
                     $result['skipped']++;
                     continue;
@@ -231,6 +320,55 @@ final class EventParticipationInvoiceService
             }
             return $result;
         }, 3);
+    }
+
+    private function applyAdjustment(Event $event, Actor $actor, array $row, array $allocation): void
+    {
+        $calculation = $row['calculation'];
+        if ($calculation['pending_adjustment_id'] !== null) {
+            $old = Adjustment::query()->where('event_id',$event->id)->lockForUpdate()->findOrFail($calculation['pending_adjustment_id']);
+            abort_unless($old->status === 'pending', 409);
+            $old->update(['status'=>'void','settled_by_actor_id'=>$actor->id,'settled_at'=>now(),'settlement_note'=>'Заменено при перерасчёте.']);
+        }
+        if ($row['action'] === 'void_adjustment') {
+            return;
+        }
+        $invoice = EventParticipationInvoice::query()->where('event_id',$event->id)->lockForUpdate()->findOrFail($calculation['paid_invoice_id']);
+        abort_unless($invoice->status === Status::PAID && $calculation['delta_minor'] !== 0, 409);
+        Adjustment::query()->create([
+            'public_id'=>(string) Str::uuid(), 'event_id'=>$event->id, 'payer_user_id'=>$row['payer_id'],
+            'invoice_id'=>$invoice->id, 'issued_by_actor_id'=>$actor->id, 'status'=>'pending', 'currency'=>'RUB',
+            'delta_minor'=>$calculation['delta_minor'], 'target_minor'=>$calculation['target_minor'],
+            'calculation_snapshot'=>['calculation'=>$calculation,'total_minor'=>$allocation['total_minor'],'player_count'=>count($allocation['player_ids'])],
+            'issued_at'=>now(),
+        ]);
+        $this->notify($invoice, $row['payer_id'], 'Перерасчёт стоимости участия',
+            $calculation['delta_minor'] > 0 ? 'Зафиксирована доплата организатору вне портала.' : 'Зафиксирована сумма к возврату организатором вне портала.');
+    }
+
+    public function settleAdjustment(Event $event, Actor $actor, string $publicId, string $decision, string $note): Adjustment
+    {
+        abort_unless(in_array($decision,['settled','void'],true),422);
+        $note = trim($note);
+        abort_if($note === '' || mb_strlen($note) > 500,422);
+        return DB::transaction(function () use ($event,$actor,$publicId,$decision,$note): Adjustment {
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            abort_unless($this->canManage($event,$actor),403);
+            $adjustment = Adjustment::query()->where('event_id',$event->id)->where('public_id',$publicId)->lockForUpdate()->firstOrFail();
+            if ($adjustment->status === $decision) {
+                return $adjustment;
+            }
+            abort_unless($adjustment->status === 'pending',409);
+            $adjustment->update(['status'=>$decision,'settled_by_actor_id'=>$actor->id,'settled_at'=>now(),'settlement_note'=>$note]);
+            $payer = $adjustment->payer?->canonical();
+            if ($payer !== null && ! $payer->trashed() && ! $payer->isBlocked() && ! $payer->isAnonymized()) {
+                $invoice = EventParticipationInvoice::query()->findOrFail($adjustment->invoice_id);
+                $this->notify($invoice,$payer->id,$decision === 'settled' ? 'Корректировка участия подтверждена' : 'Корректировка участия аннулирована',
+                    $decision === 'settled' ? 'Организатор подтвердил завершение расчёта вне портала.' : 'Организатор аннулировал доплату или возврат.');
+            }
+
+            return $adjustment;
+        },3);
     }
 
     public function settle(Event $event, Actor $actor, string $publicId, Status $decision, ?string $note = null): EventParticipationInvoice

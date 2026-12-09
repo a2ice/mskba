@@ -15,7 +15,8 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
     if(!deleteDialog)continue;
     const legacy=page.hasAttribute('data-event-discussion-legacy');
     const native=page.hasAttribute('data-event-native-discussion');
-    const host=native?page.closest('[data-native-event-page]'):null;
+    const readonly=page.hasAttribute('data-event-report-readonly');
+    const host=native||readonly?page.closest('[data-native-event-page]'):null;
     const cta=host?.querySelector('[data-event-participate]');
     const resumeKey='mskba:event-rsvp:'+location.pathname;
     const syncCTA=()=>{if(cta)cta.textContent=['confirmed','tentative'].includes(page.dataset.eventStatus)?'Не участвовать':'Участвовать';};
@@ -46,7 +47,7 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         contextualAction:native?stageContextualAction:null,
         toast,
         onRosterUpdate:(_pane,roster,counts)=>{
-            if(native){paintAudience(roster);syncCTA();}
+            if(native||readonly){paintAudience(roster);syncCTA();}
             if(!legacy||!counts)return;
             const count=document.querySelector('[data-event-confirmed-count]');
             if(count)count.textContent=String(counts.confirmed??0)+(roster.max_participants>0?'/'+roster.max_participants:'');
