@@ -1390,3 +1390,7 @@ UI Studio account-invitation r1: изолированный ui-preview cfe2877, 
 - Для session status, success и photo_status с текстом успешного действия использовать общий x-flash-banner (по умолчанию status, иначе передать message). Это in-flow banner, не toast. Существующие tokens success/success-bg, единый нижний отступ 16px, компактный крестик справа.
 - resources/css/flash-banner.css, resources/js/flash-banner.js, entry для всех публичных тем и custom content backoffice. Кнопка type=button закрывает только этот баннер, без изменения server state. Без JS виден текст; нет auto-dismiss. Не использовать для ошибок валидации, обязательных предупреждений, consent и native Filament notification; постоянные уведомления и Reverb toast не меняются.
 - Sticky privacy save footer повторяет отступы редактора мероприятия над mobile dock; ссылка на требуемое согласие рядом с кнопкой, документ — существующий legal dialog. Серверный контракт согласия не изменён.
+
+### Уточнение 663 — выпадающее unified menu (09.12.2026)
+
+Личный кабинет (либо вход/завершение регистрации) перед «Еще», без дублирования ссылки «Сообщения» из личного кабинета. Максимум 450px, вертикальная прокрутка navigation только при переполнении; viewport, safe-area и отдельная полоса контекстных действий сохраняются. Обычная верхняя навигация и Mobile Dock не меняются.
