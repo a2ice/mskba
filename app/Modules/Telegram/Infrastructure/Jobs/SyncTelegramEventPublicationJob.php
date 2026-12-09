@@ -6,6 +6,10 @@ use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Telegram\Application\Services\TelegramEventMessageBuilder;
+use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
+use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
+use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
+use App\Modules\Telegram\Infrastructure\Services\TelegramEventPollPublisher;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
 use App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException;
 use App\Modules\Telegram\Infrastructure\Services\TelegramBotApiClient;
@@ -124,7 +128,7 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         TelegramBotApiClient $telegram,
         TelegramEventMessageBuilder $messages,
     ): void {
-        $event = Event::query()
+        $event = Event::query()->withTrashed()
             ->with([
                 'venue.schedule',
                 'court',
@@ -156,11 +160,20 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        $isPublic = $event->visibility === EventVisibilityEnum::PUBLIC;
+        $isPublic = ! $event->trashed() && $event->visibility === EventVisibilityEnum::PUBLIC;
         $isVisible = $isPublic && $event->status !== EventStatusEnum::DRAFT;
         $canCreate = $event->status === EventStatusEnum::PUBLISHED
-            && $event->starts_at->isFuture()
+            && $event->starts_at?->isFuture()
             && $isPublic;
+
+        $polls = app(TelegramEventPollPublisher::class);
+        $pollEligible = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
+            && $isVisible && app(ApplyInitialTelegramPollParticipation::class)->eligible($event);
+        $poll = $publication->polls()->latest('generation')->first();
+        if ($poll !== null && (! $pollEligible || $poll->terms_hash !== TelegramEventPollTerms::hash($event))) {
+            // Make stale poll non-actionable locally before attempting remote closure.
+            $polls->closeLocked($publication, $telegram);
+        }
 
         $this->syncPublication(
             $telegram,
@@ -170,6 +183,10 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             $isVisible,
             $canCreate,
         );
+
+        if ($pollEligible) {
+            $polls->publishLocked($publication->id, $telegram);
+        }
     }
 
     private function syncPublication(
@@ -228,7 +245,7 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
         $payload = [
             'chat_id' => $publication->chat_id,
-            'text' => $messages->text($event),
+            'text' => $messages->text($event, $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL),
             'parse_mode' => 'HTML',
             'disable_web_page_preview' => true,
             'reply_markup' => $messages->replyMarkup($event),

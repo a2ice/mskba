@@ -116,7 +116,7 @@ final class UpdateEventHandler
 
                 if (filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                     app(\App\Modules\Telegram\Application\UseCases\PrepareTelegramEventPublicationsHandler::class)
-                        ->handle($event, $data['telegram_chat_ids'] ?? []);
+                        ->handle($event, $data['telegram_chat_ids'] ?? [], $data['telegram_publication_mode'] ?? 'card');
                 }
 
                 return $event->refresh()->load(['venue.schedule', 'court', 'booking']);
@@ -322,7 +322,7 @@ final class UpdateEventHandler
 
             if (filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 app(\App\Modules\Telegram\Application\UseCases\PrepareTelegramEventPublicationsHandler::class)
-                    ->handle($event, $data['telegram_chat_ids'] ?? []);
+                    ->handle($event, $data['telegram_chat_ids'] ?? [], $data['telegram_publication_mode'] ?? 'card');
             }
 
             return $event->refresh()->load(['venue.schedule', 'court', 'booking']);

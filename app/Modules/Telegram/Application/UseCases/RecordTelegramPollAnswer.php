@@ -7,6 +7,7 @@ use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramEventPoll;
 use App\Modules\Telegram\Infrastructure\Services\TelegramStagingGuard;
+use App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,10 +34,15 @@ final class RecordTelegramPollAnswer
             return;
         }
 
-        DB::transaction(function () use ($pollId, $botId, $voterId, $options, $updateId): void {
+        $eventId = DB::transaction(function () use ($pollId, $botId, $voterId, $options, $updateId): ?int {
             $poll = TelegramEventPoll::query()
                 ->where('poll_id', $pollId)->where('bot_id', $botId)
                 ->lockForUpdate()->first();
+            if ($poll === null && TelegramStagingGuard::mayRetryEarlyPoll($botId, $voterId)) {
+                // Telegram may deliver the first vote while sendPoll is in flight.
+                // Do not acknowledge it yet; webhook retries (or polling offset) preserve it.
+                abort(503, 'Poll registration in progress.');
+            }
             $publication = $poll?->publication;
             $event = $publication?->event;
 
@@ -45,7 +51,7 @@ final class RecordTelegramPollAnswer
                 || $event === null || $event->visibility !== EventVisibilityEnum::PUBLIC
                 || $event->status !== EventStatusEnum::PUBLISHED
                 || ! TelegramStagingGuard::allowsPollTarget($publication->chat_id, $voterId)) {
-                return;
+                return null;
             }
 
             // Telegram can choose a fresh random update_id after a week without
@@ -69,7 +75,7 @@ final class RecordTelegramPollAnswer
             ]);
 
             if ($inserted === 0) {
-                return;
+                return $poll->terms_hash === null ? null : (int) $event->id;
             }
 
             $poll->update(['vote_epoch' => $epoch, 'last_vote_received_at' => $now]);
@@ -79,7 +85,7 @@ final class RecordTelegramPollAnswer
 
             if ($previous !== null && ((int) $previous->epoch > $epoch
                 || ((int) $previous->epoch === $epoch && (int) $previous->update_id >= $updateId))) {
-                return;
+                return null;
             }
 
             DB::table('telegram_event_poll_votes')->updateOrInsert($key, [
@@ -88,6 +94,12 @@ final class RecordTelegramPollAnswer
                 'option_index' => $options[0] ?? null,
                 'received_at' => $now,
             ]);
+
+            return $poll->terms_hash === null ? null : (int) $event->id;
         }, 3);
+
+        if ($eventId !== null) {
+            ProcessTelegramPollParticipationJob::dispatch($eventId, $voterId)->afterCommit();
+        }
     }
 }

@@ -71,6 +71,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'draft_duration_minutes',
     'draft_visibility',
     'draft_telegram_chat_ids',
+    'draft_telegram_publication_mode',
     'draft_applied_sections',
     'draft_rental_estimate',
 ])]

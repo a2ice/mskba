@@ -3,6 +3,7 @@
 namespace App\Modules\Telegram\Application\UseCases;
 
 use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramChat;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
 use InvalidArgumentException;
@@ -10,8 +11,13 @@ use InvalidArgumentException;
 final class PrepareTelegramEventPublicationsHandler
 {
     /** @param array<int, int|string> $chatIds */
-    public function handle(Event $event, array $chatIds): void
+    public function handle(Event $event, array $chatIds, string $mode = 'card'): void
     {
+        $publicationMode = TelegramEventPublicationMode::tryFrom($mode);
+        if ($publicationMode === null || ($publicationMode === TelegramEventPublicationMode::CARD_WITH_POLL
+            && ! app(ApplyInitialTelegramPollParticipation::class)->eligible($event))) {
+            throw new InvalidArgumentException('Опрос доступен для бесплатной открытой тренировки с подтверждённым временем, без аренды.');
+        }
         $chatIds = array_values(array_unique(array_map('intval', $chatIds)));
         $chats = TelegramChat::query()
             ->whereKey($chatIds)
@@ -33,7 +39,7 @@ final class PrepareTelegramEventPublicationsHandler
                     'event_id' => $event->id,
                     'chat_id' => (string) $chat->telegram_chat_id,
                 ],
-                ['status' => 'pending'],
+                ['status' => 'pending', 'mode' => $publicationMode],
             );
         }
     }

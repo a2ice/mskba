@@ -118,7 +118,7 @@ final readonly class ApplyInitialTelegramPollParticipation
         }, 3);
     }
 
-    private function eligible(Event $event): bool
+    public function eligible(Event $event): bool
     {
         return $event->visibility === EventVisibilityEnum::PUBLIC
             && $event->status === EventStatusEnum::PUBLISHED
@@ -131,6 +131,7 @@ final readonly class ApplyInitialTelegramPollParticipation
             && (int) $event->participant_cost_minor === 0
             && $event->booking_id === null
             && ! $event->booking()->exists()
+            && $event->sourceBooking === null
             && $event->primary_game_id === null
             && ! $event->games()->exists();
     }
