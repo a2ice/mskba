@@ -17,6 +17,13 @@ final class ConfigureTelegramUpdatesCommand extends Command
     public function handle(TelegramBotApiClient $telegram): int
     {
         $transport = (string) config('telegram.updates_transport', 'webhook');
+        // Disabled is a local no-op. Never delete or replace another environment's webhook.
+        if ($transport === 'disabled') {
+            $this->info('Telegram updates are disabled; remote webhook unchanged.');
+
+            return self::SUCCESS;
+        }
+
         $secret = (string) config('telegram.webhook_secret');
 
         if (! $telegram->isConfigured() || ($transport === 'webhook' && $secret === '')) {
