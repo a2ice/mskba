@@ -556,7 +556,7 @@
     </div>
 </section>
 @include('theme::pages.events.partials.quick-create', ['quickEventVenueId' => $venue->id, 'quickEventCourtId' => $venue->isCourtPage ? $venue->selectedCourt['id'] : null])
-@include('components.venue-play-funnel', ['venuePlayDirectEvents' => $plannedVenueEvents])
+@include('components.venue-play-funnel', ['venuePlayDirectEvents' => $plannedVenueEvents, 'venuePlayRentalEnabled' => collect($venue->courtSchedules)->where('bookingEnabled', true)->when($venue->isCourtPage, fn ($schedules) => $schedules->where('id', $venue->selectedCourt['id']))->isNotEmpty()])
 @include('theme::partials.venue-map-dialog', ['mapVenue' => $venue])
 @php
     $rentalSearchCourts = collect($venue->courts)->whereIn('id', $bookableCourtIds)->when($venue->isCourtPage,

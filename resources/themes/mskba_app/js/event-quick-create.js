@@ -7,6 +7,8 @@ import {mountDraftStartFields} from '../../../js/event-draft-panels.js';
     if(!dialog||!authNotice||typeof dialog.showModal!=='function')return;
     const form=dialog.querySelector('[data-quick-event-form]');
     const submit=dialog.querySelector('[data-quick-submit]');
+    const back=dialog.querySelector('[data-quick-event-back]');
+    let playOrigin=null;
     const type=form.elements.namedItem('type'), title=form.querySelector('[data-quick-title]');
     const venue=form.querySelector('[data-quick-venue]'), venueSearch=form.querySelector('[data-quick-venue-search]');
     const court=form.querySelector('[data-quick-court]'), starts=form.querySelector('[data-quick-starts-at]');
@@ -68,13 +70,15 @@ import {mountDraftStartFields} from '../../../js/event-draft-panels.js';
             venue_court_id:court.value||null,starts_at:starts.value||null};
     }
     const save=(awaitingContact=false,contactSatisfied=false)=>{try{
-        sessionStorage.setItem(storageKey,JSON.stringify({version:2,draft:values(),at:Date.now(),awaitingContact,contactSatisfied,pendingContact:awaitingContact?pendingContact:null}));
+        sessionStorage.setItem(storageKey,JSON.stringify({version:2,draft:values(),at:Date.now(),awaitingContact,contactSatisfied,playOrigin,pendingContact:awaitingContact?pendingContact:null}));
     }catch{}};
     const clear=()=>{try{sessionStorage.removeItem(storageKey);
         if(sessionStorage.getItem('mskba:auth:pending-flow')==='quick-event')sessionStorage.removeItem('mskba:auth:pending-flow');
     }catch{}};
     function restore(saved){
         const data=saved?.draft;if(!data)return false;
+        playOrigin=['choice','list'].includes(saved.playOrigin)?saved.playOrigin:null;
+        if(back)back.hidden=!playOrigin;
         if(data.event_request_id)form.elements.namedItem('event_request_id').value=data.event_request_id;
         if(data.type&&[...type.options].some(o=>o.value===data.type))type.value=data.type;
         editingTitle=Boolean(data.title);
@@ -161,6 +165,8 @@ import {mountDraftStartFields} from '../../../js/event-draft-panels.js';
         const trigger=event.target.closest?.('[data-quick-event-open]');
         if(!trigger)return;
         event.preventDefault();
+        playOrigin=['choice','list'].includes(trigger.dataset.venuePlayOrigin)?trigger.dataset.venuePlayOrigin:null;
+        if(back)back.hidden=!playOrigin;
         const fromVenue=trigger.dataset.quickEventVenueId;
         if(fromVenue){
             venue.value=fromVenue;
@@ -172,6 +178,11 @@ import {mountDraftStartFields} from '../../../js/event-draft-panels.js';
         document.querySelector('[data-venue-choice-dialog][open]')?.close();
         if(!dialog.open)dialog.showModal();
         updateAutoTitle();title.focus();
+    });
+    back?.addEventListener('click',()=>{
+        if(!playOrigin||saving)return;
+        dialog.close();
+        document.querySelector('[data-venue-play-dialog]')?.dispatchEvent(new CustomEvent('mskba:venue-play-return',{detail:{step:playOrigin}}));
     });
     dialog.querySelectorAll('[data-quick-event-close]').forEach(button=>
         button.addEventListener('click',()=>dialog.close()));

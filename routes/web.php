@@ -828,6 +828,17 @@ Route::prefix('account/venue-bookings')
         });
     });
 
+Route::middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
+    ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\ExternalRentalClaimController::class)
+    ->group(function (): void {
+        Route::post('/venues/{venue}/external-rental-claims', 'store')->whereNumber('venue')->middleware('throttle:10,1')->name('venues.external-rental-claims.store');
+        Route::get('/account/external-rental-claims/{claim}/link', 'link')->whereUuid('claim')->middleware(['venue-rental-feature:booking_events', 'throttle:30,1'])->name('account.external-rental-claims.link');
+        Route::get('/account/external-rental-claims/{claim}', 'show')->whereUuid('claim')->middleware('throttle:60,1')->name('account.external-rental-claims.show');
+        Route::post('/account/external-rental-claims/{claim}/review', 'review')->whereUuid('claim')->middleware('throttle:20,1')->name('account.external-rental-claims.review');
+        Route::post('/account/external-rental-claims/{claim}/files', 'upload')->whereUuid('claim')->middleware('throttle:10,1')->name('account.external-rental-claims.upload');
+        Route::get('/account/external-rental-claims/{claim}/files/{file}', 'download')->whereUuid('claim')->whereUuid('file')->middleware('throttle:30,1')->name('account.external-rental-claims.files');
+    });
+
 Route::prefix('account/rental-conversations')
     ->middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
     ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalConversationEdgeController::class)

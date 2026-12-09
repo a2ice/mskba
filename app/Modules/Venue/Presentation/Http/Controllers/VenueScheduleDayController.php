@@ -32,6 +32,7 @@ final class VenueScheduleDayController extends Controller
             || ($venue->is_published && $isAdmin), 404);
 
         $data = $request->validate([
+            'claim_details' => ['sometimes', 'boolean'],
             'coupon_code' => ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9_-]+$/'],
             'date' => ['required', 'date_format:Y-m-d'],
             'calendar_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date', 'prohibits:search_until,preview_start,preview_duration_minutes,coupon_code'],
@@ -66,6 +67,8 @@ final class VenueScheduleDayController extends Controller
                 }
                 $refresh = $days->refreshForCourt($venue, $court);
                 $pricing = $days->prepareCalendarPricing($venue, $court, $first, $last);
+                $claims = $request->boolean('claim_details') && ! $request->boolean('price_preview_only')
+                    ? app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->calendarDetails($viewerActor, $venue, $court, $first, $last, $scope) : [];
                 $calendar = [];
                 for ($day = $first; $day->lte($last); $day = $day->addDay()) {
                     $result = $days->forDate($venue, $court, $day->toDateString(), null, null,
@@ -79,9 +82,10 @@ final class VenueScheduleDayController extends Controller
                             ? array_intersect_key($event, array_flip(['public', 'title', 'description', 'type', 'status', 'url', 'confirmed_count', 'max_participants']))
                                 + ['participation' => array_intersect_key($event['participation'] ?? [], array_flip(['can_join', 'can_tentative', 'state']))]
                             : null;
-                        return array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable', 'future', 'stale', 'inquiry_allowed', 'price_minor']))
+                        return array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable', 'future', 'stale', 'inquiry_allowed', 'external_claim_allowed', 'price_minor']))
                             + ['booking_group' => $group === null ? null : ['key' => $group['key'], 'event' => $publicEvent]];
                     }, $result['slots']);
+                    if ($request->boolean('claim_details')) $result['external_claims'] = $claims[$day->toDateString()] ?? [];
                     $calendar[] = $result;
                 }
 
@@ -129,6 +133,10 @@ final class VenueScheduleDayController extends Controller
                 $data['preview_start'] ?? null, isset($data['preview_duration_minutes']) ? (int) $data['preview_duration_minutes'] : null,
                 $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope,
             );
+            if ($request->boolean('claim_details') && ! $request->boolean('price_preview_only')) {
+                $date = CarbonImmutable::createFromFormat('!Y-m-d', $data['date'], config('app.timezone'));
+                $result['external_claims'] = app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->calendarDetails($viewerActor, $venue, $court, $date, $date, $scope)[$data['date']] ?? [];
+            }
             if ($result['price_preview'] !== null) {
                 $baseline = $result['price_preview']['total_minor'];
                 $personal = app(VenuePersonalPricing::class)->evaluate(

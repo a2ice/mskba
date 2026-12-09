@@ -116,6 +116,29 @@ final readonly class RentalConversationRouting
         return ['nodes' => $nodes, 'edges' => $edges, 'ready' => $portal !== []];
     }
 
+    /** Claims are private customer-to-MSKBA moderation, not venue/agent negotiations. */
+    public function planExternalClaim(User $requester): array
+    {
+        $requester = $requester->canonical();
+        if (! $this->eligible($requester)) {
+            throw new VenueBookingTransitionException('Недоступный участник аренды.', 'RENTAL_ROUTING_INVALID');
+        }
+        $portal = [];
+        foreach (User::query()->whereNull('canonical_user_id')->whereIn('system_role', [
+            Role::MANAGER->value, Role::ADMIN->value, Role::SUPERADMIN->value, Role::MODERATOR->value,
+        ])->orderBy('id')->get() as $user) {
+            if ($user->id !== $requester->id && $this->eligible($user) && $this->backoffice->canManage($user)) {
+                $portal[] = (int) $user->id;
+            }
+        }
+
+        return [
+            'nodes' => [['role' => 'customer', 'user_ids' => [(int) $requester->id]], ['role' => 'portal', 'user_ids' => $portal]],
+            'edges' => [['from' => 'customer', 'to' => 'portal']],
+            'ready' => $portal !== [],
+        ];
+    }
+
     private function eligible(User $user): bool
     {
         return $user->canonical_user_id === null && $user->isConfirmed()

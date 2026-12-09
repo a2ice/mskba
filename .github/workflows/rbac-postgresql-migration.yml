@@ -158,6 +158,8 @@ jobs:
           tests/Feature/SportsSection/SportsSectionDomainTest.php
           tests/Feature/Team/TeamPendingInvitationsTest.php
           tests/Feature/VenueBooking/VenueBookingLifecycleTest.php
+          tests/Feature/VenueBooking/VenueExternalRentalClaimTest.php
+          tests/Unit/VenueBooking/ExternalRentalClaimEvidenceTest.php
 
       - name: Verify schedule concurrency on PostgreSQL
         env:

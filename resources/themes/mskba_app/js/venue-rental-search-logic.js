@@ -131,3 +131,27 @@ export function groupRentalSlots(slots) {
     }
     return groups;
 }
+
+// Auto-pick is stricter than inquiry/price preview: only verified free
+// contiguous runs of at least the effective minimum duration qualify.
+export function chooseRentalCourt(courts, range) {
+    let best=null;
+    for(const court of courts){
+        for(const day of court.days||[]){
+            if(!day.booking_enabled||day.occupancy_requires_confirmation||day.maximum_minutes<day.minimum_minutes)continue;
+            const fresh=slot=>day.freshness_mode==='interval' ? slot.stale===false : !day.stale&&!['failed','updating'].includes(day.refresh_state);
+            const slots=rangeSlots(day,range);
+            let run=[];
+            for(const slot of slots){
+                if(slot.status!=='available'||slot.selectable!==true||!fresh(slot)){run=[];continue;}
+                if(run.length&&run.at(-1).ends_at!==slot.starts_at)run=[];
+                run.push(slot);
+                if(run.length*day.step_minutes<day.minimum_minutes)continue;
+                const start=run[0].starts_at,key=day.date+'T'+start;
+                if(!best||key<best.key)best={courtId:court.id,date:day.date,time:start,key};
+                break;
+            }
+        }
+    }
+    return best ? {courtId:best.courtId,date:best.date,time:best.time} : null;
+}

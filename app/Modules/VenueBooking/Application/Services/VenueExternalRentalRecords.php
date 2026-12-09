@@ -155,6 +155,81 @@ final readonly class VenueExternalRentalRecords
         }
     }
 
+    /**
+     * Reconcile a reviewed claim with the existing external-rental registry.
+     * The caller holds the claim and venue locks; this method rechecks exact
+     * occupied coverage, rather than bypassing the integrated-court guard of record().
+     * No provider booking, payment or quote is issued.
+     */
+    public function recordFromClaim(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim $claim, Actor $actor, array $refresh): VenueExternalRentalRecord
+    {
+        abort_unless(DB::transactionLevel() > 0
+            && $claim->status === \App\Modules\VenueBooking\Domain\Enums\ExternalRentalClaimStatus::PENDING, 409);
+        // Same private edge ACL as review, including live permission revocation.
+        abort_unless(app(VenueExternalRentalClaims::class)->side($claim, $actor) === 'to', 403);
+        [$venue, $court] = $this->lockTarget($claim->venue, $claim->venue_court_id);
+        $customer = User::query()->findOrFail($claim->requester_user_id);
+        abort_unless($customer->canonical_user_id === null && $customer->isConfirmed()
+            && ! $customer->isBlocked() && ! $customer->isAnonymized()
+            && $venue->isPubliclyVisible() && $venue->allowsOperationalChanges()
+            && $court->isPublished() && $court->allowsScope($claim->scope === VenueBookingScopeEnum::WHOLE), 409);
+        $start = $claim->starts_at->setTimezone(config('app.timezone'));
+        $end = $claim->ends_at->setTimezone(config('app.timezone'));
+        abort_unless($start->isFuture(), 409, 'Время уже прошло.');
+        // An existing exact record for this same renter can be adopted,
+        // but a different or unidentified renter is never reassigned here.
+        $existing = VenueExternalRentalRecord::query()->where('renter_kind', 'user')
+            ->where('renter_user_id', $customer->id)
+            ->whereHas('booking', fn ($query) => $query->where('flow', self::FLOW)
+                ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)
+                ->where('status', VenueBookingStatusEnum::CONFIRMED->value)->where('scope', $claim->scope->value)
+                ->where('starts_at', $claim->starts_at)->where('ends_at', $claim->ends_at))
+            ->lockForUpdate()->first();
+        if ($existing !== null) {
+            abort_if(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
+                ->where('external_rental_record_id', $existing->id)->exists(), 409, 'Аренда уже связана с заявкой.');
+            return $existing;
+        }
+
+        try {
+            $day = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class)->forDate(
+                $venue, $court, $start->toDateString(), viewer: $customer, scope: $claim->scope, refreshContext: $refresh);
+        } catch (\InvalidArgumentException $exception) {
+            abort(409, 'Не удалось сверить занятость.');
+        }
+        $from = $start->hour * 60 + $start->minute;
+        abort_unless(ExternalRentalClaimEvidence::accepts($day, $from, $from + (int) $start->diffInMinutes($end)),
+            409, 'Занятость изменилась. Требуется дополнительная сверка.');
+        $booking = new VenueBooking([
+            'flow' => self::FLOW, 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actor->id, 'status' => VenueBookingStatusEnum::CONFIRMED,
+            'scope' => $claim->scope, 'starts_at' => $claim->starts_at, 'ends_at' => $claim->ends_at,
+            'payment_state' => VenueBookingPaymentState::NOT_REQUIRED, 'optimistic_version' => 1,
+            'confirmed_at' => now(), 'public_id' => null, 'requester_user_id' => null,
+        ]);
+        try {
+            $this->conflicts->lockAndAssertAvailable($venue, $booking);
+        } catch (VenueBookingConflictException) {
+            abort(409, 'Интервал уже связан с другой арендой.');
+        }
+        $requested = VenueBooking::query()->where('venue_id', $venue->id)
+            ->where(fn ($query) => $query->whereNull('venue_court_id')->orWhere('venue_court_id', $court->id))
+            ->where('status', VenueBookingStatusEnum::REQUESTED->value)
+            ->where('starts_at', '<', $end)->where('ends_at', '>', $start)
+            ->where(fn ($query) => $query->whereNull('scope')->orWhereIn('scope', $claim->scope->conflictingValues()))
+            ->orderBy('id')->lockForUpdate()->first(['id']);
+        abort_if($requested !== null, 409, 'В интервале есть действующая заявка MSKBA.');
+        $booking->save();
+        $this->lifecycle->recordExternalConfirmation($booking, $actor);
+        $record = VenueExternalRentalRecord::query()->create([
+            'venue_booking_id' => $booking->id, 'record_key' => (string) \Illuminate\Support\Str::uuid(),
+            'creation_hash' => hash_hmac('sha256', 'claim:'.$claim->public_id, (string) config('app.key')),
+            'renter_kind' => 'user', 'renter_user_id' => $customer->id,
+        ]);
+        $this->audit($actor, $booking, 'external_rental_recorded_from_claim');
+        return $record;
+    }
+
     public function list(Venue $venue, int $courtId, Actor $actor, string $date, int $start, int $end, bool $backoffice = false): array
     {
         Validator::make(compact('date', 'start', 'end'), [
@@ -225,6 +300,10 @@ final readonly class VenueExternalRentalRecords
                 abort(409, 'Нельзя менять арендатора связанного мероприятия.');
             }
             $record->fill($metadata);
+            abort_if($record->isDirty(['renter_kind', 'renter_user_id', 'renter_label'])
+                && \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
+                    ->where('external_rental_record_id', $record->id)->exists(),
+                409, 'Нельзя менять арендатора подтверждённой заявки.');
             if ($record->isDirty()) {
                 $changed = array_keys($record->getDirty());
                 $record->save();
@@ -264,6 +343,7 @@ final readonly class VenueExternalRentalRecords
                 app(EventVenueInterestService::class)->releaseLinkedBooking($booking);
             }
             $this->lifecycle->recordExternalCancellation($booking, $actor, CarbonImmutable::now(), $reason, $version);
+            app(VenueExternalRentalClaims::class)->recordCancellation($record, $actor);
             $this->audit($actor, $booking, 'external_rental_cancellation_recorded',
                 $linked === null ? [] : ['detached_event_id' => $linked->id]);
             if ($linked !== null && ! $linked->trashed()) {

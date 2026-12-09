@@ -589,7 +589,41 @@ final readonly class PublicVenueDaySchedule
                 }
             }
 
+            // The public busy color is deliberately broader than eligibility
+            // for a claim. Only a wholly occupied external fact is eligible;
+            // MSKBA bookings (even a partial overlap) cannot be appropriated.
+            $externalClaimAllowed = false;
+            if (! $pricePreviewOnly && $rentalEnabled && $status === 'booked' && ! $cellStale && $start->isFuture()
+                && ! in_array($refresh['state'], ['updating', 'failed', 'stale'], true)
+                && $bookings->count() < 500
+                && ! $bookings->contains(static fn (VenueBooking $entry): bool => $entry->starts_at->lt($end) && $entry->ends_at->gt($start))) {
+                $manualFacts = ($occupancyDays[$date] ?? collect())->map(static fn ($row): array => [
+                    'start' => (int) $row->start_minute,
+                    'end' => (int) $row->end_minute,
+                    'status' => (string) $row->status,
+                    'fresh' => true, // Manual facts remain current until replaced by an operator.
+                ]);
+                $fromMinute = $index * $step;
+                $toMinute = ($index + 1) * $step;
+                $evidence = \App\Modules\VenueBooking\Application\Services\ExternalRentalClaimEvidence::class;
+                if ($snapshot === null) {
+                    $externalClaimAllowed = $evidence::covers($manualFacts, $fromMinute, $toMinute);
+                } else {
+                    $sourceFacts = $sourceParts->map(fn ($row): array => [
+                        'start' => $row->starts_at->getTimestamp(),
+                        'end' => $row->ends_at->getTimestamp(),
+                        'status' => (string) $row->status,
+                        'fresh' => (bool) $row->day_complete && ! $snapshot->slotIsStale($row),
+                    ]);
+                    $contradictory = $manualFacts->contains(static fn (array $fact): bool =>
+                        $fact['start'] < $toMinute && $fact['end'] > $fromMinute && $fact['status'] !== 'booked');
+                    $externalClaimAllowed = ! $contradictory
+                        && $evidence::covers($sourceFacts, $startTimestamp, $endTimestamp);
+                }
+            }
+
             $slots[] = [
+                'external_claim_allowed' => $externalClaimAllowed,
                 'booking_group' => $booking === null ? null : [
                     'key' => substr(hash_hmac('sha256', $date.'|'.$booking->id, (string) config('app.key')), 0, 24),
                     'has_event' => $event !== null,
