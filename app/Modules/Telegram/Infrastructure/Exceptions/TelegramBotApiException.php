@@ -10,6 +10,9 @@ final class TelegramBotApiException extends RuntimeException
         string $message,
         public readonly bool $definitelyRejected = false,
         public readonly bool $notModified = false,
+        public readonly ?int $retryAfterSeconds = null,
+        public readonly bool $transportFailure = false,
+        public readonly bool $deferred = false,
     ) {
         parent::__construct($message);
     }

@@ -190,7 +190,7 @@ final class TelegramEventIntegrationTest extends TestCase
             'event_id' => $event->id, 'chat_id' => '-1002136558099', 'status' => 'pending',
         ]);
         Http::fake(['*/sendMessage' => Http::sequence()
-            ->push(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests'], 429)
+            ->push(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request'], 400)
             ->push(['ok' => true, 'result' => ['message_id' => 501]])]);
 
         try {
@@ -203,6 +203,39 @@ final class TelegramEventIntegrationTest extends TestCase
         app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $publication->id), 'handle']);
         Http::assertSentCount(2);
         $this->assertSame(501, $publication->fresh()->message_id);
+    }
+
+    public function test_rate_limit_releases_job_and_blocks_other_chats_without_sending(): void
+    {
+        Queue::fake();
+        $event = Event::factory()->create();
+        $first = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+        $second = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1002222222222', 'status' => 'pending',
+        ]);
+        Http::fake(['*/sendMessage' => Http::sequence()
+            ->push(['ok' => false, 'error_code' => 429, 'description' => 'Too Many Requests',
+                'parameters' => ['retry_after' => 90]], 429)
+            ->push(['ok' => true, 'result' => ['message_id' => 602]])]);
+
+        $job = (new SyncTelegramEventPublicationJob($event->id, 'change', $first->id))->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+        $job->assertReleased(90);
+        $this->assertNull($first->fresh()->send_started_at);
+
+        $other = (new SyncTelegramEventPublicationJob($event->id, 'change', $second->id))->withFakeQueueInteractions();
+        app()->call([$other, 'handle']);
+        $other->assertReleased();
+        Http::assertSentCount(1);
+        $this->assertNull($second->fresh()->send_started_at);
+        $this->assertSame('pending', $second->fresh()->status);
+
+        $this->travel(91)->seconds();
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'change', $second->id), 'handle']);
+        $this->assertSame(602, $second->fresh()->message_id);
+        Http::assertSentCount(2);
     }
 
     public function test_existing_message_not_modified_response_backfills_hash(): void
