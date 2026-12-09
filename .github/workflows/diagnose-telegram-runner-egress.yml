@@ -1,0 +1,32 @@
+name: Diagnose Telegram egress from GitHub runner
+on:
+  push:
+    branches: [diagnostic/telegram-runner-egress-20261209]
+    paths: ['.github/workflows/diagnose-telegram-runner-egress.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/diagnostic/telegram-runner-egress-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe public HTTPS endpoints without credentials
+        shell: bash
+        run: |
+          set -uo pipefail
+          echo "DNS:"
+          getent ahostsv4 api.telegram.org | head -6 || true
+          probe() {
+            local label="$1" url="$2" attempt="$3" rc=0
+            curl -4 --silent --show-error --output /dev/null --connect-timeout 5 --max-time 10 --write-out "$label attempt=$attempt HTTP=%{http_code} TCP=%{time_connect}s TLS=%{time_appconnect}s TOTAL=%{time_total}s\n" "$url" || rc=$?
+            echo "$label attempt=$attempt curl_exit=$rc"
+            return "$rc"
+          }
+          probe control https://api.github.com/ 1 || true
+          ok=0
+          for i in 1 2 3; do
+            if probe telegram https://api.telegram.org/ "$i"; then ok=$((ok+1)); fi
+          done
+          echo "TELEGRAM_HTTPS_SUCCESS=$ok/3"
+          test "$ok" -eq 3
