@@ -15,6 +15,10 @@ return [
     'http_proxy' => env('TELEGRAM_HTTP_PROXY'),
     'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
     'updates_transport' => env('TELEGRAM_UPDATES_TRANSPORT', 'webhook'),
+    'staging' => [
+        'bot_id' => env('TELEGRAM_DEV_BOT_ID'),
+        'allowed_chat_ids' => env('TELEGRAM_DEV_ALLOWED_CHAT_IDS', ''),
+    ],
     'polling_timeout' => (int) env('TELEGRAM_POLLING_TIMEOUT', 25),
     'polling_retry_delay' => (int) env('TELEGRAM_POLLING_RETRY_DELAY', 5),
     'queue_connection' => env('TELEGRAM_QUEUE_CONNECTION', 'redis'),
