@@ -156,6 +156,7 @@
         </label>
     @endif
 @endforeach
+    @include('venues.partials.initial-court-entrance-fields')
 <label class="venue-r5-wide" data-bench-position>Расположение скамеек
     <span class="select-control"><select name="{{ $prefix }}[bench_position]">
         @foreach(['long' => 'По длинной стороне', 'short' => 'По коротким сторонам', 'both' => 'По длинной и коротким сторонам', 'short_end_1_left' => 'Одна у торца 1 слева', 'short_end_1_right' => 'Одна у торца 1 справа', 'short_end_2_left' => 'Одна у торца 2 слева', 'short_end_2_right' => 'Одна у торца 2 справа'] as $position => $caption)

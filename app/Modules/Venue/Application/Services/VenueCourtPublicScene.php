@@ -36,6 +36,14 @@ final class VenueCourtPublicScene
                 'bottomPercent' => (int) ($wall['bottom_percent'] ?? 40),
             ];
         }
+        $entrance = $visual['entrance'] ?? null;
+        $entranceConfig = null;
+        if (($entrance['enabled'] ?? false) && ($indoor || $amenities->contains('fence'))) {
+            $entranceConfig = [
+                'wall' => $entrance['wall'], 'width' => (float) $entrance['width_meters'] * $factor,
+                'height' => (float) $entrance['height_meters'], 'position' => (int) $entrance['position_percent'],
+            ];
+        }
         $banner = $indoor ? ($visual['banner'] ?? null) : null;
         $logo = $visual['center_logo'] ?? null;
         // Do not mix these assets into the photo gallery or read other courts' media.
@@ -93,6 +101,7 @@ final class VenueCourtPublicScene
                 'mountColor' => $visual['mount_color'] ?? '#40525c',
                 'wallColor' => $visual['wall_color'] ?? '#b9c6c7',
                 'walls' => $indoor ? $walls : null, 'banner' => $bannerConfig, 'centerLogo' => $logoConfig,
+                'entrance' => $entranceConfig,
                 'mount' => $visual['mount'] ?? 'fixed', 'board' => $visual['board'] ?? 'glass',
                 'padding' => (bool) ($visual['padding'] ?? false),
                 'keyFill' => $marking !== 'none' && (bool) ($visual['key_fill'] ?? false),

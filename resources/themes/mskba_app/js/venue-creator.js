@@ -199,6 +199,18 @@ function mountVenueCreator(root) {
             const field=visualField(key,entry);
             if(field){field.required=innerEnabled;field.setCustomValidity(innerEnabled&&d.valid&&Number(field.value)>max?'Разметка превышает размеры игровой зоны.':'');}
         }
+        const entranceAvailable=indoor||amenity('fence',entry);
+        conditional('[data-entrance-toggle]',entranceAvailable);
+        const entranceEnabled=entranceAvailable&&!!entry.querySelector('[data-entrance-enabled]')?.checked;
+        conditional('[data-entrance-option]',entranceEnabled);
+        const entranceLong=nestedValue(entry,'[entrance][wall]','long_1').startsWith('long_');
+        const entranceWidth=entry.querySelector('input[name$="[entrance][width_meters]"]');
+        const entranceHeight=entry.querySelector('input[name$="[entrance][height_meters]"]');
+        const entranceMaxHeight=indoor?(Number(courtField('ceiling_height_meters',entry)?.value)||0):2.6;
+        if(entranceWidth){entranceWidth.required=entranceEnabled;entranceWidth.setCustomValidity(entranceEnabled&&d.valid&&Number(entranceWidth.value)>(entranceLong?d.L:d.W)?'Ширина входа превышает длину выбранной стороны.':'');}
+        if(entranceHeight){entranceHeight.required=entranceEnabled;entranceHeight.setCustomValidity(entranceEnabled&&entranceMaxHeight&&Number(entranceHeight.value)>entranceMaxHeight?'Высота входа превышает высоту стены или ограждения.':'');}
+        const entranceOutput=entry.querySelector('[data-entrance-position]');
+        if(entranceOutput)entranceOutput.textContent=nestedValue(entry,'[entrance][position_percent]',50)+'%';
         const disabled = {line_color:marking==='none',three_point:marking==='none',key_marking:marking==='none',
             key_fill:marking==='none'||!visualFlag('key_marking',entry),
             key_color:marking==='none'||!visualFlag('key_marking',entry)||!visualFlag('key_fill',entry),
@@ -229,6 +241,12 @@ function mountVenueCreator(root) {
         const marking = courtField('marking_condition',entry)?.value || 'good';
         return {half,L,W,known:d.known,valid:true,indoor,surface,marking,centerLogo:logoConfig(entry,factor),
             ceiling:indoor?(Number(courtField('ceiling_height_meters',entry)?.value)||7.5):7.5,
+            entrance:(indoor||amenity('fence',entry))&&entry.querySelector('[data-entrance-enabled]')?.checked?{
+                wall:nestedValue(entry,'[entrance][wall]','long_1'),
+                width:(Number(nestedValue(entry,'[entrance][width_meters]',1.2))||1.2)*factor,
+                height:Number(nestedValue(entry,'[entrance][height_meters]',2.1))||2.1,
+                position:Number(nestedValue(entry,'[entrance][position_percent]',50))
+            }:null,
             surfaceColor:visualValue('surface_color',entry,surfaceTints[surface]||'#bdbdbd'),
             lineColor:visualValue('line_color',entry,'#ffffff'),keyColor:visualValue('key_color',entry,'#a96a42'),
             threePointColor:visualValue('three_point_color_mode',entry,'inherit')==='custom'?visualValue('three_point_color',entry,'#ffffff'):visualValue('line_color',entry,'#ffffff'),
