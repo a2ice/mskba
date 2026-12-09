@@ -57,8 +57,7 @@ final class EventPreviewRoster
                 continue;
             }
             $profileAllowed = $this->privacy->allows($person, $viewer, Privacy::PROFILE);
-            $person->loadMissing(['profile.activeAvatar', 'telegramAccount', 'vkAccount']);
-            $avatarAllowed = $profileAllowed && $this->privacy->allows($person, $viewer, Privacy::AVATAR);
+            $avatar = $this->profiles->avatarProjection($person, $viewer);
             $decision = $decisions->get($id)?->first(fn ($entry) =>
                 ($entry->metadata['to'] ?? null) === $status->value
                 && (int) ($entry->metadata['confirmation_version'] ?? 0) === $event->participation_confirmation_version);
@@ -67,7 +66,7 @@ final class EventPreviewRoster
                 'name' => $profileAllowed ? ($person->nickname ?: $person->username ?: 'Участник') : 'Участник',
                 'url' => $profileAllowed ? $this->profiles->url($person) : null,
                 'preview_url' => $profileAllowed ? $this->profiles->url($person, preview: true) : null,
-                'avatar_url' => $avatarAllowed ? ($person->profile?->avatarUrl() ?: $person->telegramAccount?->photo_url ?: $person->vkAccount?->avatar_url) : null,
+                'avatar_url' => $avatar['avatar_url'],
                 'status' => $status->value,
                 'decision_at' => $decisionAt?->setTimezone(config('app.timezone'))->format('d.m.Y H:i'),
                 'organizer' => $isOrganizer,

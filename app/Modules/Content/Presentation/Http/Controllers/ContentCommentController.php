@@ -4,8 +4,6 @@ namespace App\Modules\Content\Presentation\Http\Controllers;
 
 use App\Modules\Content\Domain\Models\ContentComment;
 use App\Modules\Content\Domain\Models\ContentItem;
-use App\Modules\Identity\Application\Services\UserPrivacyAccessService;
-use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum as Privacy;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,24 +28,22 @@ final class ContentCommentController
             ->when(isset($data['before']), fn ($q) => $q->where('id', '<', $data['before']))
             ->orderByDesc('id')->limit(11)->get();
         $comments = $rows->take(10)->values();
-        $privacy = app(UserPrivacyAccessService::class);
 
         return $this->json([
-            'comments' => $comments->map(function (ContentComment $comment) use ($ids, $viewer, $privacy): array {
+            'comments' => $comments->map(function (ContentComment $comment) use ($ids, $viewer): array {
                 $user = $comment->user;
                 $own = in_array((int) $comment->user_id, $ids, true);
                 $author = $user?->nickname ?: $user?->username;
                 if (! $author || filter_var($author, FILTER_VALIDATE_EMAIL)) {
                     $author = 'Игрок';
                 }
-                $avatarAllowed = $user && ($own || ($privacy->allows($user, $viewer, Privacy::PROFILE)
-                    && $privacy->allows($user, $viewer, Privacy::AVATAR)));
+                $avatar = $user ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->avatarProjection($user, $viewer)['avatar_url'] : null;
 
                 return [
                     'id' => $comment->id,
                     'body' => $comment->body,
                     'author' => $author,
-                    'avatar' => $avatarAllowed ? $user?->profile?->avatarUrl() : null,
+                    'avatar' => $avatar,
                     'published' => $comment->is_published,
                     'own' => $own,
                     'created_at' => $comment->created_at->toIso8601String(),

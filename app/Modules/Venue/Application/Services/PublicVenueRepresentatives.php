@@ -34,9 +34,7 @@ final readonly class PublicVenueRepresentatives
             // An account login can contain a private email address.
             $nickname = $user->nickname;
             $safeName = $public && filled($nickname) && ! str_contains($nickname, '@');
-            $avatar = $public && $this->privacy->allows($user, null, Privacy::AVATAR)
-                ? ($user->profile?->avatarUrl() ?: $user->telegramAccount?->photo_url ?: $user->vkAccount?->avatar_url)
-                : null;
+            $avatar = $this->profiles->avatarProjection($user, null)['avatar_url'];
 
             return [
                 'name' => $safeName ? $nickname : 'Представитель',

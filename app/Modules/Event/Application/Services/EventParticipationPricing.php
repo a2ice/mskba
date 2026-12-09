@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 final class EventParticipationPricing
 {
+    public const PRELIMINARY_HINT = 'Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников. Итоговая сумма может измениться.';
+
     public const DEFAULT_COMMENT = 'Стоимость участия рассчитана исходя из общей стоимости мероприятия и планируемого числа участников.';
 
     public const INCLUSION_LABELS = [
