@@ -110,7 +110,7 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertStringContainsString('Ближайшие мероприятия', $sidebar);
         $this->assertStringContainsString('Открытая тренировка', $sidebar);
         $this->assertStringContainsString(route('events.index', ['venue_id' => $venue->id]), $sidebar);
-        $this->assertStringContainsString('Сейчас работает', $html);
+        $this->assertStringContainsString('Сейчас открыта и работает', $html);
     }
 
     public function test_venue_overview_shows_separate_court_schedules_but_court_page_shows_only_its_own(): void

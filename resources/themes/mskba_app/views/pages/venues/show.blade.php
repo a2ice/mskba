@@ -377,7 +377,7 @@
                                 @if($activeCourtCount < $courtCount) Часть игровых зон временно не работает. @endif
                                 Часы работы {{ $courtCount === 1 ? 'не указаны' : 'указаны не для всех игровых зон' }}. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
                             @elseif($openNowCount === $courtCount)
-                                {{ $courtCount === 1 ? 'Сейчас работает' : 'Сейчас работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
+                                {{ $courtCount === 1 ? 'Сейчас открыта и работает' : 'Сейчас открыты и работают' }} согласно <a class="app-venue-court-link" href="#app-venue-schedule">расписанию</a>.
                             @elseif($openNowCount === 0)
                                 Сейчас закрыто. Посмотри <a class="app-venue-court-link" href="#app-venue-schedule">расписание</a>.
                             @else
