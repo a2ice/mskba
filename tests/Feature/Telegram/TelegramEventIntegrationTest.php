@@ -248,6 +248,56 @@ final class TelegramEventIntegrationTest extends TestCase
         }
     }
 
+    public function test_change_fanout_delays_child_but_scheduled_refresh_does_not(): void
+    {
+        Queue::fake();
+        Http::fake();
+        config(['telegram.event_publication.coalesce_seconds' => 3]);
+        $event = Event::factory()->create();
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+        Queue::fake();
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id), 'handle']);
+
+        Queue::assertPushed(SyncTelegramEventPublicationJob::class,
+            fn (SyncTelegramEventPublicationJob $job): bool => $job->publicationId === $publication->id
+                && $job->delay === 3);
+        Http::assertNothingSent();
+
+        Queue::fake();
+        app()->call([new SyncTelegramEventPublicationJob($event->id, 'start:1900000000'), 'handle']);
+
+        Queue::assertPushed(SyncTelegramEventPublicationJob::class,
+            fn (SyncTelegramEventPublicationJob $job): bool => $job->publicationId === $publication->id
+                && $job->delay === null);
+    }
+
+    public function test_delayed_child_reads_latest_state_instead_of_dispatch_time_snapshot(): void
+    {
+        Queue::fake();
+        config(['telegram.event_publication.coalesce_seconds' => 3]);
+        $event = Event::factory()->create(['description' => 'Before votes']);
+        $publication = TelegramEventPublication::query()->create([
+            'event_id' => $event->id, 'chat_id' => '-1001111111111', 'status' => 'pending',
+        ]);
+        Queue::fake();
+        Http::fake(['*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 501]])]);
+
+        app()->call([new SyncTelegramEventPublicationJob($event->id), 'handle']);
+        $child = Queue::pushed(SyncTelegramEventPublicationJob::class,
+            fn (SyncTelegramEventPublicationJob $job): bool => $job->publicationId === $publication->id)->sole();
+        $event->forceFill(['description' => 'Intermediate'])->save();
+        $event->forceFill(['description' => 'Final state'])->save();
+
+        app()->call([$child, 'handle']);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => str_contains((string) $request['text'], 'Final state')
+            && ! str_contains((string) $request['text'], 'Intermediate'));
+    }
+
     public function test_one_chat_failure_does_not_change_other_publication_retry_state(): void
     {
         Queue::fake();
