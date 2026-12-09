@@ -100,6 +100,163 @@ final class EventParticipationInvoiceTest extends TestCase
         $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
     }
 
+    public function test_actual_cost_recalculation_preserves_paid_history_and_replaces_unpaid_and_issues_late_player(): void
+    {
+        config()->set('features.invitations.event_participation', true);
+        $owner = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED]);
+        $players = User::factory()->count(4)->create(['status'=>UserStatusEnum::CONFIRMED]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner,null);
+        $event = Event::factory()->create([
+            'organizer_actor_id'=>$actor->id,'type'=>EventTypeEnum::TRAINING,
+            'status'=>EventStatusEnum::PUBLISHED,'visibility'=>EventVisibilityEnum::PRIVATE,
+            'starts_at'=>now()->addDay(),'ends_at'=>now()->addDay()->addHours(2),
+            'is_paid'=>true,'participant_cost_minor'=>130000,'participant_cost_auto'=>true,
+            'total_cost_minor'=>300001,'max_participants'=>10,
+        ])->refresh();
+        $invitations = app(EventParticipationInvitationService::class);
+        $service = app(EventParticipationInvoiceService::class);
+        $adjustments = \App\Modules\Event\Domain\Models\EventParticipationInvoiceAdjustment::class;
+        foreach ($players->take(2) as $player) {
+            [$invite] = $invitations->issue($event,$owner,$player);
+            $invitations->accept($invite,$player,false,$invitations->participationTerms($event)['version']);
+        }
+        $paid = $service->issue($event,$actor,$players[0]);
+        $unpaid = $service->issue($event,$actor,$players[1]);
+        $service->settle($event,$actor,$paid->public_id,Status::PAID);
+        $template = \App\Modules\Event\Application\Services\EventParticipationInvoiceComposer::defaults();
+        $ids = $players->take(2)->pluck('id')->all();
+        $this->assertHttp(409,fn ()=>$service->previewBatch($event,$actor,$ids,$template,'recalculate',true,null));
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour()]);
+        [$late] = $invitations->issue($event,$owner,$players[2]);
+        $invitations->accept($late,$players[2],false,$invitations->participationTerms($event)['version']);
+        $this->assertDatabaseCount('event_participation_invoices',2);
+        $ids = $players->take(3)->pluck('id')->all();
+        $plan = $service->previewBatch($event,$actor,$ids,$template,'recalculate',true,null);
+        $allocation = $plan['allocation'];
+        $this->assertSame(300001,array_sum($allocation['shares']));
+        $this->assertSame(100001,$allocation['shares'][$players[0]->id]);
+        $this->assertSame(100000,$allocation['shares'][$players[1]->id]);
+        $this->assertSame(['adjust','replace','issue'],array_column($plan['rows'],'action'));
+        $this->assertSame(-29999,$plan['rows'][0]['calculation']['delta_minor']);
+        $this->assertDatabaseCount('event_participation_invoice_adjustments',0);
+        // A newly confirmed fourth player invalidates the previously reviewed allocation.
+        [$fourth] = $invitations->issue($event,$owner,$players[3]);
+        $invitations->accept($fourth,$players[3],false,$invitations->participationTerms($event)['version']);
+        $this->assertHttp(409,fn ()=>$service->applyBatch($event,$actor,$plan));
+        $this->assertDatabaseCount('event_participation_invoices',2);
+        $ids = $players->pluck('id')->all();
+        $plan = $service->previewBatch($event,$actor,$ids,$template,'recalculate',true,null);
+        $result = $service->applyBatch($event,$actor,$plan);
+        $this->assertSame(['issued'=>2,'replaced'=>1,'skipped'=>0,'adjusted'=>1,'adjustments_voided'=>0],$result);
+        $this->assertSame(Status::PAID,$paid->fresh()->status);
+        $this->assertSame(130000,$paid->fresh()->amount_minor);
+        $this->assertSame(Status::VOID,$unpaid->fresh()->status);
+        $credit = $adjustments::query()->sole();
+        $this->assertSame(-54999,$credit->delta_minor);
+        $this->assertSame(75001,$credit->target_minor);
+        $this->assertSame('pending',$credit->status);
+        $this->assertSame(75000,EventParticipationInvoice::query()->where('payer_user_id',$players[2]->id)->sole()->amount_minor);
+        $this->assertSame(130000,$event->fresh()->participant_cost_minor);
+        $again = $service->previewBatch($event,$actor,$ids,$template,'recalculate',true,null);
+        $this->assertSame(['skip_adjustment_exists','skip_balanced','skip_balanced','skip_balanced'],array_column($again['rows'],'action'));
+        $service->applyBatch($event,$actor,$again);
+        $this->assertDatabaseCount('event_participation_invoice_adjustments',1);
+        $this->assertDatabaseCount('event_participation_invoices',5);
+        // Settled refund is included in the net paid amount for a later calculation.
+        $service->settleAdjustment($event,$actor,$credit->public_id,'settled','Возврат переведён');
+        $this->assertSame('settled',$credit->fresh()->status);
+        $event->update(['total_cost_minor'=>400001]);
+        $topup = $service->previewBatch($event,$actor,[$players[0]->id],$template,'recalculate',true,null);
+        $this->assertSame(25000,$topup['rows'][0]['calculation']['delta_minor']);
+        $service->applyBatch($event,$actor,$topup);
+        $debit = $adjustments::query()->where('status','pending')->sole();
+        $this->assertSame(25000,$debit->delta_minor);
+        $event->update(['total_cost_minor'=>300001]);
+        $void = $service->previewBatch($event,$actor,[$players[0]->id],$template,'recalculate',true,null);
+        $this->assertSame('void_adjustment',$void['rows'][0]['action']);
+        $service->applyBatch($event,$actor,$void);
+        $this->assertSame('void',$debit->fresh()->status);
+        $event->update(['participant_cost_auto'=>false]);
+        $this->assertHttp(409,fn ()=>$service->previewBatch($event,$actor,$ids,$template,'recalculate',true,null));
+        $reissue = $service->previewBatch($event,$actor,[$players[1]->id],$template,'reissue',true,null);
+        $this->assertSame(75000,$reissue['rows'][0]['terms']['amount_minor']);
+        $this->assertDatabaseCount('wallet_operations',0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts',0);
+    }
+
+    public function test_recalculation_http_preview_and_external_adjustment_settlement_after_closure(): void
+    {
+        config()->set('features.invitations.event_participation',true);
+        $owner = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED]);
+        $first = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED,'nickname'=>'Paid player']);
+        $late = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED,'nickname'=>'Late player']);
+        $outsider = User::factory()->create(['status'=>UserStatusEnum::CONFIRMED]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner,null);
+        $event = Event::factory()->create([
+            'organizer_actor_id'=>$actor->id,'type'=>EventTypeEnum::TRAINING,
+            'status'=>EventStatusEnum::PUBLISHED,'visibility'=>EventVisibilityEnum::PRIVATE,
+            'starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour(),
+            'is_paid'=>true,'participant_cost_minor'=>130000,'participant_cost_auto'=>true,
+            'total_cost_minor'=>200000,'max_participants'=>10,
+        ])->refresh();
+        $service = app(EventParticipationInvoiceService::class);
+        $invitations = app(EventParticipationInvitationService::class);
+        foreach ([$first,$late] as $payer) {
+            [$record] = $invitations->issue($event,$owner,$payer);
+            $invitations->accept($record,$payer,false,$invitations->participationTerms($event)['version']);
+        }
+        $paid = $service->issue($event,$actor,$first);
+        $service->settle($event,$actor,$paid->public_id,Status::PAID);
+        $index = route('events.participation-invoices.index',$event->routeIdentifier());
+        $preview = route('events.participation-invoices.preview',$event->routeIdentifier());
+        $apply = route('events.participation-invoices.apply',$event->routeIdentifier());
+        app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->handle($event->routeIdentifier(),$actor,true);
+        $event->refresh();
+        $this->actingAs($owner)->get($index.'?payer='.$late->id)->assertOk()
+            ->assertSee('Late player')->assertSee('Перевыставить все с перерасчётом');
+        $this->assertDatabaseCount('event_participation_invoices',1);
+        $individualPayload = ['payer_ids'=>[$late->id],'mode'=>'issue','title'=>'Invoice {event}','description'=>'For {participant}: {amount}'];
+        $this->post($preview,$individualPayload)->assertOk()->assertSee('For Late player: 1 300,00');
+        $this->post($apply,['preview_key'=>session('event_invoice_batch_preview.key')])->assertRedirect($index);
+        $individual = EventParticipationInvoice::query()->where('payer_user_id',$late->id)->sole();
+        $this->assertSame(130000,$individual->amount_minor);
+        $this->get($index.'?mode=recalculate')->assertOk()->assertSee('Перерасчёт по фактическому составу')->assertSee('1 000,00');
+        $payload = ['payer_ids'=>[$first->id,$late->id],'mode'=>'recalculate','cancel_previous'=>1,
+            'title'=>'Invoice {event}','description'=>'For {participant}: {amount}'];
+        $this->actingAs($outsider)->post($preview,$payload)->assertForbidden();
+        $this->actingAs($owner)->post($preview,$payload)->assertOk()->assertSee('К возврату')->assertSee('300,00')->assertSee('1 000,00');
+        $this->assertDatabaseCount('event_participation_invoices',2);
+        $this->post($apply,['preview_key'=>session('event_invoice_batch_preview.key')])->assertRedirect($index);
+        $this->assertSame(Status::VOID,$individual->fresh()->status);
+        $this->assertSame(100000,EventParticipationInvoice::query()->where('payer_user_id',$late->id)->where('status','issued')->sole()->amount_minor);
+        $adjustment = \App\Modules\Event\Domain\Models\EventParticipationInvoiceAdjustment::query()->sole();
+        $settle = route('events.participation-invoices.adjustments.settle',[$event->routeIdentifier(),$adjustment->public_id]);
+        $this->get($index)->assertOk()->assertSee('Доплаты и возвраты')->assertSee('Ожидает возврата')->assertSee('300,00');
+        $this->assertSame(30000,$service->overview($event)['refund_pending']);
+        $this->actingAs($late)->get($index)->assertOk()->assertDontSee('Ожидает возврата')->assertDontSee('Paid player');
+        $this->actingAs($first)->get($index)->assertOk()->assertSee('Ожидает возврата')->assertDontSee('Late player')->assertDontSee('Подтвердить возврат');
+        $this->post($settle,['decision'=>'settled','note'=>'received','confirmed'=>1])->assertForbidden();
+        $this->actingAs($owner)->postJson($settle,['decision'=>'settled','note'=>'Возврат отправлен'])->assertUnprocessable();
+        $this->post($settle,['decision'=>'settled','note'=>'Возврат отправлен','confirmed'=>1])->assertRedirect($index);
+        $this->post($settle,['decision'=>'void','note'=>'Попытка отменить перевод'])->assertConflict();
+        $this->assertSame('settled',$adjustment->fresh()->status);
+        $this->assertSame(100000,$service->overview($event)['paid']);
+        $this->assertSame(0,$service->overview($event)['refund_pending']);
+        $this->assertSame(130000,$paid->fresh()->amount_minor);
+        $this->assertDatabaseCount('wallet_operations',0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts',0);
+    }
+
+    private function assertHttp(int $status, callable $call): void
+    {
+        try {
+            $call();
+            $this->fail('Expected HTTP '.$status);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            $this->assertSame($status,$exception->getStatusCode());
+        }
+    }
+
     public function test_external_invoice_is_scoped_idempotent_and_independent_of_wallet_and_rent(): void
     {
         config()->set('features.invitations.event_participation', true);

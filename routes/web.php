@@ -960,6 +960,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware('throttle:10,1')->name('events.participation-invoices.preview');
         Route::post('/{event}/participation-invoices/apply', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'apply'])
             ->middleware('throttle:10,1')->name('events.participation-invoices.apply');
+        Route::post('/{event}/participation-invoices/adjustments/{adjustment}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settleAdjustment'])
+            ->whereUuid('adjustment')->middleware('throttle:10,1')->name('events.participation-invoices.adjustments.settle');
         Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
             ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
         Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])

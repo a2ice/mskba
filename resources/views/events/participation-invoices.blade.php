@@ -19,17 +19,51 @@
         <div class="panel app-invitation__panel participation-management__card">
             <h2>Сводка расчётов</h2>
             <dl class="invoice-management__totals">
-                @foreach(['issued' => 'Выставлено', 'paid' => 'Получено', 'outstanding' => 'Ожидается'] as $key => $label)
-                    <div><dt>{{ $label }}</dt><dd>{{ number_format($summary[$key] / 100, 2, ',', ' ') }} ₽</dd></div>
+                @foreach(['issued' => 'К расчёту', 'paid' => 'Получено (нетто)', 'outstanding' => 'Ожидается', 'refund_pending'=>'К возврату'] as $key => $label)
+                    <div><dt>{{ $label }}</dt><dd>{{ number_format(($summary[$key] ?? 0) / 100, 2, ',', ' ') }} ₽</dd></div>
                 @endforeach
             </dl>
         </div>
         @if($manage && $candidates->isNotEmpty())
             <p class="participation-management__record-actions"><a class="button {{ $mode === 'issue' ? 'primary' : 'secondary' }}" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}#invoice-composer">Выставить счета</a>
-            <a class="button {{ $mode === 'reissue' ? 'primary' : 'secondary' }}" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(),'mode'=>'reissue']) }}#invoice-composer">Перевыставить все</a></p>
+            @if($canRecalculate)
+                <a class="button {{ $mode === 'recalculate' ? 'primary' : 'secondary' }}" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(),'mode'=>'recalculate']) }}#invoice-composer">Перевыставить все с перерасчётом</a>
+                <a class="button {{ $mode === 'reissue' ? 'primary' : 'secondary' }}" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(),'mode'=>'reissue']) }}#invoice-composer">Перевыставить без перерасчёта</a>
+            @else
+                <a class="button {{ $mode === 'reissue' ? 'primary' : 'secondary' }}" href="{{ route('events.participation-invoices.index', [$event->routeIdentifier(),'mode'=>'reissue']) }}#invoice-composer">Перевыставить все</a>
+            @endif</p>
             @include('events.partials.invoice-composer')
         @elseif($manage)
             <p>Нет участников, которым можно выставить счёт по актуальным условиям.</p>
+        @endif
+        @if($adjustments->isNotEmpty())
+            <section class="panel app-invitation__panel participation-management__card">
+                <h2>Доплаты и возвраты</h2>
+                <p class="muted">Корректировки после перерасчёта. Деньги переводятся вне портала; отметка фиксирует уже выполненный расчёт.</p>
+                @foreach($adjustments as $adjustment)
+                    <article class="participation-management__record" style="display:block">
+                        <h3>{{ $adjustment->delta_minor > 0 ? 'Доплата' : 'Возврат' }} №{{ $adjustment->id }} к счёту №{{ $adjustment->invoice_id }}</h3>
+                        @if($manage)<p>Участник: {{ $adjustment->payer?->nickname ?: $adjustment->payer?->username ?: 'Участник №'.$adjustment->payer_user_id }}</p>@endif
+                        <p><strong>{{ number_format(abs($adjustment->delta_minor)/100,2,',',' ') }} ₽</strong> · {{ match($adjustment->status) {'pending'=>$adjustment->delta_minor > 0 ? 'Ожидает доплаты' : 'Ожидает возврата','settled'=>'Расчёт подтверждён',default=>'Аннулировано'} }}</p>
+                        <p>Итоговая доля: {{ number_format($adjustment->target_minor/100,2,',',' ') }} ₽ · {{ $adjustment->issued_at->format('d.m.Y H:i') }}</p>
+                        @if($adjustment->settlement_note)<p>{{ $adjustment->settlement_note }}</p>@endif
+                        @if($manage && $adjustment->status === 'pending')
+                            <form class="invoice-management__settlement" method="POST" action="{{ route('events.participation-invoices.adjustments.settle',[$event->routeIdentifier(),$adjustment->public_id]) }}">
+                                @csrf
+                                <label class="check-label"><input type="checkbox" name="confirmed" value="1" required> {{ $adjustment->delta_minor > 0 ? 'Подтверждаю получение доплаты вне портала' : 'Подтверждаю, что возврат уже переведён вне портала' }}</label>
+                                <label class="field-group">Примечание <input name="note" required maxlength="500"></label>
+                                <button class="button primary" name="decision" value="settled" type="submit">{{ $adjustment->delta_minor > 0 ? 'Подтвердить доплату' : 'Подтвердить возврат' }}</button>
+                            </form>
+                            <form class="invoice-management__settlement" method="POST" action="{{ route('events.participation-invoices.adjustments.settle',[$event->routeIdentifier(),$adjustment->public_id]) }}">
+                                @csrf
+                                <label class="field-group">Причина аннулирования <input name="note" required maxlength="500"></label>
+                                <button class="button secondary" name="decision" value="void" type="submit">Аннулировать корректировку</button>
+                            </form>
+                        @endif
+                    </article>
+                @endforeach
+                {{ $adjustments->links() }}
+            </section>
         @endif
         @forelse($invoices as $invoice)
             <article class="panel app-invitation__panel participation-management__card">
