@@ -23,11 +23,7 @@ $notificationPresenter = app(\App\Modules\Notification\Presentation\Presenters\U
         </div>
     @endif
 
-    @if(session('status'))
-        <div class="alert alert-success">
-            {{ session('status') }}
-        </div>
-    @endif
+    <x-flash-banner />
 
     @php
         $rentalCards = collect($applicationConversations ?? [])->filter(fn ($card) => isset($card['rental_group']));

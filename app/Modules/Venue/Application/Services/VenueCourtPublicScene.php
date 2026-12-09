@@ -36,6 +36,14 @@ final class VenueCourtPublicScene
                 'bottomPercent' => (int) ($wall['bottom_percent'] ?? 40),
             ];
         }
+        $entrance = $visual['entrance'] ?? null;
+        $entranceConfig = null;
+        if (($entrance['enabled'] ?? false) && ($indoor || $amenities->contains('fence'))) {
+            $entranceConfig = [
+                'wall' => $entrance['wall'], 'width' => (float) $entrance['width_meters'] * $factor,
+                'height' => (float) $entrance['height_meters'], 'position' => (int) $entrance['position_percent'],
+            ];
+        }
         $banner = $indoor ? ($visual['banner'] ?? null) : null;
         $logo = $visual['center_logo'] ?? null;
         // Do not mix these assets into the photo gallery or read other courts' media.
@@ -81,11 +89,19 @@ final class VenueCourtPublicScene
                 'ceiling' => (float) ($court->ceiling_height_meters ?? 7.5),
                 'surfaceColor' => $visual['surface_color'] ?? ($tints[$surface] ?? '#bdbdbd'),
                 'lineColor' => $visual['line_color'] ?? '#ffffff',
+                'threePointColor' => $visual['three_point_color'] ?? $visual['line_color'] ?? '#ffffff',
+                'keyLineColor' => $visual['key_line_color'] ?? $visual['line_color'] ?? '#ffffff',
+                'freeThrowInner' => $visual['free_throw_inner'] ?? 'solid',
+                'innerMarking' => $visual['inner_marking'] ?? 'none',
+                'innerMarkingColor' => $visual['inner_marking_color'] ?? '#d63b35',
+                'innerMarkingLength' => (float) ($visual['inner_marking_length'] ?? 18) * $factor,
+                'innerMarkingWidth' => (float) ($visual['inner_marking_width'] ?? 9) * $factor,
                 'keyColor' => $visual['key_color'] ?? '#a96a42',
                 'centerColor' => $visual['center_color'] ?? '#a96a42',
                 'mountColor' => $visual['mount_color'] ?? '#40525c',
                 'wallColor' => $visual['wall_color'] ?? '#b9c6c7',
                 'walls' => $indoor ? $walls : null, 'banner' => $bannerConfig, 'centerLogo' => $logoConfig,
+                'entrance' => $entranceConfig,
                 'mount' => $visual['mount'] ?? 'fixed', 'board' => $visual['board'] ?? 'glass',
                 'padding' => (bool) ($visual['padding'] ?? false),
                 'keyFill' => $marking !== 'none' && (bool) ($visual['key_fill'] ?? false),

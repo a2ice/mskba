@@ -1,11 +1,14 @@
 @php
-    $items = collect(['Площадки', 'Лиги', 'Мероприятия', 'Участники', 'Команды', 'Матчи', 'Новости', 'Магазин', 'Ещё'])
+    $items = collect(['Площадки', 'Лиги', 'Мероприятия', 'Участники', 'Новости', 'Магазин', 'Ещё'])
         ->map(fn ($label, $i) => [
             'label' => $label, 'visible' => true, 'active' => $i === 0, 'url' => '#',
             'children' => in_array($i, [2, 3]) ? [
                 ['label' => $i === 2 ? 'Игры' : 'Игроки', 'url' => '#', 'visible' => true, 'active' => false],
                 ['label' => $i === 2 ? 'Турниры' : 'Тренеры', 'url' => '#', 'visible' => true, 'active' => false],
-            ] : [],
+            ] : ($label === 'Ещё' ? [
+                ['label' => 'Опросы', 'url' => '#', 'visible' => true, 'active' => false],
+                ['label' => 'FAQ', 'url' => '#', 'visible' => true, 'active' => false],
+            ] : []),
         ])->all();
     $contextItems = ($state ?? 'normal') === 'help-only' ? [] : [
         ['label' => 'Создать', 'placeholder' => 'Создание площадки'],
@@ -28,7 +31,7 @@
                 <summary class="app-context-quick app-context-actions__trigger" aria-label="Меню"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="app-context-quick__label">Меню</span>@if(($state ?? '') === 'confirmation')<span class="app-context-actions__attention" aria-hidden="true"></span>@endif</summary>
                 @include('navigation.mskba-unified-menu', [
                     'items' => $items, 'menuAuthenticated' => true, 'menuNeedsPrivacySetup' => false,
-                    'menuAccountUrl' => '#', 'menuMessagesUrl' => '#', 'menuLoginUrl' => '#',
+                    'menuAccountUrl' => '#', 'menuLoginUrl' => '#',
                     'contextItems' => $contextItems, 'showAccountConfirmation' => ($state ?? '') === 'confirmation',
                     'confirmationUrl' => '#', 'showShare' => ($state ?? '') !== 'help-only', 'helpContext' => 'venues',
                 ])

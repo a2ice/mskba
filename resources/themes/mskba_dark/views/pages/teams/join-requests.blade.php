@@ -23,7 +23,7 @@
 </ul></div>
 @endsection
 @section('section-content')
-@if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+<x-flash-banner />
 @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 
 <section class="team-profile__section">

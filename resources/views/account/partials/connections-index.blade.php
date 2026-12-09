@@ -1,5 +1,5 @@
 <div class="account-contracts-workspace">
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     <nav class="account-contracts-workspace__tabs" aria-label="Мои связи">
         <a href="{{ route('account.my-events') }}">Мои мероприятия</a>
         <a href="{{ route('account.teams') }}">Мои команды</a>

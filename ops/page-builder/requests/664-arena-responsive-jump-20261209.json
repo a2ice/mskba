@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "environment": "development",
+  "confirm": "DEV_ONLY_PAGE_BUILDER",
+  "operation": "apply",
+  "kind": "components",
+  "key": "venues-scene-v3",
+  "field": "js",
+  "reason": "664: адаптивное сближение мяча и игроков в desktop long scroll, с ограничением дополнительного прыжка",
+  "publish": true,
+  "expected_draft_sha256": "ae6bf3d6c9c3238ce99cf40e1efe72666997a44f826636d02adf182b1536cb41",
+  "expected_published_sha256": "ae6bf3d6c9c3238ce99cf40e1efe72666997a44f826636d02adf182b1536cb41",
+  "expected_result_sha256": "21d531be0d995447e3b2c831b4c72881403ce5ac617e7ff0464f0be95a543f60",
+  "edits": [
+    {
+      "type": "replace_once",
+      "from": "/* Native release revision 2026-11-05. Replace the entire component JS. */",
+      "to": "/* Native release revision 2026-11-05. Replace the entire component JS. */\n/* 664: one shared dock geometry for the actor and ball controllers. */\nconst mskbaV3JumpDock = Object.freeze({ y: 185, lift: .05, visualFactor: 1.1327434 });"
+    },
+    {
+      "type": "replace_once",
+      "from": "  let frame = 0;\n\n  function enterProgress",
+      "to": "  const jumpBall = stage.querySelector('.mskba-rolling-ball');\n  const jumpSlider = stage.querySelector('.mskba-v2-stage__hero [data-mskba-hero-slider]');\n\n  // Contact anchors on the current two transparent actor assets, in normalized\n  // image coordinates (top opaque fingertip measured from the public LQIP).\n  // Do not move the referee, actor canvas, outfit layers or native sticky rail.\n  const handAnchors = [[visitor, '--venues-v3-visitor-y', SETTINGS.visitor, .925, .012],\n                       [host, '--venues-v3-host-y', SETTINGS.host, .067, .012]];\n\n  function jumpCorrection(viewport, progress) {\n    const zero = { rise: 0, target: null, drop: 0, dx: 0 };\n    if (!wide.matches || reduced.matches || progress <= 0 || !jumpBall || !jumpSlider) return zero;\n    const sliderBox = jumpSlider.getBoundingClientRect();\n    const ballStyle = getComputedStyle(jumpBall);\n    const scale = parseFloat(getComputedStyle(stage).getPropertyValue('--v3-scene-viewport-scale')) || 1;\n    const anchor = parseFloat(jumpBall.style.left);\n    const ballX = sliderBox.left + sliderBox.width * (Number.isFinite(anchor) ? anchor / 100 : .26);\n    const pinnedY = mskbaV3JumpDock.y - viewport * mskbaV3JumpDock.lift;\n    const ballY = pinnedY * scale + 95 * (1 - scale);\n    const radius = (parseFloat(ballStyle.getPropertyValue('--ball-tile-size')) || 195) *\n      (parseFloat(ballStyle.getPropertyValue('--ball-scale')) || .4) *\n      mskbaV3JumpDock.visualFactor * scale / 2;\n    const hands = handAnchors.map(([image, property, profile, ax, ay]) => {\n      const box = image.getBoundingClientRect();\n      const actorRail = image.closest('.mskba-v3-venues__foreground').getBoundingClientRect();\n      const current = parseFloat(image.style.getPropertyValue(property) ||\n        getComputedStyle(image).getPropertyValue('--participant-travel-y'));\n      return { image, height: box.height, x: box.left + ax * box.width,\n        y: baselineStickyTop + box.top - actorRail.top +\n          (profile.peakY - (Number.isFinite(current) ? current : profile.startY)) * box.height / 100 +\n          ay * box.height };\n    });\n    if (hands.some(hand => !hand.height) || !radius) return zero;\n    // The nearest hand should meet the sphere. Preserve the existing horizontal\n    // alignment if it already fits; otherwise nudge by at most one radius.\n    const hand = hands.reduce((a, b) => Math.abs(a.x - ballX) <= Math.abs(b.x - ballX) ? a : b);\n    const distanceX = hand.x - ballX;\n    const dx = Math.sign(distanceX) * Math.min(radius, Math.max(0, Math.abs(distanceX) - radius * .4));\n    const remainingX = Math.min(radius, Math.abs(distanceX - dx));\n    const reach = Math.sqrt(Math.max(0, radius * radius - remainingX * remainingX));\n    const gap = Math.max(0, hand.y - ballY - reach - 3);\n    if (gap < 8) return zero; // Do not disturb already aligned ordinary screens.\n    // 60/40 rise/drop until an additional rise of 30% of the smaller actor's\n    // rendered height. Very tall viewports give the residual travel to the ball.\n    const rise = Math.min(gap * .6, Math.min(...hands.map(h => h.height)) * .30);\n    const p = smooth(progress);\n    return { rise: rise * p, target: hand.image, drop: (gap - rise) * p / scale, dx: dx * p };\n  }\n\n  let frame = 0;\n\n  function enterProgress"
+    },
+    {
+      "type": "replace_once",
+      "from": "    for (const [image, property, profile] of actors) {\n      const partBeforePin",
+      "to": "    const jump = jumpCorrection(viewport, storyProgress);\n    stage.style.setProperty('--v3-jump-ball-drop', fmt(jump.drop));\n    stage.style.setProperty('--v3-jump-ball-dx', fmt(jump.dx));\n    for (const [image, property, profile] of actors) {\n      const partBeforePin"
+    },
+    {
+      "type": "replace_once",
+      "from": "      image.style.setProperty(property,\n        `${fmt(lerp(profile.startY, profile.peakY, travel))}%`);",
+      "to": "      const extraRise = image === referee ? 0 : jump.rise * (image === jump.target ? 1 : .9);\n      const height = extraRise ? image.getBoundingClientRect().height : 1;\n      image.style.setProperty(property,\n        `${fmt(lerp(profile.startY, profile.peakY, travel) - 100 * extraRise / Math.max(1, height))}%`);"
+    },
+    {
+      "type": "replace_once",
+      "from": "    pinViewportY: 185,\n    pinLiftViewportRatio: 0.05, // raise the ball by 5vh without changing x/scale",
+      "to": "    pinViewportY: mskbaV3JumpDock.y,\n    pinLiftViewportRatio: mskbaV3JumpDock.lift, // initial dock stays unchanged"
+    },
+    {
+      "type": "replace_once",
+      "from": "      ball.style.setProperty('--v3-ball-screen-x', `${(naturalX + SETTINGS.pinOffsetX - stage.querySelector('.mskba-v3-native-ball-rail').getBoundingClientRect().left).toFixed(2)}px`);\n      ball.style.setProperty('--v3-ball-screen-y', `${pinnedY.toFixed(2)}px`);",
+      "to": "      const dx = parseFloat(stage.style.getPropertyValue('--v3-jump-ball-dx')) || 0;\n      const drop = parseFloat(stage.style.getPropertyValue('--v3-jump-ball-drop')) || 0;\n      ball.style.setProperty('--v3-ball-screen-x', `${(naturalX + SETTINGS.pinOffsetX + dx - stage.querySelector('.mskba-v3-native-ball-rail').getBoundingClientRect().left).toFixed(2)}px`);\n      ball.style.setProperty('--v3-ball-screen-y', `${(pinnedY + drop).toFixed(2)}px`);"
+    },
+    {
+      "type": "replace_once",
+      "from": "  desktop.addEventListener?.('change', schedule);\n})();",
+      "to": "  desktop.addEventListener?.('change', schedule);\n  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', schedule);\n  stage.addEventListener('v3-native-measured', schedule);\n})();"
+    }
+  ]
+}

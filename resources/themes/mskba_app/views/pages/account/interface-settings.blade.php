@@ -6,9 +6,7 @@
 
 @section('account-content')
     <section class="panel app-appearance-settings app-settings-panel">
-        @if(session('status'))
-            <p class="app-player-workspace__notice" role="status">{{ session('status') }}</p>
-        @endif
+        <x-flash-banner />
         <form method="POST" action="{{ route('account.settings.interface.update') }}">
             @csrf
             @method('PATCH')

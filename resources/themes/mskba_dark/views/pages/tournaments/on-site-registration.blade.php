@@ -13,7 +13,7 @@
     <div class="inner" style="max-width:760px">
         <div class="section-heading mb-4"><h1>Регистрация на турнир</h1><p class="mb-0">{{ $tournament->title }}</p></div>
         <div class="event-card">
-            @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+            <x-flash-banner />
             @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
             @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
             @if(! $available)

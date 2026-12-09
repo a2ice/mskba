@@ -16,9 +16,7 @@
             </div>
             <a class="button secondary" href="{{ route('account') }}">К обзору</a>
         </div>
-        @if (session('status'))
-            <p class="app-dashboard-settings__notice" role="status">{{ session('status') }}</p>
-        @endif
+        <x-flash-banner />
         <form method="POST" action="{{ route('account.settings.dashboard.update') }}" class="app-dashboard-settings__form">
             @csrf
             <div class="app-dashboard-settings__list">

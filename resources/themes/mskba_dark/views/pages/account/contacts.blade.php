@@ -60,11 +60,7 @@
 
     @if ($user)
 
-        @if(session('status'))
-            <div class="alert alert-success">
-                {{ session('status') }}
-            </div>
-        @endif
+        <x-flash-banner />
 
         @if(session('info'))
             <div class="alert alert-info" data-countdown-hide-on-finished>

@@ -51,8 +51,12 @@
 @extends('theme::layouts.app', ['title' => $event->title])
 @section('content')
 <section class="container app-venue-page app-event-page venue-play-dialog--app" data-native-event-page>
-    @if(session('status') || session('error') || session('photo_error') || $errors->any())
-        <p class="notice" role="status">{{ session('error') ?: session('photo_error') ?: session('status') ?: $errors->first() }}</p>
+    @if(session('error') || session('photo_error'))
+        <p class="notice" role="alert">{{ session('error') ?: session('photo_error') }}</p>
+    @elseif(session('status'))
+        <x-flash-banner />
+    @elseif($errors->any())
+        <p class="notice" role="alert">{{ $errors->first() }}</p>
     @endif
     <div class="app-venue-page__hero-grid">
         <div class="app-venue-gallery panel" data-venue-gallery>

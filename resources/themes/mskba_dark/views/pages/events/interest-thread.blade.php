@@ -26,7 +26,7 @@
     </div>
 @endsection
 @section('section-content')
-    @if(session('status'))<div class="alert alert-success mb-3">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if(session('error'))<div class="alert alert-danger mb-3">{{ session('error') }}</div>@endif
     <div class="alert alert-info mb-3">
         Предзаявка — информационный интерес к выбранному времени, не бронь и не обязательство.

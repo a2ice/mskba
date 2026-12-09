@@ -23,11 +23,7 @@
 
         <p><a class="btn btn--secondary" href="{{ route('account.settings.interface') }}">Интерфейс</a></p>
 
-        @if(session('status'))
-            <div class="alert alert-success">
-                {{ session('status') }}
-            </div>
-        @endif
+        <x-flash-banner />
 
         <section class="account-settings-card" aria-labelledby="account-password-title">
             <h2 id="account-password-title" class="h3 mb-3">

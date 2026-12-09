@@ -113,9 +113,7 @@
             ->values();
     @endphp
 
-    @if(session('success'))
-        <div class="admin-empty">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
 
     @if(session('error'))
         <div class="admin-empty">{{ session('error') }}</div>

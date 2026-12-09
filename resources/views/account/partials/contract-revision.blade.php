@@ -2,7 +2,7 @@
     <section class="account-contracts-workspace__card" aria-label="Редакции контракта">
         <h3>Редакции контракта</h3>
         <p>Текущая редакция: <strong>{{ $effectiveRevision }}</strong></p>
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if($pendingRevision ?? null)
             @php
                 $proposal = $pendingRevision->snapshot;

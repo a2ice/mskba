@@ -5,6 +5,7 @@
 @endphp
 
 <x-dynamic-component :component="$panelLayout">
+    @vite('resources/js/flash-banner-entry.js')
     <div class="content-editor">
         <header class="fi-header fi-header-has-subheading">
             <div>

@@ -156,7 +156,7 @@ final class MskbaAppHeaderAvatarTest extends TestCase
         $this->assertSame(1, $xpath->query('//*[contains(@class, "app-user-avatar__unread")][@aria-label="Непрочитанных уведомлений: 10"]')->length);
     }
 
-    public function test_header_removes_bell_and_account_menu_calls_notifications_messages(): void
+    public function test_header_removes_bell_and_keeps_messages_in_account_navigation_only(): void
     {
         $user = User::factory()->create([
             'username' => 'messages_account',
@@ -173,8 +173,11 @@ final class MskbaAppHeaderAvatarTest extends TestCase
         $this->assertSame(1, $xpath->query('//section[@data-message-toast-region][@hidden][@aria-label="Непрочитанные сообщения"]')->length);
         // Account links are present in desktop, tablet/mobile accordion and phone dock.
         $this->assertSame(3, $xpath->query('//nav[@aria-label="Разделы аккаунта"]//a[@href="'.route('account.notifications').'"][span[text()="Сообщения"]]')->length);
-        $this->assertSame(1, $xpath->query('//a[contains(@class,"app-header-mobile-account")][text()="Сообщения"]')->length +
-            $xpath->query('//div[contains(@class,"app-header-mobile-account")]//a[normalize-space(.)="Сообщения"]')->length);
+        // The unified site menu must not duplicate account notifications (task 663).
+        $unifiedMenu = '//nav[contains(concat(" ", normalize-space(@class), " "), " app-unified-menu__navigation ")]';
+        $this->assertSame(1, $xpath->query($unifiedMenu)->length);
+        $this->assertSame(0, $xpath->query($unifiedMenu.'//a[@href="'.route('account.notifications').'"]')->length);
+        $this->assertSame(1, $xpath->query($unifiedMenu.'//a[@href="'.route('account').'"]')->length);
     }
 
     public function test_mobile_menu_separates_site_navigation_from_account_context(): void

@@ -7,7 +7,7 @@
     <section class="app-dashboard-admin" aria-label="Управление виджетами">
         <p><a class="button secondary" href="{{ route('account') }}">Посмотреть свой дашборд</a></p>
         <p class="app-dashboard-admin__note">Сохранение сразу меняет карточки для всех подходящих пользователей через Reverb. Исключённые ID всегда имеют приоритет. Явно включённые ID видят виджет независимо от фильтров статуса и ролей. Пустые фильтры означают «всем».</p>
-        @if (session('status'))<div class="panel app-dashboard-admin__flash" role="status">{{ session('status') }}</div>@endif
+        <x-flash-banner />
         @if ($errors->any())
             <div class="notice" role="alert"><strong>Не удалось сохранить:</strong>
                 <ul>@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>

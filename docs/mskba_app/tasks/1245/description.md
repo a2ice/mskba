@@ -91,3 +91,11 @@ Public scene only: elevation 20° instead of 10°, larger display (54% column, m
 ## r6.0 — fullscreen viewport positioning fix
 - Reset the shared dialog centering transform and translation on the fullscreen court dialog only. Explicit viewport width and dynamic height (vh fallback), zero radius and shadow, stage fills the dialog. Preserve native top layer, safe-area close button, focus restore and existing renderer. No shared modal changes or migration.
 - Isolated Chromium reproduction with project positioning declarations confirmed the previous half-width/half-height offset and corrected full viewport bounds after scrolling at 360×640, 390×844, 844×390, 768×1024 and 1440×900; close button remains visible and Escape closes. Real iPhone Safari acceptance pending; no claim of deployed browser verification.
+
+## 09.12.2026 — улучшение качества 3D
+
+Продолжение: [660](../660/description.md), PR #1327. Буфер WebGL соответствует реальному stage, с ограничением физического разрешения; анизотропная фильтрация пола и декали, новые логотипы нормализуются до 2048 px WebP quality 94 без апскейла. Старые media не меняются. Визуальная приёмка и CI ожидаются.
+
+## 09.12.2026 — дополнительные линии, одна скамейка, вход
+
+PR #1327 / [660](../660/description.md): дополнительные цвета наследуются от line_color, inner_marking — прямоугольник или волейбольный шаблон, free_throw_inner — solid/dashed, одиночная скамейка у выбранного торца, entrance — проём с размером и позицией в стене/ограждении. JSON расширен аддитивно; старые значения и права сохранены. Общий renderer для preview/public. CI и визуальная приёмка ожидаются.
