@@ -1,9 +1,6 @@
 <?php
 
 namespace App\Modules\Venue\Presentation\Http\Controllers;
-
-use App\Modules\Identity\Application\Services\UserPrivacyAccessService;
-use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum as Privacy;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueReview;
@@ -35,9 +32,7 @@ final class VenueReviewController
                 $user = $review->user;
                 $own = in_array((int) $review->user_id, $ids, true);
                 $author = $user?->nickname ?: $user?->username;
-                $privacy = app(UserPrivacyAccessService::class);
-                $avatarAllowed = $user && ($own || ($privacy->allows($user, $viewer, Privacy::PROFILE)
-                    && $privacy->allows($user, $viewer, Privacy::AVATAR)));
+                $avatar = $user ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->avatarProjection($user, $viewer)['avatar_url'] : null;
                 if (! $author || filter_var($author, FILTER_VALIDATE_EMAIL)) {
                     $author = 'Игрок';
                 }
@@ -47,7 +42,7 @@ final class VenueReviewController
                     'rating' => $review->rating,
                     'body' => $review->body,
                     'author' => $author,
-                    'avatar' => $avatarAllowed ? $user?->profile?->avatarUrl() : null,
+                    'avatar' => $avatar,
                     'published' => (bool) $review->is_published,
                     'own' => $own,
                 ];

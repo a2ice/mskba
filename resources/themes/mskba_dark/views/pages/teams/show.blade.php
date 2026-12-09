@@ -8,10 +8,8 @@
         $membership->user->profile?->first_name,
         $membership->user->profile?->last_name,
     ]))) ?: $membership->user->username;
-    $avatarUrl = static fn ($membership): string => $membership->user->profile?->activeAvatar?->publicUrl()
-        ?? asset($membership->user->profile?->gender === \App\Modules\Identity\Domain\Enums\UserGenderEnum::FEMALE
-            ? 'images/blank/avatar/avatar-female.png'
-            : 'images/blank/avatar/avatar-male.png');
+    $avatarUrl = static fn ($membership): string => ($publicMembers->get($membership->id)['avatar_url'] ?? null)
+        ?: ($publicMembers->get($membership->id)['avatar_placeholder_url'] ?? asset('images/blank/avatar/avatar-male.png'));
     $isCaptain = static fn ($membership): bool => (bool) $membership->is_captain;
     $memberCountText = static function (int $count): string {
         $modulo100 = $count % 100;

@@ -130,7 +130,7 @@
         $organizerProfile?->first_name,
         $organizerProfile?->last_name,
     ]))) ?: $organizer?->username ?: 'Организатор';
-    $organizerAvatar = $organizerProfile?->avatarUrl();
+    $organizerAvatar = $organizer ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->avatarProjection($organizer, auth()->user())['avatar_url'] : null;
     $telegramUsername = $organizer?->telegramAccount?->username;
     if (! $telegramUsername && $organizer) {
         $telegramContact = $organizer->contacts->first(function ($contact) {
@@ -426,7 +426,7 @@
                                     $profile = $participant->user->profile;
                                     $participantName = trim(implode(' ', array_filter([$profile?->first_name, $profile?->last_name])))
                                         ?: $participant->user->username;
-                                    $participantAvatar = $profile?->avatarUrl();
+                                    $participantAvatar = $participant->user ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->avatarProjection($participant->user, auth()->user())['avatar_url'] : null;
                                     $statusChanger = $participant->statusChangedByActor?->user;
                                     $statusChangerProfile = $statusChanger?->profile;
                                     $statusChangerName = $statusChanger === null ? null : (

@@ -328,6 +328,69 @@ final class EventSocialWallTest extends TestCase
         $this->actingAs($organizer)->getJson($wall)->assertForbidden();
     }
 
+    public function test_roster_avatar_is_independent_of_profile_and_still_requires_consent(): void
+    {
+        $event = $this->event();
+        $owner = $event->organizerActor->user;
+        $viewer = $this->confirmedUser();
+        $owner->forceFill([
+            'personal_data_distribution_required_at' => null,
+            'personal_data_distribution_setup_completed_at' => null,
+        ])->save();
+        $owner->profile()->firstOrCreate([])->media()->create([
+            'collection' => 'avatar', 'disk' => 'public',
+            'path' => 'avatars/roster-privacy.webp', 'is_featured' => true,
+        ]);
+        $wall = route('events.wall.index', [$event->routeIdentifier(), 'include_roster' => 1]);
+        $setPrivacy = fn ($type, $visibility) => $owner->privacySettings()->updateOrCreate(
+            ['type' => $type], ['visibility' => $visibility]
+        );
+        foreach ([
+            ['everyone', 'everyone', true, true],
+            ['nobody', 'everyone', false, true],
+            ['everyone', 'nobody', true, false],
+            ['nobody', 'nobody', false, false],
+        ] as [$profile, $avatar, $profileVisible, $avatarVisible]) {
+            $setPrivacy('profile', $profile);
+            $setPrivacy('avatar', $avatar);
+            foreach ([null, $viewer] as $visitor) {
+                if ($visitor === null) {
+                    auth()->logout();
+                } else {
+                    $this->actingAs($visitor);
+                }
+                $response = $this->getJson($wall)->assertOk()
+                    ->assertJsonPath('roster.members.0.avatar_url', $avatarVisible ? '/storage/avatars/roster-privacy.webp' : null);
+                $this->assertSame($profileVisible, filled($response->json('roster.members.0.url')));
+                $this->assertSame($profileVisible, filled($response->json('roster.members.0.preview_url')));
+                if (! $profileVisible) {
+                    $response->assertJsonPath('roster.members.0.name', 'Участник');
+                }
+            }
+        }
+
+        $setPrivacy('avatar', 'everyone');
+        $owner->forceFill([
+            'personal_data_distribution_required_at' => now(),
+            'personal_data_distribution_setup_completed_at' => now(),
+        ])->save();
+        $this->actingAs($viewer)->getJson($wall)->assertOk()
+            ->assertJsonPath('roster.members.0.avatar_url', null);
+        $consent = $owner->consents()->create([
+            'type' => \App\Modules\Identity\Domain\Models\UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION,
+            'document_version' => config('legal.personal_data_distribution_consent_version'),
+            'accepted_at' => now(), 'source' => 'test',
+            'payload' => ['allowed_types' => ['avatar']],
+        ]);
+        app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->forget($owner);
+        $this->getJson($wall)->assertOk()
+            ->assertJsonPath('roster.members.0.avatar_url', '/storage/avatars/roster-privacy.webp')
+            ->assertJsonPath('roster.members.0.url', null);
+        $consent->update(['revoked_at' => now()]);
+        app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->forget($owner);
+        $this->getJson($wall)->assertOk()->assertJsonPath('roster.members.0.avatar_url', null);
+    }
+
     public function test_preview_roster_updates_atomically_with_rsvp_and_keeps_organizer_first(): void
     {
         $event = $this->event();

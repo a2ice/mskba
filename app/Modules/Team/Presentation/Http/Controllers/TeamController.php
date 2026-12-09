@@ -281,7 +281,10 @@ final class TeamController extends Controller
         $publicMembers = $activeMemberships->mapWithKeys(function ($membership) use ($profiles, $messages, $blocks, $viewer): array {
             $subject = $membership->user?->canonical();
             if ($subject === null || ! $profiles->canPreview($subject, $viewer)) {
-                return [$membership->id => ['name' => 'Участник', 'url' => null, 'avatar_url' => null, 'avatar_restricted' => true, 'recipient_id' => null]];
+                $avatar = $subject === null
+                    ? ['avatar_url' => null, 'avatar_restricted' => true]
+                    : $profiles->avatarProjection($subject, $viewer);
+                return [$membership->id => ['name' => 'Участник', 'url' => null, ...$avatar, 'recipient_id' => null]];
             }
 
             $person = $profiles->preview($subject, $viewer);
