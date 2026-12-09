@@ -33,7 +33,7 @@ final class EventParticipationManagementController
         $query = trim((string) ($data['query'] ?? ''));
         $excluded = array_merge($participants->confirmedIdentityIds($record),
             AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
-                ->where('status', 'pending')->where('expires_at', '>', now())
+                ->where('status', 'pending')->unexpired()
                 ->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->all());
         $candidates = mb_strlen($query) >= 2
             ? $search->handle($issuer, $query, $excluded, 15, UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED)

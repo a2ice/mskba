@@ -12,7 +12,7 @@
                 <span class="account-contracts-workspace__status {{ $selected->status === 'completed' ? 'is-active' : '' }}">{{ $selected->invitationStatusLabel() }}</span>
             </div>
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
-            <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · Действует до {{ $selected->expires_at->format('d.m.Y H:i') }}</p>
+            <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · {{ $selected->expires_at ? 'Действует до '.$selected->expiryLabel() : $selected->expiryLabel() }}</p>
             @if($selected->isEventParticipation() && $event)
                 @if($event->hasEnded())<p>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}. <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a></p>@endif
                 <p>{{ $event->starts_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'Дата и время уточняются' }}{{ $event->ends_at ? '–'.$event->ends_at->setTimezone(config('app.timezone'))->format('H:i') : '' }}</p>

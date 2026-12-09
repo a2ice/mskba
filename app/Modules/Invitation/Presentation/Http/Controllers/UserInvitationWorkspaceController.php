@@ -413,8 +413,8 @@ final class UserInvitationWorkspaceController
         match ($status) {
             'accepted' => $query->whereNotNull('accepted_user_id'),
             'declined', 'revoked' => $query->whereNull('accepted_user_id')->where('status', $status),
-            'expired' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '<', now()),
-            'pending' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '>=', now()),
+            'expired' => $query->whereNull('accepted_user_id')->where('status', 'pending')->where('expires_at', '<=', now()),
+            'pending' => $query->whereNull('accepted_user_id')->where('status', 'pending')->unexpired(),
             default => null,
         };
     }

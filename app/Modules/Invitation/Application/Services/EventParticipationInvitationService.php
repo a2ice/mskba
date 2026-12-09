@@ -24,6 +24,8 @@ use App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle;
 use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Invitation\Domain\Models\EventInvitationLink;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -112,15 +114,15 @@ final class EventParticipationInvitationService
     }
 
     /** @return array{AccountInvitation,string} */
-    public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7): array
+    public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7,
+        string $expiryUnit = 'days', ?EventInvitationLink $source = null, ?string $visitorHash = null): array
     {
         $this->assertEnabled();
-        if ($days < 1 || $days > 30) {
-            throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 30 дней.']);
-        }
+        $expiry = $this->resolveExpiry($expiryUnit, $days);
+        abort_if($source !== null && ($recipient !== null || ! is_string($visitorHash) || ! preg_match('/^[a-f0-9]{64}$/D', $visitorHash)), 422);
         $token = bin2hex(random_bytes(32));
 
-        $record = DB::transaction(function () use ($event, $issuer, $recipient, $days, $token): AccountInvitation {
+        $record = DB::transaction(function () use ($event, $issuer, $recipient, $expiry, $source, $visitorHash, $token): AccountInvitation {
             $owner = $event->organizerActor()->with('user')->first()?->user;
             abort_unless($owner !== null, 409);
             if ($recipient === null) {
@@ -133,24 +135,38 @@ final class EventParticipationInvitationService
             $this->assertIssuer($event, $issuer, $owner);
             abort_unless($this->canIssue($event, $issuer) || $this->canInviteFriend($event, $issuer), 409);
             $standalone = $this->standaloneGame($event);
+            if ($source !== null) {
+                $source = EventInvitationLink::query()->lockForUpdate()->findOrFail($source->id);
+                abort_unless($source->isActive() && (int) $source->event_id === (int) $event->id
+                    && $issuer->isSameIdentity((int) $source->created_by_user_id)
+                    && $owner->isSameIdentity((int) $source->organizer_user_id), 410);
+                $previous = $source->invitations()->where('source_visitor_hash', $visitorHash)->first();
+                if ($previous !== null) {
+                    return $previous;
+                }
+                $expiry = $source->expires_at;
+            }
             if ($recipient !== null) {
                 $this->assertPair($issuer, $recipient, $owner);
                 $this->assertPrivacy($recipient, $issuer, true);
                 abort_if($this->confirmed($event, $recipient), 409);
                 abort_if(AccountInvitation::query()->eventParticipation()
                     ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
-                    ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
+                    ->where('status', 'pending')->unexpired()->exists(), 409);
                 if ($standalone !== null && ! $event->hasEnded()) {
                     abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
                         ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
                 }
             }
-            $expires = now()->addDays($days);
+            $expires = $expiry;
             if ($standalone !== null && $event->starts_at !== null && ! $event->hasEnded()) {
-                $expires = $expires->min($event->starts_at);
+                $expires = $expires === null ? $event->starts_at : $expires->min($event->starts_at);
             }
+            abort_if($expires !== null && $expires->lessThanOrEqualTo(now()), 410);
             $record = AccountInvitation::query()->create([
                 'public_id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token),
+                'token_ciphertext' => $recipient === null ? $token : null,
+                'event_invitation_link_id' => $source?->id, 'source_visitor_hash' => $visitorHash,
                 'category' => 'user', 'purpose' => 'event_participation', 'scope_type' => 'event',
                 'scope_id' => $event->id, 'recipient_mode' => $recipient === null ? 'single_use_link' : 'canonical_user', 'recipient_user_id' => $recipient?->id,
                 'contact_type' => null, 'contact_value' => null, 'role' => null,
@@ -183,7 +199,89 @@ final class EventParticipationInvitationService
             return $record;
         }, 3);
 
-        return [$record, $token];
+        return [$record, $record->token_ciphertext ?? $token];
+    }
+
+    private function resolveExpiry(string $unit, int $amount): ?CarbonInterface
+    {
+        return match ($unit) {
+            'until_closed' => null,
+            'hours' => $amount >= 1 && $amount <= 720 ? now()->addHours($amount)
+                : throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 720 часов.']),
+            'days' => $amount >= 1 && $amount <= 30 ? now()->addDays($amount)
+                : throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 30 дней.']),
+            default => throw ValidationException::withMessages(['expiry_unit' => 'Недопустимый срок действия.']),
+        };
+    }
+
+    public function createSharedLink(Event $event, User $issuer, string $unit, int $amount): EventInvitationLink
+    {
+        $this->assertEnabled();
+        $expiry = $this->resolveExpiry($unit, $amount);
+        $owner = $event->organizerActor()->with('user')->first()?->user;
+        abort_unless($owner !== null, 409);
+        return DB::transaction(function () use ($event, $issuer, $owner, $expiry): EventInvitationLink {
+            [$issuer, $owner] = $this->lockUsers($issuer, $owner);
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $this->assertContext($event);
+            $this->assertIssuer($event, $issuer, $owner);
+            abort_unless($this->canOpenInvitationWorkspace($event, $issuer), 409);
+            $token = bin2hex(random_bytes(32));
+            $standalone = $this->standaloneGame($event);
+            $deadline = $standalone !== null && ! $event->hasEnded() ? $event->starts_at : null;
+            $expires = $deadline === null ? $expiry : ($expiry === null ? $deadline : $expiry->min($deadline));
+
+            return EventInvitationLink::query()->create([
+                'event_id' => $event->id, 'created_by_user_id' => $issuer->id, 'organizer_user_id' => $owner->id,
+                'token_hash' => hash('sha256', $token), 'token_ciphertext' => $token, 'expires_at' => $expires,
+            ]);
+        }, 3);
+    }
+
+    public function sharedContext(EventInvitationLink $source): ?Event
+    {
+        if (! $source->isActive()) {
+            return null;
+        }
+        $event = Event::query()->find($source->event_id);
+        $issuer = User::query()->find($source->created_by_user_id);
+        $owner = $event?->organizerActor?->user?->canonical();
+
+        return $event !== null && $issuer !== null && $owner !== null
+            && $owner->isSameIdentity((int) $source->organizer_user_id) && $owner->isConfirmed()
+            && ! $owner->isBlocked() && ! $owner->isAnonymized()
+            && $this->canSend($event, $issuer) ? $event : null;
+    }
+
+    /** Explicit POST only. The session visitor hash is server-generated, never supplied by a client. */
+    public function openSharedLink(EventInvitationLink $source, string $visitorHash): array
+    {
+        $event = $this->sharedContext($source);
+        abort_unless($event !== null, 410);
+        $issuer = User::query()->findOrFail($source->created_by_user_id);
+
+        return $this->issue($event, $issuer, source: $source, visitorHash: $visitorHash);
+    }
+
+    public function revokeSharedLink(EventInvitationLink $source, User $issuer): void
+    {
+        DB::transaction(function () use ($source, $issuer): void {
+            [$issuer] = $this->lockUsers($issuer);
+            $event = Event::query()->lockForUpdate()->findOrFail($source->event_id);
+            $source = EventInvitationLink::query()->lockForUpdate()->findOrFail($source->id);
+            abort_unless($issuer->isSameIdentity((int) $source->created_by_user_id) || $this->canIssue($event, $issuer), 403);
+            if ($source->revoked_at !== null) {
+                return;
+            }
+            $source->forceFill(['revoked_at' => now()])->save();
+            $source->invitations()->where('status', 'pending')->whereNull('accepted_user_id')->unexpired()
+                ->orderBy('id')->lockForUpdate()->chunkById(100, function ($records) use ($issuer): void {
+                    foreach ($records as $record) {
+                        $record->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
+                        $this->lifecycle->event($record, 'revoked', ['reason' => 'shared_link_revoked', 'issuer_id' => $issuer->id]);
+                    }
+                });
+        }, 3);
     }
 
     /** Limited context for the authenticated invitation detail; never grants public event access. */
@@ -296,7 +394,7 @@ final class EventParticipationInvitationService
             abort_if($this->confirmed($event, $recipient), 409);
             abort_if(AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
                 ->whereIn('recipient_user_id', $recipient->identityIds())->where('status', 'pending')
-                ->where('expires_at', '>', now())->exists(), 409);
+                ->unexpired()->exists(), 409);
             // The original single-use delivery mode is retained in the created
             // and claim audit. From here onward the record is addressed to
             // this identity and uses the exact same domain path as internal invites.

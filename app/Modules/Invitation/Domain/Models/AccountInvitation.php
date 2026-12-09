@@ -26,6 +26,8 @@ class AccountInvitation extends Model
 {
     protected $guarded = ['id'];
 
+    protected $hidden = ['token_ciphertext', 'source_visitor_hash'];
+
     protected $attributes = [
         'category' => 'administrative',
         'purpose' => 'venue_representation',
@@ -36,6 +38,7 @@ class AccountInvitation extends Model
     {
         return [
             'expires_at' => 'datetime',
+            'token_ciphertext' => 'encrypted',
             'sent_at' => 'datetime',
             'viewed_at' => 'datetime',
             'interested_at' => 'datetime',
@@ -224,9 +227,20 @@ class AccountInvitation extends Model
         };
     }
 
+    public function scopeUnexpired(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->where('expires_at', '>', now())
+            ->orWhere(fn (Builder $unlimited) => $unlimited->whereNull('expires_at')->eventParticipation()));
+    }
+
     public function isExpired(): bool
     {
-        return $this->expires_at->isPast();
+        return $this->expires_at?->lessThanOrEqualTo(now()) ?? ! $this->isEventParticipation();
+    }
+
+    public function expiryLabel(): string
+    {
+        return $this->expires_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'До закрытия мероприятия';
     }
 
     public function effectiveStatus(): string

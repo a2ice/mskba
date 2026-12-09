@@ -110,6 +110,82 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame('completed', $forwarded->fresh()->status);
     }
 
+    public function test_hourly_and_until_closed_invitation_expiry(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $player = $this->user();
+        [$hourly] = $service->issue($event, $owner, null, 2, 'hours');
+        [$unlimited, $token] = $service->issue($event, $owner, $player, 0, 'until_closed');
+        $this->assertEqualsWithDelta(now()->addHours(2)->timestamp, $hourly->expires_at->timestamp, 2);
+        $this->assertNull($unlimited->expires_at);
+        $this->assertFalse($unlimited->isExpired());
+        $this->travel(3)->hours();
+        $this->assertNull($service->externalContext($hourly));
+        $this->assertNotNull($service->preview($unlimited, $player));
+        $this->assertSame('completed', $service->accept($unlimited, $player)->status);
+        $this->travelBack();
+        try {
+            $service->issue($event, $owner, null, 721, 'hours');
+            $this->fail('Invalid hours must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('days', $exception->errors());
+        }
+    }
+
+    public function test_shared_link_issues_distinct_children_and_revokes_only_pending_children(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour()]);
+        $player = $this->user();
+        $friend = $this->user();
+        $source = $service->createSharedLink($event, $owner, 'until_closed', 0);
+        $this->assertNull($source->expires_at);
+        $this->assertDatabaseCount('account_invitations', 0);
+        $this->assertNotNull($service->sharedContext($source));
+        $this->assertDatabaseCount('account_invitations', 0);
+        $this->assertNotSame($source->token_ciphertext, \Illuminate\Support\Facades\DB::table('event_invitation_links')->where('id',$source->id)->value('token_ciphertext'));
+        [$first, $token] = $service->openSharedLink($source, hash('sha256','visitor-a'));
+        [$same, $sameToken] = $service->openSharedLink($source, hash('sha256','visitor-a'));
+        [$second, $otherToken] = $service->openSharedLink($source, hash('sha256','visitor-b'));
+        $this->assertSame($first->id, $same->id);
+        $this->assertSame($token, $sameToken);
+        $this->assertNotSame($token, $otherToken);
+        $this->assertNull($first->recipient_user_id);
+        $this->assertNull($first->expires_at);
+        $this->assertSame('completed', $service->respondExternal($token, $player, 'accept')->status);
+        $this->assertHttp(403, fn () => $service->respondExternal($token, $friend, 'accept'));
+        $service->revokeSharedLink($source, $owner);
+        $this->assertSame('completed', $first->fresh()->status);
+        $this->assertSame('revoked', $second->fresh()->status);
+        $this->assertHttp(410, fn () => $service->respondExternal($otherToken, $friend, 'accept'));
+        $this->assertHttp(410, fn () => $service->openSharedLink($source->fresh(), hash('sha256','visitor-c')));
+        $this->assertDatabaseCount('event_participation_invoices', 0);
+    }
+
+    public function test_shared_link_inherits_deadline_and_closure_never_reactivates_it(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $this->assertHttp(403, fn () => $service->createSharedLink($event, $this->user(), 'days', 1));
+        $timed = $service->createSharedLink($event, $owner, 'hours', 2);
+        $this->travel(1)->hours();
+        [$child] = $service->openSharedLink($timed, hash('sha256','visitor-a'));
+        $this->assertSame($timed->expires_at->timestamp, $child->expires_at->timestamp);
+        $this->travel(2)->hours();
+        $this->assertHttp(410, fn () => $service->openSharedLink($timed->fresh(), hash('sha256','visitor-b')));
+        $this->assertTrue($child->fresh()->isExpired());
+        $this->travelBack();
+        $source = $service->createSharedLink($event, $owner, 'until_closed', 0);
+        [$pending] = $service->openSharedLink($source, hash('sha256','visitor-c'));
+        $event->update(['starts_at'=>now()->subHours(3),'ends_at'=>now()->subHour()]);
+        $actor = app(CurrentActorResolver::class)->resolve($owner, null);
+        $closure = app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class);
+        $closure->handle($event->routeIdentifier(), $actor, true);
+        $this->assertNotNull($source->fresh()->revoked_at);
+        $this->assertSame('revoked', $pending->fresh()->status);
+        $closure->handle($event->routeIdentifier(), $actor, false);
+        $this->assertHttp(410, fn () => $service->openSharedLink($source->fresh(), hash('sha256','visitor-d')));
+    }
+
     public function test_ordinary_invitation_survives_end_and_records_actual_attendance_without_payment(): void
     {
         [$event, $owner, $service] = $this->fixture();
