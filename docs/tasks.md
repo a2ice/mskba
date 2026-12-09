@@ -283,3 +283,5 @@ planned / deferred / needs-verification`. Ничего не закрываем �
 - [ ] 1239 - Упрощение контекстной шапки и положение кнопки помощи ([описание](tasks/1239/description.md), dev-only)
 
 - [ ] 1284 - Schedule Studio: универсальное расписание, аренда и мероприятия ([описание](tasks/1284/description.md); DEV First)
+
+- [ ] 1334 - Единая регистронезависимая уникальность логинов и никнеймов ([описание](tasks/1334/description.md); DEV First)

@@ -3,13 +3,13 @@
 namespace App\Modules\Identity\Application\Services;
 
 use App\Modules\Identity\Domain\Exceptions\InvalidIdentityValueException;
-use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\ValueObjects\UsernameVO;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class UsernameSuggestionService
 {
+    public function __construct(private readonly UserIdentifierNamespace $identifiers) {}
+
     private const FIRST_SUFFIX = 777;
 
     private const BATCH_SIZE = 100;
@@ -44,7 +44,7 @@ final class UsernameSuggestionService
                 $candidates[] = UsernameVO::fromString($prefix.$suffix)->value;
             }
 
-            $occupied = $this->occupied($candidates);
+            $occupied = $this->identifiers->occupied($candidates);
             foreach ($candidates as $candidate) {
                 if (! isset($occupied[$candidate])) {
                     return $candidate;
@@ -65,36 +65,6 @@ final class UsernameSuggestionService
             return false;
         }
 
-        return ! str_starts_with($username, 'deleted_') && ! isset($this->occupied([$username])[$username]);
-    }
-
-    /** @param list<string> $candidates
-     * @return array<string, true>
-     */
-    private function occupied(array $candidates): array
-    {
-        $occupied = [];
-        foreach (DB::table('reserved_usernames')->whereIn('identifier', $candidates)->pluck('identifier') as $identifier) {
-            $occupied[$identifier] = true;
-        }
-
-        // Public profile identifiers share a namespace. Deleted and merged
-        // physical identities also retain their identifiers.
-        $rows = User::withTrashed()
-            ->where(function ($query) use ($candidates): void {
-                $query->whereIn(DB::raw('LOWER(username)'), $candidates)
-                    ->orWhereIn(DB::raw('LOWER(nickname)'), $candidates);
-            })
-            ->get(['username', 'nickname']);
-
-        foreach ($rows as $row) {
-            foreach ([$row->username, $row->nickname] as $value) {
-                if (is_string($value) && $value !== '') {
-                    $occupied[strtolower($value)] = true;
-                }
-            }
-        }
-
-        return $occupied;
+        return ! str_starts_with($username, 'deleted_') && ! isset($this->identifiers->occupied([$username])[$username]);
     }
 }
