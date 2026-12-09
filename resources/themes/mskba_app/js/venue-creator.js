@@ -28,7 +28,7 @@ function mountVenueCreator(root) {
     const placeholder = root.querySelector('[data-court-placeholder]');
     const bonus = root.querySelector('[data-hero-bonus]');
     const surfaceTints = {parquet:'#ffffff',sports_pvc:'#7eafbd',rubber:'#728f8e',rubber_crumb:'#aa6654',asphalt:'#6e7278',concrete:'#c0c0c0',acrylic:'#438c80',other:'#bdbdbd'};
-    const colorKeys = ['surfaceColor','lineColor','keyColor','centerColor','mountColor','wallColor'];
+    const colorKeys = ['surfaceColor','lineColor','keyColor','centerColor','mountColor','wallColor','threePointColor','keyLineColor','innerMarkingColor'];
     let expanded = false, manualCamera = false;
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -186,6 +186,19 @@ function mountVenueCreator(root) {
             }
         }
         conditional('[data-bench-position]',amenity('benches',entry)||amenity('team-benches',entry));
+        for(const [color,flag] of [['three_point_color','three_point'],['key_line_color','key_marking']]){
+            const enabled=marking!=='none'&&visualFlag(flag,entry);
+            conditional('[data-marking-mode="'+color+'"]',enabled);
+            conditional('[data-marking-color="'+color+'"]',enabled&&visualValue(color+'_mode',entry,'inherit')==='custom');
+        }
+        conditional('[data-free-throw-inner]',marking!=='none'&&visualFlag('key_marking',entry));
+        conditional('[data-inner-marking]',marking!=='none');
+        const innerEnabled=marking!=='none'&&visualValue('inner_marking',entry,'none')!=='none';
+        conditional('[data-inner-marking-option]',innerEnabled);
+        for(const [key,max] of [['inner_marking_length',d.L],['inner_marking_width',d.W]]){
+            const field=visualField(key,entry);
+            if(field){field.required=innerEnabled;field.setCustomValidity(innerEnabled&&d.valid&&Number(field.value)>max?'Разметка превышает размеры игровой зоны.':'');}
+        }
         const disabled = {line_color:marking==='none',three_point:marking==='none',key_marking:marking==='none',
             key_fill:marking==='none'||!visualFlag('key_marking',entry),
             key_color:marking==='none'||!visualFlag('key_marking',entry)||!visualFlag('key_fill',entry),
@@ -218,6 +231,13 @@ function mountVenueCreator(root) {
             ceiling:indoor?(Number(courtField('ceiling_height_meters',entry)?.value)||7.5):7.5,
             surfaceColor:visualValue('surface_color',entry,surfaceTints[surface]||'#bdbdbd'),
             lineColor:visualValue('line_color',entry,'#ffffff'),keyColor:visualValue('key_color',entry,'#a96a42'),
+            threePointColor:visualValue('three_point_color_mode',entry,'inherit')==='custom'?visualValue('three_point_color',entry,'#ffffff'):visualValue('line_color',entry,'#ffffff'),
+            keyLineColor:visualValue('key_line_color_mode',entry,'inherit')==='custom'?visualValue('key_line_color',entry,'#ffffff'):visualValue('line_color',entry,'#ffffff'),
+            freeThrowInner:visualValue('free_throw_inner',entry,'solid'),
+            innerMarking:visualValue('inner_marking',entry,'none'),
+            innerMarkingColor:visualValue('inner_marking_color',entry,'#d63b35'),
+            innerMarkingLength:(Number(visualValue('inner_marking_length',entry,18))||18)*factor,
+            innerMarkingWidth:(Number(visualValue('inner_marking_width',entry,9))||9)*factor,
             centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),
             wallColor:visualValue('wall_color',entry,'#b9c6c7'),walls:indoor?wallConfig(entry):null,banner:indoor?bannerConfig(entry,factor):null,mount:visualValue('mount',entry,'fixed'),
             board:visualValue('board',entry,'glass'),padding:visualFlag('padding',entry),

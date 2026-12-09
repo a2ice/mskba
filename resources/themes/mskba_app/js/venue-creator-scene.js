@@ -126,7 +126,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const ceiling=Math.max(2,Math.min(30,cfg.ceiling||7.5));
   const marking=cfg.marking||"good";
   const base=mat(0x697b83), rim=mat(0xb7c5c6), floor=new THREE.MeshBasicMaterial({color:cfg.surfaceColor,toneMapped:false}), paint=markingMat(cfg.keyColor), center=markingMat(cfg.centerColor), white=markingMat(cfg.lineColor), metal=mat(cfg.mountColor,.35,.25), orange=mat(0xe57924,.45,.2);
-  colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal};
+  const threePointLine=markingMat(cfg.threePointColor||cfg.lineColor),keyLine=markingMat(cfg.keyLineColor||cfg.lineColor),innerLine=markingMat(cfg.innerMarkingColor||'#d63b35');
+  colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal,threePointColor:threePointLine,keyLineColor:keyLine,innerMarkingColor:innerLine};
   floor.map=textureFor(cfg.surface,L,W);
   floor.color.multiplyScalar(indoor && !lights ? .85 : 1);
   const glass=cfg.board==='opaque'?mat(0xf5f3ed,.6):new THREE.MeshStandardMaterial({color:0xc2dce2,transparent:true,opacity:.76,roughness:.22});
@@ -173,13 +174,21 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   for(const side of (half?[-1]:[-1,1])){
    const edge=side*x, inside=-side;
    if(keyMarking&&cfg.keyFill)addBox(model,keyD,.018,keyW,edge+inside*keyD/2,.012,0,paint);
-   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],white);
-   const ft=edge+inside*keyD;if(keyMarking&&(cfg.keyMarking!=null||marking==="good"))arc(model,ft,0,Math.min(1.8,keyW*.42),0,Math.PI*2,white);
+   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],keyLine);
+   const ft=edge+inside*keyD;
+   if(keyMarking&&(cfg.keyMarking!=null||marking==="good")){
+    const r=Math.min(1.8,keyW*.42), outerStart=inside===1?-Math.PI/2:Math.PI/2;
+    if(cfg.freeThrowInner==='dashed'){
+     arc(model,ft,0,r,outerStart,outerStart+Math.PI,keyLine);
+     const start=outerStart+Math.PI;
+     for(let i=0;i<8;i++)arc(model,ft,0,r,start+i*Math.PI/8,start+(i+.55)*Math.PI/8,keyLine);
+    }else arc(model,ft,0,r,0,Math.PI*2,keyLine);
+   }
    const hoopX=edge+inside*Math.min(1.575,L*.13);
    const radius=Math.min(6.75,W*.44,L*(half?.82:.40));
    if(threePoint){
-    arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,white);
-    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],white);
+    arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,threePointLine);
+    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],threePointLine);
    }
    const stand=edge+side*.37, boardX=hoopX+side*.42;
    const mount=cfg.mount;
@@ -218,6 +227,13 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     line(model,[[0,.042,gap],[0,.042,z]],white);
    }else line(model,[[0,.042,-z],[0,.042,z]],white);
    if(centerCircle!=='none')arc(model,0,0,centerRadius,0,Math.PI*2,white);
+  }
+  if(marking!=='none'&&['rectangle','volleyball'].includes(cfg.innerMarking)){
+   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.052;
+   line(model,[[-a,y,-b],[a,y,-b],[a,y,b],[-a,y,b],[-a,y,-b]],innerLine);
+   if(cfg.innerMarking==='volleyball'){
+    for(const xx of [-a/3,0,a/3])line(model,[[xx,y,-b],[xx,y,b]],innerLine);
+   }
   }
   if(indoor){
    const frameM=mat(0x647b85), pane=new THREE.MeshStandardMaterial({color:0x9ec3d0,roughness:.22,metalness:.1,transparent:true,opacity:.76,depthWrite:false});
@@ -329,6 +345,11 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     const length=Math.max(.4,Math.min(W*.75,(half?L:L/2)-.4));
     for(const cx of (half?[0]:[-L/4,L/4]))seat(cx,z+.39,length,false);
    }
+   if(/^short_end_[12]_(left|right)$/.test(position)){
+    const side=position.includes('_1_')?1:-1;
+    const cz=(position.endsWith('_left')?-side:side)*W/4;
+    seat(side*(x+.39),cz,Math.max(.4,Math.min(W*.35,W/2-.6)),true);
+   }
    if(position==='short'||position==='both'){
     // Keep the central hoop support clear: a bench to each side of the hoop.
     const length=Math.max(.4,Math.min(W*.35,W/2-.6));
@@ -379,7 +400,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    if(o.name==='outdoor-light')outdoorLights++;
    if(o.name==='backboard')boards++;
   });
-  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>o.material===colorMaterials.lineColor).length||0,benches,windows,wallPanels,banners,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
+  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).length||0,benches,windows,wallPanels,banners,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
  return {rebuild, request, dispose, setView, setColor, inspect, getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }

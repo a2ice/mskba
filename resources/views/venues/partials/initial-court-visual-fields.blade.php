@@ -94,6 +94,7 @@
     <input type="checkbox" name="{{ $prefix }}[key_marking]" value="1" @checked($visual['key_marking'] ?? (($court['marking_condition'] ?? 'good') !== 'none'))>
     <span>Штрафные зоны</span>
 </label>
+    @include('venues.partials.initial-court-marking-fields')
 <label>Центральный круг
     <span class="select-control"><select name="{{ $prefix }}[center_circle]">
         @foreach(['none' => 'Нет', 'outline' => 'Без цвета', 'filled' => 'С цветом'] as $mode => $caption)
@@ -157,7 +158,7 @@
 @endforeach
 <label class="venue-r5-wide" data-bench-position>Расположение скамеек
     <span class="select-control"><select name="{{ $prefix }}[bench_position]">
-        @foreach(['long' => 'По длинной стороне', 'short' => 'По коротким сторонам', 'both' => 'По длинной и коротким сторонам'] as $position => $caption)
+        @foreach(['long' => 'По длинной стороне', 'short' => 'По коротким сторонам', 'both' => 'По длинной и коротким сторонам', 'short_end_1_left' => 'Одна у торца 1 слева', 'short_end_1_right' => 'Одна у торца 1 справа', 'short_end_2_left' => 'Одна у торца 2 слева', 'short_end_2_right' => 'Одна у торца 2 справа'] as $position => $caption)
             <option value="{{ $position }}" @selected(($visual['bench_position'] ?? 'long') === $position)>{{ $caption }}</option>
         @endforeach
     </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span>

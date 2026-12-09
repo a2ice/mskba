@@ -72,6 +72,8 @@ final class VenueCourtPublicContextTest extends TestCase
             'hoops_count' => 2, 'marking_condition' => 'good',
             'visual_settings' => [
                 'center_circle' => 'outline', 'three_point' => false, 'key_marking' => false, 'bench_position' => 'short',
+                'line_color' => '#123456', 'key_line_color' => '#abcdef', 'free_throw_inner' => 'dashed',
+                'inner_marking' => 'rectangle', 'inner_marking_length' => 18, 'inner_marking_width' => 9,
                 'walls' => ['long_1' => ['mode' => 'two', 'bottom_color' => '#111111', 'top_color' => '#ffffff', 'bottom_percent' => 40]],
                 'banner' => ['mode' => 'text', 'wall' => 'long_1', 'width_meters' => 4, 'height_meters' => 1,
                     'text' => 'Public court', 'background_mode' => 'transparent', 'text_color' => '#ffffff'],
@@ -99,6 +101,11 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->assertFalse($config['threePoint']);
         $this->assertFalse($config['keyMarking']);
         $this->assertSame('short', $config['benchPosition']);
+        $this->assertSame('#123456', $config['threePointColor']);
+        $this->assertSame('#abcdef', $config['keyLineColor']);
+        $this->assertSame('dashed', $config['freeThrowInner']);
+        $this->assertSame('rectangle', $config['innerMarking']);
+        $this->assertEquals(18, $config['innerMarkingLength']);
         $response->assertSee('data-public-scene-expand', false);
         $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
             ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
