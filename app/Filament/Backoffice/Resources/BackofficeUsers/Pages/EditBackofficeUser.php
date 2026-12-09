@@ -3,6 +3,7 @@
 namespace App\Filament\Backoffice\Resources\BackofficeUsers\Pages;
 
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
+use App\Filament\Backoffice\Resources\UserDuplicates\UserDuplicateResource;
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserDeletionActions;
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficePermissionGroups;
 use App\Modules\Identity\Application\Services\BackofficePermissionManager;
@@ -107,6 +108,27 @@ final class EditBackofficeUser extends EditRecord
         return [
             ...$this->contactManagementActions(),
             ...$this->privacyManagementActions(),
+            Action::make('userIdentities')
+                ->label('Связанные аккаунты и дубли')
+                ->icon('heroicon-o-user-group')
+                ->visible(fn (): bool => UserDuplicateResource::canViewAny() && BackofficeUserResource::canEdit($this->getRecord()))
+                ->modalHeading('Связанные аккаунты и дубли')
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Закрыть')
+                ->modalContent(function () {
+                    abort_unless(UserDuplicateResource::canViewAny() && BackofficeUserResource::canEdit($this->getRecord()), 403);
+                    $user = $this->getRecord()->canonical();
+                    $ids = $user->identityIds();
+
+                    return view('filament.backoffice.user-identities-summary', [
+                        'user' => $user,
+                        'identities' => User::query()->whereIn('id', $ids)->with(['telegramAccount', 'vkAccount'])->get(),
+                        'pending' => UserDuplicateResource::getEloquentQuery()->where('status', 'pending')
+                            ->where(fn ($query) => $query->whereIn('user_id', $ids)->orWhereIn('duplicate_user_id', $ids))->count(),
+                        'duplicatesUrl' => UserDuplicateResource::getUrl('index', ['tableFilters' => ['user_id' => ['id' => $user->id]]]),
+                    ]);
+                }),
+
             BackofficeUserDeletionActions::softDelete()
                 ->extraAttributes(['style' => 'display:none'])
                 ->after(fn () => $this->redirect(BackofficeUserResource::getUrl('index'))),
