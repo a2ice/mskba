@@ -5,6 +5,7 @@ namespace App\Modules\Telegram\Infrastructure\Services;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
+use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramEventPoll;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
- * Foundation only: no dispatcher calls this service until receipt handling and
- * lifecycle rules are implemented. The caller must not already hold the row lock.
+ * Native poll delivery. publish() acquires the row lock; publishLocked() and
+ * closeLocked() are used by the existing publication job under that lock.
  */
 final class TelegramEventPollPublisher
 {
@@ -30,7 +31,40 @@ final class TelegramEventPollPublisher
             ->block(5, fn () => $this->publishLocked($publicationId, $telegram));
     }
 
-    private function publishLocked(int $publicationId, TelegramBotApiClient $telegram): ?TelegramEventPoll
+    /** Close without creating a replacement generation. Caller owns the publication lock. */
+    public function closeLocked(TelegramEventPublication $publication, TelegramBotApiClient $telegram): void
+    {
+        $poll = $publication->polls()->latest('generation')->first();
+        if ($poll === null || $poll->status === 'closed') {
+            return;
+        }
+        // Uncertain sends with no IDs require operator reconciliation.
+        if ($poll->message_id === null) {
+            if ($poll->send_started_at === null) {
+                $poll->update(['status' => 'closed', 'closed_at' => now()]);
+            }
+
+            return;
+        }
+        $botId = explode(':', (string) config('telegram.bot_token'), 2)[0];
+        if ($poll->bot_id !== $botId) {
+            throw new TelegramBotApiException('Telegram poll belongs to another bot.', definitelyRejected: true);
+        }
+        $poll->update(['status' => 'closing', 'closed_at' => $poll->closed_at ?? now()]);
+        try {
+            app(TelegramEventPublicationTransport::class)->call($telegram, 'stopPoll', [
+                'chat_id' => $publication->chat_id, 'message_id' => $poll->message_id,
+            ]);
+        } catch (TelegramBotApiException $exception) {
+            if (! $exception->definitelyRejected || ! str_contains($exception->getMessage(), 'poll has already been closed')) {
+                throw $exception;
+            }
+        }
+        $poll->update(['status' => 'closed', 'last_error' => null]);
+    }
+
+    /** Caller holds the publication row cache lock. */
+    public function publishLocked(int $publicationId, TelegramBotApiClient $telegram): ?TelegramEventPoll
     {
         $publication = TelegramEventPublication::query()->with('event')->find($publicationId);
         $event = $publication?->event;
@@ -40,7 +74,7 @@ final class TelegramEventPollPublisher
             || $publication->message_id === null || $publication->status !== 'published'
             || $event->visibility !== EventVisibilityEnum::PUBLIC
             || $event->status !== EventStatusEnum::PUBLISHED
-            || $event->starts_at === null || ! $event->starts_at->isFuture()) {
+            || ! app(ApplyInitialTelegramPollParticipation::class)->eligible($event)) {
             return null;
         }
 
@@ -55,7 +89,7 @@ final class TelegramEventPollPublisher
             throw new TelegramBotApiException('Telegram poll belongs to another bot.', definitelyRejected: true);
         }
 
-        if ($poll->poll_id !== null || $poll->status === 'closed') {
+        if ($poll->poll_id !== null || in_array($poll->status, ['closing', 'closed'], true)) {
             return $poll;
         }
         if ($poll->send_started_at !== null) {

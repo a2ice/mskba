@@ -16,7 +16,7 @@ use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Explicitly invoked, source-aware RSVP writer; not dispatched yet.
+ * Source-aware RSVP writer used by the background poll reconciliation job.
  * Existing responses without a current ownership record remain authoritative.
  */
 final readonly class ApplyInitialTelegramPollParticipation
@@ -118,9 +118,11 @@ final readonly class ApplyInitialTelegramPollParticipation
         }, 3);
     }
 
-    private function eligible(Event $event): bool
+    public function eligible(Event $event): bool
     {
-        return $event->visibility === EventVisibilityEnum::PUBLIC
+        return ! $event->trashed()
+            && ! $event->isClosed()
+            && $event->visibility === EventVisibilityEnum::PUBLIC
             && $event->status === EventStatusEnum::PUBLISHED
             && $event->type === EventTypeEnum::TRAINING
             && $event->starts_at !== null && $event->starts_at->isFuture()
@@ -131,7 +133,18 @@ final readonly class ApplyInitialTelegramPollParticipation
             && (int) $event->participant_cost_minor === 0
             && $event->booking_id === null
             && ! $event->booking()->exists()
+            && ! $event->sourceBooking()->exists()
+            && ! $event->trainingSession()->exists()
+            && ! $this->hasPendingExternalRental($event)
             && $event->primary_game_id === null
             && ! $event->games()->exists();
+    }
+
+    private function hasPendingExternalRental(Event $event): bool
+    {
+        return \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
+            ->where('planned_event_id', $event->id)
+            ->where('status', \App\Modules\VenueBooking\Domain\Enums\ExternalRentalClaimStatus::PENDING->value)
+            ->exists();
     }
 }

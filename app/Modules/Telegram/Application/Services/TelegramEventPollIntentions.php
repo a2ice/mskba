@@ -29,7 +29,8 @@ final readonly class TelegramEventPollIntentions
         $botId = explode(':', (string) config('telegram.bot_token'), 2)[0];
 
         if ($event === null || $event->visibility !== EventVisibilityEnum::PUBLIC
-            || $event->status !== EventStatusEnum::PUBLISHED || $event->ends_at === null
+            || $event->status !== EventStatusEnum::PUBLISHED || ($event->getAttributes()['closed_at'] ?? null) !== null
+            || $event->ends_at === null
             || ! $event->ends_at->isFuture() || preg_match('/\A[1-9][0-9]*\z/', $botId) !== 1) {
             return $result;
         }

@@ -24,6 +24,13 @@
                         <input type="checkbox" name="publish_to_telegram" value="1" @checked($socialSelected)>
                         <span>{{ $socialEvent && !$socialEvent->isPreparationDraft() ? 'Опубликовать в дополнительных группах' : 'Опубликовать в Telegram' }}</span>
                     </label>
+                    <label class="form-label mt-2" for="telegram-publication-mode">Формат публикации</label>
+                    <select class="form-select" id="telegram-publication-mode" name="telegram_publication_mode">
+                        <option value="card" @selected(old('telegram_publication_mode', $socialEvent?->draft_telegram_publication_mode ?? 'card') === 'card')>Карточка мероприятия</option>
+                        <option value="card_with_poll" @selected(old('telegram_publication_mode', $socialEvent?->draft_telegram_publication_mode ?? 'card') === 'card_with_poll')>Карточка + опрос Telegram</option>
+                    </select>
+                    <small>Опрос с записью на портале доступен для бесплатной открытой тренировки с подтверждённым временем, без аренды. Для остальных мероприятий выберите карточку.</small>
+                    @error('telegram_publication_mode') <p class="text-danger">{{ $message }}</p> @enderror
                     @foreach($availableSocialChats as $socialChat)
                         <label class="check-label quick-event-dialog__game-toggle">
                             <input type="checkbox" name="telegram_chat_ids[]" value="{{ $socialChat->id }}" @checked(in_array((string) $socialChat->id, $chosenSocialChats, true))>

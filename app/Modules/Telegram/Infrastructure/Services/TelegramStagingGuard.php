@@ -121,7 +121,9 @@ final class TelegramStagingGuard
                 ->where('poll_id', $pollId)
                 ->where('bot_id', (string) config('telegram.staging.bot_id'))->first();
 
-            return $poll !== null && self::allowsPollTarget($poll->publication?->chat_id, $voterId);
+            return $poll !== null
+                ? self::allowsPollTarget($poll->publication?->chat_id, $voterId)
+                : self::mayRetryEarlyPoll((string) config('telegram.staging.bot_id'), $voterId);
         }
 
         return $count === 1;
@@ -132,6 +134,22 @@ final class TelegramStagingGuard
         return ! self::isStaging() || (self::hasPinnedIdentity()
             && config('telegram.updates_transport') === 'webhook'
             && self::allowsChat($chatId) && self::allowsChat($voterId));
+    }
+
+    /** Only defer a signed early update during a bounded plausible send window. */
+    public static function mayRetryEarlyPoll(string $botId, int $voterId): bool
+    {
+        $query = TelegramEventPoll::query()->where('bot_id', $botId)->whereNull('poll_id')
+            ->where('status', 'sending')->where('send_started_at', '>', now()->subMinute());
+        if (self::isStaging()) {
+            if (! self::hasPinnedIdentity() || ! self::allowsChat($voterId)
+                || config('telegram.updates_transport') !== 'webhook') {
+                return false;
+            }
+            $query->whereHas('publication', fn ($q) => $q->whereIn('chat_id', self::allowedChats()));
+        }
+
+        return $query->exists();
     }
 
     private static function isStaging(): bool

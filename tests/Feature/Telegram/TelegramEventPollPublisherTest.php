@@ -3,6 +3,7 @@
 namespace Tests\Feature\Telegram;
 
 use App\Modules\Event\Domain\Models\Event;
+use App\Modules\Event\Domain\Enums\EventTypeEnum;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
 use App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException;
@@ -111,9 +112,24 @@ final class TelegramEventPollPublisherTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_sender_rechecks_current_eligibility_after_card_was_published(): void
+    {
+        Http::fake();
+        $publication = $this->publication(TelegramEventPublicationMode::CARD_WITH_POLL);
+        $publication->event->update(['is_paid' => true]);
+
+        $this->assertNull($this->publish($publication));
+        $this->assertDatabaseCount('telegram_event_polls', 0);
+        Http::assertNothingSent();
+    }
+
     private function publication(TelegramEventPublicationMode $mode = TelegramEventPublicationMode::CARD): TelegramEventPublication
     {
-        $event = Event::factory()->create(['starts_at' => now()->addHours(2)]);
+        $event = Event::factory()->create([
+            'type' => EventTypeEnum::TRAINING, 'time_confirmed' => true, 'is_paid' => false,
+            'total_cost_minor' => 0, 'participant_cost_minor' => 0,
+            'starts_at' => now()->addHours(2), 'ends_at' => now()->addHours(4),
+        ]);
         return TelegramEventPublication::query()->create([
             'event_id' => $event->id, 'chat_id' => '-100123',
             'mode' => $mode, 'message_id' => 501, 'status' => 'published',
