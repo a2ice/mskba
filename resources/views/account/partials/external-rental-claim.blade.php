@@ -33,6 +33,8 @@
                 <p><strong>Канал:</strong> {{ $channels[$claim['channel']] ?? 'Не определено' }}</p>
                 @if($claim['comment'])<p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $claim['comment'] }}</p>@endif
             @endif
+            @if($claim['preliminary_event_linked'] ?? false)<p>Предварительно связана с черновиком. Аренда ещё не подтверждена.</p>@endif
+            @if($claim['event_link_url'] ?? null)<a class="{{ $buttonClass }}" href="{{ $claim['event_link_url'] }}">Связать с мероприятием</a>@endif
             @if($claim['review_reason'])<p><strong>Решение:</strong> {{ $claim['review_reason'] }}</p>@endif
             <strong>Подтверждающие документы</strong>
             @forelse(collect($claim['files'])->where('evidence', true) as $file)

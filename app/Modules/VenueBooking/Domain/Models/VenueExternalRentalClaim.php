@@ -14,15 +14,16 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['public_id', 'venue_id', 'venue_court_id', 'requester_user_id', 'created_by_actor_id',
     'idempotency_key', 'payload_hash', 'scope', 'starts_at', 'ends_at', 'status', 'channel', 'comment',
-    'external_rental_record_id', 'reviewed_by_actor_id', 'reviewed_at', 'review_reason', 'version'])]
+    'external_rental_record_id', 'planned_event_id', 'reviewed_by_actor_id', 'reviewed_at', 'review_reason', 'version'])]
 final class VenueExternalRentalClaim extends Model
 {
     protected $hidden = ['requester_user_id', 'created_by_actor_id', 'idempotency_key', 'payload_hash',
-        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'files', 'chain'];
+        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'planned_event_id', 'files', 'chain', 'plannedEvent'];
 
     public function getRouteKeyName(): string { return 'public_id'; }
     public function venue(): BelongsTo { return $this->belongsTo(Venue::class)->withTrashed(); }
     public function court(): BelongsTo { return $this->belongsTo(VenueCourt::class, 'venue_court_id')->withTrashed(); }
+    public function plannedEvent(): BelongsTo { return $this->belongsTo(\App\Modules\Event\Domain\Models\Event::class, 'planned_event_id'); }
     public function record(): BelongsTo { return $this->belongsTo(VenueExternalRentalRecord::class, 'external_rental_record_id'); }
     public function chain(): HasOne { return $this->hasOne(RentalConversationChain::class, 'external_claim_id'); }
     public function files(): HasMany { return $this->hasMany(VenueExternalRentalClaimFile::class, 'claim_id'); }

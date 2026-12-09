@@ -94,7 +94,7 @@ final readonly class VenueExternalRentalClaims
             return ['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1]];
         }
         $paginator = Claim::query()->whereIn('requester_user_id', $user->identityIds())
-            ->with(['venue', 'court', 'chain.edges', 'record.booking.event'])
+            ->with(['venue', 'court', 'chain.edges', 'record.booking.event', 'plannedEvent'])
             ->latest('updated_at')->paginate(15, ['*'], 'external_page', max(1, $page));
         $rows = [];
         foreach ($paginator->items() as $claim) {
@@ -102,41 +102,18 @@ final readonly class VenueExternalRentalClaims
             if ($edge === null || $this->access->side($edge, $user) !== 'from') continue;
             $booking = $claim->record?->booking;
             $event = $booking?->event;
+            $planned = $claim->plannedEvent;
             $rows[] = [
                 'id' => $claim->public_id, 'venue' => $claim->venue?->name, 'court' => $claim->court?->publicName(),
                 'starts_at' => $claim->starts_at->toIso8601String(), 'ends_at' => $claim->ends_at->toIso8601String(),
                 'status' => $claim->status->value, 'status_label' => $claim->status->label(),
                 'conversation_url' => route('account.rental-conversations.show', $edge),
                 'event_url' => $event !== null && $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists() ? route('events.show', $event->routeIdentifier()) : null,
-                'link_url' => $this->canLink($claim, $booking) ? route('account.external-rental-claims.link', $claim) : null,
+                'planned_event_url' => $planned && $planned->isPreparationDraft() && $planned->organizerActor()->whereIn('user_id', $user->identityIds())->exists() ? route('events.show', $planned->routeIdentifier()) : null,
+                'link_url' => app(ExternalRentalClaimEvents::class)->eligible($claim) ? route('account.external-rental-claims.link', $claim) : null,
             ];
         }
         return ['data' => $rows, 'meta' => ['current_page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage()]];
-    }
-
-    private function canLink(Claim $claim, ?\App\Modules\VenueBooking\Domain\Models\VenueBooking $booking): bool
-    {
-        return config('features.venue_rental.booking_events') && $claim->status === Status::CONFIRMED
-            && $booking !== null && $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED
-            && $booking->starts_at->isFuture() && $booking->event_id === null;
-    }
-
-    public function linkCandidates(Claim $claim, Actor $actor): array
-    {
-        abort_unless($this->side($claim, $actor) === 'from', 403);
-        $user = $this->user($actor);
-        abort_unless(app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($user), 403);
-        $booking = $claim->record?->booking;
-        abort_unless($this->canLink($claim, $booking) && $claim->record->renter_kind === 'user'
-            && in_array((int) $claim->record->renter_user_id, $user->identityIds(), true), 409);
-        $events = app(LinkExistingEventBooking::class)->events($user)
-            ->whereNull('booking_id')->whereDoesntHave('booking')->whereDoesntHave('trainingSession')
-            ->where('venue_id', $booking->venue_id)->where('venue_court_id', $booking->venue_court_id)
-            ->where('starts_at', $booking->starts_at)->where('ends_at', $booking->ends_at)
-            ->where(fn ($query) => $query->where('planned_booking_scope', $booking->scope->value)
-                ->when($booking->scope === VenueBookingScopeEnum::WHOLE, fn ($q) => $q->orWhereNull('planned_booking_scope')))
-            ->orderBy('id')->paginate(15);
-        return ['claim' => $claim, 'booking' => $booking, 'events' => $events];
     }
 
     private function user(Actor $actor): User
@@ -262,6 +239,8 @@ final readonly class VenueExternalRentalClaims
     {
         $side = $this->side($claim, $actor);
         return [
+            'event_link_url' => $side === 'from' && app(ExternalRentalClaimEvents::class)->eligible($claim) ? route('account.external-rental-claims.link', $claim) : null,
+            'preliminary_event_linked' => $claim->planned_event_id !== null,
             'id' => $claim->public_id, 'venue_id' => $claim->venue_id, 'court_id' => $claim->venue_court_id,
             'starts_at' => $claim->starts_at->toIso8601String(), 'ends_at' => $claim->ends_at->toIso8601String(),
             'scope' => $claim->scope->value, 'status' => $claim->status->value, 'status_label' => $claim->status->label(),
@@ -311,13 +290,17 @@ final readonly class VenueExternalRentalClaims
                         $this->audit($claim, $actor, 'external_claim_chat_evidence_selected', [], ['file_id' => $document->public_id]);
                     }
                 }
+                $preliminaryEvent = $claim->planned_event_id;
+                $linkedPreliminaryEvent = false;
                 if (! empty($data['decision'])) {
                     if ($data['decision'] === 'confirm') {
                         $record = app(VenueExternalRentalRecords::class)->recordFromClaim($claim, $actor, $refresh);
                         $claim->external_rental_record_id = $record->id;
                         $claim->status = Status::CONFIRMED;
+                        $linkedPreliminaryEvent = app(ExternalRentalClaimEvents::class)->complete($claim, $record->booking);
                     } else {
                         $claim->status = $data['decision'] === 'block' ? Status::BLOCKED : Status::REJECTED;
+                        $claim->planned_event_id = null;
                     }
                     $claim->review_reason = trim($data['reason']);
                     abort_if($claim->review_reason === '', 422, 'Укажите причину.');
@@ -333,7 +316,12 @@ final readonly class VenueExternalRentalClaims
                     'changed_fields' => $changed, 'file_added' => $path !== null,
                 ]);
                 if (! empty($data['decision'])) {
-                    $this->notify($claim, 'from', 'Решение по внешней аренде', $claim->status->label());
+                    $message = $claim->status->label();
+                    if ($preliminaryEvent !== null) {
+                        $message .= $linkedPreliminaryEvent ? '. Черновик связан с подтверждённой арендой.'
+                            : '. Предварительная связь снята. Проверьте черновик и условия аренды.';
+                    }
+                    $this->notify($claim, 'from', 'Решение по внешней аренде', $message);
                 }
                 return $claim;
             });
@@ -343,6 +331,13 @@ final readonly class VenueExternalRentalClaims
         }
         $this->publish($claim);
         return $claim;
+    }
+
+    public function recordEventChange(Claim $claim, Actor $actor, ?int $previous): void
+    {
+        $this->revision($claim, $actor);
+        $this->audit($claim, $actor, 'external_claim_event_link_changed', ['planned_event_id' => $previous], ['planned_event_id' => $claim->planned_event_id, 'version' => $claim->version]);
+        $this->publish($claim);
     }
 
     /** Existing external-rental cancellation holds the venue lock. */

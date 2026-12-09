@@ -204,6 +204,86 @@ final class VenueExternalRentalClaimTest extends TestCase
         $this->getJson(route('account.venue-bookings.index'))->assertOk()->assertJsonPath('external_claims.data.0.event_url', route('events.show', $event->routeIdentifier()))->assertJsonPath('external_claims.data.0.link_url', null);
     }
 
+    public function test_pending_draft_link_is_not_booking_and_completes_only_after_review(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), $input)->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $link = route('account.external-rental-claims.link.save', $claim);
+        $this->get(route('account.external-rental-claims.link', $claim))->assertOk()->assertSee('Создать черновик');
+        $this->postJson($link, ['version' => 1, 'action' => 'create', 'title' => 'External pending draft', 'type' => 'game'])
+            ->assertOk()->assertJsonPath('preliminary_event_linked', true)->assertJsonPath('status', 'pending')->assertJsonPath('version', 2);
+        $claim->refresh();
+        $draft = $claim->plannedEvent;
+        $this->assertNotNull($draft);
+        $this->assertTrue($draft->isPreparationDraft());
+        $this->assertNull($draft->booking_id);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->get(route('events.show', $draft->routeIdentifier()))->assertOk()->assertSee('Внешняя аренда на рассмотрении.');
+        $this->postJson($link, ['version' => 1, 'action' => 'create', 'title' => 'Duplicate', 'type' => 'game'])->assertConflict();
+        $this->assertDatabaseCount('events', 1);
+        $this->actingAs($this->person())->postJson($link, ['version' => 2, 'action' => 'detach'])->assertForbidden();
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 2, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked',
+        ])->assertOk()->assertJsonPath('status', 'confirmed')->assertJsonPath('preliminary_event_linked', false);
+        $claim->refresh();
+        $this->assertSame($claim->record->booking->id, $draft->fresh()->booking_id);
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('venue_rental_invoices', 0);
+    }
+
+    public function test_changed_draft_is_not_linked_automatically_and_confirmed_claim_can_create_another_draft(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), $input)->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $link = route('account.external-rental-claims.link.save', $claim);
+        $this->postJson($link, ['version' => 1, 'action' => 'create', 'title' => 'Changed draft', 'type' => 'training'])->assertOk();
+        $draft = $claim->fresh()->plannedEvent;
+        $draft->forceFill(['ends_at' => $draft->ends_at->addMinutes(30)])->save();
+        $this->get(route('events.show', $draft->routeIdentifier()))->assertOk()->assertSee('Расписание изменилось.');
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 2, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked',
+        ])->assertOk()->assertJsonPath('preliminary_event_linked', false);
+        $this->assertNull($draft->fresh()->booking_id);
+        $this->assertNull($claim->fresh()->record->booking->event_id);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $customer->id, 'body' => 'Подтверждена. Предварительная связь снята. Проверьте черновик и условия аренды.']);
+        $this->actingAs($customer)->postJson($link, ['version' => 3, 'action' => 'create', 'title' => 'Confirmed rental draft', 'type' => 'training'])->assertOk();
+        $booking = $claim->fresh()->record->booking;
+        $this->assertNotNull($booking->event_id);
+        $this->assertTrue($booking->event->isPreparationDraft());
+        $this->assertNotSame($draft->id, $booking->event_id);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('events', 2);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_rental_invoices', 0);
+    }
+
+    public function test_rejected_claim_releases_preliminary_reference_without_removing_draft(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer)->postJson(route('venues.external-rental-claims.store', $venue), $input)->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $link = route('account.external-rental-claims.link.save', $claim);
+        $this->postJson($link, ['version' => 1, 'action' => 'create', 'title' => 'Reusable draft', 'type' => 'game'])->assertOk();
+        $draft = $claim->fresh()->plannedEvent;
+        $this->postJson($link, ['version' => 2, 'action' => 'detach'])->assertOk()->assertJsonPath('preliminary_event_linked', false);
+        $this->postJson($link, ['version' => 3, 'action' => 'attach', 'event_id' => $draft->id])->assertOk()->assertJsonPath('preliminary_event_linked', true);
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 4, 'decision' => 'reject', 'reason' => 'No confirmation',
+        ])->assertOk()->assertJsonPath('status', 'rejected')->assertJsonPath('preliminary_event_linked', false);
+        $this->assertNull($draft->fresh()->booking_id);
+        $this->assertTrue($draft->fresh()->isPreparationDraft());
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertDatabaseCount('events', 1);
+    }
+
     public function test_partial_occupancy_and_forged_interval_are_rejected(): void
     {
         [$reviewer, $customer, $venue, $court, $input] = $this->fixture();

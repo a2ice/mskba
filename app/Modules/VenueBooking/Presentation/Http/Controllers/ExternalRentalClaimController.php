@@ -82,8 +82,27 @@ final class ExternalRentalClaimController extends Controller
 
     public function link(Request $request, VenueExternalRentalClaim $claim): \Illuminate\Http\Response
     {
-        return \App\Presentation\Theming\ThemeResolver::page('events.external-claim-link', $this->service->linkCandidates($claim, $this->actor($request)))
+        return \App\Presentation\Theming\ThemeResolver::page('events.external-claim-link', app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimEvents::class)->candidates($claim, $this->actor($request)))
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function saveLink(Request $request, VenueExternalRentalClaim $claim): JsonResponse|RedirectResponse
+    {
+        $actor = $this->actor($request);
+        try {
+            $updated = app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimEvents::class)->save($claim, $actor, $request->all());
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception) {
+            if (! $request->expectsJson() && in_array($exception->getStatusCode(), [409, 422], true)) {
+                return redirect()->route('account.venue-bookings.index')->with('error', $exception->getMessage() ?: 'Связь изменилась. Обновите заявку.');
+            }
+            throw $exception;
+        }
+        if ($request->expectsJson()) return response()->json($this->service->describe($updated, $actor))->header('Cache-Control', 'private, no-store');
+        if ($request->input('action') === 'create') {
+            $event = $updated->plannedEvent ?? $updated->record?->booking?->event;
+            if ($event !== null) return redirect()->route('events.show', $event->routeIdentifier());
+        }
+        return redirect()->route('account.venue-bookings.index');
     }
 
     public function download(Request $request, VenueExternalRentalClaim $claim, string $file): StreamedResponse

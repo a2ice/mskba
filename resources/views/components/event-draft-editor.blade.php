@@ -15,6 +15,7 @@
     $courts = $venues->mapWithKeys(fn($place)=>[(string)$place->id=>$place->courts->map(fn($court)=>['id'=>$court->id,'name'=>$court->name])->values()]);
     $priceVenueIds = $venues->filter(fn($place)=>$place->courts->isNotEmpty())->values()->modelKeys();
     $linkedBooking = $event->sourceBooking ?? $event->booking;
+    $pendingExternalClaim = app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimEvents::class)->pendingForDraft($event, auth()->user());
     $timezone = config('app.timezone');
     $duration = $event->starts_at && $event->ends_at ? (int)$event->starts_at->diffInMinutes($event->ends_at) : ($event->draft_duration_minutes ?? 90);
     $organizerParticipates = $event->participants->contains(fn($p)=>$p->role === \App\Modules\Event\Domain\Enums\EventParticipantRoleEnum::ORGANIZER && $p->status === \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED);
@@ -27,6 +28,11 @@
         <h1>{{ $creating ? 'Создать мероприятие' : $event->title }}</h1>
         @if(!$creating && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
             <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+        @endif
+        @if($pendingExternalClaim)
+            <div class="event-draft-notice" role="status" data-state="info">
+                <p><strong>Внешняя аренда на рассмотрении.</strong> {{ $pendingExternalClaim['matches'] ? 'Это предварительная связь, а не подтверждённая бронь.' : 'Расписание изменилось. Автоматическая привязка невозможна без совпадения интервалов.' }} <a href="{{ $pendingExternalClaim['url'] }}">К заявке</a></p>
+            </div>
         @endif
         <div class="event-draft-notice" data-draft-notice data-state="info" role="status" aria-live="polite">
             <p data-draft-notice-text>{{ $creating ? 'Заполните данные мероприятия. Можно сохранить черновик или сразу опубликовать.' : 'Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.' }}</p>

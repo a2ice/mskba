@@ -6,6 +6,7 @@
     @endphp
     <section aria-label="Внешняя аренда" style="display:grid;gap:12px;margin-block:16px">
         <h2>Внешняя аренда</h2>
+        @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
         @foreach($external['data'] as $row)
             <article class="{{ $appTheme ? 'panel app-rental-inbox__entry' : 'card' }}" style="padding:16px">
                 <div class="app-rental-inbox__entry-head">
@@ -17,8 +18,13 @@
                     <a class="{{ $button }}" href="{{ $row['conversation_url'] }}">К заявке и переписке</a>
                     @if($row['event_url'])
                         <a class="{{ $button }}" href="{{ $row['event_url'] }}">К мероприятию</a>
-                    @elseif($row['link_url'])
-                        <a class="{{ $button }}" href="{{ $row['link_url'] }}">Привязать мероприятие</a>
+                    @else
+                        @if($row['planned_event_url'] ?? null)
+                            <a class="{{ $button }}" href="{{ $row['planned_event_url'] }}">К черновику (предварительная связь)</a>
+                        @endif
+                        @if($row['link_url'])
+                        <a class="{{ $button }}" href="{{ $row['link_url'] }}">{{ ($row['planned_event_url'] ?? null) ? 'Изменить связь' : 'Связать с мероприятием' }}</a>
+                        @endif
                     @endif
                 </div>
             </article>
