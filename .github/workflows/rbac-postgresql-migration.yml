@@ -13,6 +13,8 @@ on:
       - 'app/Modules/Identity/Infrastructure/**'
       - 'tests/Integration/StaffRbacPostgresUpgrade.php'
       - 'tests/Integration/UserDeletionPostgres.php'
+      - 'tests/Integration/UserIdentifierNamespacePostgres.php'
+      - 'tests/Feature/Identity/UserIdentifierNamespaceTest.php'
       - 'tests/Integration/InvitationAttendancePostgres.php'
       - 'tests/Integration/ScheduleStudioPostgres.php'
       - 'app/Modules/Venue/**'
@@ -129,6 +131,13 @@ jobs:
           grep -Fxq 'RBAC PostgreSQL migration succeeded: roles, specializations, grants and CHECK constraint.' /tmp/rbac-verify.log
       - name: Verify migration idempotence
         run: php artisan migrate --force --no-interaction
+      - name: Verify global user identifier namespace and concurrent claims
+        shell: bash
+        run: |
+          set -euo pipefail
+          php tests/Integration/UserIdentifierNamespacePostgres.php | tee /tmp/user-identifier-pg.log
+          grep -Fxq 'PostgreSQL identifier namespace: both cross-column races rejected.' /tmp/user-identifier-pg.log
+          php vendor/bin/phpunit tests/Feature/Identity/UserIdentifierNamespaceTest.php tests/Feature/Identity/ReservedUserIdentifiersTest.php
       - name: Verify permanent user deletion and concurrent writer rejection
         run: php tests/Integration/UserDeletionPostgres.php
       - name: Verify identity reference integrity on PostgreSQL
