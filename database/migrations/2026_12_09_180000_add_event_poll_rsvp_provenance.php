@@ -31,8 +31,9 @@ return new class extends Migration
         // The authorized poll writer may re-establish it only after its domain
         // change, in the same transaction. No existing RSVP is backfilled.
         if ($driver === 'pgsql') {
+            // migrate:fresh removes tables/triggers, but standalone PG functions survive.
             DB::unprepared(<<<'SQL'
-                CREATE FUNCTION mskba_revoke_rsvp_source() RETURNS trigger LANGUAGE plpgsql AS $$
+                CREATE OR REPLACE FUNCTION mskba_revoke_rsvp_source() RETURNS trigger LANGUAGE plpgsql AS $
                 BEGIN
                     DELETE FROM event_participant_rsvp_sources WHERE participant_id = OLD.id;
                     RETURN NEW;
