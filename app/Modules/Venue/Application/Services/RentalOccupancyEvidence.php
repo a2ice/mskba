@@ -2,20 +2,22 @@
 
 namespace App\Modules\Venue\Application\Services;
 
+use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
-/** Opening hours and price alone do not prove free inventory on a rental court. */
+/** The venue selects whether native working hours are bookable by default or require occupancy evidence. */
 final class RentalOccupancyEvidence
 {
-    public function required(VenueCourt $court, ?VenueBookingPolicy $policy, bool $hasActiveImport): bool
+    public function required(Venue $venue, VenueCourt $court, ?VenueBookingPolicy $policy, bool $hasActiveImport, bool $hoursKnown = true): bool
     {
         return $court->rental_enabled !== false
             && $policy?->is_enabled === true
-            && ! $hasActiveImport;
+            && ! $hasActiveImport
+            && ($venue->occupancy_requires_confirmation || ! $hoursKnown);
     }
 
     /**

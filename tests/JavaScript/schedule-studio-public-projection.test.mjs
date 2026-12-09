@@ -156,3 +156,15 @@ test('private claim details bypass the public cache and cannot leak into public 
     await loadCalendarDays({...args,privateClaims:true});
     assert.equal(calls,3);
 });
+
+test('unknown priced slots stay unknown and selectable only in price preview',()=>{
+    const slots=[raw('18:00','18:30','unknown'),raw('18:30','19:00','unknown',{selectable:false}),raw('19:00','19:30','unknown',{price_minor:null}),raw('19:30','20:00','booked')];
+    const normal=projectPublicDay(payload(slots),date,court);
+    const preview=projectPublicDay(payload(slots,{price_preview_enabled:true}),date,court);
+    assert.equal(normal.slots.get(1080).selectable,false);
+    assert.equal(preview.slots.get(1080).selectable,true);
+    assert.equal(cellCategory(preview.slots.get(1080)),'unknown');
+    assert(!matchesVisibility(preview.slots.get(1080),'free'));
+    for(const minute of [1110,1140,1170])assert.equal(preview.slots.get(minute).selectable,false);
+    assert.equal(projectPublicDay(payload(slots,{price_preview_enabled:true,stale:true}),date,court).slots.get(1080).selectable,false);
+});

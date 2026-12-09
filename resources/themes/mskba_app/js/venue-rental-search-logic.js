@@ -47,7 +47,7 @@ export function eligibleRuns(data, range) {
         run = [];
     };
     for (const slot of slots) {
-        if (!slot.selectable || (data.freshness_mode==='interval'&&slot.stale!==false) || !['available','requestable'].includes(slot.status)) { flush(); continue; }
+        if (!slot.selectable || (data.freshness_mode==='interval'&&slot.stale!==false) || !(['available','requestable'].includes(slot.status) || (data.price_preview_enabled === true && slot.status === 'unknown'))) { flush(); continue; }
         if (run.length && run.at(-1).ends_at !== slot.starts_at) flush();
         run.push(slot);
     }

@@ -316,7 +316,7 @@ final class VenueResource extends Resource
                                     ->default(false)->live(),
                                 Toggle::make('occupancy_requires_confirmation')
                                     ->label('Занятость уточняется')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Нет достоверных данных о внешней занятости. Для остальных интервалов принимаются запросы на аренду без резервирования времени.')
+                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Включено: занятость требует подтверждения, принимаются запросы без резервирования. Выключено: без активной интеграции свободные по рабочему графику интервалы можно бронировать, если нет явной занятости или конфликта. Данные интеграций и явно неизвестные интервалы сохраняют приоритет.')
                                     ->default(false),
                                 Toggle::make('rental_policy_requires_payment')
                                     ->label('Платная аренда')

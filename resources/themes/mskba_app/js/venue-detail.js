@@ -459,7 +459,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const directInquiryEnabled = () => !previewOnly && !eventFreeRental && (!rentalSearch || (!rentalSearch.readOnly && typeof rentalSearch.inquirySlots === 'function')) && !!form.dataset.preRequestPrepareUrl && !!form.dataset.preRequestUrl;
     const slotUnverified = (data,slot) => data?.freshness_mode==='interval'
         ? slot?.stale!==false : !!data?.stale || ['failed','updating'].includes(data?.refresh_state);
-    const canChooseSlot = slot => (!!slot?.selectable && ['available','requestable'].includes(slot.status) && !slotUnverified(response,slot)) || (directInquiryEnabled() && slot?.inquiry_allowed === true
+    const canChooseSlot = slot => (!!slot?.selectable && (['available','requestable'].includes(slot.status) || (previewOnly && response?.price_preview_enabled && slot.status === 'unknown')) && !slotUnverified(response,slot)) || (directInquiryEnabled() && slot?.inquiry_allowed === true
         && ['available','requestable','unknown'].includes(slot.status));
     const explicitInquiry = () => directInquiryEnabled() && selection.some(index =>
         response?.slots[index]?.inquiry_allowed === true && (response.slots[index].status!=='available' || !response.slots[index].selectable || slotUnverified(response,response.slots[index])));
@@ -484,7 +484,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         });
         scheduleGrid?.updateSelection(selection,{priceState:requestOnly?'inquiry':canBook&&!eventFreeRental?'checking':'estimate',free:eventFreeRental});
         if (selection.length === 0) {
-            summary.textContent = requestOnly || (priceOnly && response?.occupancy_requires_confirmation) ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
+            summary.textContent = requestOnly || priceOnly ? 'Выберите желаемое время' : 'Выберите свободные интервалы';
         } else {
             const start = response.slots[selection[0]];
             const end = response.slots[selection.at(-1)];
@@ -606,7 +606,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             const previousTotalMinor=originalAmounts.every(value=>Number.isSafeInteger(value)&&value>=0)?originalAmounts.reduce((a,b)=>a+b,0):null;
             const totalAdjusted=!priceChanged&&estimate!==null&&estimate!==confirmedTotal;
             if(priceChanged&&!scheduleGrid)summary.append(document.createTextNode(' · Внимание, цена изменилась'));
-            scheduleGrid?.updatePrice({totalMinor:confirmedTotal,priceState:'confirmed',priceChanged,totalAdjusted,previousTotalMinor,status:data.occupancy_requires_confirmation?'Занятость требует уточнения':'Доступность проверена'});
+            scheduleGrid?.updatePrice({totalMinor:confirmedTotal,priceState:'confirmed',priceChanged,totalAdjusted,previousTotalMinor,status:data.occupancy_requires_confirmation||selection.some(index=>{const old=response.slots[index];return (data.slots?.find(slot=>slot.starts_at===old?.starts_at)??old)?.status!=='available';})?'Занятость требует уточнения':previewOnly?'Предварительный расчёт, время не резервируется':'Доступность проверена'});
             bookingButton.disabled = false;
         } catch (error) {
             if (sequence !== previewSequence || !dayBookingDialog.open) return;
@@ -649,7 +649,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
 
             data = {...data,slots:rentalSearch.filterSlots(data).map(slot => {
                 const inquiry_allowed = inquiry.has(slot) && slot.inquiry_allowed === true;
-                if (slot.status === 'unknown' || (slotUnverified(data,slot) && ['available','requestable'].includes(slot.status))) {
+                if ((slot.status === 'unknown' && !(previewOnly && data.price_preview_enabled && slot.selectable === true && eligible.has(slot) && !slotUnverified(data,slot))) || (slotUnverified(data,slot) && ['available','requestable'].includes(slot.status))) {
                     return {...slot,status:'unknown',selectable:false,inquiry_allowed,
                         price_minor:slotUnverified(data,slot)?null:slot.price_minor};
                 }
