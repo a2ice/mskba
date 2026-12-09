@@ -138,6 +138,11 @@ class Event extends Model
             || ($this->status === EventStatusEnum::PUBLISHED && $this->ends_at !== null && $this->ends_at->isPast());
     }
 
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null;
+    }
+
     public function routeIdentifier(): string
     {
         return $this->id.'-'.$this->alias;
@@ -264,6 +269,8 @@ class Event extends Model
             'cost_inclusions' => 'array',
             'time_confirmed' => 'boolean',
             'completed_at' => 'immutable_datetime',
+            'closed_at' => 'immutable_datetime',
+            'closed_by_actor_id' => 'integer',
             'cancelled_at' => 'immutable_datetime',
             'participation_confirmation_version' => 'integer',
             'planned_booking_scope' => \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::class,

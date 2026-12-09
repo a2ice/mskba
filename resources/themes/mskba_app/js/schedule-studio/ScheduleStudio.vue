@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import PriceChangeInfo from './PriceChangeInfo.vue';
+import SlotInfo from './SlotInfo.vue';
+import {claimable} from './external-claim-selection.js';
 import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow } from './calendar.js';
 import { cellAt, cellCategory, isJoinable, matchesVisibility } from './public-projection.js';
 
@@ -21,9 +23,14 @@ const props = defineProps({
     loading: {type: Boolean, default: false},
     selectedStarts: {type: Array, default: () => []},
     openOccupied: {type: Boolean, default: false},
+    allowExternalClaim: {type: Boolean, default: false},
     openInquiry: {type: Boolean, default: false},
     showDayHeaders: {type: Boolean, default: true},
     navigation: {type:Object,default:null},
+    rentalToolbar: {type:Boolean,default:false},
+    courtOptions: {type:Array,default:()=>[]},
+    selectedCourt: {type:String,default:''},
+    initialTime: {type:String,default:''},
     activeDate: {type:String,default:''},
     pendingDates: {type:Array,default:()=>[]},
     selectionInfo: {type:Object,default:null},
@@ -33,7 +40,7 @@ const props = defineProps({
     currency: {type: String, default: 'RUB'},
     currencyExponent: {type: Number, default: 2},
 });
-const emit = defineEmits(['select-slot','open-event','retry','navigate','clear-selection']);
+const emit = defineEmits(['select-slot','open-event','retry','navigate','clear-selection','change-court','refresh','select-external-claim','open-external-claim','open-claim-conversation']);
 const filters = computed(()=>[{id:'all',label:'Все'},{id:'free',label:'Свободные'},{id:'busy',label:'Занятые'},{id:'join',label:'Присоединиться'},...(props.openInquiry?[{id:'clarify',label:'Уточнить'}]:[])]);
 const filter = ref('all');
 function toggleFilter(id){filter.value=filter.value===id?'all':id;}
@@ -83,6 +90,8 @@ const empty = computed(() => !props.loading && cells.value.every(row=>row.cells.
 function activate(cell,event) {
     if(cell.hidden || props.loading || !cell.slot)return;
     if(props.mode==='edit'){emit('select-slot',cell.slot,{extend:event?.shiftKey===true});return;}
+    if(props.allowExternalClaim&&cell.slot.ownClaim?.url){if(selectedKeys.value.size&&!selectedKeys.value.has(cell.date+'|'+cell.row.start))return;emit('open-claim-conversation',cell.slot);return;}
+    if(props.allowExternalClaim&&claimable(cell.slot)){emit('select-external-claim',cell.slot);return;}
     if(cell.slot.event || (props.openOccupied && cell.category==='busy'))emit('open-event',cell.slot);
     else if(cell.slot.selectable||(props.openInquiry&&cell.slot.inquiryAllowed))emit('select-slot',cell.slot);
 }
@@ -93,9 +102,13 @@ function leaveGroup() { hoveredGroup.value = null; }
 function focusGroup(cell) { focusedGroup.value = groupOf(cell); }
 function blurGroup() { focusedGroup.value = null; }
 function groupHighlighted(cell) { const key = groupOf(cell); return key !== null && (key === hoveredGroup.value || key === focusedGroup.value); }
-function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
+function actionable(cell) {return Boolean(!cell.hidden&&!props.loading&&((props.mode==='edit'&&cell.slot)||cell.slot?.event||(props.allowExternalClaim&&(claimable(cell.slot)||cell.slot?.ownClaim?.url))||cell.slot?.selectable||(props.openInquiry&&cell.slot?.inquiryAllowed)||(props.openOccupied&&cell.category==='busy')));}
+function infoLines(cell){
+    const event=cell.slot?.event,claims=cell.slot?.claims||[];
+    return [...(event?[event.title,event.type,event.status,event.confirmedCount!=null?'Участники: '+event.confirmedCount+(event.maxParticipants!=null?' / '+event.maxParticipants:''):'',event.description]:[]),...claims.map(c=>(c.mine?'Ваша заявка: ':'Заявка на внешнюю аренду: ')+c.label)].filter(Boolean);
+}
 function quietUnknown(cell){return props.mode==='view'&&cell.category==='unknown'&&!cell.pending;}
-function accessible(cell) {return [cell.label,clock(cell.row.start)+'–'+clock(cell.row.end),cell.pending?'Загрузка':cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.slot?.previousPriceMinor!=null?'Цена изменилась: '+cell.title:'',props.openInquiry&&cell.slot?.inquiryAllowed?'Уточнить доступность':'',cell.joinable?'Можно присоединиться':'',props.mode==='edit'&&cell.slot?.inquiryCount>0?'Активных уточнений: '+cell.slot.inquiryCount:''].filter(Boolean).join(', ');}
+function accessible(cell) {return [cell.label,clock(cell.row.start)+'–'+clock(cell.row.end),cell.pending?'Загрузка':cell.slot?.event?.title||labels[cell.category],cell.indicativePrice?'Тариф '+cell.indicativePrice:'',cell.slot?.previousPriceMinor!=null?'Цена изменилась: '+cell.title:'',props.openInquiry&&cell.slot?.inquiryAllowed?'Уточнить доступность':'',cell.joinable?'Можно присоединиться':'',props.allowExternalClaim&&claimable(cell.slot)?'Выбрать для подтверждения внешней аренды':'',props.mode==='edit'&&cell.slot?.inquiryCount>0?'Активных уточнений: '+cell.slot.inquiryCount:''].filter(Boolean).join(', ');}
 // Dense public grids only. Keep the editor's range selection and deep links
 // unchanged. Small grids retain native full table keyboard traversal.
 const scroller=ref(null),scrollTop=ref(0),viewportHeight=ref(680),rowHeight=ref(37);
@@ -126,6 +139,11 @@ function onScroll(){
 }
 onMounted(()=>{
     measureViewport();
+    if(props.initialTime && /^\d{2}:\d{2}$/.test(props.initialTime)&&scroller.value){
+        const [h,m]=props.initialTime.split(':').map(Number);
+        const index=rows.value.findIndex(row=>row.end>h*60+m);
+        if(index>=0){scroller.value.scrollTop=Math.max(0,index*rowHeight.value);scrollTop.value=scroller.value.scrollTop;}
+    }
     if(typeof ResizeObserver!=='undefined'&&scroller.value){observer=new ResizeObserver(measureViewport);observer.observe(scroller.value);}
 });
 onBeforeUnmount(()=>{observer?.disconnect();if(scrollFrame)cancelAnimationFrame(scrollFrame);});
@@ -153,21 +171,28 @@ async function keyboardTraversal(event){
 </script>
 
 <template>
-    <section class="schedule-studio" :class="['schedule-studio--'+layout,'schedule-studio--'+mode,{'is-virtualized':virtualized}]" :aria-busy="loading">
+    <section class="schedule-studio" :class="['schedule-studio--'+layout,'schedule-studio--'+mode,{'is-virtualized':virtualized,'has-rental-toolbar':rentalToolbar}]" :aria-busy="loading">
         <header v-if="showHeader" class="schedule-studio__header">
             <div><h2>Расписание</h2><p v-if="venueName || courtName" class="muted">{{ [venueName,courtName].filter(Boolean).join(' · ') }}</p></div>
             <span class="muted">{{ step }} мин</span>
         </header>
         <nav v-if="navigation" class="schedule-studio__navigation" aria-label="Период расписания">
-            <button type="button" class="button secondary" aria-label="Предыдущий период" :disabled="loading||!previousDate" @click="navigate(previousDate,true)">‹</button>
-            <strong>{{ labelDate(dateRange.from) }} — {{ labelDate(dateRange.to) }}</strong>
-            <button type="button" class="button secondary" aria-label="Следующий период" :disabled="loading||!nextDate" @click="navigate(nextDate,true)">›</button>
-            <button type="button" class="button secondary" :disabled="loading" @click="navigate(navigation.from,true)">Сегодня</button>
+            <button type="button" class="button secondary schedule-studio__period-control" aria-label="Предыдущий период" :disabled="loading||!previousDate" @click="navigate(previousDate,true)">‹</button>
+            <strong class="schedule-studio__period-control">{{ labelDate(dateRange.from) }} — {{ labelDate(dateRange.to) }}</strong>
+            <button type="button" class="button secondary schedule-studio__period-control" aria-label="Следующий период" :disabled="loading||!nextDate" @click="navigate(nextDate,true)">›</button>
+            <button type="button" class="button secondary schedule-studio__period-control" :disabled="loading" @click="navigate(navigation.from,true)">Сегодня</button>
+            <label v-if="rentalToolbar&&courtOptions.length>1" class="field-group schedule-studio__court-picker" aria-label="Зал">
+                <span class="select-control"><select :value="selectedCourt" :disabled="loading" aria-label="Зал" @change="emit('change-court',$event.target.value)">
+                    <option v-for="court in courtOptions" :key="court.id" :value="String(court.id)">{{ court.name }}</option>
+                </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+            </label>
             <label class="schedule-studio__date-jump">Дата <input type="date" lang="ru" :min="navigation.from" :max="navigation.to" :value="activeDate||dateRange.from" :disabled="loading" @change="navigate($event.target.value,true)"></label>
+            <button v-if="rentalToolbar" type="button" class="button secondary schedule-studio__refresh" aria-label="Обновить расписание" title="Обновить расписание" :disabled="loading" @click="emit('refresh')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 8a7.5 7.5 0 0 1 13-2l1.5 6M4 12l1.5 6a7.5 7.5 0 0 0 13-2"/></svg></button>
         </nav>
         <div v-if="showVisibilityFilter && mode==='view'" class="schedule-studio__filters" role="group" aria-label="Видимость ячеек">
-            <span class="muted">Показать</span>
+            <span class="muted schedule-studio__filter-label">Показать</span>
             <div class="schedule-studio__filter-segments"><button v-for="item in filters" :key="item.id" type="button" class="button secondary" :aria-pressed="filter===item.id" @click="toggleFilter(item.id)">{{ item.label }}</button></div>
+            <details v-if="rentalToolbar&&showLegend" class="schedule-studio__mobile-legend"><summary aria-label="Обозначения в расписании" title="Обозначения">ⓘ</summary><div class="schedule-studio__legend-popover"><span v-for="id in ['free','busy','request','unknown','closed']" :key="id"><i :data-category="id"></i>{{ labels[id] }}</span></div></details>
             <span v-if="pendingDates.length" class="schedule-studio__pending-caption" role="status">Загружаем остальные даты…</span>
         </div>
         <p v-if="loading" class="schedule-studio__notice" role="status">Загружаем расписание…</p>
@@ -184,10 +209,11 @@ async function keyboardTraversal(event){
                     <tr v-if="rowWindow.top" class="schedule-studio__spacer" aria-hidden="true"><td :colspan="dates.length+1" :style="{height:rowWindow.top+'px'}"></td></tr>
                     <tr v-for="(row,index) in renderedCells" :key="row.start" :aria-rowindex="rowWindow.from+index+(showDayHeaders?3:1)" :class="{'is-hour':row.start%60===0}">
                         <th class="schedule-studio__axis" scope="row">{{ clock(row.start) }}</th>
-                        <td v-for="cell in row.cells" :key="cell.date" v-memo="[cell,groupHighlighted(cell),selectedKeys.has(cell.date+'|'+cell.row.start),loading,openOccupied,openInquiry,mode,showPrices]" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-filtered':cell.hidden,'is-joinable':cell.joinable&&!cell.hidden,'is-group-first':cell.first,'is-week-start':cell.weekStart,'is-group-highlighted':groupHighlighted(cell),'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start),'is-price-changed':mode==='view'&&cell.slot?.previousPriceMinor!=null}"  @pointerenter="hoverGroup(cell,$event)" @pointerleave="leaveGroup" @focusin="focusGroup(cell)" @focusout="blurGroup">
-                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :title="quietUnknown(cell)?accessible(cell):undefined" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span v-if="quietUnknown(cell)" class="schedule-studio__unknown-mark" aria-hidden="true">?</span><span v-else>{{ cell.title }}</span><small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable&&!quietUnknown(cell)">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small><small v-if="mode==='edit'&&cell.slot?.inquiryCount>0" class="schedule-studio__inquiry-count" :title="'Активных уточнений: '+cell.slot.inquiryCount">{{ cell.slot.inquiryCount }} <span aria-hidden="true">· уточн.</span></small></button>
+                        <td v-for="cell in row.cells" :key="cell.date" v-memo="[cell,groupHighlighted(cell),selectedKeys.has(cell.date+'|'+cell.row.start),loading,openOccupied,openInquiry,allowExternalClaim,mode,showPrices]" :data-category="cell.category" :data-date="cell.date" :data-start="cell.row.start" :class="{'is-filtered':cell.hidden,'is-joinable':cell.joinable&&!cell.hidden,'is-group-first':cell.first,'is-week-start':cell.weekStart,'is-group-highlighted':groupHighlighted(cell),'is-inherited':cell.inherited,'is-protected':cell.protected,'is-selected':selectedKeys.has(cell.date+'|'+cell.row.start),'has-slot-info':mode==='view'&&!cell.hidden&&infoLines(cell).length>0,'is-price-changed':mode==='view'&&cell.slot?.previousPriceMinor!=null}"  @pointerenter="hoverGroup(cell,$event)" @pointerleave="leaveGroup" @focusin="focusGroup(cell)" @focusout="blurGroup">
+                            <button v-if="actionable(cell)" type="button" class="schedule-studio__cell" :aria-label="accessible(cell)" :title="quietUnknown(cell)?accessible(cell):undefined" :aria-pressed="(cell.slot?.selectable||(openInquiry&&cell.slot?.inquiryAllowed)||(allowExternalClaim&&claimable(cell.slot))) ? selectedKeys.has(cell.date+'|'+cell.row.start) : undefined" @click="activate(cell,$event)"><span v-if="quietUnknown(cell)" class="schedule-studio__unknown-mark" aria-hidden="true">?</span><span v-else>{{ cell.title }}</span><small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="mode==='edit' && cell.protected">Защищено</small><small v-else-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small><small v-if="mode==='view'&&openInquiry&&cell.slot?.inquiryAllowed&&!cell.slot?.selectable&&!quietUnknown(cell)">Уточнить</small><small v-if="cell.joinable&&cell.first">Присоединиться</small><small v-if="mode==='edit'&&cell.slot?.inquiryCount>0" class="schedule-studio__inquiry-count" :title="'Активных уточнений: '+cell.slot.inquiryCount">{{ cell.slot.inquiryCount }} <span aria-hidden="true">· уточн.</span></small></button>
                             <span v-else class="schedule-studio__cell" :aria-label="accessible(cell)" :title="quietUnknown(cell)?accessible(cell):undefined"><span v-if="quietUnknown(cell)" class="schedule-studio__unknown-mark" aria-hidden="true">?</span><span v-else>{{ cell.title }}</span><small v-if="cell.indicativePrice">Тариф {{ cell.indicativePrice }}</small><small v-if="cell.category==='request' && showPrices && cell.slot?.priceMinor != null">Уточняется</small></span>
                             <PriceChangeInfo v-if="mode==='view'&&showPrices&&cell.slot?.previousPriceMinor!=null&&!cell.hidden" :before="money.format(cell.slot.previousPriceMinor/10**currencyExponent)" :after="money.format(cell.slot.priceMinor/10**currencyExponent)"/>
+                            <SlotInfo v-if="mode==='view'&&!cell.hidden&&infoLines(cell).length" :lines="infoLines(cell)"/>
                         </td>
                     </tr>
                     <tr v-if="rowWindow.bottom" class="schedule-studio__spacer" aria-hidden="true"><td :colspan="dates.length+1" :style="{height:rowWindow.bottom+'px'}"></td></tr>
@@ -205,7 +231,8 @@ async function keyboardTraversal(event){
                 <span class="muted">{{ selectionInfo.court }}</span>
                 <span class="muted">{{ selectionInfo.status }}</span>
             </div>
-            <div class="schedule-studio__selection-total" aria-live="polite">
+            <button v-if="selectionInfo.externalClaim" type="button" class="button primary schedule-studio__claim-action" @click="emit('open-external-claim')">Это моя аренда</button>
+            <div v-else class="schedule-studio__selection-total" aria-live="polite">
                 <small class="muted">Итого</small>
                 <div class="schedule-studio__total-value"><strong>{{ selectionInfo.totalMinor===null?'—':money.format(selectionInfo.totalMinor/10**currencyExponent) }}</strong><PriceChangeInfo v-if="selectionInfo.priceChanged&&selectionInfo.previousTotalMinor!=null&&selectionInfo.totalMinor!=null" :before="money.format(selectionInfo.previousTotalMinor/10**currencyExponent)+' (предварительно)'" :after="money.format(selectionInfo.totalMinor/10**currencyExponent)"/></div>
                 <small v-if="selectionInfo.priceChanged" class="schedule-studio__sr-only" role="status">Внимание, цена изменилась</small>
@@ -339,4 +366,36 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 .schedule-studio td.is-price-changed>.schedule-price-info{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%)}
 .schedule-studio__total-value{display:flex;align-items:center;gap:4px}
 .schedule-studio__sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.schedule-studio__mobile-legend{display:none}
+.schedule-studio__court-picker{min-width:0;width:auto;max-width:260px;flex:0 1 240px;margin-inline-start:auto}
+.schedule-studio__court-picker .select-control{display:block;width:100%}
+.schedule-studio__court-picker select{width:100%;min-width:0;min-height:44px;padding-block:6px;padding-inline-start:10px;font-size:14px;line-height:20px;text-overflow:ellipsis}
+.has-rental-toolbar .schedule-studio__date-jump{margin-inline-start:auto}
+.has-rental-toolbar .schedule-studio__court-picker+.schedule-studio__date-jump{margin-inline-start:0}
+.has-rental-toolbar .schedule-studio__date-jump input{min-height:44px;box-sizing:border-box}
+.has-rental-toolbar .schedule-studio__refresh{flex:none;min-height:44px}
+@media(max-width:640px){
+    .has-rental-toolbar .schedule-studio__period-control,.has-rental-toolbar .schedule-studio__filter-label,.has-rental-toolbar .schedule-studio__legend{display:none}
+    .has-rental-toolbar .schedule-studio__navigation{display:flex;flex-wrap:nowrap;gap:6px;padding:6px 8px}
+    .has-rental-toolbar .schedule-studio__court-picker{flex:1 1 0;max-width:none;margin-inline-start:0}
+    .has-rental-toolbar .schedule-studio__court-picker select{font-size:12px;padding-inline-start:8px;padding-inline-end:30px}
+    .has-rental-toolbar .schedule-studio__court-picker .select-control>svg{inset-inline-end:8px;width:16px;height:16px}
+    .has-rental-toolbar .schedule-studio__date-jump{margin:0;gap:0;flex:none;font-size:0}
+    .has-rental-toolbar .schedule-studio__date-jump input{width:116px;font-size:12px;box-sizing:border-box}
+    .has-rental-toolbar .schedule-studio__refresh{min-width:36px;padding:6px}
+    .has-rental-toolbar .schedule-studio__filters{gap:4px;padding:4px 8px;position:relative;flex-wrap:nowrap}
+    .has-rental-toolbar .schedule-studio__filter-segments{flex-wrap:nowrap;overflow-x:auto;min-width:0;flex:1}
+    .has-rental-toolbar .schedule-studio__filter-segments button{white-space:nowrap;flex:none}
+    .has-rental-toolbar .schedule-studio__pending-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .schedule-studio__mobile-legend{display:block;flex:none}
+    .schedule-studio__mobile-legend summary{cursor:pointer;list-style:none;padding:8px;line-height:1;font-size:18px}
+    .schedule-studio__mobile-legend summary::-webkit-details-marker{display:none}
+    .schedule-studio__legend-popover{position:absolute;z-index:15;right:8px;top:100%;display:grid;gap:6px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px #0002}
+    .schedule-studio__legend-popover span{display:flex;gap:6px;align-items:center;font-size:12px}
+    .schedule-studio__legend-popover i{width:12px;height:12px;border:1px solid var(--line);border-radius:3px}
+}
+.schedule-studio__claim-action{width:100%;white-space:normal;min-height:44px}
+.schedule-studio td.has-slot-info .schedule-studio__cell{padding-inline-end:25px}
+.schedule-studio td.has-slot-info>.schedule-slot-info{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%)}
 </style>

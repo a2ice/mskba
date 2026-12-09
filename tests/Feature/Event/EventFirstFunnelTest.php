@@ -69,7 +69,10 @@ final class EventFirstFunnelTest extends TestCase
         $workspace = route('events.participation-invitations.index', $draft->routeIdentifier());
         $create = route('events.participation-invitations.store', $draft->routeIdentifier());
         $this->post($create, ['external' => '1', 'days' => 7])->assertRedirect($workspace);
-        $this->get($workspace)->assertOk()->assertSee('Скопируйте ссылку сейчас');
+        $this->get($workspace)->assertOk()->assertSee('Индивидуальная ссылка создана')->assertSee('data-invite-qr', false);
+        $link = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()
+            ->where('created_by_user_id', $player->id)->whereNotNull('token_ciphertext')->sole();
+        $this->get($workspace)->assertOk()->assertSee(route('event-invitations.show', $link->token_ciphertext));
         $this->actingAs($this->verifiedOrganizer())->get($workspace)->assertNotFound();
         $this->post($create, ['external' => '1', 'days' => 7])->assertNotFound();
         $venue = $this->venue();

@@ -41,9 +41,11 @@ final readonly class RentalConversationMessages
 
         return DB::transaction(function () use ($reference, $actor, $clientId, $body): RentalConversationMessage {
             $chain = $reference->chain()->firstOrFail();
-            $root = $chain->pre_request_id !== null
+            $root = $chain->external_claim_id !== null
+                ? \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->findOrFail($chain->external_claim_id)
+                : ($chain->pre_request_id !== null
                 ? VenueRentalPreRequest::query()->findOrFail($chain->pre_request_id)
-                : VenueBooking::query()->findOrFail($chain->venue_booking_id);
+                : VenueBooking::query()->findOrFail($chain->venue_booking_id));
             Venue::query()->whereKey($root->venue_id)->lockForUpdate()->firstOrFail();
             $edge = RentalConversationEdge::query()->lockForUpdate()->findOrFail($reference->id);
             $user = $actor->user;
@@ -60,6 +62,10 @@ final readonly class RentalConversationMessages
                 }
 
                 return $existing;
+            }
+
+            if ($chain->external_claim_id !== null && $root->fresh()->status === \App\Modules\VenueBooking\Domain\Enums\ExternalRentalClaimStatus::BLOCKED) {
+                throw new VenueBookingTransitionException('Переписка по заявке заблокирована.', 'RENTAL_CONVERSATION_BLOCKED');
             }
 
             $participants = $this->access->currentParticipants($edge);

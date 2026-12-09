@@ -116,6 +116,44 @@ final readonly class RentalConversationRouting
         return ['nodes' => $nodes, 'edges' => $edges, 'ready' => $portal !== []];
     }
 
+    /** Claims are private customer-to-MSKBA moderation, not venue/agent negotiations. */
+    public function planExternalClaim(User $requester): array
+    {
+        $requester = $requester->canonical();
+        if (! $this->eligible($requester)) {
+            throw new VenueBookingTransitionException('Недоступный участник аренды.', 'RENTAL_ROUTING_INVALID');
+        }
+        $portal = [];
+        foreach (User::query()->whereNull('canonical_user_id')->whereIn('system_role', [
+            Role::MANAGER->value, Role::ADMIN->value, Role::SUPERADMIN->value, Role::MODERATOR->value,
+        ])->orderBy('id')->get() as $user) {
+            if ($user->id !== $requester->id && $this->eligible($user) && $this->backoffice->canManage($user)) {
+                $portal[] = (int) $user->id;
+            }
+        }
+
+        return [
+            'nodes' => [['role' => 'customer', 'user_ids' => [(int) $requester->id]], ['role' => 'portal', 'user_ids' => $portal]],
+            'edges' => [['from' => 'customer', 'to' => 'portal']],
+            'ready' => $portal !== [],
+        ];
+    }
+
+    /** Prefer the assigned MSKBA manager only if they already have the required live authority. */
+    public function initialExternalClaim(Venue $venue, User $customer): array
+    {
+        $plan = $this->planExternalClaim($customer);
+        foreach ($this->assignments->routingAssignments($venue) as $entry) {
+            $id = (int) $entry['user']->id;
+            if (in_array('Закреплённый менеджер MSKBA', $entry['roles'], true)
+                && in_array($id, $plan['nodes'][1]['user_ids'], true)) {
+                $plan['nodes'][1]['user_ids'] = [$id];
+                break;
+            }
+        }
+        return $plan;
+    }
+
     private function eligible(User $user): bool
     {
         return $user->canonical_user_id === null && $user->isConfirmed()

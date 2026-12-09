@@ -134,6 +134,108 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         ];
     }
 
+    public function test_confirmed_external_claim_survives_source_changes_and_flags_discrepancies(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', true);
+        config()->set('features.venue_rental.conversations', true);
+        config()->set('features.venue_rental.private_conversations', true);
+        config()->set('features.venue_rental.portal', true);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $reviewer = $this->actor();
+        $customer = User::factory()->withVerifiedContact()->create(['status' => UserStatusEnum::CONFIRMED]);
+        $customer->createProfile([]);
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED, 'is_published' => true]);
+        $venue->characteristics()->create(['hoops_count' => 2]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['hoops_count' => 2, 'supports_halves' => true, 'allows_whole' => true, 'allows_halves' => true]);
+        $source = $this->source($reviewer, $venue);
+        app(PublishVenueBookingPolicyHandler::class)->handle($venue, $reviewer, [
+            'is_enabled' => true, 'allows_whole' => true, 'allows_halves' => true,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180, 'time_step_minutes' => 30,
+            'minimum_lead_time_minutes' => 0, 'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 50000, 'half_price_per_step_minor' => 25000,
+            'hold_duration_minutes' => 30, 'requires_payment' => true, 'payment_window_minutes' => 30,
+            'quote_validity_minutes' => 15, 'cancellation_before_minutes' => 1440,
+        ]);
+        $recorder = app(ExternalAvailabilitySnapshotRecorder::class);
+        $importer = app(ApplyFindSportSnapshotToNativeSchedule::class);
+        $report = $this->report($source);
+        $report['days'][1]['slots'][0]['status'] = 'booked';
+        $report['days'][1]['slots'][1]['status'] = 'booked';
+        $report['days'][1]['slots'][2]['status'] = 'booked';
+        $report['days'][1]['slots'][3]['status'] = 'booked';
+        $first = $recorder->record($source, $reviewer, $report);
+        $importer->apply($source, $first, $reviewer);
+        $this->travelTo($first->observed_at->addMinute());
+        $claimUrl = route('venues.external-rental-claims.store', $venue);
+        $payload = ['venue_court_id' => $court->id, 'starts_at' => '2026-11-14T07:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid()];
+        $dayUrl = route('venues.schedule.day', ['venue' => $venue, 'venue_court_id' => $court->id, 'date' => '2026-11-14']);
+        $this->actingAs($customer)->getJson($dayUrl)->assertOk()->assertJsonPath('slots.0.external_claim_allowed', true);
+        $this->postJson($claimUrl, $payload)->assertCreated();
+        $claim = \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->sole();
+        $review = route('account.external-rental-claims.review', $claim);
+        $this->actingAs($reviewer)->postJson($review, ['version' => 1, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked external confirmation'])
+            ->assertOk()->assertJsonPath('source_check_state', 'booked');
+        $claim->refresh();
+        $bookingId = $claim->record->booking->id;
+        $this->assertSame($source->id, (int) $claim->source_id);
+        $this->assertSame($first->id, (int) $claim->source_snapshot_id);
+        $this->actingAs($customer)->postJson($claimUrl, [...$payload, 'starts_at' => '2026-11-14T08:00', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid()])->assertCreated();
+        $pending = \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->where('status', 'pending')->sole();
+
+        $this->travel(1)->minutes();
+        $next = $recorder->record($source, $reviewer, $this->report($source));
+        $importer->apply($source, $next, $reviewer);
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $pending), [
+            'version' => 1, 'decision' => 'confirm', 'verified' => true, 'reason' => 'No longer occupied',
+        ])->assertConflict();
+        $this->assertSame('pending', $pending->fresh()->status->value);
+        $show = route('account.external-rental-claims.show', $claim);
+        $this->actingAs($customer)->getJson($show)->assertOk()->assertJsonPath('status', 'confirmed')->assertJsonPath('source_check_state', 'discrepancy');
+        $this->getJson($dayUrl)->assertOk()->assertJsonPath('slots.0.status', 'booked')->assertJsonPath('slots.0.selectable', false)
+            ->assertJsonPath('slots.0.external_claim_allowed', false)->assertJsonMissingPath('source_check_state');
+        $rows = $this->getJson(route('account.venue-bookings.index'))->assertOk()->json('external_claims.data');
+        $this->assertSame('Занятость в источнике изменилась. Требуется сверка.', collect($rows)->firstWhere('id', $claim->public_id)['source_check_label']);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_booking_quotes', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertDatabaseCount('venue_rental_invoices', 0);
+        $this->assertSame($bookingId, $claim->fresh()->record->booking->id);
+        $this->assertDatabaseHas('user_notifications', ['user_id' => $customer->id, 'title' => 'Сверка внешней аренды']);
+        $importer->apply($source, $next, $reviewer);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('user_notifications')->where('user_id', $customer->id)->where('title', 'Сверка внешней аренды')->count());
+
+        $this->travel(1)->minutes();
+        $outside = $recorder->record($source, $reviewer, $this->report($source, '09:00', 30));
+        $importer->apply($source, $outside, $reviewer);
+        $this->getJson($show)->assertOk()->assertJsonPath('source_check_state', 'unknown');
+        $this->assertSame($bookingId, $claim->fresh()->record->booking->id);
+
+        $this->travel(1)->minutes();
+        $report['observed_at'] = now()->toIso8601String();
+        $restored = $recorder->record($source, $reviewer, $report);
+        $importer->apply($source, $restored, $reviewer);
+        $this->getJson($show)->assertOk()->assertJsonPath('source_check_state', 'booked');
+        $this->assertDatabaseCount('venue_external_rental_records', 1);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $other = app(VenueIntegrationManager::class)->saveSource($source->integration, $reviewer, [
+            'name' => 'Replacement test source', 'adapter_key' => 'api', 'external_id' => '4805',
+            'endpoint_url' => 'https://findsport.ru/playground/4805', 'priority' => 200,
+            'capabilities' => ['availability', 'pricing'], 'permission_status' => 'testing_only',
+            'permission_reference' => 'Verified offline fixture', 'court_ids' => [$court->id], 'enabled' => false,
+        ]);
+        $this->travel(1)->minutes();
+        $otherSnapshot = $recorder->record($other, $reviewer, $this->report($other));
+        $importer->apply($other, $otherSnapshot, $reviewer);
+        $this->getJson($show)->assertOk()->assertJsonPath('source_check_state', 'source_changed');
+        $this->assertSame($source->id, (int) $claim->fresh()->source_id);
+        $this->assertSame($bookingId, $claim->fresh()->record->booking->id);
+        $this->assertDatabaseCount('venue_bookings', 1);
+    }
+
     public function test_five_minute_snapshot_uses_configured_fifteen_minute_rental_grid(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);

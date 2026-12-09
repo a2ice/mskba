@@ -15,7 +15,8 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
     if(!deleteDialog)continue;
     const legacy=page.hasAttribute('data-event-discussion-legacy');
     const native=page.hasAttribute('data-event-native-discussion');
-    const host=native?page.closest('[data-native-event-page]'):null;
+    const readonly=page.hasAttribute('data-event-report-readonly');
+    const host=native||readonly?page.closest('[data-native-event-page]'):null;
     const cta=host?.querySelector('[data-event-participate]');
     const resumeKey='mskba:event-rsvp:'+location.pathname;
     const syncCTA=()=>{if(cta)cta.textContent=['confirmed','tentative'].includes(page.dataset.eventStatus)?'Не участвовать':'Участвовать';};
@@ -46,7 +47,7 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
         contextualAction:native?stageContextualAction:null,
         toast,
         onRosterUpdate:(_pane,roster,counts)=>{
-            if(native){paintAudience(roster);syncCTA();}
+            if(native||readonly){paintAudience(roster);syncCTA();}
             if(!legacy||!counts)return;
             const count=document.querySelector('[data-event-confirmed-count]');
             if(count)count.textContent=String(counts.confirmed??0)+(roster.max_participants>0?'/'+roster.max_participants:'');
@@ -117,6 +118,7 @@ for(const page of document.querySelectorAll('[data-venue-play-page]')){
 
 function mountVenuePopup(dialog,authNotice){
     if(!dialog||!authNotice||!deleteDialog||typeof dialog.showModal!=='function')return;
+    const choice=dialog.querySelector('[data-venue-play-step="choice"]');
     const list=dialog.querySelector('[data-venue-play-step="list"]');
     const detail=dialog.querySelector('[data-venue-play-step="detail"]');
     const listFooter=dialog.querySelector('[data-venue-play-list-footer]');
@@ -141,13 +143,22 @@ function mountVenuePopup(dialog,authNotice){
         },
         onParticipationSaved:()=>{pendingResponse=null;clearResume();},
     });
+    function showChoice(){
+        if(!choice){showList();return;}
+        selectedId=null;choice.hidden=false;list.hidden=true;detail.hidden=true;listFooter.hidden=true;detailFooter.hidden=true;
+        title.textContent='Хочу здесь играть';messagesJump.hidden=true;
+        choice.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+    }
     function showList(){
+        if(choice)choice.hidden=true;
         selectedId=null;list.hidden=false;detail.hidden=true;listFooter.hidden=false;detailFooter.hidden=true;
-        title.textContent='Хочу здесь играть';
+        title.textContent=choice?'Мероприятия на площадке':'Хочу здесь играть';
         messagesJump.hidden=true;
+        if(choice)(list.querySelector('[data-venue-play-preview]')||listFooter.querySelector('[data-venue-play-create]'))?.focus({preventScroll:true});
     }
     function showEvent(id){
         const pane=getPane(id);if(!pane)return;
+        if(choice)choice.hidden=true;
         selectedId=Number(id);list.hidden=true;detail.hidden=false;listFooter.hidden=true;detailFooter.hidden=false;
         detailFooter.querySelectorAll('[data-venue-play-event-link]').forEach(el=>{el.hidden=Number(el.dataset.venuePlayEventLink)!==selectedId;});
         // Different event cards must open at the start of their own detail view.
@@ -160,7 +171,7 @@ function mountVenuePopup(dialog,authNotice){
     }
     function open(){
         if(!dialog.open)dialog.showModal();
-        if(selectedId)showEvent(selectedId);else showList();
+        if(selectedId)showEvent(selectedId);else showChoice();
     }
     document.addEventListener('click',event=>{
         const direct=event.target.closest?.('[data-venue-play-open-event]');
@@ -176,7 +187,7 @@ function mountVenuePopup(dialog,authNotice){
         }
         const opener=event.target.closest?.('[data-venue-play-open]');
         if(!opener||opener.disabled)return;
-        event.preventDefault();open();
+        event.preventDefault();selectedId=null;open();
     });
     // Calendar entrypoints reuse this already-authorized public event pane.
     // URL matching is exact; unknown events keep their normal page fallback.
@@ -192,6 +203,13 @@ function mountVenuePopup(dialog,authNotice){
         event.preventDefault();
         if(intent==='discussion')controller.jumpToMessages(pane);
         else void controller.respond(pane,intent);
+    });
+    choice?.querySelector('[data-venue-play-action="events"]')?.addEventListener('click',showList);
+    dialog.querySelector('[data-venue-play-list-back]')?.addEventListener('click',showChoice);
+    dialog.addEventListener('mskba:venue-play-return',event=>{
+        if(!choice)return;
+        if(!dialog.open)dialog.showModal();
+        if(event.detail?.step==='list')showList();else showChoice();
     });
     dialog.querySelectorAll('[data-venue-play-preview]').forEach(button=>
         button.addEventListener('click',()=>showEvent(button.dataset.venuePlayPreview)));

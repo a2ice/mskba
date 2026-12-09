@@ -88,7 +88,7 @@ final class UpdateEventHandler
                 );
             }
 
-            if (in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true)
+            if ($event->isClosed() || in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true)
                 || $event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('Завершённое или отменённое мероприятие нельзя редактировать.');
             }

@@ -1030,3 +1030,10 @@ dialog.app-venue-day-dialog.has-studio-calendar.is-studio-loading .app-venue-day
 .schedule-studio-loading-layer::before{content:'';width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:studio-loading .8s linear infinite}
 @keyframes studio-loading{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.schedule-studio-loading-layer::before{animation:none}}
+
+/* #1324: compact rental wizard only; other calendar surfaces unchanged. */
+@media(max-width:640px){
+    .app-venue-day-dialog.has-studio-calendar.is-rental-search .app-rental-search__note{display:none}
+    .app-venue-day-dialog.has-studio-calendar.is-rental-search>.app-venue-overlay__header{padding-block:8px}
+    .app-venue-day-dialog.has-studio-calendar.is-rental-search [data-rental-result-header] .mskba-wizard__progress{padding-block:7px}
+}

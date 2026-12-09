@@ -24,6 +24,8 @@ use App\Modules\Identity\Application\Services\UserTrustConnectionLifecycle;
 use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Invitation\Domain\Models\EventInvitationLink;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -74,7 +76,7 @@ final class EventParticipationInvitationService
         $allowed = match ($event->participant_invitation_policy ?? 'auto') {
             'allow' => true,
             'deny' => false,
-            default => $event->status === EventStatusEnum::PUBLISHED
+            default => in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true)
                 && $event->visibility === \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC,
         };
         if (! $allowed) {
@@ -98,7 +100,7 @@ final class EventParticipationInvitationService
     public function canInviteFriend(Event $event, ?User $issuer): bool
     {
         return $this->participantMayInvite($event, $issuer)
-            && ($event->max_participants === null || $this->participants->confirmedIdentityCount($event) < $event->max_participants);
+            && ($event->hasEnded() || $event->max_participants === null || $this->participants->confirmedIdentityCount($event) < $event->max_participants);
     }
 
     public function canSend(Event $event, ?User $issuer): bool
@@ -112,18 +114,22 @@ final class EventParticipationInvitationService
     }
 
     /** @return array{AccountInvitation,string} */
-    public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7): array
+    public function issue(Event $event, User $issuer, ?User $recipient = null, int $days = 7,
+        string $expiryUnit = 'days', ?EventInvitationLink $source = null, ?string $visitorHash = null,
+        ?User $sourceViewer = null, ?string $guestHash = null): array
     {
         $this->assertEnabled();
-        if ($days < 1 || $days > 30) {
-            throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 30 дней.']);
-        }
+        $expiry = $this->resolveExpiry($expiryUnit, $days);
+        abort_if($source !== null && ($recipient !== null || ! is_string($visitorHash) || ! preg_match('/^[a-f0-9]{64}$/D', $visitorHash)), 422);
         $token = bin2hex(random_bytes(32));
 
-        $record = DB::transaction(function () use ($event, $issuer, $recipient, $days, $token): AccountInvitation {
+        $record = DB::transaction(function () use ($event, $issuer, $recipient, $expiry, $source, $visitorHash, $sourceViewer, $guestHash, $token): AccountInvitation {
             $owner = $event->organizerActor()->with('user')->first()?->user;
             abort_unless($owner !== null, 409);
-            if ($recipient === null) {
+            if ($sourceViewer !== null) {
+                abort_unless($source !== null && $recipient === null, 422);
+                [$issuer, $owner, $sourceViewer] = $this->lockUsers($issuer, $owner, $sourceViewer);
+            } elseif ($recipient === null) {
                 [$issuer, $owner] = $this->lockUsers($issuer, $owner);
             } else {
                 [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
@@ -131,26 +137,49 @@ final class EventParticipationInvitationService
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             $this->assertContext($event);
             $this->assertIssuer($event, $issuer, $owner);
-            abort_unless($this->canIssue($event, $issuer) || $this->canInviteFriend($event, $issuer), 409);
             $standalone = $this->standaloneGame($event);
+            if ($source !== null) {
+                $source = EventInvitationLink::query()->lockForUpdate()->findOrFail($source->id);
+                abort_unless($source->isActive() && (int) $source->event_id === (int) $event->id
+                    && $issuer->isSameIdentity((int) $source->created_by_user_id)
+                    && $owner->isSameIdentity((int) $source->organizer_user_id), 410);
+                if ($sourceViewer !== null) {
+                    $this->assertPair($issuer, $sourceViewer, $owner);
+                    $previous = $this->findSharedViewerChild($source, $sourceViewer, $guestHash);
+                    if ($previous !== null) {
+                        return $previous;
+                    }
+                }
+                $previous = $source->invitations()->where('source_visitor_hash', $visitorHash)->lockForUpdate()->first();
+                if ($previous !== null) {
+                    abort_unless($previous->matchesSourceViewer($sourceViewer), 403);
+                    return $previous;
+                }
+                $expiry = $source->expires_at;
+            }
+            abort_unless($this->canIssue($event, $issuer) || $this->canInviteFriend($event, $issuer), 409);
             if ($recipient !== null) {
                 $this->assertPair($issuer, $recipient, $owner);
                 $this->assertPrivacy($recipient, $issuer, true);
                 abort_if($this->confirmed($event, $recipient), 409);
                 abort_if(AccountInvitation::query()->eventParticipation()
                     ->where('scope_id', $event->id)->whereIn('recipient_user_id', $recipient->identityIds())
-                    ->where('status', 'pending')->where('expires_at', '>', now())->exists(), 409);
-                if ($standalone !== null) {
+                    ->where('status', 'pending')->unexpired()->exists(), 409);
+                if ($standalone !== null && ! $event->hasEnded()) {
                     abort_if($standalone->admissions()->whereIn('user_id', $recipient->identityIds())
                         ->whereIn('status', ['pending', 'accepted'])->exists(), 409, 'У игрока уже есть действующий игровой допуск.');
                 }
             }
-            $expires = now()->addDays($days);
-            if ($event->starts_at !== null) {
-                $expires = $expires->min($event->starts_at);
+            $expires = $expiry;
+            if ($standalone !== null && $event->starts_at !== null && ! $event->hasEnded()) {
+                $expires = $expires === null ? $event->starts_at : $expires->min($event->starts_at);
             }
+            abort_if($expires !== null && $expires->lessThanOrEqualTo(now()), 410);
             $record = AccountInvitation::query()->create([
                 'public_id' => (string) Str::uuid(), 'token_hash' => hash('sha256', $token),
+                'token_ciphertext' => $recipient === null ? $token : null,
+                'event_invitation_link_id' => $source?->id, 'source_visitor_hash' => $visitorHash,
+                'source_viewer_user_id' => $sourceViewer?->id,
                 'category' => 'user', 'purpose' => 'event_participation', 'scope_type' => 'event',
                 'scope_id' => $event->id, 'recipient_mode' => $recipient === null ? 'single_use_link' : 'canonical_user', 'recipient_user_id' => $recipient?->id,
                 'contact_type' => null, 'contact_value' => null, 'role' => null,
@@ -183,7 +212,207 @@ final class EventParticipationInvitationService
             return $record;
         }, 3);
 
-        return [$record, $token];
+        return [$record, $record->token_ciphertext ?? $token];
+    }
+
+    private function resolveExpiry(string $unit, int $amount): ?CarbonInterface
+    {
+        return match ($unit) {
+            'until_closed' => null,
+            'hours' => $amount >= 1 && $amount <= 720 ? now()->addHours($amount)
+                : throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 720 часов.']),
+            'days' => $amount >= 1 && $amount <= 30 ? now()->addDays($amount)
+                : throw ValidationException::withMessages(['days' => 'Срок приглашения от 1 до 30 дней.']),
+            default => throw ValidationException::withMessages(['expiry_unit' => 'Недопустимый срок действия.']),
+        };
+    }
+
+    public function createSharedLink(Event $event, User $issuer, string $unit, int $amount): EventInvitationLink
+    {
+        $this->assertEnabled();
+        $expiry = $this->resolveExpiry($unit, $amount);
+        $owner = $event->organizerActor()->with('user')->first()?->user;
+        abort_unless($owner !== null, 409);
+        return DB::transaction(function () use ($event, $issuer, $owner, $expiry): EventInvitationLink {
+            [$issuer, $owner] = $this->lockUsers($issuer, $owner);
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $this->assertContext($event);
+            $this->assertIssuer($event, $issuer, $owner);
+            abort_unless($this->canOpenInvitationWorkspace($event, $issuer), 409);
+            $token = bin2hex(random_bytes(32));
+            $standalone = $this->standaloneGame($event);
+            $deadline = $standalone !== null && ! $event->hasEnded() ? $event->starts_at : null;
+            $expires = $deadline === null ? $expiry : ($expiry === null ? $deadline : $expiry->min($deadline));
+
+            $source = EventInvitationLink::query()->create([
+                'event_id' => $event->id, 'created_by_user_id' => $issuer->id, 'organizer_user_id' => $owner->id,
+                'token_hash' => hash('sha256', $token), 'token_ciphertext' => $token, 'expires_at' => $expires,
+            ]);
+            app(EventInvitationHistoryInvalidator::class)->changed((int) $event->id, (int) $issuer->id);
+
+            return $source;
+        }, 3);
+    }
+
+    public function sharedContext(EventInvitationLink $source): ?Event
+    {
+        if (! $source->isActive()) {
+            return null;
+        }
+        $event = Event::query()->find($source->event_id);
+        $issuer = User::query()->find($source->created_by_user_id);
+        $owner = $event?->organizerActor?->user?->canonical();
+
+        return $event !== null && $issuer !== null && $owner !== null
+            && $owner->isSameIdentity((int) $source->organizer_user_id) && $owner->isConfirmed()
+            && ! $owner->isBlocked() && ! $owner->isAnonymized()
+            && $this->canSend($event, $issuer) ? $event : null;
+    }
+
+    public function sharedViewerContext(EventInvitationLink $source, ?User $viewer): ?Event
+    {
+        $event = $this->sharedContext($source);
+        if ($event === null || $viewer === null) {
+            return $event;
+        }
+        $viewer = $viewer->canonical();
+        if ($viewer->isBlocked() || $viewer->trashed() || $viewer->isAnonymized()) {
+            return null;
+        }
+        if ($viewer->isSameIdentity((int) $source->organizer_user_id)
+            || $viewer->isSameIdentity((int) $source->created_by_user_id)) {
+            return $event;
+        }
+        $issuer = User::query()->find($source->created_by_user_id)?->canonical();
+        $owner = $event->organizerActor?->user?->canonical();
+        if ($issuer === null || $owner === null) {
+            return null;
+        }
+        try {
+            $this->assertPair($issuer, $viewer, $owner);
+        } catch (HttpExceptionInterface) {
+            return null;
+        }
+
+        return $event;
+    }
+
+    /** Explicit POST only. The session visitor hash is server-generated, never supplied by a client. */
+    public function openSharedLink(EventInvitationLink $source, string $visitorHash, ?User $viewer = null, ?string $guestHash = null): array
+    {
+        $event = $this->sharedViewerContext($source, $viewer);
+        abort_unless($event !== null, 410);
+        $issuer = User::query()->findOrFail($source->created_by_user_id);
+
+        return $this->issue($event, $issuer, source: $source, visitorHash: $visitorHash,
+            sourceViewer: $viewer, guestHash: $guestHash);
+    }
+
+    /** Find a previously started child without allocating another invitation. */
+    public function sharedAccountChild(EventInvitationLink $source, User $viewer): ?AccountInvitation
+    {
+        return $source->invitations()->where(function ($query) use ($viewer): void {
+            $query->whereIn('source_viewer_user_id', $viewer->identityIds())
+                ->orWhereIn('recipient_user_id', $viewer->identityIds());
+        })->orderByRaw("CASE WHEN status = 'completed' THEN 0 WHEN status = 'pending' THEN 1 ELSE 2 END")
+            ->latest('id')->first();
+    }
+
+    /**
+     * Caller holds user/event/source locks. Only a guest child from the current
+     * session (or a previous account child) may be associated. The recipient
+     * remains null until the existing explicit decision path.
+     */
+    private function findSharedViewerChild(EventInvitationLink $source, User $viewer, ?string $guestHash): ?AccountInvitation
+    {
+        $account = $this->sharedAccountChild($source, $viewer);
+        $guest = $guestHash === null ? null : $source->invitations()
+            ->where('source_visitor_hash', $guestHash)->lockForUpdate()->first();
+        if ($guest !== null && (! $guest->matchesSourceViewer($viewer)
+            || ($guest->recipient_user_id !== null && ! $viewer->isSameIdentity((int) $guest->recipient_user_id)))) {
+            $guest = null;
+        }
+        // Preserve the established account record across devices. Do not silently
+        // change an accepted or declined result; supersede only an unclaimed duplicate.
+        if ($account !== null && $guest !== null && $account->id !== $guest->id
+            && $guest->recipient_user_id === null && $guest->source_viewer_user_id === null
+            && $guest->canManageLink() && ! $guest->isExpired()) {
+            $guest->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
+            $this->lifecycle->event($guest, 'revoked', ['reason' => 'shared_visitor_merged', 'replacement_invitation_id' => $account->id]);
+        }
+        $record = $account ?? $guest;
+        if ($record !== null && $record->source_viewer_user_id === null) {
+            $record->forceFill(['source_viewer_user_id' => $viewer->id])->save();
+            $this->lifecycle->event($record, 'shared_viewer_identified', ['viewer_user_id' => $viewer->id]);
+        }
+
+        return $record;
+    }
+
+    /** Continue the current browser's guest invitation after successful authentication. */
+    public function resumeSharedAccount(AccountInvitation $invitation, User $viewer, string $guestHash): AccountInvitation
+    {
+        if ($invitation->event_invitation_link_id === null || $invitation->source_viewer_user_id !== null
+            || $invitation->source_visitor_hash !== $guestHash || $invitation->recipient_user_id !== null
+            || ! $viewer->isConfirmed() || ! $invitation->canManageLink() || $invitation->isExpired()) {
+            return $invitation;
+        }
+
+        return DB::transaction(function () use ($invitation, $viewer, $guestHash): AccountInvitation {
+            $issuer = User::query()->findOrFail($invitation->created_by_user_id);
+            $event = Event::query()->findOrFail($invitation->scope_id);
+            $owner = $event->organizerActor?->user;
+            abort_unless($owner !== null, 410);
+            [$issuer, $owner, $viewer] = $this->lockUsers($issuer, $owner, $viewer);
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $source = EventInvitationLink::query()->lockForUpdate()->findOrFail($invitation->event_invitation_link_id);
+            $fresh = $this->lockInvitation($invitation, $event);
+            if (! $source->isActive() || $event->isClosed() || $this->sharedViewerContext($source, $viewer) === null
+                || ! $fresh->canManageLink() || $fresh->isExpired() || ! $fresh->matchesSourceViewer($viewer)
+                || ($fresh->recipient_user_id !== null && ! $viewer->isSameIdentity((int) $fresh->recipient_user_id))) {
+                return $fresh;
+            }
+
+            $existing = $this->pendingReconfirmationInvitation($event, $viewer);
+            if ($existing === null) {
+                $addressed = AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
+                    ->whereIn('recipient_user_id', $viewer->identityIds())->where('status', 'pending')->unexpired()->latest('id')->first();
+                if ($addressed !== null && $this->preview($addressed, $viewer) !== null) {
+                    $existing = $addressed;
+                }
+            }
+            if ($existing !== null && $fresh->id !== $existing->id && $fresh->recipient_user_id === null
+                && $fresh->source_viewer_user_id === null) {
+                $fresh->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
+                $this->lifecycle->event($fresh, 'revoked', ['reason' => 'existing_invitation_resumed', 'replacement_invitation_id' => $existing->id]);
+
+                return $existing;
+            }
+
+            return $this->findSharedViewerChild($source, $viewer, $guestHash) ?? $fresh;
+        }, 3);
+    }
+
+    public function revokeSharedLink(EventInvitationLink $source, User $issuer): void
+    {
+        DB::transaction(function () use ($source, $issuer): void {
+            [$issuer] = $this->lockUsers($issuer);
+            $event = Event::query()->lockForUpdate()->findOrFail($source->event_id);
+            $source = EventInvitationLink::query()->lockForUpdate()->findOrFail($source->id);
+            abort_unless($issuer->isSameIdentity((int) $source->created_by_user_id) || $this->canIssue($event, $issuer), 403);
+            if ($source->revoked_at !== null) {
+                return;
+            }
+            $source->forceFill(['revoked_at' => now()])->save();
+            app(EventInvitationHistoryInvalidator::class)->changed((int) $event->id, (int) $source->created_by_user_id);
+            $source->invitations()->where('status', 'pending')->whereNull('accepted_user_id')->unexpired()
+                ->orderBy('id')->lockForUpdate()->chunkById(100, function ($records) use ($issuer): void {
+                    foreach ($records as $record) {
+                        $record->forceFill(['status' => 'revoked', 'revoked_at' => now()])->save();
+                        $this->lifecycle->event($record, 'revoked', ['reason' => 'shared_link_revoked', 'issuer_id' => $issuer->id]);
+                    }
+                });
+        }, 3);
     }
 
     /** Limited context for the authenticated invitation detail; never grants public event access. */
@@ -197,7 +426,7 @@ final class EventParticipationInvitationService
             return null;
         }
         $event = Event::query()->find($invitation->scope_id);
-        if ($event === null || (! $this->isPlanningContext($event) && $event->status !== EventStatusEnum::PUBLISHED)) {
+        if ($event === null || (! $this->isPlanningContext($event) && ! in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true))) {
             return null;
         }
         if ($viewer->isSameIdentity((int) $invitation->created_by_user_id)) {
@@ -281,6 +510,7 @@ final class EventParticipationInvitationService
             [$issuer, $recipient, $owner] = $this->lockUsers($issuer, $recipient, $owner);
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
             $record = $this->lockInvitation($invitation, $event);
+            abort_unless($record->matchesSourceViewer($recipient), 403);
             if ($record->recipient_user_id !== null) {
                 $this->assertRecipient($record, $recipient);
 
@@ -296,7 +526,7 @@ final class EventParticipationInvitationService
             abort_if($this->confirmed($event, $recipient), 409);
             abort_if(AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
                 ->whereIn('recipient_user_id', $recipient->identityIds())->where('status', 'pending')
-                ->where('expires_at', '>', now())->exists(), 409);
+                ->unexpired()->exists(), 409);
             // The original single-use delivery mode is retained in the created
             // and claim audit. From here onward the record is addressed to
             // this identity and uses the exact same domain path as internal invites.
@@ -330,6 +560,9 @@ final class EventParticipationInvitationService
     public function externalDiscussionContext(AccountInvitation $record, ?User $viewer): ?Event
     {
         if (! config('features.invitations.event_participation')) {
+            return null;
+        }
+        if (! $record->matchesSourceViewer($viewer)) {
             return null;
         }
         $event = $this->externalContext($record);
@@ -381,8 +614,9 @@ final class EventParticipationInvitationService
             $event = Event::query()->lockForUpdate()->findOrFail($invitation->scope_id);
             $record = $this->lockInvitation($invitation, $event);
             $actor = $this->actors->resolve($issuer, null);
-            abort_unless($actor !== null && $this->access->allows($event, $actor,
-                EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS), 403);
+            abort_unless(($actor !== null && $this->access->allows($event, $actor,
+                EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS))
+                || ($issuer->isSameIdentity((int) $record->created_by_user_id) && $this->canSend($event, $issuer)), 403);
             if ($record->status === 'revoked') {
                 return;
             }
@@ -410,7 +644,7 @@ final class EventParticipationInvitationService
                     || ($action === 'decline' && $record->status === 'declined')) {
                     return $record;
                 }
-                abort_unless($action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
+                abort_unless(! $event->isClosed() && $event->status !== EventStatusEnum::CANCELLED && $action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
                 $record->forceFill(['status' => 'declined', 'declined_at' => now(),
                     'declined_by_user_id' => $recipient->id])->save();
                 $reason = trim((string) $declineReason);
@@ -446,6 +680,7 @@ final class EventParticipationInvitationService
             }
             abort_if($this->consents->requiresSetup($recipient), 409);
             if ($action === 'interested') {
+                abort_if($event->hasEnded(), 409, 'Мероприятие уже состоялось. Подтвердите участие или отклоните приглашение.');
                 $this->lifecycle->markInterested($record);
 
                 return $record->refresh();
@@ -464,6 +699,25 @@ final class EventParticipationInvitationService
             $created = $record->events()->where('event', 'created')->first()?->details ?? [];
             abort_unless(($created['standalone_game_id'] ?? null) === $standalone?->id, 409,
                 'Формат мероприятия изменился. Необходимо новое приглашение.');
+            if ($event->hasEnded()) {
+                $issuerActor = $this->actors->resolve($issuer, null);
+                abort_unless($issuerActor !== null, 403);
+                $participant = app(EventAttendanceRecorder::class)->record($event, $record, $issuer, $issuerActor, $recipient);
+                $record->forceFill(['accepted_user_id' => $recipient->id, 'accepted_at' => now()])->save();
+                $this->lifecycle->event($record, 'accepted', [
+                    'recipient_user_id' => $recipient->id, 'event_participant_id' => $participant->id,
+                    'participation_terms' => $terms, 'confirmation_version' => (int) $event->participation_confirmation_version,
+                    'actual_attendance' => true,
+                ]);
+                $result = $this->lifecycle->complete($record);
+                if ($recordTrust) {
+                    $outcome = $this->trust->recordValidatedEventAcceptance($owner, $recipient, (int) $record->id);
+                    $this->lifecycle->event($result, 'trust_recording_result', ['result' => $outcome->value]);
+                }
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+
+                return $result;
+            }
             if ($standalone !== null) {
                 $issuerActor = $this->actors->resolve($issuer, null);
                 $recipientActor = $this->actors->resolve($recipient, null);
@@ -543,12 +797,12 @@ final class EventParticipationInvitationService
 
     private function eligible(Event $event): bool
     {
-        return (($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
+        return ! $event->isClosed()
+            && ((in_array($event->status, [EventStatusEnum::PUBLISHED, EventStatusEnum::COMPLETED], true) && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
             && $this->supportsParticipationContext($event)
             && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
                 || ($event->is_paid && ((int) $event->participant_cost_minor > 0 || $this->isPlanningContext($event))))
-            && ($event->starts_at === null || $event->starts_at->isFuture())
-            && ($event->ends_at === null || $event->ends_at->isFuture());
+            && ($event->hasEnded() || $this->standaloneGame($event) === null || $event->starts_at?->isFuture());
     }
 
     /** Preparation drafts are shareable by invitation, never implicitly published. */
@@ -707,6 +961,10 @@ final class EventParticipationInvitationService
 
     private function supportsParticipationContext(Event $event): bool
     {
+        if ($event->hasEnded()) {
+            return app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->supports($event);
+        }
+
         $game = $this->standaloneGame($event);
         if ($game === null) {
             return true;

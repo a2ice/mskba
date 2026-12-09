@@ -19,13 +19,16 @@
         ->effectivePermissions(auth()->user(), \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::EVENT, $event->id)) : collect();
     $effectivePermissions = $effectivePermissions->intersect($scopedPermissions);
     $canManage = $effectivePermissions->isNotEmpty();
-    $editable = !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
+    $editable = !$event->isClosed() && !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
     $canEdit = $editable && $effectivePermissions->contains(Permission::UPDATE_EVENT->value);
     $canInvite = $editable && $event->status === EventStatusEnum::PUBLISHED && $effectivePermissions->contains(Permission::MANAGE_PARTICIPANTS->value);
-    $canPersonalInvite = $canInvite && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
+    $canPersonalInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
+    $canInvite = $canInvite || ($event->hasEnded() && $canPersonalInvite);
     $canRespond = auth()->check() && $editable && (($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at) || ($event->status === EventStatusEnum::PUBLISHED && ($owner || $currentParticipant || $event->visibility->value === 'public')));
     $finished = $event->hasEnded();
-    $feedbackManager = $event->canManageFeedback(auth()->user());
+    $feedbackManager = !$event->isClosed() && $event->canManageFeedback(auth()->user());
+    $canSetClosure = $finished && $effectivePermissions->contains(Permission::COMPLETE_EVENT->value)
+        && app(\App\Modules\Event\Application\UseCases\SetEventClosureHandler::class)->supports($event);
     $feedback = $finished && $eventWallCanView ? app(\App\Modules\Social\Application\Services\SocialWallService::class)->reportFeedback($event, auth()->user()) : ['likes'=>0,'can_react'=>false,'reaction'=>null];
     $canJoin = $editable && $eventWallCanView && (($event->status === EventStatusEnum::PUBLISHED && ($event->visibility->value === 'public' || $owner || $currentParticipant)) || ($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at));
     $reportMedia = $finished ? $event->media->concat($event->media()->where('collection','event_report_media')->orderBy('sort_order')->get()) : collect();
@@ -70,12 +73,13 @@
             <div class="app-venue-intro__badges">
                 <span class="badge">{{ $event->type->label() }}</span><span class="badge">{{ $event->visibility->label() }}</span>
                 @if($finished)
-                <span class="badge app-event-completed">Завершено <span class="app-event-like-tally"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart"/></svg><span data-report-like-count role="status" aria-label="Лайков: {{ $feedback['likes'] }}">{{ $feedback['likes'] }}</span></span></span>
+                <span class="badge app-event-completed">{{ $event->isClosed() ? 'Закрыто' : 'Завершено' }} <span class="app-event-like-tally"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#heart"/></svg><span data-report-like-count role="status" aria-label="Лайков: {{ $feedback['likes'] }}">{{ $feedback['likes'] }}</span></span></span>
                 @elseif($event->status !== EventStatusEnum::PUBLISHED)
                 <span class="badge">{{ $event->status->label() }}</span>
                 @endif
             </div>
             <div class="app-entity-heading"><h1>{{ $event->title }}</h1></div>
+            @if($finished)<p class="muted" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}</p>@endif
             @if($event->starts_at)
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;position:relative;width:100%" data-event-date-row>
                     <strong>{{ $event->starts_at->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y · H:i') }}–{{ $event->ends_at?->setTimezone($timezone)->format('H:i') }}</strong>
@@ -98,25 +102,26 @@
             </div>
             @endif
             <div class="app-venue-intro__actions">
-                @if(auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
+                @if(!$finished && !$event->isClosed() && auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
                     <a class="button primary large" href="{{ route('account.invitations.show', $reconfirmationInvite->public_id) }}">Подтвердить новые условия</a>
                 @endif
                 @if($canJoin && empty($reconfirmationInvite))<button type="button" class="button primary large" data-event-participate aria-haspopup="dialog">Участвовать</button>@endif
+                @if($finished && $eventWallCanView)<a class="button primary large" href="#event-report">Как это было</a>@endif
                 @if($event->visibility->value === 'public')<button type="button" class="button secondary large" data-event-dialog-open="event-share">Поделиться</button>@endif
             </div>
         </div>
     </div>
     <nav class="app-venue-page__anchors" aria-label="Разделы мероприятия" data-venue-section-nav>
-        <a href="#event-where">Где играем</a><a href="#event-rental">Аренда</a>
+        <a href="#event-where">{{ $finished ? 'Где играли' : 'Где играем' }}</a><a href="#event-rental">Аренда</a>
         @if($eventWallCanView)<a href="#event-participants">Участники</a>@endif
         <a href="#event-games">Игры</a>
         @if($eventWallCanView)<a href="#event-discussion">Обсуждение</a>@endif
         @if($finished)<a href="#event-report">Как это было</a>@endif
     </nav>
-    <div class="app-venue-page__columns @unless($canEdit || $canInvite || $interest || $feedbackManager || $owner) app-event-page__columns--single @endunless">
+    <div class="app-venue-page__columns @unless($canEdit || $canInvite || $interest || $feedbackManager || $owner || $canSetClosure) app-event-page__columns--single @endunless">
         <div class="app-venue-page__sections">
             <section class="panel app-venue-block app-event-where" id="event-where" data-venue-id="{{ $venue->id }}">
-                <header class="app-venue-block__header"><h2>Где играем</h2></header>
+                <header class="app-venue-block__header"><h2>{{ $finished ? 'Где играли' : 'Где играем' }}</h2></header>
                 <a class="app-event-link" href="{{ $venueUrl }}" target="_blank" rel="noopener noreferrer">{{ $venue->name }}</a>
                 <p>{{ $courtLabel }}</p>
                 @if($address)<button type="button" class="app-venue-intro__address" data-venue-map-open aria-label="Посмотреть на карте"><svg aria-hidden="true"><use href="#pin"/></svg><span>{{ $address }}</span></button>@endif
@@ -204,8 +209,8 @@
                     @if($effectivePermissions->contains('event.wallet.manage') && $event->is_paid)
     <p><a class="button secondary" href="{{ route('events.participation-invoices.index', $event->routeIdentifier()) }}">Выставить счета</a></p>
 @endif
-@if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
-    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
+@if(app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
+    <p><a class="button secondary" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">{{ $event->isClosed() ? 'История приглашений' : ($canPersonalInvite ? 'Персональные приглашения' : 'Пригласить друга') }}</a></p>
 @endif
 @if(config('features.invitations.event_attendance') && app(\App\Modules\Invitation\Application\Services\EventAttendanceInvitationService::class)->canIssue($event, auth()->user()))
     <p><a class="button secondary" href="{{ route('events.attendance-invitations.index', $event->routeIdentifier()) }}">Добавить фактических участников</a></p>
@@ -226,15 +231,16 @@
             @endif
             @include('theme::pages.events.partials.event-revision-history')
         </div>
-        @if($canEdit || $canInvite || $interest || $feedbackManager || $owner)
+        @if($canEdit || $canInvite || $interest || $feedbackManager || $owner || $canSetClosure)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
                 <header class="app-venue-block__header"><h2 id="event-management-title">Управление</h2></header>
                 @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}"><svg aria-hidden="true"><use href="#context-edit"/></svg>Редактировать</a>@endif
                 @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings"><svg aria-hidden="true"><use href="#sliders"/></svg>Обсуждение и комментарии</button>@endif
                 @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite"><svg aria-hidden="true"><use href="#people"/></svg>Пригласить участников</button>@endif
                 @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}"><svg aria-hidden="true"><use href="#message"/></svg>Переписка с площадкой</a>@endif
+                @if($canSetClosure)<button type="button" class="button secondary" data-event-dialog-open="event-closure">{{ $event->isClosed() ? 'Повторно открыть мероприятие' : 'Закрыть мероприятие' }}</button>@endif
                 @if($owner)
-                    @if($canEdit || $feedbackManager || $canInvite || $interest)<hr class="app-event-aside__separator">@endif
+                    @if($canSetClosure || $canEdit || $feedbackManager || $canInvite || $interest)<hr class="app-event-aside__separator">@endif
                     <button type="button" class="button danger" data-event-lifecycle-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>Удалить мероприятие</button>
                 @endif
         </aside>
@@ -244,6 +250,7 @@
 
 </section>
 @include('theme::pages.events.partials.event-detail-dialogs')
+@if($canSetClosure)@include('theme::pages.events.partials.event-closure-dialog')@endif
 @if($eventWallCanView)
     @include('components.event-discussion-delete-dialog', ['isAppTheme' => true])
     @include('components.event-discussion-styles')
@@ -299,7 +306,7 @@
     <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invite-choices">
         @if($canPersonalInvite)
             <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Пригласить пользователя MSKBA</button>
-            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Создать индивидуальную ссылку</button>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Приглашение по ссылке</button>
             <a class="button secondary full" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Отправленные приглашения</a>
         @else
             <p>Персональные приглашения недоступны для этого мероприятия или текущих полномочий.</p>
@@ -338,14 +345,14 @@
 @if($canPersonalInvite)
 <dialog class="mskba-modal app-event-dialog" id="event-invite-link" aria-labelledby="event-invite-link-title">
     <header class="mskba-modal__header"><h2 id="event-invite-link-title">Приглашение по ссылке</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
-    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">@csrf
+    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}" data-invite-link-create>@csrf
         <input type="hidden" name="external" value="1">
         <div class="mskba-modal__body mskba-scroll app-event-panel">
-            <p>Создай индивидуальную ссылку для человека, чей логин неизвестен. После подтверждённого ответа она закрепляется за одним аккаунтом.</p>
-            <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
-            <p class="muted">После создания откроется страница приглашений, где можно скопировать ссылку.</p>
+            <div data-invite-link-setup>@include('components.event-invitation-link-fields')</div>
+            @include('components.event-invitation-link-result', ['resultWorkspace' => route('events.participation-invitations.index', $event->routeIdentifier())])
+            <p class="muted" data-invite-link-error role="alert" hidden></p>
         </div>
-        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary">Создать ссылку</button></footer>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="button" class="button secondary" data-invite-create-another hidden>Создать ещё</button><button type="submit" class="button primary" data-invite-create-submit>Создать ссылку</button></footer>
     </form>
 </dialog>
 @endif

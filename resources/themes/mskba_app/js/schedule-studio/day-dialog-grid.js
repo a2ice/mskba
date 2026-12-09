@@ -1,5 +1,6 @@
 import { createApp, h, shallowReactive } from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
+import {toggleExternalClaim,externalClaimPayload,externalClaimKeys} from './external-claim-selection.js';
 import { scheduleDates } from './calendar.js';
 import { projectDayDialog } from './day-dialog-context.js';
 import { groupDayBookingSlots } from '../venue-day-booking-groups.js';
@@ -8,7 +9,7 @@ const clock = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' +
 
 // The existing controller owns the authoritative quote, selection, auth resume
 // and booking/event actions. This presentation bridge does not submit commands.
-export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, onClearSelection, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null, compact=false }) {
+export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, onClearSelection, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null, compact=false, rentalToolbar=false, courtOptions=[], selectedCourt="", initialTime="", onChangeCourt=null, onRefresh=null, allowExternalClaim=false, onClaimChange=null, onOpenClaim=null, onClaimError=null,onOpenClaimConversation=null }) {
     const day = projectDayDialog(payload, {readOnly,allowInquiry,showOccupiedDetails});
     const dates=scheduleDates(range??{from:day.date,to:day.date},31);
     if(!dates.includes(day.date))throw new Error('Invalid active calendar date');
@@ -16,9 +17,20 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
     const rawDays=new Map([[day.date,payload]]);
     let activePayload=payload,detailDate=compact?null:day.date,savedScroll=null;
     const state = shallowReactive({ activeDate:day.date, selectionInfo:null, selectedStarts: [],days:new Map([[day.date,day]]),errors:new Map(),pendingDates:(loadDay||loadDays)?dates.filter(date=>date!==day.date):[],timeRange:starts.length?{from:clock(starts[0]),to:clock(starts.at(-1)+day.step)}:{from:'00:00',to:'24:00'} });
+    let claim=null;
+    function setClaim(next){
+        claim=next;
+        const projected=claim&&state.days.get(claim.date);
+        const payload=externalClaimPayload(projected,claim);
+        if(!payload)claim=null;
+        state.selectedStarts=claim?externalClaimKeys(claim,projected.step):[];
+        state.selectionInfo=claim?{externalClaim:true,date:claim.date,time:clock(claim.start)+'–'+clock(claim.end),duration:claim.end-claim.start,court:projected.courtName,status:'Занятые интервалы'}:null;
+        onClaimChange?.(payload);
+    }
     function activateDate(date){
         const raw=rawDays.get(date);
         if(!raw)return null;
+        if(claim)setClaim(null);
         activePayload=raw;state.activeDate=date;state.selectedStarts=[];
         return raw;
     }
@@ -28,15 +40,29 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
     const app = createApp({setup() { return () => h(ScheduleStudio,{
         dateRange:{from:dates[0],to:dates.at(-1)},timeRange:state.timeRange,
         days:state.days,errors:state.errors,pendingDates:state.pendingDates,step:day.step,layout:'dialog',navigation,activeDate:state.activeDate,selectionInfo:state.selectionInfo,
-        showHeader:false,showDayHeaders:true,showLegend:true, openOccupied:showOccupiedDetails&&!readOnly, openInquiry:allowInquiry&&!readOnly,
-        showKnownUnknownPrices,
+        showHeader:false,showDayHeaders:true,showLegend:true, openOccupied:showOccupiedDetails&&!readOnly&&!rentalToolbar, openInquiry:allowInquiry&&!readOnly,
+        showKnownUnknownPrices,rentalToolbar,courtOptions,selectedCourt,initialTime:scroll?"":initialTime,
+        onChangeCourt,onRefresh,
         selectedStarts:state.selectedStarts,
-        onNavigate,onRetry:loadNeighbors,onClearSelection,
+        onNavigate,onRetry:loadNeighbors,onClearSelection:()=>{if(claim)setClaim(null);onClearSelection?.();},
+        allowExternalClaim:allowExternalClaim&&!readOnly,
+        onSelectExternalClaim:slot=>{
+            if(!allowExternalClaim||readOnly)return;
+            if(!claim&&state.selectedStarts.length){onClaimError?.('Сначала снимите выделение свободного времени.');return;}
+            const projected=state.days.get(slot.date);
+            const next=toggleExternalClaim(claim,projected,slot);
+            if(next===claim){onClaimError?.('Выберите непрерывные занятые интервалы одного дня.');return;}
+            setClaim(next);
+        },
+        onOpenClaimConversation:slot=>{if(slot.ownClaim?.url)onOpenClaimConversation?.(slot.ownClaim.url);},
+        onOpenExternalClaim:()=>{const p=externalClaimPayload(claim&&state.days.get(claim.date),claim);if(p)onOpenClaim?.(p);},
         onSelectSlot:slot=>{
+            if(claim){onClaimError?.('Сначала снимите выделение занятого времени.');return;}
             if(slot.date!==state.activeDate){onOtherDate?.(slot,'select',rawDays.get(slot.date));return;}
             const index=activePayload.slots.findIndex(raw=>raw.starts_at===clock(slot.start));if(index>=0)onSelect(index);
         },
         onOpenEvent:slot=>{
+            if(claim){onClaimError?.('Сначала снимите выделение занятого времени.');return;}
             if(slot.date!==detailDate){onOtherDate?.(slot,'occupied',rawDays.get(slot.date));return;}
             const raw=rawDays.get(slot.date);
             const index=raw.slots.findIndex(item=>item.starts_at===clock(slot.start));
@@ -118,6 +144,15 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
     }catch(error){dispose();onError?.(error);return null;}
     return {
         activateDate,
+        restoreClaim(payload){
+            if(!allowExternalClaim||readOnly)return false;
+            const projected=state.days.get(payload.date);
+            const start=Number(payload.starts_at?.slice(11,13))*60+Number(payload.starts_at?.slice(14,16));
+            const next={date:payload.date,courtId:String(payload.venue_court_id),scope:payload.scope,start,end:start+Number(payload.duration_minutes)};
+            if(!externalClaimPayload(projected,next))return false;
+            setClaim(next);return true;
+        },
+        clearClaim(){if(claim)setClaim(null);},
         containsDate(date){return dates.includes(date);},
         hasDay(date){return rawDays.has(date);},
         replaceDay(raw){
@@ -138,6 +173,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         },
         scrollPosition(){const el=host.querySelector('.schedule-studio__scroll');return el?{left:el.scrollLeft,top:el.scrollTop}:null;},
         updateSelection(indexes,{priceState='estimate',free=false}={}) {
+            if(claim)return;
             const amounts=indexes.map(index=>activePayload.slots[index]?.price_minor);
             const sum=amounts.every(amount=>Number.isSafeInteger(amount)&&amount>=0)?amounts.reduce((a,b)=>a+b,0):null;
             const totalMinor=free?0:Number.isSafeInteger(sum)?sum:null;

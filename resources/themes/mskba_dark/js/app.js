@@ -128,6 +128,8 @@ import './features/game-lifecycle.js';
 import './features/game-live.js';
 import './features/standalone-game-recruitment.js';
 import './features/game-qr-join.js';
+import '../../../js/event-invitation-links.js';
+import '../../../js/event-invitation-history.js';
 import './features/notification-toasts.js';
 import { initActionToasts } from '../../mskba_app/js/action-toasts.js';
 initActionToasts(document, window, { legacy: true });

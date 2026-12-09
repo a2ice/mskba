@@ -6,6 +6,7 @@
     @include('theme::partials.breadcrumbs')
     <h1 class="section-title mb-4">{{ $title }}</h1>
     <p><a class="btn btn--secondary btn--sm" href="{{ route('account.venue-pre-requests.index') }}">Предзаявки</a></p>
+    @include('account.partials.external-rental-claims-list')
     <div aria-live="polite">
         @forelse($projection['data'] as $booking)
             @php
@@ -27,7 +28,7 @@
                 <a class="btn btn--primary btn--sm" href="{{ route('account.venue-bookings.show', $booking['booking_id']) }}">Открыть заявку</a>
             </div></article>
         @empty
-            <div class="card"><div class="card-body"><p>Заявок пока нет.</p></div></div>
+            <div class="card"><div class="card-body"><p>{{ !empty($projection['external_claims']['data']) ? 'Обычных заявок пока нет.' : 'Заявок пока нет.' }}</p></div></div>
         @endforelse
     </div>
     @if($projection['meta']['last_page'] > 1)

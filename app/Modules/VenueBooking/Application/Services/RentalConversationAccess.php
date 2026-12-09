@@ -20,9 +20,11 @@ final readonly class RentalConversationAccess
     {
         $edge = RentalConversationEdge::query()->with('chain')->findOrFail($reference->id);
         $chain = $edge->chain;
-        $root = $chain->pre_request_id !== null
+        $root = $chain->external_claim_id !== null
+            ? \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->find($chain->external_claim_id)
+            : ($chain->pre_request_id !== null
             ? VenueRentalPreRequest::query()->find($chain->pre_request_id)
-            : VenueBooking::query()->where('flow', 'rental')->whereNull('pre_request_id')->find($chain->venue_booking_id);
+            : VenueBooking::query()->where('flow', 'rental')->whereNull('pre_request_id')->find($chain->venue_booking_id));
         if ($root === null || $root->venue_court_id === null) {
             return ['from' => [], 'to' => []];
         }
@@ -36,7 +38,9 @@ final readonly class RentalConversationAccess
         }
 
         try {
-            $current = $this->routing->plan($venue, $court, $customer)['nodes'];
+            $current = $chain->external_claim_id !== null
+                ? $this->routing->planExternalClaim($customer)['nodes']
+                : $this->routing->plan($venue, $court, $customer)['nodes'];
         } catch (VenueBookingTransitionException) {
             return ['from' => [], 'to' => []];
         }

@@ -43,6 +43,7 @@ export function projectPublicDay(payload, expectedDate, expectedCourtId, expecte
             date: expectedDate, start, end, status, stale:cellStale, priceMinor: price,
             selectable: !cellStale && raw.selectable === true && ['available', 'requestable'].includes(status),
             inquiryAllowed: raw.inquiry_allowed === true && ['available','requestable','unknown'].includes(raw.status),
+            externalClaimAllowed: status === 'booked' && !cellStale && raw.external_claim_allowed === true,
             groupKey: key ? expectedDate + ':' + key : null, event,
         });
     }
@@ -102,14 +103,14 @@ export function rememberPublicCalendarDay(options,raw,{cache=calendarCache,now=D
     const copy=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]]));
     const safe=copy(raw,['date','venue_court_id','scope','venue_court_name','timezone','step_minutes','minimum_minutes','maximum_minutes','booking_enabled','price_preview_enabled','occupancy_requires_confirmation','occupancy_evidence_required','last_updated_at','refresh_interval_seconds','display_cache_seconds','refresh_state','refresh_message','stale','freshness_mode']);
     safe.slots=raw.slots.map(slot=>{
-        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','price_minor']);
+        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','external_claim_allowed','price_minor']);
         const group=slot.booking_group,event=group?.event;
         item.booking_group=group?{key:group.key,event:event?.public===true?{...copy(event,['public','title','description','type','status','url','confirmed_count','max_participants']),participation:copy(event.participation??{},['can_join','can_tentative','state'])}:null}:null;
         return item;
     });
     rememberCalendarEntry(cache,calendarKey(options),safe,started,now);
 }
-export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay}){
+export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay,privateClaims=false}){
     const dates=scheduleDates(dateRange,31).filter(date=>!excludeDates.includes(date));
     const endpoint=new URL(dayUrl,baseUrl),origin=new URL(baseUrl).origin;
     if(endpoint.origin!==origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
@@ -119,9 +120,10 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
     // six times more slots than 30-minute courts). Drop expired entries.
     for(const [key,entry] of cache)if(entry.expires<=now())cache.delete(key);
     const assertActive=()=>{if(signal?.aborted)throw signal.reason??new Error('Cancelled');};
-    const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);onDay?.(date,raw);days.set(date,raw);};
+    const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);const {external_claims,...publicRaw}=raw;const data=privateClaims?raw:publicRaw;onDay?.(date,data);days.set(date,data);};
     assertActive();
     for(const date of dates){
+        if(privateClaims){missing.push(date);continue;}
         const hit=cache.get(key(date));
         if(hit&&hit.expires>now()){accept(date,hit.raw);}
         else{cache.delete(key(date));missing.push(date);}
@@ -150,7 +152,7 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
                 for(const date of chunk){
                     try{
                         const raw=byDate.get(date);accept(date,raw);
-                        rememberCalendarEntry(cache,key(date),raw,started,now);
+                        if(!privateClaims){const {external_claims,...safe}=raw;rememberCalendarEntry(cache,key(date),safe,started,now);}
                     }catch{errors.set(date,'Не удалось загрузить расписание');}
                 }
             }catch(error){

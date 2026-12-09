@@ -278,7 +278,7 @@ export function mountEventDiscussion(root, {
             }else body.textContent=entry.text||'';
             if(typeof entry.comment_body==='string')item.dataset.commentBody=entry.comment_body;
             item.append(label,time,body);
-            if(entry.can_edit&&entry.edit_url){
+            if(!pane.hasAttribute('data-event-report-readonly')&&entry.can_edit&&entry.edit_url){
                 const edit=document.createElement('button');edit.type='button';edit.className='venue-play-dialog__edit';
                 edit.dataset.venuePlayEdit=entry.edit_url;edit.dataset.version=String(entry.version);edit.dataset.deleteUrl=entry.delete_url||'';
                 edit.setAttribute('aria-label','Редактировать сообщение');edit.title='Редактировать сообщение';
@@ -295,6 +295,7 @@ export function mountEventDiscussion(root, {
         if(!empty.hidden)empty.textContent=pane.hasAttribute('data-event-report-wall')?'Комментариев пока нет':'Сообщений пока нет.';
     };
     function paintWallAccess(pane,response){
+        if(pane.hasAttribute('data-event-report-readonly'))return;
         const form=pane.querySelector('[data-venue-play-message-form]');
         const contextual=typeof contextualAction==='function' && !!pane.dataset.contextualActionUrl;
         if(contextual)pane.dataset.contextualContactRequired=response.requires_contextual_identity?'1':'0';
@@ -496,6 +497,7 @@ export function mountEventDiscussion(root, {
         pane.querySelector('[data-venue-play-roster-retry]')?.addEventListener('click',()=>{if(!saving)void refreshRoster(pane);});
         const messageList=messages(pane);
         messageList.addEventListener('scroll',()=>{void loadOlder(pane);},{passive:true});
+        if(pane.hasAttribute('data-event-report-readonly'))continue;
         const form=pane.querySelector('[data-venue-play-message-form]');
         bindChatActions(form);
         const field=form.querySelector('[name="body"]');

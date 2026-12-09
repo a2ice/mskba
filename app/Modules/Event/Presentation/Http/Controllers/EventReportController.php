@@ -46,7 +46,7 @@ final class EventReportController extends Controller
     public function store(Request $request, string $event, WebpImageNormalizer $normalizer): RedirectResponse
     {
         $item = Event::query()->whereRouteIdentifier($event)->firstOrFail();
-        abort_unless($item->canManageFeedback($request->user()) && $item->hasEnded(), 403);
+        abort_unless($item->canManageFeedback($request->user()) && $item->hasEnded() && ! $item->isClosed(), 403);
         $data = $request->validate([
             'result_description'=>['nullable','string','max:10000'],
             'photos'=>['sometimes','array','max:12'],
@@ -62,7 +62,7 @@ final class EventReportController extends Controller
         try {
             DB::transaction(function () use ($item, $request, $data, $normalizer, &$saved): void {
                 $locked = Event::query()->lockForUpdate()->findOrFail($item->id);
-                abort_unless($locked->canManageFeedback($request->user()) && $locked->hasEnded(), 403);
+                abort_unless($locked->canManageFeedback($request->user()) && $locked->hasEnded() && ! $locked->isClosed(), 403);
                 $existing = $locked->media()->whereIn('collection', ['event_results','event_report_media'])->get();
                 $photos = $request->file('photos', []);
                 $videos = $request->file('videos', []);
@@ -99,7 +99,15 @@ final class EventReportController extends Controller
 
     public function media(Request $request, string $event, int $media, ShowEventHandler $events, CurrentActorResolver $actors): BinaryFileResponse
     {
-        $item = $events->handle($event, $actors->resolveForRequest($request));
+        $item = Event::query()->whereRouteIdentifier($event)->firstOrFail();
+        $context = $request->query('invitation_context');
+        $token = $request->session()->get('account_invitation_token');
+        $scoped = $item->hasEnded() && is_string($context) && strlen($context) <= 36
+            && app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)
+                ->allows($item, $request->user(), $context, is_string($token) ? $token : null);
+        if (! $scoped) {
+            $item = $events->handle($event, $actors->resolveForRequest($request));
+        }
         $file = $item->media()->where('collection','event_report_media')->where('disk','local')->findOrFail($media);
         abort_unless(in_array($file->mime,['image/webp','video/mp4','video/webm'],true),404);
         return response()->file(Storage::disk('local')->path($file->path), ['Content-Type'=>$file->mime,'Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
