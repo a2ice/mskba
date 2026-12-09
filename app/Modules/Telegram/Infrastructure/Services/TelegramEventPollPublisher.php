@@ -4,6 +4,7 @@ namespace App\Modules\Telegram\Infrastructure\Services;
 
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
+use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramEventPoll;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
@@ -66,7 +67,10 @@ final class TelegramEventPollPublisher
             return $poll;
         }
 
-        $poll->update(['send_started_at' => now(), 'status' => 'sending', 'last_error' => null]);
+        $poll->update([
+            'send_started_at' => now(), 'status' => 'sending', 'last_error' => null,
+            'terms_hash' => TelegramEventPollTerms::hash($event),
+        ]);
 
         try {
             $response = app(TelegramEventPublicationTransport::class)->call($telegram, 'sendPoll', [

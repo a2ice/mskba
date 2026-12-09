@@ -71,6 +71,10 @@ final class SetEventParticipationHandler
 
             if ($participant?->status === $status
                 && $participant->confirmation_version === $event->participation_confirmation_version) {
+                // An explicit portal reaffirmation of the same status also
+                // supersedes any previous Telegram-owned RSVP.
+                DB::table('event_participant_rsvp_sources')->where('participant_id', $participant->id)->delete();
+
                 return ['changed' => false, 'value' => $event];
             }
 

@@ -86,6 +86,8 @@ final class JoinEventHandler
 
             if ($participant?->status === EventParticipantStatusEnum::CONFIRMED
                 && $participant->confirmation_version === $event->participation_confirmation_version) {
+                DB::table('event_participant_rsvp_sources')->where('participant_id', $participant->id)->delete();
+
                 return $event;
             }
 

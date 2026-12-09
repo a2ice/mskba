@@ -6,6 +6,7 @@ use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
 use App\Modules\Event\Domain\Enums\EventTypeEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
 use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
 use App\Modules\Telegram\Application\UseCases\RecordTelegramPollAnswer;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
@@ -45,7 +46,7 @@ final class ApplyInitialTelegramPollParticipationTest extends TestCase
         $this->assertDatabaseHas('event_participants', [
             'event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed',
         ]);
-        $this->assertSame('existing_response', $this->apply($event, $user));
+        $this->assertSame('unchanged', $this->apply($event, $user));
         $this->assertSame(1, $event->participants()->where('user_id', $user->id)->count());
         $this->assertSame(1, DB::table('social_action_logs')->where('user_id', $user->id)
             ->where('scope_id', $event->id)->where('action_type', 'rsvp')->count());
@@ -133,6 +134,84 @@ final class ApplyInitialTelegramPollParticipationTest extends TestCase
         }
     }
 
+    public function test_poll_owned_rsvp_can_revote_then_explicitly_retract(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'first');
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('applied', $this->apply($event, $user));
+        $this->vote($poll, 101, [2]);
+        $this->assertSame('applied', $this->apply($event, $user));
+        $this->vote($poll, 102, []);
+        $this->assertSame('applied', $this->apply($event, $user));
+        $this->assertDatabaseHas('event_participants', [
+            'event_id' => $event->id, 'user_id' => $user->id, 'status' => 'left',
+        ]);
+        $this->assertDatabaseCount('event_participant_rsvp_sources', 1);
+    }
+
+    public function test_same_status_portal_reaffirmation_revokes_poll_ownership(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'first');
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('applied', $this->apply($event, $user));
+        app(\App\Modules\Event\Application\UseCases\SetEventParticipationHandler::class)
+            ->handle($event->routeIdentifier(), $user, EventParticipantStatusEnum::CONFIRMED);
+        $this->assertDatabaseCount('event_participant_rsvp_sources', 0);
+        $this->vote($poll, 101, []);
+        $this->assertSame('existing_response', $this->apply($event, $user));
+        $this->assertDatabaseHas('event_participants', [
+            'event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed',
+        ]);
+    }
+
+    public function test_bulk_participant_write_revokes_poll_ownership(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'first');
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('applied', $this->apply($event, $user));
+
+        DB::table('event_participants')->where('event_id', $event->id)
+            ->where('user_id', $user->id)->update(['status' => 'tentative']);
+        $this->assertDatabaseCount('event_participant_rsvp_sources', 0);
+        $this->vote($poll, 101, [1]);
+        $this->assertSame('existing_response', $this->apply($event, $user));
+    }
+
+    public function test_closure_is_not_retraction_and_changed_conditions_block_old_poll(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'first');
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('applied', $this->apply($event, $user));
+        $poll->update(['status' => 'closed', 'closed_at' => now()]);
+        $this->assertSame('no_intention', $this->apply($event, $user));
+        $poll->update(['status' => 'open', 'closed_at' => null]);
+        $event->update(['time_comment' => 'Условия изменены']);
+        $this->vote($poll, 101, [1]);
+        $this->assertSame('existing_response', $this->apply($event, $user));
+        $this->assertDatabaseHas('event_participants', [
+            'event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed',
+        ]);
+    }
+
+    public function test_old_poll_cannot_create_initial_rsvp_after_conditions_change(): void
+    {
+        $event = $this->event();
+        $user = $this->user();
+        $poll = $this->poll($event, 'first');
+        $event->update(['time_comment' => 'Другие условия']);
+        $this->vote($poll, 100, [0]);
+        $this->assertSame('no_intention', $this->apply($event, $user));
+        $this->assertFalse($event->participants()->where('user_id', $user->id)->exists());
+    }
+
     private function event(array $attributes = []): Event
     {
         return Event::factory()->create([
@@ -164,6 +243,7 @@ final class ApplyInitialTelegramPollParticipationTest extends TestCase
         return $publication->polls()->create([
             'generation' => 1, 'bot_id' => '123456', 'poll_id' => $pollId,
             'message_id' => $messageId + 1, 'status' => 'open', 'published_at' => now(),
+            'terms_hash' => TelegramEventPollTerms::hash($event->fresh()),
         ]);
     }
 
