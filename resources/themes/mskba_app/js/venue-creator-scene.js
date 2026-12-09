@@ -11,7 +11,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  let renderer;
  try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:'low-power'}); } catch { status.textContent='3D недоступно на этом устройстве'; }
  if (renderer) {
- renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+ renderer.setPixelRatio(1); // fit() sizes the drawing buffer in physical pixels.
  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.25;
@@ -50,7 +50,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  const markingMat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
  const addBox=(g,w,h,d,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); a.position.set(x,y,z); a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
  const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
- const arc=(g,x,z,r,start,end,m)=>line(g,Array.from({length:65},(_,i)=>[x+Math.cos(start+(end-start)*i/64)*r,.042,z+Math.sin(start+(end-start)*i/64)*r]),m);
+ const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.042,z+Math.sin(start+(end-start)*i/steps)*r]),m);
  let colorMaterials={};
  const bannerTextures=new Set();
  const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set(Object.values(colorMaterials));colorMaterials={};model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());bannerTextures.forEach(t=>t.dispose());bannerTextures.clear();walls=[];};
@@ -58,7 +58,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  const textureFor=(id,L,W)=>{
   const spec=materials[id]||materials.other;
   let texture=textures.get(spec.id);
-  if(!texture){texture=new THREE.TextureLoader().load(spec.url,request,undefined,()=>{status.textContent='Не удалось загрузить текстуру '+id;});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());textures.set(spec.id,texture);}
+  if(!texture){texture=new THREE.TextureLoader().load(spec.url,request,undefined,()=>{status.textContent='Не удалось загрузить текстуру '+id;});texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());textures.set(spec.id,texture);}
   texture.repeat.set((L+.5)/spec.repeat_m[0],(W+.5)/spec.repeat_m[1]);
   return texture;
  };
@@ -67,12 +67,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  const surfaces={rubber:[0x365f68,0xd78b50],parquet:[0xc79561,0xaf6939],sports_pvc:[0x557ca0,0x446585],asphalt:[0x515b61,0x6a7378],concrete:[0x8d999c,0x6a7d85],acrylic:[0x4c7663,0xc17b4b],rubber_crumb:[0x80584c,0xb47552],other:[0x617580,0x9b775e]};
  // Keep the drawing buffer stable during scroll. Only a genuine width change
  // reallocates it, and that resize is immediately followed by render in the same RAF.
+ const gl=renderer.getContext();
+ const maxBufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),4096);
  const fit=()=>{
   if(!bounds)return;
   const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
 
-  const bw=Math.max(1,Math.min(1000,Math.round(compact?w:root.clientWidth*(root.clientWidth<700?1:.6))));
-  const bh=Math.max(1,Math.round(bw*(compact?h/w:.66)));
+  // Match the actual stage, including fullscreen. Cap physical pixels, not CSS width.
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const maxSide=maxBufferSide;
+  const scale=Math.min(dpr,maxSide/w,maxSide/h,Math.sqrt(6000000/(w*h)));
+  const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
   if(bw!==bufferWidth||bh!==bufferHeight){
    renderer.setSize(bw,bh,false);bufferWidth=bw;bufferHeight=bh;
   }
@@ -121,7 +126,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const ceiling=Math.max(2,Math.min(30,cfg.ceiling||7.5));
   const marking=cfg.marking||"good";
   const base=mat(0x697b83), rim=mat(0xb7c5c6), floor=new THREE.MeshBasicMaterial({color:cfg.surfaceColor,toneMapped:false}), paint=markingMat(cfg.keyColor), center=markingMat(cfg.centerColor), white=markingMat(cfg.lineColor), metal=mat(cfg.mountColor,.35,.25), orange=mat(0xe57924,.45,.2);
-  colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal};
+  const threePointLine=markingMat(cfg.threePointColor||cfg.lineColor),keyLine=markingMat(cfg.keyLineColor||cfg.lineColor),innerLine=markingMat(cfg.innerMarkingColor||'#d63b35');
+  colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal,threePointColor:threePointLine,keyLineColor:keyLine,innerMarkingColor:innerLine};
   floor.map=textureFor(cfg.surface,L,W);
   floor.color.multiplyScalar(indoor && !lights ? .85 : 1);
   const glass=cfg.board==='opaque'?mat(0xf5f3ed,.6):new THREE.MeshStandardMaterial({color:0xc2dce2,transparent:true,opacity:.76,roughness:.22});
@@ -137,14 +143,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   if(logo){
    const diameter=Math.min(Math.min(L,W),Math.max(.1,logo.diameter));
    const span=Math.min(Math.min(L,W),diameter*Math.max(1,logo.overflow?logo.scale:1)*Math.SQRT2);
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=Math.min(2048,renderer.capabilities.maxTextureSize);
    const ctx=canvas.getContext('2d');
    if(ctx){
-    const c=512,r=diameter/span*c;
+    const c=canvas.width/2,r=diameter/span*c;
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     if(logo.backgroundMode==='solid'){ctx.fillStyle=logo.background;ctx.beginPath();ctx.arc(c,c,r,0,Math.PI*2);ctx.fill();}
     const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+    texture.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+    texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     bannerTextures.add(texture);
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005}));
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005,toneMapped:false}));
     mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.name='court-center-logo';model.add(mesh);
     if(logo.url){
      const img=new Image();
@@ -165,13 +174,21 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   for(const side of (half?[-1]:[-1,1])){
    const edge=side*x, inside=-side;
    if(keyMarking&&cfg.keyFill)addBox(model,keyD,.018,keyW,edge+inside*keyD/2,.012,0,paint);
-   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],white);
-   const ft=edge+inside*keyD;if(keyMarking&&(cfg.keyMarking!=null||marking==="good"))arc(model,ft,0,Math.min(1.8,keyW*.42),0,Math.PI*2,white);
+   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],keyLine);
+   const ft=edge+inside*keyD;
+   if(keyMarking&&(cfg.keyMarking!=null||marking==="good")){
+    const r=Math.min(1.8,keyW*.42), outerStart=inside===1?-Math.PI/2:Math.PI/2;
+    if(cfg.freeThrowInner==='dashed'){
+     arc(model,ft,0,r,outerStart,outerStart+Math.PI,keyLine);
+     const start=outerStart+Math.PI;
+     for(let i=0;i<8;i++)arc(model,ft,0,r,start+i*Math.PI/8,start+(i+.55)*Math.PI/8,keyLine,4);
+    }else arc(model,ft,0,r,0,Math.PI*2,keyLine);
+   }
    const hoopX=edge+inside*Math.min(1.575,L*.13);
    const radius=Math.min(6.75,W*.44,L*(half?.82:.40));
    if(threePoint){
-    arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,white);
-    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],white);
+    arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,threePointLine);
+    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],threePointLine);
    }
    const stand=edge+side*.37, boardX=hoopX+side*.42;
    const mount=cfg.mount;
@@ -211,6 +228,22 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    }else line(model,[[0,.042,-z],[0,.042,z]],white);
    if(centerCircle!=='none')arc(model,0,0,centerRadius,0,Math.PI*2,white);
   }
+  if(marking!=='none'&&['rectangle','volleyball'].includes(cfg.innerMarking)){
+   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.052;
+   line(model,[[-a,y,-b],[a,y,-b],[a,y,b],[-a,y,b],[-a,y,-b]],innerLine);
+   if(cfg.innerMarking==='volleyball'){
+    for(const xx of [-a/3,0,a/3])line(model,[[xx,y,-b],[xx,y,b]],innerLine);
+   }
+  }
+  // Position along the available span, from left to right as viewed from inside.
+  const entranceFor=(wallId,len,height,sign)=>{
+   if(cfg.entrance?.wall!==wallId)return null;
+   const width=Math.min(Math.max(.1,len-.2),Math.max(.1,cfg.entrance.width||1.2));
+   const h=Math.min(height,Math.max(.1,cfg.entrance.height||2.1));
+   const p=Math.max(0,Math.min(100,Number(cfg.entrance.position)||0))/100;
+   const cx=-sign*(p-.5)*Math.max(0,len-width-.2);
+   return {left:cx-width/2,right:cx+width/2,height:h};
+  };
   if(indoor){
    const frameM=mat(0x647b85), pane=new THREE.MeshStandardMaterial({color:0x9ec3d0,roughness:.22,metalness:.1,transparent:true,opacity:.76,depthWrite:false});
    for(const axis of ['x','z'])for(const sign of [-1,1]){
@@ -218,6 +251,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     if(axis==='x'){group.position.x=sign*pos;group.rotation.y=Math.PI/2;}else group.position.z=sign*pos;
     const wallId=(axis==='z'?'long_':'end_')+(sign===1?'1':'2');
     group.name=wallId;
+    const opening=entranceFor(wallId,len,ceiling,sign);
+    if(opening)group.userData.entrance=opening;
     const base=cfg.walls?.long_1||{mode:'single',bottomColor:cfg.wallColor};
     const own=cfg.walls?.[wallId];
     const spec=own&&own.mode!=='inherit'?own:base;
@@ -226,7 +261,18 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     const split=spec.mode==='two'?ceiling*Math.max(.01,Math.min(.99,Number(spec.bottomPercent)/100||.4)):ceiling;
     const wallBox=(width,height,cx,cy)=>{
      const bottom=cy-height/2,top=cy+height/2;
-     const part=(lo,hi,material)=>{if(hi-lo>1e-5){const box=addBox(group,width,hi-lo,.18,cx,(lo+hi)/2,0,material);box.name='wall-panel';}};
+     const left=cx-width/2,right=cx+width/2;
+     const piece=(l,r,b,t,material)=>{
+      if(r-l>1e-5&&t-b>1e-5){const box=addBox(group,r-l,t-b,.18,(l+r)/2,(b+t)/2,0,material);box.name='wall-panel';}
+     };
+     const part=(lo,hi,material)=>{
+      if(!opening||hi<=lo||lo>=opening.height||right<=opening.left||left>=opening.right){
+       piece(left,right,lo,hi,material);return;
+      }
+      piece(left,Math.min(right,opening.left),lo,hi,material);
+      piece(Math.max(left,opening.right),right,lo,hi,material);
+      piece(Math.max(left,opening.left),Math.min(right,opening.right),Math.max(lo,opening.height),hi,material);
+     };
      part(bottom,Math.min(top,split),bottomMat);
      part(Math.max(bottom,split),top,topMat);
     };
@@ -245,6 +291,9 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
      for(let i=1;i<=count;i++){
       const a=-len/2+spacing*i, left=a-width/2, right=a+width/2;
       if(left>cursor)wallBox(left-cursor,height,(left+cursor)/2,(top+bottom)/2);
+      if(opening&&opening.height>bottom&&left<opening.right&&right>opening.left){
+       wallBox(width,height,a,(top+bottom)/2);cursor=right;continue;
+      }
       const f=.07, cy=(top+bottom)/2;
       for(const sign of [-1,1]){
        addBox(group,f,height,.24,a+sign*(width-f)/2,cy,0,frameM);
@@ -260,7 +309,14 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     if(banner?.wall===wallId){
      const available=hasWindows?ceiling*.85-Math.min(1.5,ceiling*.25):ceiling;
      const bw=Math.min(len-.1,Math.max(.1,banner.width||.1)),bh=Math.min(available,Math.max(.1,banner.height||.1));
-     if(bw>0&&bh>0){
+     let bannerX=0,bannerY=available/2,placeBanner=true;
+     if(opening&&bannerY-bh/2<opening.height&&-bw/2<opening.right&&bw/2>opening.left){
+      if(opening.height+bh<=available)bannerY=opening.height+bh/2;
+      else if(opening.left+len/2>=bw)bannerX=opening.left-bw/2;
+      else if(len/2-opening.right>=bw)bannerX=opening.right+bw/2;
+      else placeBanner=false;
+     }
+     if(bw>0&&bh>0&&placeBanner){
       const canvas=document.createElement('canvas'),ratio=bw/bh;
       canvas.width=Math.max(16,Math.round(1024*Math.min(1,ratio)));
       canvas.height=Math.max(16,Math.round(1024*Math.min(1,1/ratio)));
@@ -287,20 +343,34 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
         img.src=banner.url;
        }
        const mesh=new THREE.Mesh(new THREE.PlaneGeometry(bw,bh),new THREE.MeshBasicMaterial({map:texture,transparent,depthWrite:!transparent,alphaTest:transparent?0.005:0}));
-       mesh.position.set(0,available/2,-sign*.23);mesh.rotation.y=sign===1?Math.PI:0;
+       mesh.position.set(bannerX,bannerY,-sign*.23);mesh.rotation.y=sign===1?Math.PI:0;
        mesh.name='court-banner';group.add(mesh);
       }
      }
     }
-    if(cfg.wallPads)for(let a=-len/2+.6;a<len/2-.3;a+=1.2)addBox(group,1.15,1.65,.24,a,.9,-sign*.10,mat(0x426b91));
+    if(cfg.wallPads)for(let a=-len/2+.6;a<len/2-.3;a+=1.2){if(!opening||a+.575<=opening.left||a-.575>=opening.right)addBox(group,1.15,1.65,.24,a,.9,-sign*.10,mat(0x426b91));}
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
   } else if(fence){
    const meshMat=new THREE.LineBasicMaterial({color:0x7d969c,transparent:true,opacity:.45});
    for(const axis of ['x','z'])for(const sign of [-1,1]){
     const len=axis==='x'?W:L, pos=(axis==='x'?x:z)+.65; const group=new THREE.Group();model.add(group);if(axis==='x'){group.position.x=sign*pos;group.rotation.y=Math.PI/2;}else group.position.z=sign*pos;
-    const points=[];for(let u=-len/2;u<=len/2+.05;u+=.4)points.push(u,0,0,u,2.6,0);for(let y=.4;y<=2.6;y+=.4)points.push(-len/2,y,0,len/2,y,0);
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));group.add(new THREE.LineSegments(geo,meshMat));for(let u=-len/2;u<len/2+.01;u+=Math.max(1,len/4))addBox(group,.08,2.7,.08,u,1.35,0,metal);
+    const wallId=(axis==='z'?'long_':'end_')+(sign===1?'1':'2');
+    group.name=wallId;
+    const opening=entranceFor(wallId,len,2.6,sign);
+    if(opening)group.userData.entrance=opening;
+    const points=[];
+    for(let u=-len/2;u<=len/2+.05;u+=.4){
+     const bottom=opening&&u>opening.left&&u<opening.right?opening.height:0;
+     if(bottom<2.6)points.push(u,bottom,0,u,2.6,0);
+    }
+    for(let y=.4;y<=2.6;y+=.4){
+     if(opening&&y<opening.height)points.push(-len/2,y,0,opening.left,y,0,opening.right,y,0,len/2,y,0);
+     else points.push(-len/2,y,0,len/2,y,0);
+    }
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));group.add(new THREE.LineSegments(geo,meshMat));
+    for(let u=-len/2;u<len/2+.01;u+=Math.max(1,len/4))if(!opening||u+.04<=opening.left||u-.04>=opening.right)addBox(group,.08,2.7,.08,u,1.35,0,metal);
+    if(opening)for(const u of [opening.left-.04,opening.right+.04])addBox(group,.08,2.7,.08,u,1.35,0,metal);
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
   }
@@ -320,6 +390,11 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    if(position==='long'||position==='both'){
     const length=Math.max(.4,Math.min(W*.75,(half?L:L/2)-.4));
     for(const cx of (half?[0]:[-L/4,L/4]))seat(cx,z+.39,length,false);
+   }
+   if(/^short_end_[12]_(left|right)$/.test(position)){
+    const side=position.includes('_1_')?1:-1;
+    const cz=(position.endsWith('_left')?-side:side)*W/4;
+    seat(side*(x+.39),cz,Math.max(.4,Math.min(W*.35,W/2-.6)),true);
    }
    if(position==='short'||position==='both'){
     // Keep the central hoop support clear: a bench to each side of the hoop.
@@ -362,8 +437,9 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   if(material && /^#[0-9a-f]{6}$/i.test(value)){material.color.set(value);if(name==='surfaceColor'&&readConfig().indoor&&!readConfig().lights)material.color.multiplyScalar(.85);request();}
  };
  const inspect=()=>{
-  const benches=[],windows=[],wallPanels=[],banners=[];let outdoorLights=0,boards=0;
+  const benches=[],windows=[],wallPanels=[],banners=[],entrances=[];let outdoorLights=0,boards=0;
   model?.traverse(o=>{
+   if(o.userData.entrance)entrances.push({wall:o.name,...o.userData.entrance});
    if(o.name==='bench-seat')benches.push({length:o.userData.orientation==='short'?o.geometry.parameters.depth:o.geometry.parameters.width,x:o.position.x,z:o.position.z,orientation:o.userData.orientation});
    if(o.name==='window-pane')windows.push({wall:o.parent.name,top:o.position.y+o.geometry.parameters.height/2,opacity:o.material.opacity,transparent:o.material.transparent});
    if(o.name==='wall-panel')wallPanels.push({wall:o.parent.name,bottom:o.position.y-o.geometry.parameters.height/2,top:o.position.y+o.geometry.parameters.height/2,color:'#'+o.material.color.getHexString()});
@@ -371,7 +447,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    if(o.name==='outdoor-light')outdoorLights++;
    if(o.name==='backboard')boards++;
   });
-  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>o.material===colorMaterials.lineColor).length||0,benches,windows,wallPanels,banners,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
+  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).length||0,benches,windows,wallPanels,banners,entrances,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
  return {rebuild, request, dispose, setView, setColor, inspect, getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }

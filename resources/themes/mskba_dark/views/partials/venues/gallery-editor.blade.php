@@ -17,9 +17,7 @@
         <span>{{ $photos->count() }}/3</span>
     </div>
 
-    @if(session('photo_status'))
-        <div class="alert alert-success">{{ session('photo_status') }}</div>
-    @endif
+    <x-flash-banner :message="session('photo_status')" />
     @if(session('photo_error') || $errors->has('photo'))
         <div class="alert alert-danger">{{ session('photo_error') ?: $errors->first('photo') }}</div>
     @endif

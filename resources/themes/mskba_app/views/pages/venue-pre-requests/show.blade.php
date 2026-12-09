@@ -13,7 +13,7 @@
             <p>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</p>
         </header>
         @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         <section class="panel app-rental-pricing__panel">
             <h2>{{ $pre->status->label() }}</h2>

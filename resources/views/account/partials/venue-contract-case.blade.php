@@ -12,7 +12,7 @@
     <nav class="venue-contract-case__back" aria-label="Навигация">
         <a href="{{ app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' ? route('account.contracts', ['type' => 'venue']) : route('account.contracts.venues') }}">← Мои контракты / Площадки</a>
     </nav>
-    @if(session('status'))<p class="venue-contract-case__notice" role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if(session('error'))<p class="venue-contract-case__error" role="alert">{{ session('error') }}</p>@endif
     @if($errors->any())
         <div class="venue-contract-case__error" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>

@@ -54,9 +54,7 @@
         </div>
     </form>
 
-    @if(session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
 
     @if($campaigns->count() === 0)
         <div class="admin-empty">Кампании не найдены.</div>

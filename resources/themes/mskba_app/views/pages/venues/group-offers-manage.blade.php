@@ -29,7 +29,7 @@
 <div class="panel app-venue-interest-group__content app-group-offers__manage">
 <p>Здесь владелец, администратор площадки или сотрудник с правом управления промокодами выпускает и публикует предложения.</p>
 <p class="muted">Коды в черновике и на паузе не показываются участникам. Действующий опубликованный код отображается на публичной странице группы, где его можно скопировать.</p>
-@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+<x-flash-banner />
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
 <h2>Все предложения</h2>
 @forelse($visibleOffers as $offer)

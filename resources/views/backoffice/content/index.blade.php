@@ -15,7 +15,7 @@
 @endsection
 
 @section('section-content')
-    @if(session('status')) <div class="alert alert-success mb-3">{{ session('status') }}</div> @endif
+    <x-flash-banner />
 
     <form class="admin-filter mb-4" method="GET" action="{{ route('admin.content') }}">
         <label class="admin-filter__field" for="contentFilterQuery">

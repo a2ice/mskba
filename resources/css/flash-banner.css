@@ -1,0 +1,23 @@
+/* Shared in-flow success flash: not a toast and never a validation error. */
+.mskba-flash-banner {
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-width:0; margin:0 0 16px; padding:8px 12px 8px 16px;
+    background:var(--success-bg,#ecf8ef); color:var(--success,#21643f);
+    border:1px solid color-mix(in srgb,currentColor 22%,transparent);
+    border-radius:var(--radius-control,12px); font-size:14px; line-height:1.5;
+}
+.mskba-flash-banner .mskba-flash-banner__message {
+    flex:1 1 auto; min-width:0; margin:0; color:inherit; font:inherit; overflow-wrap:anywhere;
+}
+.mskba-flash-banner .mskba-flash-banner__dismiss {
+    display:none; place-items:center; flex:0 0 40px; width:40px; height:40px;
+    padding:0; border:0; background:transparent; color:inherit;
+    border-radius:8px; cursor:pointer; font:inherit;
+}
+[data-flash-banner-ready] .mskba-flash-banner .mskba-flash-banner__dismiss { display:grid; }
+.mskba-flash-banner__dismiss:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
+.mskba-flash-banner__dismiss:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.mskba-flash-banner__dismiss svg { width:18px; height:18px; }
+@media(max-width:639px) {
+    .mskba-flash-banner { gap:8px; padding-inline:12px 8px; }
+}

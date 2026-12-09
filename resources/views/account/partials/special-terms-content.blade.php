@@ -2,7 +2,7 @@
     $money = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
     $btn = $specialButtonClass ?? 'button secondary';
 @endphp
-@if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+<x-flash-banner />
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
 @if(!config('features.venue_rental.special_terms'))
     <p role="status">Применение специальных условий пока выключено. Условия можно подготовить, но цена аренды не изменится.</p>

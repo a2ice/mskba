@@ -26,7 +26,7 @@
         <button type="submit" class="account-contracts-workspace__primary">Найти</button>
         <a class="account-contracts-workspace__reset" href="{{ route('account.contracts') }}"><svg aria-hidden="true"><use href="#refresh"/></svg> Сбросить</a>
     </form>
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @include('account.partials.agent-agreements')
     <p class="account-contracts-workspace__count" role="status">Найдено: {{ $contracts->total() }}</p>
     <div class="account-contracts-workspace__cards">

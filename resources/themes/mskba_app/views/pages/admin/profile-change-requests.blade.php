@@ -4,9 +4,7 @@
   <div class="container">
     <h1>Заявки на изменение профиля</h1>
 
-    @if (session('success'))
-        <div class="notice" role="status">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
     @if ($errors->any())
         <div class="notice" role="alert">{{ $errors->first() }}</div>
     @endif
