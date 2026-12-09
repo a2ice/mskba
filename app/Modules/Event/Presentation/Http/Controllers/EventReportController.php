@@ -46,7 +46,7 @@ final class EventReportController extends Controller
     public function store(Request $request, string $event, WebpImageNormalizer $normalizer): RedirectResponse
     {
         $item = Event::query()->whereRouteIdentifier($event)->firstOrFail();
-        abort_unless($item->canManageFeedback($request->user()) && $item->hasEnded(), 403);
+        abort_unless($item->canManageFeedback($request->user()) && $item->hasEnded() && ! $item->isClosed(), 403);
         $data = $request->validate([
             'result_description'=>['nullable','string','max:10000'],
             'photos'=>['sometimes','array','max:12'],
@@ -62,7 +62,7 @@ final class EventReportController extends Controller
         try {
             DB::transaction(function () use ($item, $request, $data, $normalizer, &$saved): void {
                 $locked = Event::query()->lockForUpdate()->findOrFail($item->id);
-                abort_unless($locked->canManageFeedback($request->user()) && $locked->hasEnded(), 403);
+                abort_unless($locked->canManageFeedback($request->user()) && $locked->hasEnded() && ! $locked->isClosed(), 403);
                 $existing = $locked->media()->whereIn('collection', ['event_results','event_report_media'])->get();
                 $photos = $request->file('photos', []);
                 $videos = $request->file('videos', []);

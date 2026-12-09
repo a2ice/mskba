@@ -74,7 +74,7 @@ final class JoinEventHandler
             if (! $planning && $event->ends_at === null) {
                 throw new InvalidArgumentException('Дата и время мероприятия ещё не определены.');
             }
-            if ($event->ends_at?->lessThanOrEqualTo(now())) {
+            if ($event->isClosed() || $event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('Мероприятие уже завершилось.');
             }
 

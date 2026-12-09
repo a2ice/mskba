@@ -410,7 +410,7 @@ final class EventParticipationInvitationService
                     || ($action === 'decline' && $record->status === 'declined')) {
                     return $record;
                 }
-                abort_unless($action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
+                abort_unless(! $event->isClosed() && $action === 'decline' && $record->canManageLink() && ! $record->isExpired(), 410);
                 $record->forceFill(['status' => 'declined', 'declined_at' => now(),
                     'declined_by_user_id' => $recipient->id])->save();
                 $reason = trim((string) $declineReason);
@@ -543,7 +543,8 @@ final class EventParticipationInvitationService
 
     private function eligible(Event $event): bool
     {
-        return (($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
+        return ! $event->isClosed()
+            && (($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null && $event->ends_at !== null) || $this->isPlanningContext($event))
             && $this->supportsParticipationContext($event)
             && ((! $event->is_paid && (int) $event->participant_cost_minor === 0)
                 || ($event->is_paid && ((int) $event->participant_cost_minor > 0 || $this->isPlanningContext($event))))

@@ -43,7 +43,7 @@ final class LeaveEventHandler
                 throw new InvalidArgumentException('Запись организатора не соответствует владельцу мероприятия.');
             }
 
-            if ($event->ends_at === null || $event->ends_at->lessThanOrEqualTo(now())) {
+            if ($event->isClosed() || $event->hasEnded() || $event->ends_at === null || $event->ends_at->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('После завершения мероприятия изменить участие нельзя.');
             }
 

@@ -271,6 +271,10 @@ final class EventAttendanceInvitationService
 
     private function eligibleContext(Event $event): bool
     {
+        if ($event->isClosed()) {
+            return false;
+        }
+
         if ($event->status !== EventStatusEnum::COMPLETED
             && ! ($event->status === EventStatusEnum::PUBLISHED && $event->starts_at !== null
                 && $event->starts_at->lessThanOrEqualTo(now()))) {
