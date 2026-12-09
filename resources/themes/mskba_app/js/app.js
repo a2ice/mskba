@@ -1,3 +1,4 @@
+import '../../../js/flash-banner-entry.js';
 import './app-viewport.js';
 import '../../mskba_dark/js/features/telegram-mini-app.js';
 import '../../../js/message-submit-shortcut.js';
@@ -78,6 +79,8 @@ import './venue-choice.js';
 import './venue-rental-search.js';
 import './venue-play-funnel.js';
 import './event-invitation-landing.js';
+import '../../../js/event-invitation-links.js';
+import '../../../js/event-invitation-history.js';
 import './event-share.js';
 import './event-quick-create.js';
 import './event-planned-games.js';

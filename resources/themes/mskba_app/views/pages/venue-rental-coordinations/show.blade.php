@@ -13,7 +13,7 @@
             <a class="button secondary" href="{{ route('venues.interest-group', ['venue' => $coordination->venue_id]) }}">К группе</a>
         </header>
         <div class="panel app-venue-interest-group__content">
-            @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+            <x-flash-banner />
             @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
             @if($coordination->booking?->status->occupiesVenue())
                 <p role="status"><strong>{{ $coordination->booking->status->label() }}.</strong> Слот удерживается или подтверждён.</p>

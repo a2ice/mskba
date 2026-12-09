@@ -22,6 +22,7 @@
 <section class="venue-play-dialog__wall" aria-label="Обсуждение мероприятия">
     <ol class="venue-play-dialog__messages mskba-scroll" data-venue-play-messages aria-live="polite"></ol>
     <p class="muted" data-venue-play-wall-empty>Загружаем обсуждение…</p>
+    @unless($chatReadOnly ?? false)
     @include('components.chat-composer', [
         'chatComposerId' => ($chatComposerId ?? 'venue-play-message-'.$chatEvent->id),
         'chatComposerLabel' => $chatComposerLabel ?? 'Написать сообщение',
@@ -29,5 +30,6 @@
     ])
     @if($chatIsReport ?? false)<hr class="app-event-report-divider" data-report-notice-divider hidden>@endif
     <p class="muted" data-venue-play-comment-notice hidden>Написать сообщение могут участники мероприятия. <a class="venue-play-dialog__participation-link" href="{{ isset($chatEvent->id) && method_exists($chatEvent,'routeIdentifier') ? route('events.show', $chatEvent->routeIdentifier()) : '#' }}">Участвовать</a></p>
+    @endunless
 </section>
 @endif

@@ -915,25 +915,39 @@ jobs:
           key: ${{ secrets.DEV_SERVER_SSH_KEY }}
           command_timeout: 90s
           script: |
-            set -eu
+            set -euo pipefail
             cd /var/www/mskba-dev-next
-            test "$(id -un)" = deploy
-            test -f .env
-            test -f compose.dev.local.yaml
-            test "$(stat -c '%U:%G:%a' .env)" = 'deploy:www-data:640'
-            grep -qx 'APP_ENV=staging' .env
-            grep -qx 'APP_DEBUG=false' .env
-            grep -qx 'APP_THEME=mskba_app' .env
-            grep -qx 'APP_URL=https://dev.mskba.ru' .env
-            grep -Eq '^MAIL_MAILER=(log|smtp)$' .env
-            grep -qx 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
-            test -z "$(git status --porcelain --untracked-files=no)"
-            docker compose --env-file .env -f compose.dev.yaml -f compose.dev.local.yaml config --quiet
-            docker image inspect mskbanew-phpfpm:latest --format '{{.Id}}' >/dev/null
-            test -f public/build/manifest.json
-            test -w storage && test -w bootstrap/cache
-            curl -fsS -o /dev/null --max-time 10 https://dev.mskba.ru/
-            curl -fsS -o /dev/null --max-time 10 https://mskba.ru/
+            require_check() {
+              label="$1"; shift
+              if ! "$@" >/dev/null 2>&1; then
+                printf 'DEV preflight failed: %s\n' "$label" >&2
+                exit 1
+              fi
+              printf 'DEV preflight passed: %s\n' "$label"
+            }
+            require_check user test "$(id -un)" = deploy
+            require_check env_exists test -f .env
+            require_check local_compose test -f compose.dev.local.yaml
+            require_check env_permissions test "$(stat -c '%U:%G:%a' .env)" = 'deploy:www-data:640'
+            require_check staging grep -qx 'APP_ENV=staging' .env
+            require_check debug_disabled grep -qx 'APP_DEBUG=false' .env
+            require_check theme grep -qx 'APP_THEME=mskba_app' .env
+            require_check dev_url grep -qx 'APP_URL=https://dev.mskba.ru' .env
+            require_check mailer grep -Eq '^MAIL_MAILER=(log|smtp)$' .env
+            require_check telegram_disabled grep -qx 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
+            # The deployment installs a verified Vite bundle in public/build.
+            # Its tracked manifest can legitimately differ from the Git snapshot.
+            source_status="$(git status --porcelain --untracked-files=no -- . ':(exclude)public/build/**')"
+            require_check tracked_source_clean test -z "$source_status"
+            # Check actual source bytes/modes and unexpected untracked source files too.
+            python3 scripts/environment-state.py inspect | python3 -c 'import json, sys; data = json.load(sys.stdin); clean = data.get("source_clean") is True; print("DEV preflight source integrity: " + ("PASS" if clean else "FAIL")); sys.exit(0 if clean else 1)'
+            require_check compose docker compose --env-file .env -f compose.dev.yaml -f compose.dev.local.yaml config --quiet
+            require_check php_image docker image inspect mskbanew-phpfpm:latest --format '{{.Id}}'
+            require_check frontend_manifest test -f public/build/manifest.json
+            require_check storage_write test -w storage
+            require_check bootstrap_cache_write test -w bootstrap/cache
+            require_check dev_http curl -fsS -o /dev/null --max-time 10 https://dev.mskba.ru/
+            require_check prod_http curl -fsS -o /dev/null --max-time 10 https://mskba.ru/
             echo 'READ-ONLY DEV PREFLIGHT PASSED'
 
   diagnose_dev_venue_booking:

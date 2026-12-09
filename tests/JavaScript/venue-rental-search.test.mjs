@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Run the venue description UI contract alongside the standard venue rental suite.
 import './venue-description-lightbox.test.mjs';
 import {readFileSync} from 'node:fs';
-import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots, searchHorizon, searchCourtRange} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
+import {rentalDefaults, rangeSlots, eligibleRuns, summarizeRental, groupRentalSlots, searchHorizon, searchCourtRange, chooseRentalCourt} from '../../resources/themes/mskba_app/js/venue-rental-search-logic.js';
 const date = '2026-11-20';
 const slot = (starts_at, ends_at, status='available', selectable=status==='available') => ({starts_at,ends_at,status,selectable});
 const day = (slots, overrides={}) => ({date,slots,step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,stale:false,...overrides});
@@ -67,7 +67,8 @@ test('venue availability stays read-only and draft uses shared price calendar',(
     const editor=read('resources/themes/mskba_app/js/event-draft-editor.js');
     const rental=read('resources/themes/mskba_app/js/venue-rental-search.js');
     const detail=read('resources/themes/mskba_app/js/venue-detail.js');
-    assert.match(funnel,/data-venue-play-empty-footer/);
+    assert.match(funnel,/data-venue-play-step="choice"/);
+    assert.match(funnel,/data-venue-play-list-back/);
     assert.doesNotMatch(funnel,/data-venue-availability-open/);
     assert.match(funnel,/data-venue-favorite-footer/);
     assert.match(quick,/starts_at:starts.value\|\|null/);
@@ -159,4 +160,37 @@ test('portal timezone comes from server, not browser or a fixed UTC+3 offset',()
     assert.equal(rentalDefaults(now,0,30,'UTC').today,'2026-11-20');
     assert.equal(rentalDefaults(now,0,30,'UTC').time,'21:10');
     assert.throws(()=>rentalDefaults(now,0,30));
+});
+
+test('auto court selection ranks nearest verified contiguous start, ties by supplied court order',()=>{
+    const hours=(start,end)=>[slot(start,end)];
+    const early=day([...hours('13:00','13:30'),...hours('13:30','14:00')]);
+    const later=day([slot('14:00','14:30'),slot('14:30','15:00')]);
+    const preference={...range,fromTime:'13:00'};
+    assert.deepEqual(chooseRentalCourt([{id:1,days:[later]},{id:2,days:[early]}],preference),{courtId:2,date,time:'13:00'});
+    assert.deepEqual(chooseRentalCourt([{id:9,days:[early]},{id:2,days:[early]}],preference),{courtId:9,date,time:'13:00'});
+});
+test('auto selection ignores short, non-contiguous, stale, inquiry-only and price-only runs',()=>{
+    const valid=day([slot('15:00','15:30'),slot('15:30','16:00')]);
+    const early=[slot('13:00','13:30'),slot('13:30','14:00')];
+    const candidates=[
+        day([slot('13:00','13:30'),slot('14:00','14:30')]),
+        day(early,{stale:true}),
+        day(early,{refresh_state:'failed'}),
+        day(early,{freshness_mode:'interval'}),
+        day(early,{occupancy_requires_confirmation:true}),
+        day(early.map(s=>({...s,status:'requestable'}))),
+        day(early,{booking_enabled:false,price_preview_enabled:true}),
+        day(early,{minimum_minutes:90}),
+    ].map((data,index)=>({id:index+1,days:[data]}));
+    assert.equal(chooseRentalCourt(candidates,range),null);
+    assert.deepEqual(chooseRentalCourt([...candidates,{id:20,days:[valid]}],range),{courtId:20,date,time:'15:00'});
+    assert.deepEqual(chooseRentalCourt([{id:1,days:[day(early.map(s=>({...s,stale:false})),{freshness_mode:'interval',stale:true})]}],range),{courtId:1,date,time:'13:00'});
+});
+test('auto selection falls forward across days only inside lookup bounds',()=>{
+    const tomorrow='2026-11-21',later='2026-11-22';
+    const free=[slot('07:00','07:30'),slot('07:30','08:00')];
+    const candidates=[{id:1,days:[day(free,{date:later})]},{id:2,days:[day(free,{date:tomorrow})]}];
+    assert.equal(chooseRentalCourt(candidates,range),null);
+    assert.deepEqual(chooseRentalCourt(candidates,{...range,to:later,fromTime:'13:00'}),{courtId:2,date:tomorrow,time:'07:00'});
 });

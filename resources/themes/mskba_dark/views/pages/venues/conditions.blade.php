@@ -30,7 +30,7 @@
 
 @section('section-content')
     @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
-    @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if($pending)
         <div class="alert alert-warning">Площадка находится на модерации. Условия можно изменить после решения модератора.</div>
     @elseif($venue->status === \App\Modules\Venue\Domain\Enums\VenueStatusEnum::CONFIRMED)

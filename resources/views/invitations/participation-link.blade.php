@@ -4,10 +4,10 @@
 @if(app(\App\Presentation\Theming\ThemeResolver::class)->active() === 'mskba_app' && $pending && $addressed)
     <x-event-invitation-landing :event="$event" :cost-terms="$costTerms" invitation-context="external">
         <x-slot:actions>
-                <button class="button primary" type="submit" form="external-invitation-response" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">Принять участие</span><span class="event-invitation-landing__short">Принять</span></span></button>
-                <button class="button secondary" type="submit" form="external-invitation-response" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>
+                <button class="button primary" type="submit" form="external-invitation-response" name="decision" value="accept"><svg aria-hidden="true"><use href="#check"/></svg><span><span class="event-invitation-landing__long">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять участие' }}</span><span class="event-invitation-landing__short">{{ $event->hasEnded() ? 'Подтвердить' : 'Принять' }}</span></span></button>
+                @unless($event->hasEnded())<button class="button secondary" type="submit" form="external-invitation-response" name="decision" value="interested"><svg aria-hidden="true"><use href="#clock"/></svg><span>Подумаю</span></button>@endunless
                 <button class="button secondary" type="button" data-invitation-open="external-invitation-decline"><svg aria-hidden="true"><use href="#close"/></svg><span>Отклонить</span></button>
-                @if(app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()) || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), 'external', request()->session()->get('account_invitation_token')))
+                @if(!$event->hasEnded() && (app(\App\Modules\Social\Application\Services\SocialWallService::class)->canViewEvent($event, auth()->user()) || app(\App\Modules\Invitation\Application\Services\InvitationDiscussionAccess::class)->allows($event, auth()->user(), 'external', request()->session()->get('account_invitation_token'))))
                     <a class="button secondary" href="#event-discussion" data-invitation-question><svg aria-hidden="true"><use href="#message"/></svg><span>Уточнить</span></a>
                 @endif
         </x-slot:actions>
@@ -42,6 +42,7 @@
                 <p>Приглашение больше не действует. Обратитесь к организатору.</p>
             @else
                 <h2>{{ $eventTitle ?: 'Персональное приглашение' }}</h2>
+                @if($event->hasEnded())<p>Мероприятие уже состоялось. <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a></p>@endif
                 <p>{{ $event->type->label() }} · {{ $eventStartsAt?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? ($event->draft_date ? $event->draft_date->format('d.m.Y').' · Время уточняется' : 'Дата уточняется') }}@if($event->ends_at) – {{ $event->ends_at->setTimezone(config('app.timezone'))->format('H:i') }}@endif</p>
                 <p>{{ $event->venue?->name ?? 'Место уточняется' }}@if($event->court) · {{ $event->court->name }}@endif @if($event->venue?->raw_address) · {{ $event->venue->raw_address }}@endif</p>
                 @if($event->organizerActor?->user)<p>Организатор: {{ $event->organizerActor->user->profile?->first_name ?: $event->organizerActor->user->username }}</p>@endif
@@ -51,6 +52,7 @@
                 @if($costTerms)<p>Стоимость участия: {{ number_format($costTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽</p>@if($costTerms['comment'])<p>{{ $costTerms['comment'] }}</p>@endif @elseif($event->is_paid)<p>Стоимость уточняется</p>@else<p>Участие бесплатное</p>@endif
                 @if($event->status->value === 'draft' || !$event->starts_at || !$event->venue_id)<p>Это предварительное приглашение. После уточнения условий потребуется повторное подтверждение участия.</p>@endif
                 @include('invitations.partials.participation-link-flow', ['landingMode'=>false])
+                @if($addressed && $event->hasEnded())@include('components.event-invitation-report-legacy',['legacyInvitationContext'=>'external'])@endif
             @endif
             @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         </div>

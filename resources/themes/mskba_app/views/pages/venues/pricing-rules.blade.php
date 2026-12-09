@@ -36,7 +36,7 @@
         <a class="button secondary" href="{{ route('account.venues.booking-policy.edit', $venue->id) }}">Базовые цены</a>
         <a class="button secondary" href="{{ route('account.venues.courts.index', $venue->routeIdentifier()) }}">Залы</a>
     </div>
-    @if(session('status'))<p class="app-rental-pricing__success" role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if($errors->any())
         <div class="app-rental-pricing__error" role="alert">
             @foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach

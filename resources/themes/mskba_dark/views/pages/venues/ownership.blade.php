@@ -31,9 +31,7 @@
                 </div>
             </div>
 
-            @if(session('status'))
-                <div class="alert alert-success">{{ session('status') }}</div>
-            @endif
+            <x-flash-banner />
             @if(session('info'))
                 <div class="alert alert-info">{{ session('info') }}</div>
             @endif

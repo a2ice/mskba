@@ -56,7 +56,7 @@
 @section('section-content')
 @include('components.entity-public-banner', ['bannerUrl' => $team->bannerUrl()])
 <article class="team-profile">
-    @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 
     <header class="team-profile__header team-profile__header--overview">

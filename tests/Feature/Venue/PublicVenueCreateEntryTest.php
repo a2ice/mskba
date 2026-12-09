@@ -670,7 +670,11 @@ class PublicVenueCreateEntryTest extends TestCase
             'initial_courts' => [
                 ['name' => 'Корт', 'environment' => 'outdoor', 'marking_condition' => 'good',
                     'visual_settings' => ['center_circle' => 'outline', 'three_point' => false, 'key_marking' => false, 'bench_position' => 'short']],
-                ['name' => 'Зал', 'environment' => 'indoor', 'visual_settings' => ['center_circle' => 'none', 'bench_position' => 'both']],
+                ['name' => 'Зал', 'environment' => 'indoor', 'visual_settings' => ['center_circle' => 'none', 'bench_position' => 'short_end_1_left',
+                        'line_color' => '#000000', 'three_point_color_mode' => 'inherit', 'three_point_color' => '#FF0000',
+                        'key_line_color_mode' => 'custom', 'key_line_color' => '#AABBCC', 'free_throw_inner' => 'dashed',
+                        'inner_marking' => 'volleyball', 'inner_marking_length' => 18, 'inner_marking_width' => 9, 'inner_marking_color' => '#FF0000',
+                        'entrance' => ['enabled' => true, 'wall' => 'end_1', 'width_meters' => 1.2, 'height_meters' => 2.1, 'position_percent' => 25]]],
             ],
             'location' => $this->locationPayload('Москва, Тестовая улица, 1245'),
         ];
@@ -682,7 +686,17 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->assertFalse($visual['three_point']);
         $this->assertFalse($visual['key_marking']);
         $this->assertSame('short', $visual['bench_position']);
-        $this->assertSame('none', $venue->courts()->where('name', 'Зал')->sole()->visual_settings['center_circle']);
+        $hallVisual = $venue->courts()->where('name', 'Зал')->sole()->visual_settings;
+        $this->assertSame('none', $hallVisual['center_circle']);
+        $this->assertSame('short_end_1_left', $hallVisual['bench_position']);
+        $this->assertArrayNotHasKey('three_point_color', $hallVisual);
+        $this->assertSame('#aabbcc', $hallVisual['key_line_color']);
+        $this->assertSame('dashed', $hallVisual['free_throw_inner']);
+        $this->assertSame('volleyball', $hallVisual['inner_marking']);
+        $this->assertSame('#ff0000', $hallVisual['inner_marking_color']);
+        $this->assertSame('end_1', $hallVisual['entrance']['wall']);
+        $this->assertEquals(1.2, $hallVisual['entrance']['width_meters']);
+        $this->assertSame(25, $hallVisual['entrance']['position_percent']);
         $payload['initial_courts'][0]['visual_settings']['bench_position'] = 'invalid';
         $this->postJson(route('venues.store'), $payload)->assertUnprocessable()
             ->assertJsonValidationErrors('initial_courts.0.visual_settings.bench_position');

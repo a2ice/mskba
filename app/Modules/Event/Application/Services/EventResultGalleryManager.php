@@ -46,7 +46,7 @@ final class EventResultGalleryManager
                 $lockedEvent = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
                 $this->access->assertAllows($lockedEvent, $actor, EventResponsibilityPermissionEnum::MANAGE_RESULT);
 
-                if ($lockedEvent->status !== EventStatusEnum::COMPLETED) {
+                if ($lockedEvent->isClosed() || $lockedEvent->status !== EventStatusEnum::COMPLETED) {
                     throw new InvalidArgumentException('Фотографии результата можно добавить после завершения мероприятия.');
                 }
 

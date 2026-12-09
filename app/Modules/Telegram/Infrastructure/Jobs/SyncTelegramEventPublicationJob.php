@@ -6,9 +6,14 @@ use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Telegram\Application\Services\TelegramEventMessageBuilder;
+use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
+use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
+use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
+use App\Modules\Telegram\Infrastructure\Services\TelegramEventPollPublisher;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
 use App\Modules\Telegram\Infrastructure\Exceptions\TelegramBotApiException;
 use App\Modules\Telegram\Infrastructure\Services\TelegramBotApiClient;
+use App\Modules\Telegram\Infrastructure\Services\TelegramEventPublicationTransport;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -21,25 +26,44 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
     public int $tries = 3;
 
+    public int $timeout = 75;
+
+    public int $maxExceptions = 3;
+
+    public ?int $retryDeadline = null;
+
+    // Default property preserves compatibility with previously serialized event-level jobs.
+    public ?int $publicationId = null;
+
     /** @var list<int> */
     public array $backoff = [10, 30, 90];
 
     public function __construct(
         public readonly int $eventId,
         public readonly string $syncKey = 'change',
+        ?int $publicationId = null,
     ) {
+        $this->publicationId = $publicationId;
+        $this->retryDeadline = $publicationId === null ? null : now()->addHour()->getTimestamp();
         $this->onConnection((string) config('telegram.queue_connection', 'redis'));
         $this->onQueue((string) config('telegram.queues.background', 'telegram-background'));
     }
 
+    public function retryUntil(): ?int
+    {
+        return $this->retryDeadline;
+    }
+
     public function uniqueId(): string
     {
-        return $this->eventId.':'.$this->syncKey;
+        return $this->publicationId === null
+            ? $this->eventId.':'.$this->syncKey
+            : 'publication:'.$this->publicationId;
     }
 
     public function uniqueFor(): int
     {
-        if (str_starts_with($this->syncKey, 'start:')) {
+        if ($this->publicationId === null && str_starts_with($this->syncKey, 'start:')) {
             $scheduledAt = (int) substr($this->syncKey, strlen('start:'));
 
             if ($scheduledAt > 0) {
@@ -58,15 +82,53 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        Cache::lock("telegram:event-publication:{$this->eventId}", 30)
-            ->block(5, fn () => $this->sync($telegram, $messages));
+        if ($this->publicationId === null) {
+            // The aggregate job only fans out. Each child has its own retry budget
+            // and loads the latest event state when it actually runs.
+            // A bounded coalescing window starts with the first queued change.
+            // Pending children share the publication key; the worker reads fresh
+            // state and releases uniqueness before processing, so a change during
+            // a network call can enqueue a follow-up. Scheduled refreshes do not
+            // introduce an additional delay.
+            $delay = str_starts_with($this->syncKey, 'start:')
+                ? 0
+                : max(0, min(10, (int) config('telegram.event_publication.coalesce_seconds', 3)));
+
+            TelegramEventPublication::query()
+                ->where('event_id', $this->eventId)
+                ->select('id')
+                ->chunkById(100, function ($publications) use ($delay): void {
+                    foreach ($publications as $publication) {
+                        $dispatch = self::dispatch($this->eventId, 'change', (int) $publication->id)
+                            ->afterCommit();
+
+                        if ($delay > 0) {
+                            $dispatch->delay($delay);
+                        }
+                    }
+                });
+
+            return;
+        }
+
+        try {
+            Cache::lock("telegram:event-publication:row:{$this->publicationId}", 120)
+                ->block(5, fn () => $this->sync($telegram, $messages));
+        } catch (TelegramBotApiException $exception) {
+            if ($exception->retryAfterSeconds === null) {
+                throw $exception;
+            }
+
+            // Release the worker immediately; never sleep for a remote cooldown.
+            $this->release($exception->retryAfterSeconds);
+        }
     }
 
     private function sync(
         TelegramBotApiClient $telegram,
         TelegramEventMessageBuilder $messages,
     ): void {
-        $event = Event::query()
+        $event = Event::query()->withTrashed()
             ->with([
                 'venue.schedule',
                 'court',
@@ -90,39 +152,42 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
-        $publications = TelegramEventPublication::query()
+        $publication = TelegramEventPublication::query()
             ->where('event_id', $this->eventId)
-            ->orderBy('id')
-            ->get();
+            ->find($this->publicationId);
 
-        if ($publications->isEmpty()) {
+        if ($publication === null) {
             return;
         }
 
-        $isPublic = $event->visibility === EventVisibilityEnum::PUBLIC;
+        $isPublic = ! $event->trashed() && $event->visibility === EventVisibilityEnum::PUBLIC;
         $isVisible = $isPublic && $event->status !== EventStatusEnum::DRAFT;
         $canCreate = $event->status === EventStatusEnum::PUBLISHED
-            && $event->starts_at->isFuture()
+            && $event->starts_at?->isFuture()
             && $isPublic;
-        $firstException = null;
 
-        foreach ($publications as $publication) {
-            try {
-                $this->syncPublication(
-                    $telegram,
-                    $messages,
-                    $event,
-                    $publication,
-                    $isVisible,
-                    $canCreate,
-                );
-            } catch (Throwable $exception) {
-                $firstException ??= $exception;
-            }
+        $polls = app(TelegramEventPollPublisher::class);
+        $pollEligible = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
+            && $isVisible && app(ApplyInitialTelegramPollParticipation::class)->eligible($event);
+        $poll = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
+            ? $publication->polls()->latest('generation')->first() : null;
+        if ($poll !== null && (! $pollEligible || ($poll->send_started_at !== null || $poll->message_id !== null)
+            && $poll->terms_hash !== TelegramEventPollTerms::hash($event))) {
+            // Make stale poll non-actionable locally before attempting remote closure.
+            $polls->closeLocked($publication, $telegram);
         }
 
-        if ($firstException !== null) {
-            throw $firstException;
+        $this->syncPublication(
+            $telegram,
+            $messages,
+            $event,
+            $publication,
+            $isVisible,
+            $canCreate,
+        );
+
+        if ($pollEligible) {
+            $polls->publishLocked($publication->id, $telegram);
         }
     }
 
@@ -134,9 +199,25 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         bool $isVisible,
         bool $canCreate,
     ): void {
+        // A crash or transport failure after a send may mean Telegram accepted it.
+        // Never create another message until an operator reconciles the first attempt.
+        if ($publication->message_id === null && $publication->send_started_at !== null) {
+            if ($publication->status !== 'failed') {
+                $publication->forceFill([
+                    'status' => 'failed',
+                    'last_error' => 'Telegram send outcome unknown; manual reconciliation required.',
+                    'synced_at' => now(),
+                ])->save();
+            }
+
+            return;
+        }
+
+        $transport = app(TelegramEventPublicationTransport::class);
+
         if (! $isVisible) {
             if ($publication->message_id !== null) {
-                $telegram->call('deleteMessage', [
+                $transport->call($telegram, 'deleteMessage', [
                     'chat_id' => $publication->chat_id,
                     'message_id' => $publication->message_id,
                 ]);
@@ -144,6 +225,8 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
             $publication->forceFill([
                 'message_id' => null,
+                'content_hash' => null,
+                'send_started_at' => null,
                 'status' => 'closed',
                 'last_error' => null,
                 'synced_at' => now(),
@@ -162,15 +245,31 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             return;
         }
 
+        $payload = [
+            'chat_id' => $publication->chat_id,
+            'text' => $messages->text($event, $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL),
+            'parse_mode' => 'HTML',
+            'disable_web_page_preview' => true,
+            'reply_markup' => $messages->replyMarkup($event),
+        ];
+        $hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+        $status = $canCreate ? 'published' : 'closed';
+        $creating = $publication->message_id === null;
+
+        if (! $creating && $publication->content_hash === $hash
+            && $publication->last_error === null && $publication->status !== 'failed') {
+            if ($publication->status !== $status) {
+                $publication->forceFill(['status' => $status, 'synced_at' => now()])->save();
+            }
+
+            return;
+        }
+
         try {
-            if ($publication->message_id === null) {
-                $response = $telegram->call('sendMessage', [
-                    'chat_id' => $publication->chat_id,
-                    'text' => $messages->text($event),
-                    'parse_mode' => 'HTML',
-                    'disable_web_page_preview' => true,
-                    'reply_markup' => $messages->replyMarkup($event),
-                ]);
+            if ($creating) {
+                // Commit the attempt marker before the external side effect.
+                $publication->forceFill(['send_started_at' => now()])->save();
+                $response = $transport->call($telegram, 'sendMessage', $payload);
                 $messageId = data_get($response, 'result.message_id');
 
                 if (! is_int($messageId)) {
@@ -182,25 +281,48 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
                     'published_at' => now(),
                 ]);
             } else {
-                $telegram->call('editMessageText', [
-                    'chat_id' => $publication->chat_id,
-                    'message_id' => $publication->message_id,
-                    'text' => $messages->text($event),
-                    'parse_mode' => 'HTML',
-                    'disable_web_page_preview' => true,
-                    'reply_markup' => $messages->replyMarkup($event),
-                ]);
+                try {
+                    $transport->call($telegram, 'editMessageText', [
+                        ...$payload,
+                        'message_id' => $publication->message_id,
+                    ]);
+                } catch (TelegramBotApiException $exception) {
+                    if (! $exception->notModified) {
+                        throw $exception;
+                    }
+                    // Old rows may lack a hash even though the remote text matches.
+                }
             }
 
             $publication->forceFill([
-                'status' => $canCreate ? 'published' : 'closed',
+                'status' => $status,
+                'content_hash' => $hash,
+                'send_started_at' => null,
                 'last_error' => null,
                 'synced_at' => now(),
             ])->save();
         } catch (Throwable $exception) {
+            // Discard any unsaved message ID if persisting the result failed.
+            $publication->refresh();
+
+            if ($exception instanceof TelegramBotApiException && $exception->deferred) {
+                // No network call occurred. The current attempt marker can be cleared.
+                if ($creating) {
+                    $publication->forceFill(['send_started_at' => null])->save();
+                }
+
+                throw $exception;
+            }
+
+            $definiteRejection = $exception instanceof TelegramBotApiException
+                && $exception->definitelyRejected;
+            $unknownSend = $creating && ! $definiteRejection;
             $publication->forceFill([
                 'status' => 'failed',
-                'last_error' => mb_substr($exception->getMessage(), 0, 1000),
+                'send_started_at' => $unknownSend ? $publication->send_started_at : null,
+                'last_error' => $unknownSend
+                    ? 'Telegram send outcome unknown; manual reconciliation required.'
+                    : mb_substr($exception->getMessage(), 0, 1000),
                 'synced_at' => now(),
             ])->save();
 

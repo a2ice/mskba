@@ -42,7 +42,7 @@
             </div>
         </div>
         <footer class="mskba-modal__footer mskba-wizard__footer"><div class="wizard-actions">
-            <button type="button" class="button secondary" disabled>Назад</button>
+            <button type="button" class="button secondary" data-rental-search-back disabled>Назад</button>
             <button type="submit" class="button primary wizard-next" data-rental-search-next>Далее</button>
         </div></footer>
     </form>

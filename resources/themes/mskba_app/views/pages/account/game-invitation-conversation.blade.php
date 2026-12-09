@@ -19,7 +19,7 @@
         <div data-game-chat-content style="display:contents">
             @include('theme::pages.account.partials.game-invitation-content')
         </div>
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         <p data-game-chat-error role="alert" hidden></p>
         <form class="panel app-messages__compose" data-game-chat-compose method="POST" action="{{ route('account.notifications.threads.game-invitation.messages', $context) }}">
             @csrf

@@ -24,8 +24,8 @@
         <div class="inner venue-ownership-shell venue-ownership-shell--claim">
             @include('theme::partials.breadcrumbs')
 
-            @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
-            @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+            <x-flash-banner />
+            <x-flash-banner :message="session('success')" />
             @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
 
             <header class="venue-ownership-heading venue-ownership-heading--claim">

@@ -35,7 +35,7 @@ final class StandaloneGameQrJoinService
 
     public function isAvailable(Event $event, Game $game): bool
     {
-        if ((!$game->uses_event_planning && ($event->type !== EventTypeEnum::GAME
+        if ($event->isClosed() || (!$game->uses_event_planning && ($event->type !== EventTypeEnum::GAME
             || (int) $event->primary_game_id !== (int) $game->id))
             || !$game->hasSportConfiguration()
             || $event->status !== EventStatusEnum::PUBLISHED
@@ -284,7 +284,7 @@ final class StandaloneGameQrJoinService
 
     private function assertDecisionOpen(Event $event, Game $game): void
     {
-        if ((!$game->uses_event_planning && ($event->type !== EventTypeEnum::GAME
+        if ($event->isClosed() || (!$game->uses_event_planning && ($event->type !== EventTypeEnum::GAME
             || (int) $event->primary_game_id !== (int) $game->id))
             || !$game->hasSportConfiguration()
             || ($game->uses_event_planning && ($event->status !== EventStatusEnum::PUBLISHED || $event->visibility !== EventVisibilityEnum::PUBLIC

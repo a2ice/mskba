@@ -412,6 +412,10 @@ final class StandaloneGameFormationService
 
     private function assertStandaloneEditable(Event $event, Game $game): void
     {
+        if ($event->isClosed()) {
+            throw new InvalidArgumentException('Мероприятие закрыто.');
+        }
+
         if (!$game->uses_event_planning && ($event->type !== EventTypeEnum::GAME || (int) $event->primary_game_id !== (int) $game->id)) {
             throw new InvalidArgumentException('Управление формированием доступно только основной самостоятельной игре.');
         }

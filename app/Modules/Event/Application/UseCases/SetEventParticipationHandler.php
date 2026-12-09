@@ -12,6 +12,7 @@ use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Social\Application\Services\SocialActionLimiter;
 use App\Modules\Social\Application\Services\SocialWallService;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 final class SetEventParticipationHandler
@@ -27,6 +28,7 @@ final class SetEventParticipationHandler
         User $user,
         EventParticipantStatusEnum $status,
         bool $contextual = false,
+        bool $deferEventChanged = false,
     ): Event {
         $user = $user->canonical();
 
@@ -59,7 +61,7 @@ final class SetEventParticipationHandler
                 throw new InvalidArgumentException('Для этого мероприятия сейчас нельзя изменить участие.');
             }
 
-            if ($event->ends_at?->lessThanOrEqualTo(now())) {
+            if ($event->isClosed() || $event->ends_at?->lessThanOrEqualTo(now())) {
                 throw new InvalidArgumentException('После завершения мероприятия изменить участие нельзя.');
             }
 
@@ -69,6 +71,10 @@ final class SetEventParticipationHandler
 
             if ($participant?->status === $status
                 && $participant->confirmation_version === $event->participation_confirmation_version) {
+                // An explicit portal reaffirmation of the same status also
+                // supersedes any previous Telegram-owned RSVP.
+                DB::table('event_participant_rsvp_sources')->where('participant_id', $participant->id)->delete();
+
                 return ['changed' => false, 'value' => $event];
             }
 
@@ -130,7 +136,11 @@ final class SetEventParticipationHandler
         });
 
         if ($changed) {
-            event(new EventChanged($event->id));
+            if ($deferEventChanged && DB::transactionLevel() > 0) {
+                DB::afterCommit(static fn () => event(new EventChanged($event->id)));
+            } else {
+                event(new EventChanged($event->id));
+            }
         }
 
         return $event->load('participants.user');

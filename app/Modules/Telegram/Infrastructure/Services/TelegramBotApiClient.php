@@ -18,7 +18,8 @@ final class TelegramBotApiClient
 
     public function isBotConfigured(): bool
     {
-        return filled(config('telegram.bot_token'));
+        return filled(config('telegram.bot_token'))
+            && TelegramStagingGuard::hasPinnedIdentity();
     }
 
     /** @param array<string, mixed> $payload
@@ -32,6 +33,8 @@ final class TelegramBotApiClient
             throw new TelegramBotApiException('Telegram bot token is not configured.');
         }
 
+        TelegramStagingGuard::assertMethodAllowed($method, $payload);
+
         try {
             $response = $this->request($timeoutSeconds)
                 ->post($this->apiUrl($token, $method), $payload)
@@ -44,7 +47,7 @@ final class TelegramBotApiClient
 
             return $response;
         } catch (ConnectionException|RequestException $exception) {
-            throw new TelegramBotApiException($this->safeError($exception, $token));
+            throw $this->apiException($exception, $token);
         }
     }
 
@@ -64,6 +67,8 @@ final class TelegramBotApiClient
         if ($token === '') {
             throw new TelegramBotApiException('Telegram bot token is not configured.');
         }
+
+        TelegramStagingGuard::assertMethodAllowed($method, $payload);
 
         try {
             $request = $this->request($timeoutSeconds, asJson: false)->asMultipart();
@@ -88,7 +93,7 @@ final class TelegramBotApiClient
 
             return $response;
         } catch (ConnectionException|RequestException $exception) {
-            throw new TelegramBotApiException($this->safeError($exception, $token));
+            throw $this->apiException($exception, $token);
         }
     }
 
@@ -99,13 +104,15 @@ final class TelegramBotApiClient
             throw new TelegramBotApiException('Telegram file path is invalid.');
         }
 
+        TelegramStagingGuard::assertMethodAllowed('downloadFile', []);
+
         try {
             return $this->request($timeoutSeconds, asJson: false)
                 ->get($this->fileUrl($token, $filePath))
                 ->throw()
                 ->body();
         } catch (ConnectionException|RequestException $exception) {
-            throw new TelegramBotApiException($this->safeError($exception, $token));
+            throw $this->apiException($exception, $token);
         }
     }
 
@@ -154,6 +161,31 @@ final class TelegramBotApiClient
         $baseUrl = rtrim((string) config('telegram.api_base_url', 'https://api.telegram.org'), '/');
 
         return "{$baseUrl}/file/bot{$token}/".ltrim($filePath, '/');
+    }
+
+    private function apiException(Throwable $exception, string $token): TelegramBotApiException
+    {
+        $response = $exception instanceof RequestException ? $exception->response : null;
+        $status = $response?->status();
+        $rejected = $status !== null && $status >= 400 && $status < 500
+            && $response->json('ok') === false
+            && $response->json('error_code') === $status;
+        $notModified = $rejected && $status === 400
+            && str_starts_with((string) $response->json('description'), 'Bad Request: message is not modified');
+
+        $retryAfter = null;
+        if ($rejected && $status === 429) {
+            $seconds = filter_var($response->json('parameters.retry_after'), FILTER_VALIDATE_INT);
+            $retryAfter = $seconds !== false && $seconds > 0 ? $seconds : 30;
+        }
+
+        return new TelegramBotApiException(
+            $this->safeError($exception, $token),
+            $rejected,
+            $notModified,
+            $retryAfter,
+            $exception instanceof ConnectionException || ($status !== null && $status >= 500),
+        );
     }
 
     private function safeError(Throwable $exception, string $token): string

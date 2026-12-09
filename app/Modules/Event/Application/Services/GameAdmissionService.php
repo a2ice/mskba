@@ -411,6 +411,10 @@ final class GameAdmissionService
 
     private function assertStandaloneOpen(Event $event, Game $game): void
     {
+        if ($event->isClosed()) {
+            throw new InvalidArgumentException('Мероприятие закрыто.');
+        }
+
         if (! $game->uses_event_planning && ($event->type !== EventTypeEnum::GAME || (int) $event->primary_game_id !== (int) $game->id)) {
             throw new InvalidArgumentException('Заявки доступны только для основной самостоятельной игры.');
         }

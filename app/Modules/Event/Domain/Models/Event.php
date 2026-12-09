@@ -71,6 +71,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'draft_duration_minutes',
     'draft_visibility',
     'draft_telegram_chat_ids',
+    'draft_telegram_publication_mode',
     'draft_applied_sections',
     'draft_rental_estimate',
 ])]
@@ -135,6 +136,11 @@ class Event extends Model
     {
         return $this->status === EventStatusEnum::COMPLETED
             || ($this->status === EventStatusEnum::PUBLISHED && $this->ends_at !== null && $this->ends_at->isPast());
+    }
+
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null;
     }
 
     public function routeIdentifier(): string
@@ -263,6 +269,8 @@ class Event extends Model
             'cost_inclusions' => 'array',
             'time_confirmed' => 'boolean',
             'completed_at' => 'immutable_datetime',
+            'closed_at' => 'immutable_datetime',
+            'closed_by_actor_id' => 'integer',
             'cancelled_at' => 'immutable_datetime',
             'participation_confirmation_version' => 'integer',
             'planned_booking_scope' => \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::class,

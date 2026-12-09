@@ -5,8 +5,10 @@
             $costComment = $pricingEvent->cost_comment;
             if ($pricingEvent->participant_cost_auto) {
                 $defaultCostComment = \App\Modules\Event\Application\Services\EventParticipationPricing::DEFAULT_COMMENT;
-                $costComment = \App\Modules\Event\Application\Services\EventParticipationPricing::PRELIMINARY_HINT
-                    . (filled($costComment) && $costComment !== $defaultCostComment ? "\n\n".$costComment : '');
+                $customCostComment = filled($costComment) && $costComment !== $defaultCostComment ? $costComment : null;
+                $costComment = $pricingEvent->hasEnded() ? $customCostComment
+                    : \App\Modules\Event\Application\Services\EventParticipationPricing::PRELIMINARY_HINT
+                        . ($customCostComment !== null ? "\n\n".$customCostComment : '');
             }
         @endphp
         @include('components.event-comment-tooltip', ['commentText' => $costComment, 'commentLabel' => 'Комментарий к стоимости участия'])
@@ -14,7 +16,7 @@
 @endif
 @if(!empty($pricingEvent->cost_inclusions))
     <div class="field-group" data-event-cost-inclusions>
-        <strong>Что входит в оплату</strong>
+        <strong>{{ $pricingEvent->hasEnded() ? 'Что входило в оплату' : 'Что входит в оплату' }}</strong>
         <ul style="margin:4px 0 0;padding-inline-start:20px">
             @foreach(\App\Modules\Event\Application\Services\EventParticipationPricing::INCLUSION_LABELS as $key => $label)
                 @if(isset($pricingEvent->cost_inclusions[$key]))

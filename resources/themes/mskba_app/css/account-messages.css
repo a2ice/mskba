@@ -150,6 +150,12 @@
 .app-messages__load{min-height:34px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-size:12px}
 .app-messages__load[hidden]{display:none}
 .app-messages__load .spinner{width:18px;height:18px;flex:none}
+/* #1324: keep claim controls compact and leave the actual chat visible. */
+.external-claim-review{flex:0 1 auto;min-height:44px;max-height:min(45dvh,460px);overflow-y:auto;overscroll-behavior:contain}
+.external-claim-review summary,.external-claim-upload summary{cursor:pointer}
+.external-claim-review input,.external-claim-review textarea,.external-claim-review select,.external-claim-upload input{max-width:100%;min-width:0}
+.external-claim-upload{flex:0 1 auto;padding:10px 12px;max-height:30dvh;overflow-y:auto}
+.external-claim-upload form{display:grid;gap:8px;margin-top:8px}
 /* One composer outline for both textarea and its actions, no nested input border. */
 .app-messages--thread .app-messages__compose{
     --message-text-inset:18px;display:grid;gap:0;max-width:none;width:100%;padding:0;
