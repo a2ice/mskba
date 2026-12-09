@@ -36,3 +36,7 @@ No merges or deployments from epic #1320. Merge order is managed externally: #13
 ## PostgreSQL and branch synchronization
 
 Updated both Telegram branches against dev 20743b63d98351e606756fd5dbef663c3dc08842 after #1336/#1327. Preserved identifier namespace verification and existing Telegram RSVP checks; added the full native MVP, receipt and publisher suites to PostgreSQL 16/17. Added staging early-receipt retry, expired retry window, and late-vote rejection before remote stop tests. #1322/#1332 still pending; synchronize again with their actual merged changes and verify real schema cases. Fake Telegram and direct handler execution do not substitute for real Redis worker or live Telegram E2E.
+
+## Final handoff
+
+The authoritative continuation checklist, exact code SHAs, tests, provisioning blockers and acceptance criteria are in [HANDOFF.md](HANDOFF.md). Further work is transferred to the central MSKBA managing chat; no feature work, dev/main merge or deploy from this chat.
