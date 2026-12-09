@@ -87,6 +87,16 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
+      # Blade feature tests must use the current commit Vite manifest.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install frontend dependencies
+        run: npm ci --ignore-scripts
+      - name: Build frontend for feature tests
+        run: npm run build
       - name: Build pre-RBAC schema in disposable PostgreSQL
         shell: bash
         run: |
@@ -139,6 +149,7 @@ jobs:
           tests/Feature/Event/EventFirstFunnelTest.php
           tests/Feature/Event/StandaloneGameRecruitmentWorkflowTest.php
           tests/Feature/Telegram/TelegramMiniAppAuthTest.php
+          tests/Feature/Social/EventSocialWallTest.php
           tests/Feature/Identity/AccountConnectionsWorkspaceTest.php
           tests/Feature/Identity/MyConnectionsPrivacyTest.php
           tests/Feature/Identity/UserSocialDeletionTest.php
