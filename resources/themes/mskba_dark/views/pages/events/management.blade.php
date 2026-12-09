@@ -8,7 +8,7 @@
         $participant->user?->profile?->first_name,
         $participant->user?->profile?->last_name,
     ]))) ?: $participant->user?->username ?: 'Пользователь #'.$participant->user_id;
-    $canManageParticipants = $allows(EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS);
+    $canManageParticipants = !$event->isClosed() && $allows(EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS);
     $canManageResponsibilities = $allows(EventResponsibilityPermissionEnum::MANAGE_RESPONSIBILITIES);
     $canUpdate = $allows(EventResponsibilityPermissionEnum::UPDATE_EVENT);
     $canCreateMiniGame = $allows(EventResponsibilityPermissionEnum::CREATE_MINI_GAME);
@@ -16,7 +16,7 @@
         && ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true);
     $canManageResult = $allows(EventResponsibilityPermissionEnum::MANAGE_RESULT)
         || $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT);
-    $canManageResultPhotos = $event->status === EventStatusEnum::COMPLETED
+    $canManageResultPhotos = !$event->isClosed() && $event->status === EventStatusEnum::COMPLETED
         && $allows(EventResponsibilityPermissionEnum::MANAGE_RESULT);
 @endphp
 
@@ -51,6 +51,8 @@
         <a class="btn btn--secondary btn--sm" href="{{ route('events.show', $event->routeIdentifier()) }}">Посмотреть на сайте</a>
     </div>
 </section>
+
+@include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
 
 @if($allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS) && $event->is_paid)
     <section class="section-card mb-4">

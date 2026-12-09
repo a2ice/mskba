@@ -73,9 +73,9 @@ final class EventSocialWallController extends Controller
             'can_ask_question' => ! $report && $wall->canAskQuestion($item),
             'requires_contextual_identity' => $request->user() === null
                 || ! app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($request->user()),
-            'can_post_reason' => $report
+            'can_post_reason' => $item->isClosed() ? 'Мероприятие закрыто. Доступен только просмотр.' : ($report
                 ? (! ($item->report_comments_enabled ?? true) ? 'Комментарии закрыты.' : 'Оценивать и комментировать могут только участники мероприятия.')
-                : ($item->hasEnded() ? 'Мероприятие завершено. Обсуждение закрыто.' : (! ($item->discussion_enabled ?? true) ? 'Обсуждение закрыто.' : null)),
+                : ($item->hasEnded() ? 'Мероприятие завершено. Обсуждение закрыто.' : (! ($item->discussion_enabled ?? true) ? 'Обсуждение закрыто.' : null))),
             ...($report ? $wall->reportFeedback($item, $request->user()) : []),
             ...($request->boolean('include_roster') ? ['roster' => app(EventPreviewRoster::class)->forEvent($item, $request->user())] : []),
         ])->header('Cache-Control', 'private, no-store');

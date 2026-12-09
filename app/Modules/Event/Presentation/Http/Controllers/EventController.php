@@ -655,6 +655,20 @@ final class EventController extends Controller
             : 'Мероприятие отменено.');
     }
 
+    public function setClosure(
+        Request $request,
+        string $event,
+        \App\Modules\Event\Application\UseCases\SetEventClosureHandler $closure,
+        CurrentActorResolver $actors,
+    ): RedirectResponse {
+        $actor = $actors->resolveForRequest($request);
+        abort_if($actor === null, 403);
+        $data = $request->validate(['closed' => ['required', 'boolean']]);
+        $item = $closure->handle($event, $actor, (bool) $data['closed']);
+
+        return back()->with('status', $item->isClosed() ? 'Мероприятие закрыто.' : 'Мероприятие повторно открыто. Старые приглашения не восстановлены.');
+    }
+
     public function complete(
         UpdateEventResultRequest $request,
         string $event,

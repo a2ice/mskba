@@ -107,6 +107,11 @@
                 @if(!$isEmbeddedGame && !$tournament) @include('components.event-participation-price', ['pricingEvent' => $event]) @endif
             </header>
 
+            @if(!$isEmbeddedGame && !$tournament && $event->hasEnded())
+                <p class="form-hint" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}</p>
+                @include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
+            @endif
+
             @if(!$isEmbeddedGame && !$tournament && app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
                 <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
             @endif

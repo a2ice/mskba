@@ -41,7 +41,7 @@
             ->filter(fn (array $format): bool => $format['side_a_size'] <= 6 && $format['side_b_size'] <= 5)
             ->values();
     $defaultMiniGameFormat = $miniGameFormats->last() ?? ['side_a_size' => 1, 'side_b_size' => 1];
-    $canManageComposition = ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED, EventStatusEnum::DRAFT], true)
+    $canManageComposition = ! $event->isClosed() && ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED, EventStatusEnum::DRAFT], true)
         && $event->ends_at->isFuture();
     $remainingPlaces = $event->max_participants === null
         ? null
@@ -59,7 +59,7 @@
         && $currentParticipant->confirmation_version === $event->participation_confirmation_version;
     $isFuture = $event->ends_at->isFuture();
     $isCompleted = $event->status === EventStatusEnum::COMPLETED;
-    $isParticipationWindowOpen = $event->status === EventStatusEnum::PUBLISHED
+    $isParticipationWindowOpen = ! $event->isClosed() && $event->status === EventStatusEnum::PUBLISHED
         && ($event->visibility === EventVisibilityEnum::PUBLIC || $isOrganizer)
         && $isFuture;
     $isRegistrationOpen = $isParticipationWindowOpen
@@ -234,6 +234,7 @@
                             @include('theme::partials.entity-edit-link', ['url' => route('events.edit', $event->routeIdentifier())])
                         @endif
                     </div>
+                    @if($event->hasEnded())<p class="form-hint" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }} <a href="#event-report">Как это было</a></p>@endif
                     <div class="event-hero__meta">
                         <span style="position:relative"><i class="ti ti-calendar-event" aria-hidden="true"></i>{{ $startsAt->format('d.m.Y') }}<b>·</b>{{ $startsAt->format('H:i') }}–{{ $endsAt->format('H:i') }} @include('components.event-preliminary-time-comment', ['timeCommentEvent' => $event])</span>
                         @if($mapUrl)
@@ -550,6 +551,7 @@
                         <i class="ti ti-chevron-down"></i>
                     </summary>
                     <div class="event-management__body">
+                        @include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
                         @if($event->type === EventTypeEnum::GAME && !$event->primaryGame?->uses_event_planning && $event->primaryGame?->hasSportConfiguration()
                             && collect(EventResponsibilityPermissionEnum::miniGamePermissions())->except([0])->contains(fn ($permission) => $allows($permission)))
                             <section class="event-game-management-link">
@@ -845,8 +847,8 @@
                 </details>
             @endif
 
-            @if($isCompleted)
-                <section class="event-card">
+            @if($event->hasEnded())
+                <section class="event-card" id="event-report">
                     <h2>Как это было</h2>
                     <p>{{ $event->result_description ?: 'Описание пока не добавлено.' }}</p>
                     @if($event->media->isNotEmpty())
@@ -911,7 +913,7 @@
                     @endif
                 </section>
 
-                @if($allows(EventResponsibilityPermissionEnum::MANAGE_RESULT))
+                @if($isCompleted && !$event->isClosed() && $allows(EventResponsibilityPermissionEnum::MANAGE_RESULT))
                     <section class="venue-gallery-editor event-result-gallery" data-tooltip-skip data-image-upload-surface>
                         @include('theme::partials.image-upload-loading', ['text' => 'Загружаем фотографию…'])
                         <div class="venue-gallery-editor__heading"><div><h2>Фотографии</h2><p>До 12 изображений · JPEG, PNG или WebP · до 10 МБ</p></div><span>{{ $event->media->count() }}/12</span></div>
