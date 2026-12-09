@@ -1,70 +1,54 @@
-name: MSKBA isolated backup restore rehearsal
-
+name: Release 1343 — production DB backup
 on:
-  push:
-    branches: [dev]
-    paths:
-      - .github/workflows/data-merge-backup-rehearsal.yml
-      - scripts/data-merge/backup-restore-rehearsal.sh
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: mskba-data-merge-backup-rehearsal
+  group: production
   cancel-in-progress: false
-
 jobs:
-  production:
-    name: Backup and restore prod snapshot in isolated Postgres
+  backup:
+    if: github.ref == 'refs/heads/diagnostic/release-1343-prod-backup'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Check backup script syntax
-        run: bash -n scripts/data-merge/backup-restore-rehearsal.sh
-      - name: Stage approved backup script outside production webroot
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: deploy
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          source: scripts/data-merge/backup-restore-rehearsal.sh
-          target: /home/deploy/mskba-data-merge-tools/${{ github.run_id }}
-      - name: Backup and fully restore production snapshot without source writes
+      - name: Verify live revision and save private database snapshot
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: deploy
           key: ${{ secrets.SERVER_SSH_KEY }}
-          command_timeout: 30m
+          command_timeout: 8m
           script: |
             set -euo pipefail
-            bash /home/deploy/mskba-data-merge-tools/${{ github.run_id }}/scripts/data-merge/backup-restore-rehearsal.sh prod ${{ github.run_id }}
-
-  development:
-    name: Backup and restore dev snapshot in isolated Postgres
-    runs-on: ubuntu-latest
-    environment: development
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check backup script syntax
-        run: bash -n scripts/data-merge/backup-restore-rehearsal.sh
-      - name: Stage approved backup script outside dev webroot
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.DEV_SERVER_HOST }}
-          username: deploy
-          key: ${{ secrets.DEV_SERVER_SSH_KEY }}
-          source: scripts/data-merge/backup-restore-rehearsal.sh
-          target: /home/deploy/mskba-data-merge-tools/${{ github.run_id }}
-      - name: Backup and fully restore development snapshot without source writes
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.DEV_SERVER_HOST }}
-          username: deploy
-          key: ${{ secrets.DEV_SERVER_SSH_KEY }}
-          command_timeout: 30m
-          script: |
-            set -euo pipefail
-            bash /home/deploy/mskba-data-merge-tools/${{ github.run_id }}/scripts/data-merge/backup-restore-rehearsal.sh dev ${{ github.run_id }}
+            cd /var/www/mskba
+            test "$(git rev-parse HEAD)" = 959bd616d36290a21189cbc04d4763d4ce0dabb1
+            grep -Fxq 'APP_ENV=production' .env
+            grep -Fxq 'APP_URL=https://mskba.ru' .env
+            grep -Fxq 'APP_DEBUG=false' .env
+            test -x /home/deploy/bin/mskba-production-cron-tick.sh
+            crontab -l | grep -Fq '/home/deploy/bin/mskba-production-cron-tick.sh'
+            compose=(docker compose -f compose.yaml -f compose.prod.yaml)
+            "${compose[@]}" exec -T db pg_isready -q
+            free="$(df -Pm /home/deploy | awk 'END {print $4}')"
+            test "$free" -ge 2048
+            umask 077
+            root=/home/deploy/mskba-release-backups
+            dest="$root/release-1343-${{ github.run_id }}"
+            test ! -e "$dest"
+            mkdir -p "$dest"
+            chmod 700 "$root" "$dest"
+            dump="$dest/database.pgdump"
+            trap 'rm -f "$dump.part"' EXIT
+            "${compose[@]}" exec -T db sh -ceu 'exec env PGPASSWORD="$POSTGRES_PASSWORD" pg_dump --format=custom --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$dump.part"
+            test -s "$dump.part"
+            mv "$dump.part" "$dump"
+            "${compose[@]}" exec -T db pg_restore --list < "$dump" > "$dest/database.toc"
+            test -s "$dest/database.toc"
+            (cd "$dest" && sha256sum database.pgdump database.toc > SHA256SUMS && sha256sum -c --status SHA256SUMS)
+            chmod 600 "$dump" "$dest/database.toc" "$dest/SHA256SUMS"
+            echo "PRODUCTION_DB_BACKUP_VERIFIED=true"
+            printf 'backup_bytes=%s\n' "$(stat -c %s "$dump")"
+            printf 'private_backup_path=%s\n' "$dest"
+            echo 'Archive table of contents and checksum verified; no restore performed.'
+            echo 'Production data, configuration and checkout unchanged.'
