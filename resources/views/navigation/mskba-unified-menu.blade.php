@@ -1,11 +1,15 @@
 <div class="app-context-actions__menu app-unified-menu" aria-label="Меню сайта">
     <nav class="app-unified-menu__navigation mskba-scroll" aria-label="Основная навигация в меню">
-        @php($accountRendered = false)
+        @php
+            $accountRendered = false;
+        @endphp
         @foreach ($items as $item)
             @continue(! $item['visible'])
             @if (! $accountRendered && in_array($item['label'], ['Еще', 'Ещё'], true))
                 @include('navigation.mskba-unified-menu-account')
-                @php($accountRendered = true)
+                @php
+                    $accountRendered = true;
+                @endphp
             @endif
             @php
         $children = array_values(array_filter($item['children'] ?? [], fn (array $child): bool => $child['visible'] ?? false));
