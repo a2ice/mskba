@@ -11,9 +11,7 @@
         $mergeErrorMessages = (array) session('merge_error_messages', []);
     @endphp
 
-    @if(session('success'))
-        <div class="admin-empty" role="status">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
 
     @if(session('error'))
         <div class="admin-empty" role="alert">{{ session('error') }}</div>

@@ -4,7 +4,7 @@
     <p>{{ \Carbon\CarbonImmutable::parse($payload['starts_at'], config('app.timezone'))->format('d.m.Y H:i') }} · {{ $payload['duration_minutes'] }} мин.</p>
     @if($payload['note'])<p><strong>Ваш вопрос:</strong> {{ $payload['note'] }}</p>@endif
     @if(session('error'))<p role="alert">{{ session('error') }}</p>@endif
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @error('code')<p role="alert">{{ $message }}</p>@enderror
     @if($canSend)
         <form method="POST" action="{{ route('venues.pre-requests.complete', [$venue->id, $token]) }}" @if($autoResume && !session('error')) data-rental-inquiry-auto-resume @endif>

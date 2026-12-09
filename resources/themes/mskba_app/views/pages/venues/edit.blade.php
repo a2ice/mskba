@@ -59,9 +59,7 @@
 <div class="app-venue-editor" data-venue-editor>
     @include('theme::pages.venues.partials.editor-tabs', ['activeTab' => $tab])
 
-    @if(session('status') || session('photo_status'))
-        <div class="app-venue-editor__notice" role="status">{{ session('status') ?: session('photo_status') }}</div>
-    @endif
+    <x-flash-banner :message="session('status') ?: session('photo_status')" />
     @if(session('error') || session('photo_error') || $errors->any())
         <div class="app-venue-editor__error" role="alert">
             {{ session('error') ?: session('photo_error') ?: $errors->first() }}

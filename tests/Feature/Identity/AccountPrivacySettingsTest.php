@@ -306,6 +306,12 @@ final class AccountPrivacySettingsTest extends TestCase
             ->assertRedirect(route('account.settings.privacy'))
             ->assertSessionHasNoErrors();
 
+        $this->get(route('account.settings.privacy'))
+            ->assertOk()
+            ->assertSee('data-flash-banner-dismiss', false)
+            ->assertSee('Закрыть уведомление')
+            ->assertSee('Настройки приватности и уведомлений сохранены.');
+
         $this->assertDatabaseHas('user_notification_settings', [
             'user_id' => $user->id,
             'messenger_notifications' => UserMessengerNotificationPreferenceEnum::REQUESTS_ONLY->value,

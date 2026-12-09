@@ -46,9 +46,7 @@
 @endphp
 
 <div class="app-player-workspace" data-player-workspace>
-    @if(session('status'))
-        <p class="app-player-workspace__notice" role="status">{{ session('status') }}</p>
-    @endif
+    <x-flash-banner />
     @if($errors->any())
         <div class="app-player-workspace__error" role="alert">
             <strong>Проверь данные перед сохранением.</strong>

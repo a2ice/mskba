@@ -11,4 +11,4 @@
 ## Реализация
 
 1. Privacy: sticky footer, вёрстка согласия, ссылка к незаполненному согласию, переиспользован legal-dialog. Существующий handler/consent service не изменены. Feature assertions расширены. CI и визуальная проверка ожидаются.
-2. Flash banners — в работе.
+2. Flash banners: общий Blade x-flash-banner, общий CSS и delegated JS для публичных тем и custom backoffice content. Серверные status/success/photo_status мигрированы; ошибки/предупреждения и native Filament notifications не заменены. Баннер скрывается без submit, без автоматического исчезновения, без JS остаётся текст. Добавлены тесты DOM-контракта и feature-assertions. CI и визуальная проверка ожидаются.

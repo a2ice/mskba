@@ -8,9 +8,7 @@
 @endsection
 
 @section('account-content')
-    @if(session('status'))
-        <p class="app-player-workspace__notice" role="status">{{ session('status') }}</p>
-    @endif
+    <x-flash-banner />
     @if($errors->any())
         <div class="error" role="alert">{{ $errors->first() }}</div>
     @endif

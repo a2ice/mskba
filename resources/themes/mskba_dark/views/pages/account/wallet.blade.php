@@ -26,9 +26,7 @@
 ])
 
 @section('section-content')
-    @if(session('status'))
-        <div class="alert alert-success">{{ session('status') }}</div>
-    @endif
+    <x-flash-banner />
 
     @if(session('warning'))
         <div class="alert alert-warning">{{ session('warning') }}</div>

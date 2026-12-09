@@ -11,9 +11,7 @@
     <div class="account-collection account-contracts-workspace" style="display:grid;gap:16px">
         <section class="app-team-panel account-collection__section" aria-labelledby="entity-contract-invite">
             <a class="account-collection__reset" href="{{ route('account.contracts') }}">Мои контракты</a>
-            @if(session('status'))
-                <p role="status" class="mt-3">{{ session('status') }}</p>
-            @endif
+            <x-flash-banner />
             <h2 id="entity-contract-invite" style="margin-block:16px">Пригласить пользователя</h2>
             <form class="account-collection__filters" method="POST" action="{{ route('account.contracts.invite', $membership->id) }}" style="display:grid;gap:16px">
                 @csrf

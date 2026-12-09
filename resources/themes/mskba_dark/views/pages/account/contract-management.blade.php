@@ -11,7 +11,7 @@
 <div class="account-contracts-workspace d-grid gap-4">
     <div class="account-contracts-workspace__card">
         <a class="account-contracts-workspace__text-link" href="{{ route('account.contracts') }}">Мои контракты</a>
-        @if(session('status')) <p role="status" class="mt-3">{{ session('status') }}</p> @endif
+        <x-flash-banner />
         <h2 class="mt-3 mb-3">Пригласить пользователя</h2>
         <form method="POST" action="{{ route('account.contracts.invite', $membership->id) }}" class="d-grid gap-3">
             @csrf

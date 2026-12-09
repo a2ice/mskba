@@ -29,7 +29,7 @@
 @endsection
 
 @section('section-content')
-    @if(session('status')) <div class="alert alert-success mb-3">{{ session('status') }}</div> @endif
+    <x-flash-banner />
     @if($errors->has('content')) <div class="alert alert-danger mb-3">{{ $errors->first('content') }}</div> @endif
 
     <section class="content-admin-shortcodes mb-4">

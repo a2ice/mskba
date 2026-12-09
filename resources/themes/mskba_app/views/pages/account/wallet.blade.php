@@ -12,7 +12,7 @@
 @endsection
 
 @section('account-content')
-    @if(session('status')) <p class="app-player-workspace__notice" role="status">{{ session('status') }}</p> @endif
+    <x-flash-banner />
     @if($errors->any()) <p class="app-player-workspace__error" role="alert">{{ $errors->first() }}</p> @endif
     <div class="app-wallet">
         <section class="panel app-wallet__hero" aria-label="Доступный баланс">

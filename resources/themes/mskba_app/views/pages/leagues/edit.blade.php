@@ -11,7 +11,7 @@
         <p>{{ $league === null ? 'Укажите название и описание новой лиги.' : 'Управляйте информацией о лиге.' }}</p>
     </header>
     <div class="panel app-league-block" style="margin-top:16px">
-        @if(session('status')) <p role="status" style="margin-bottom:16px">{{ session('status') }}</p> @endif
+        <x-flash-banner />
         @if($errors->any())
             <div role="alert" style="margin-bottom:16px">
                 @foreach($errors->all() as $error) <p>{{ $error }}</p> @endforeach

@@ -55,7 +55,7 @@
 @endsection
 
 @section('section-content')
-    @if(session('status')) <div class="alert alert-success mb-3">{{ session('status') }}</div> @endif
+    <x-flash-banner />
     @if(session('error')) <div class="alert alert-danger mb-3">{{ session('error') }}</div> @endif
 
     <article class="coordination-poll">

@@ -13,7 +13,7 @@
 </ul></div>
 @endsection
 @section('section-content')
-@if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+<x-flash-banner />
 
 <section class="section-card mb-4">
     <h2>Добавить желаемую площадку</h2>

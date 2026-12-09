@@ -10,7 +10,7 @@
 
 @section('section-content')
     <section class="account-settings-card">
-        @if(session('status')) <p role="status">{{ session('status') }}</p> @endif
+        <x-flash-banner />
         <form method="POST" action="{{ route('account.settings.interface.update') }}">
             @csrf
             @method('PATCH')
