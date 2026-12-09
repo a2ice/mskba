@@ -828,6 +828,20 @@ Route::prefix('account/venue-bookings')
         });
     });
 
+Route::middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
+    ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\ExternalRentalClaimController::class)
+    ->group(function (): void {
+        Route::post('/venues/{venue}/external-rental-claims', 'store')->whereNumber('venue')->middleware('throttle:10,1')->name('venues.external-rental-claims.store');
+        Route::post('/account/external-rental-claims/{claim}/link', 'saveLink')->whereUuid('claim')->middleware(['venue-rental-feature:booking_events', 'throttle:10,1'])->name('account.external-rental-claims.link.save');
+        Route::get('/account/external-rental-claims/{claim}/link', 'link')->whereUuid('claim')->middleware(['venue-rental-feature:booking_events', 'throttle:30,1'])->name('account.external-rental-claims.link');
+        Route::get('/account/external-rental-claims/moderation', 'moderation')->middleware('throttle:30,1')->name('account.external-rental-claims.moderation');
+        Route::post('/account/external-rental-claims/{claim}/handover', 'handover')->whereUuid('claim')->middleware('throttle:10,1')->name('account.external-rental-claims.handover');
+        Route::get('/account/external-rental-claims/{claim}', 'show')->whereUuid('claim')->middleware('throttle:60,1')->name('account.external-rental-claims.show');
+        Route::post('/account/external-rental-claims/{claim}/review', 'review')->whereUuid('claim')->middleware('throttle:20,1')->name('account.external-rental-claims.review');
+        Route::post('/account/external-rental-claims/{claim}/files', 'upload')->whereUuid('claim')->middleware('throttle:10,1')->name('account.external-rental-claims.upload');
+        Route::get('/account/external-rental-claims/{claim}/files/{file}', 'download')->whereUuid('claim')->whereUuid('file')->middleware('throttle:30,1')->name('account.external-rental-claims.files');
+    });
+
 Route::prefix('account/rental-conversations')
     ->middleware(['auth', 'venue-rental-feature:rental_flow', 'venue-rental-feature:conversations'])
     ->controller(\App\Modules\VenueBooking\Presentation\Http\Controllers\RentalConversationEdgeController::class)
@@ -940,6 +954,7 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
         Route::patch('/{event}/participants/me', [EventController::class, 'participation'])
             ->name('events.participation');
         Route::get('/{event}/share/candidates', [\App\Modules\Event\Presentation\Http\Controllers\EventReportController::class,'candidates'])->middleware('throttle:30,1')->name('events.share.candidates');
+        Route::patch('/{event}/closure', [EventController::class, 'setClosure'])->middleware('throttle:10,1')->name('events.closure');
         Route::patch('/{event}/feedback-settings', [\App\Modules\Event\Presentation\Http\Controllers\EventReportController::class, 'settings'])->name('events.feedback.settings');
         Route::post('/{event}/report', [\App\Modules\Event\Presentation\Http\Controllers\EventReportController::class, 'store'])->name('events.report.store');
         Route::delete('/{event}/report/media/{media}', [\App\Modules\Event\Presentation\Http\Controllers\EventReportController::class, 'destroy'])->whereNumber('media')->name('events.report.media.destroy');
@@ -959,12 +974,18 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware('throttle:10,1')->name('events.participation-invoices.preview');
         Route::post('/{event}/participation-invoices/apply', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'apply'])
             ->middleware('throttle:10,1')->name('events.participation-invoices.apply');
+        Route::post('/{event}/participation-invoices/adjustments/{adjustment}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settleAdjustment'])
+            ->whereUuid('adjustment')->middleware('throttle:10,1')->name('events.participation-invoices.adjustments.settle');
         Route::post('/{event}/participation-invoices/{invoice}/settle', [\App\Modules\Event\Presentation\Http\Controllers\EventParticipationInvoiceController::class, 'settle'])
             ->whereUuid('invoice')->middleware('throttle:10,1')->name('events.participation-invoices.settle');
         Route::get('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'index'])
             ->middleware('throttle:60,1')->name('events.participation-invitations.index')->defaults('breadcrumb', 'Персональные приглашения');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.participation-invitations.store');
+        Route::get('/{event}/participation-invitations/links/{link}/history', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'history'])
+            ->whereNumber('link')->middleware('throttle:120,1')->name('events.participation-invitations.links.history');
+        Route::post('/{event}/participation-invitations/links/{kind}/{link}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'revokeLink'])
+            ->where('kind', 'shared|individual')->whereNumber('link')->middleware('throttle:10,1')->name('events.participation-invitations.links.revoke');
         Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
             ->middleware('throttle:60,1')->name('events.attendance-invitations.index')->defaults('breadcrumb', 'Фактические участники');
         Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
@@ -1761,6 +1782,14 @@ Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Ht
 Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// Shared source links first enter a token-free page. Only explicit POST issues a child.
+Route::get('/event-shared-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'show'])
+    ->middleware('throttle:60,1')->name('event-shared-invitations.continue');
+Route::post('/event-shared-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'begin'])
+    ->middleware('throttle:10,1')->block(10, 10)->name('event-shared-invitations.begin');
+Route::get('/event-shared-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'entry'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:60,1')->name('event-shared-invitations.show');
 
 // Token-free continuation for individual external event invitations.
 Route::get('/event-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'show'])

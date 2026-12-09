@@ -22,6 +22,7 @@
            href="{{ route('account.venue-bookings.index') }}">Мои бронирования</a>
     </nav>
 
+    @include('account.partials.external-rental-claims-list')
     <div class="app-rental-inbox__list" aria-live="polite">
         @forelse($bookingRows as $booking)
             @php
@@ -48,7 +49,7 @@
             </article>
         @empty
             <div class="panel app-rental-inbox__empty">
-                <strong>Заявок пока нет</strong>
+                <strong>{{ !empty($projection['external_claims']['data']) ? 'Обычных заявок пока нет' : 'Заявок пока нет' }}</strong>
                 <p class="app-rental-inbox__muted">{{ $ownerInbox ? 'Новые обращения появятся здесь после отправки пользователем.' : 'Выберите площадку и подходящее время для аренды.' }}</p>
                 @unless($ownerInbox)
                     <a class="button primary" href="{{ route('venues') }}">Посмотреть площадки</a>

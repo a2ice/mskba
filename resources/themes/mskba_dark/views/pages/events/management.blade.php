@@ -8,7 +8,7 @@
         $participant->user?->profile?->first_name,
         $participant->user?->profile?->last_name,
     ]))) ?: $participant->user?->username ?: 'Пользователь #'.$participant->user_id;
-    $canManageParticipants = $allows(EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS);
+    $canManageParticipants = !$event->isClosed() && $allows(EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS);
     $canManageResponsibilities = $allows(EventResponsibilityPermissionEnum::MANAGE_RESPONSIBILITIES);
     $canUpdate = $allows(EventResponsibilityPermissionEnum::UPDATE_EVENT);
     $canCreateMiniGame = $allows(EventResponsibilityPermissionEnum::CREATE_MINI_GAME);
@@ -16,7 +16,7 @@
         && ! in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true);
     $canManageResult = $allows(EventResponsibilityPermissionEnum::MANAGE_RESULT)
         || $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT);
-    $canManageResultPhotos = $event->status === EventStatusEnum::COMPLETED
+    $canManageResultPhotos = !$event->isClosed() && $event->status === EventStatusEnum::COMPLETED
         && $allows(EventResponsibilityPermissionEnum::MANAGE_RESULT);
 @endphp
 
@@ -52,6 +52,8 @@
     </div>
 </section>
 
+@include('components.event-closure-form', ['closureAllowed' => $allows(EventResponsibilityPermissionEnum::COMPLETE_EVENT)])
+
 @if($allows(EventResponsibilityPermissionEnum::MANAGE_FUNDS) && $event->is_paid)
     <section class="section-card mb-4">
         <h2>Расчёты с участниками</h2>
@@ -62,7 +64,7 @@
 @if($canManageParticipants)
 <section class="section-card mb-4" id="event-participant-management" data-event-participant-manager data-search-url="{{ route('events.participants.candidates', $event->routeIdentifier()) }}">
     <h2>Участники</h2>
-    @if(app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user()))
+    @if(app(\App\Modules\Invitation\Application\Services\EventInvitationLinkHistory::class)->canOpenWorkspace($event, auth()->user()))
         <p><a class="btn btn--secondary btn--sm" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Персональные приглашения</a></p>
     @endif
     <form method="POST" action="{{ route('events.participants.manage.store', $event->routeIdentifier()) }}" data-event-participant-form class="mb-4">

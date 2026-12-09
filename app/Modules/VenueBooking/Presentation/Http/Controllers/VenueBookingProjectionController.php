@@ -55,9 +55,11 @@ final class VenueBookingProjectionController extends Controller
 
     public function requester(Request $request, CurrentActorResolver $actors, ListRequesterBookings $query): JsonResponse|Response
     {
-        $projection = $query->handle($actors->resolveForRequest($request), (int) $request->integer('page', 1), (int) $request->integer('per_page', 20));
+        $actor = $actors->resolveForRequest($request);
+        $projection = $query->handle($actor, (int) $request->integer('page', 1), (int) $request->integer('per_page', 20));
+        $projection['external_claims'] = app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->ownedPage($actor, (int) $request->integer('external_page', 1));
 
-        return $request->expectsJson() ? response()->json($projection) : ThemeResolver::page('venue-bookings.index', ['projection' => $projection, 'ownerInbox' => false]);
+        return ($request->expectsJson() ? response()->json($projection) : ThemeResolver::page('venue-bookings.index', ['projection' => $projection, 'ownerInbox' => false]))->header('Cache-Control', 'private, no-store');
     }
 
     public function owner(Request $request, CurrentActorResolver $actors, ListOwnerBookingInbox $query): JsonResponse|Response

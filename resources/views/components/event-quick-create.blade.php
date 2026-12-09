@@ -56,6 +56,7 @@
             <p data-quick-feedback role="alert" hidden></p>
         </section>
         <footer class="mskba-modal__footer quick-event-dialog__actions">
+            <button type="button" class="{{ $quickSecondary }}" data-quick-event-back hidden>Назад</button>
             <button type="submit" class="{{ $quickPrimary }}" data-quick-submit>Создать мероприятие</button>
         </footer>
     </form>

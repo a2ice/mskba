@@ -3,6 +3,7 @@
 @import 'bootstrap';
 @import './default';
 @import '../../mskba_app/css/cookie-consent.css';
+@import '../../mskba_app/css/participation-management.css';
 @import './menu';
 @import './modal';
 @import './user.css';

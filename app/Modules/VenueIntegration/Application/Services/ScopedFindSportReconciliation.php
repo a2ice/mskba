@@ -182,6 +182,7 @@ final class ScopedFindSportReconciliation
             'metadata' => json_encode(['execution' => 'schedule_studio_confirmed', 'observed_at' => $observed], JSON_THROW_ON_ERROR),
             'created_at' => now(),
         ]);
+        app(\App\Modules\VenueBooking\Application\Services\ExternalClaimSourceReconciliation::class)->applied($snapshot, $plan);
         return $snapshot;
     }
 }

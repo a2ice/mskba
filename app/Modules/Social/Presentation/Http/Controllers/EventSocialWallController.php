@@ -20,10 +20,10 @@ final class EventSocialWallController extends Controller
         return Event::query()->whereRouteIdentifier($id)->firstOrFail();
     }
 
-    private function invitationContext(Request $request): ?string
+    private function invitationContext(Request $request, bool $readReport = false): ?string
     {
         $context = $request->query('invitation_context');
-        return is_string($context) && strlen($context) <= 36 && !$request->boolean('report') ? $context : null;
+        return is_string($context) && strlen($context) <= 36 && ($readReport || !$request->boolean('report')) ? $context : null;
     }
 
     private function invitationToken(Request $request): ?string
@@ -41,7 +41,8 @@ final class EventSocialWallController extends Controller
     public function index(Request $request, string $event, SocialWallService $wall): JsonResponse
     {
         $item = $this->event($event);
-        $invitationAccess = app(InvitationDiscussionAccess::class)->allows($item, $request->user(), $this->invitationContext($request), $this->invitationToken($request));
+        $readOnlyReport = $request->boolean('report') && $request->boolean('invitation_readonly');
+        $invitationAccess = app(InvitationDiscussionAccess::class)->allows($item, $request->user(), $this->invitationContext($request, $readOnlyReport), $this->invitationToken($request));
         abort_unless($wall->canViewEvent($item, $request->user()) || $invitationAccess, 404);
 
         $data = $request->validate([
@@ -55,7 +56,7 @@ final class EventSocialWallController extends Controller
         abort_if($report && ! $item->hasEnded(), 404);
         $canPost = $wall->canCommentOnEvent($item, $request->user(), $report)
             && ($report || ($request->user() !== null && app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($request->user())));
-        $canPost = $canPost || ($request->user() instanceof User && $this->invitationQuestion($request)($item, $request->user()));
+        $canPost = ! $readOnlyReport && ($canPost || ($request->user() instanceof User && $this->invitationQuestion($request)($item, $request->user())));
         // Fetch one extra visible entry to determine whether an older page exists.
         // Preserve the existing forward cursor contract for the legacy poller.
         $entries = $wall->latestForEvent($item, $after === null ? 11 : 50, $after, $before, $report);
@@ -73,10 +74,11 @@ final class EventSocialWallController extends Controller
             'can_ask_question' => ! $report && $wall->canAskQuestion($item),
             'requires_contextual_identity' => $request->user() === null
                 || ! app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($request->user()),
-            'can_post_reason' => $report
+            'can_post_reason' => $item->isClosed() ? 'Мероприятие закрыто. Доступен только просмотр.' : ($report
                 ? (! ($item->report_comments_enabled ?? true) ? 'Комментарии закрыты.' : 'Оценивать и комментировать могут только участники мероприятия.')
-                : ($item->hasEnded() ? 'Мероприятие завершено. Обсуждение закрыто.' : (! ($item->discussion_enabled ?? true) ? 'Обсуждение закрыто.' : null)),
+                : ($item->hasEnded() ? 'Мероприятие завершено. Обсуждение закрыто.' : (! ($item->discussion_enabled ?? true) ? 'Обсуждение закрыто.' : null))),
             ...($report ? $wall->reportFeedback($item, $request->user()) : []),
+            ...($readOnlyReport ? ['can_react' => false, 'reaction' => null] : []),
             ...($request->boolean('include_roster') ? ['roster' => app(EventPreviewRoster::class)->forEvent($item, $request->user())] : []),
         ])->header('Cache-Control', 'private, no-store');
     }

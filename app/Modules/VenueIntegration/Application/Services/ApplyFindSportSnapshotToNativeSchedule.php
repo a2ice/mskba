@@ -286,6 +286,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 'created_at' => now(),
             ]);
 
+            app(\App\Modules\VenueBooking\Application\Services\ExternalClaimSourceReconciliation::class)->applied($snapshot);
             return $import;
         }, 3);
     }

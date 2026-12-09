@@ -5,8 +5,8 @@
                     <form method="POST" action="{{ route('event-invitations.begin') }}">
                         @csrf
                         <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                        <button class="button primary" name="decision" value="accept">Принять</button>
-                        <button class="button secondary" name="decision" value="interested">Подумаю</button>
+                        <button class="button primary" name="decision" value="accept">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять' }}</button>
+                        @unless($event->hasEnded())<button class="button secondary" name="decision" value="interested">Подумаю</button>@endunless
                         <button class="button secondary" name="decision" value="decline">Отказаться</button>
                     </form>
                     @endunless
@@ -16,8 +16,8 @@
                     <form method="POST" action="{{ route('event-invitations.begin') }}">
                         @csrf
                         <input type="hidden" name="invitation_form_key" value="{{ $formKey }}">
-                        <button class="button secondary" name="decision" value="accept">Принять</button>
-                        <button class="button secondary" name="decision" value="interested">Подумаю</button>
+                        <button class="button secondary" name="decision" value="accept">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять' }}</button>
+                        @unless($event->hasEnded())<button class="button secondary" name="decision" value="interested">Подумаю</button>@endunless
                         <button class="button secondary" name="decision" value="decline">Отказаться</button>
                     </form>
                     @endunless
