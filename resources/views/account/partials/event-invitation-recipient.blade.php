@@ -23,7 +23,7 @@
             @if($questionTarget)<a class="button secondary" href="{{ $questionTarget }}" data-invitation-question>Обсуждение</a>@endif
         </x-slot:actions>
     @endif
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if($errors->any())<div class="panel event-invitation-landing__panel" role="alert">{{ $errors->first() }}</div>@endif
     @if($pendingResponse)
         <form id="invitation-maybe" method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}" hidden>@csrf</form>

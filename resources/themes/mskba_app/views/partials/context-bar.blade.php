@@ -98,7 +98,6 @@
                         'menuAuthenticated' => auth()->check(),
                         'menuNeedsPrivacySetup' => auth()->check() && app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup(auth()->user()),
                         'menuAccountUrl' => auth()->check() && app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->requiresSetup(auth()->user()) ? route('account.privacy.distribution') : route('account'),
-                        'menuMessagesUrl' => route('account.notifications'),
                         'menuLoginUrl' => route('login'),
                         'contextItems' => $contextItems,
                         'showAccountConfirmation' => $showAccountConfirmation,

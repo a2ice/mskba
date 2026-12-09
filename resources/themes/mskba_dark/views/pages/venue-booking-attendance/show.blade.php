@@ -6,7 +6,7 @@
     <section class="first-screen"><div class="inner">
         @include('theme::partials.breadcrumbs')
         <h1 class="section-title mb-4">{{ $title }}</h1>
-        @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+        <x-flash-banner />
         @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
         <div class="alert alert-warning"><strong>Ответ не продлевает hold.</strong> Сбор автоматически закроется не позже {{ $round->deadline_at->format('d.m.Y H:i') }}.</div>
 

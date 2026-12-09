@@ -1,5 +1,5 @@
 <div class="account-contracts-workspace invitation-workspace">
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
     @if($selected)
         <p><a class="account-contracts-workspace__text-link" href="{{ route('account.invitations', ['direction' => $incoming ? 'incoming' : 'outgoing']) }}">Все приглашения</a></p>

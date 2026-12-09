@@ -1,3 +1,4 @@
+import '../../../js/flash-banner-entry.js';
 import '../../../js/message-submit-shortcut.js';
 import $ from 'jquery';
 import '../../../js/rental-conversation-read.js';

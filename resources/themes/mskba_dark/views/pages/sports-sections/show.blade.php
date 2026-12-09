@@ -138,7 +138,7 @@
 
 @section('section-content')
 <div class="sports-section-show">
-    @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+    <x-flash-banner />
     @if($errors->has('section'))<div class="alert alert-danger">{{ $errors->first('section') }}</div>@endif
 
     <section class="sports-section-public__hero" id="section-overview" aria-label="Краткая информация о секции">

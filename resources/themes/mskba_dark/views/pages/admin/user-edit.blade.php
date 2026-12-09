@@ -6,9 +6,7 @@
 ])
 
 @section('section-content')
-    @if(session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
-    @endif
+    <x-flash-banner :message="session('success')" />
 
     @if(session('info'))
         <div class="alert alert-info">{{ session('info') }}</div>

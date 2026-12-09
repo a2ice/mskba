@@ -9,7 +9,7 @@
     <h1>{{ $title }}</h1>
     <p>Глобальные, площадочные и агентские шаблоны. Сумма берётся из зафиксированного расчёта бронирования, а не из текста шаблона.</p>
     <p><a href="{{ route('account.venues.booking-policy.edit', $venue->id) }}">К условиям аренды</a></p>
-    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    <x-flash-banner />
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
 
     <section class="card" style="padding:1rem;margin:1rem 0">

@@ -4,11 +4,12 @@ namespace App\Modules\Identity\Application\Services;
 
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\DB;
 
 final class NicknameSuggestionService
 {
     private const NEUTRAL_BASE = 'court_king';
+
+    public function __construct(private readonly UserIdentifierNamespace $identifiers) {}
 
     public function suggest(User $user): string
     {
@@ -30,17 +31,7 @@ final class NicknameSuggestionService
             return false;
         }
 
-        if (DB::table('reserved_usernames')->where('identifier', $candidate)->exists()) {
-            return false;
-        }
-
-        return ! User::withTrashed()
-            ->whereNotIn('id', $user->canonical()->identityIds())
-            ->where(function ($query) use ($candidate): void {
-                $query->whereRaw('LOWER(nickname) = ?', [$candidate])
-                    ->orWhereRaw('LOWER(username) = ?', [$candidate]);
-            })
-            ->exists();
+        return ! isset($this->identifiers->occupied([$candidate], $user)[$candidate]);
     }
 
     private function personalCandidate(User $user): ?string
@@ -73,26 +64,7 @@ final class NicknameSuggestionService
     private function neutralCandidate(User $user): string
     {
         $user = $user->canonical();
-        $occupied = [];
-        foreach (DB::table('reserved_usernames')->where('identifier', 'like', self::NEUTRAL_BASE.'%')->pluck('identifier') as $identifier) {
-            $occupied[$identifier] = true;
-        }
-
-        $rows = User::withTrashed()
-            ->whereNotIn('id', $user->identityIds())
-            ->where(function ($query): void {
-                $query->whereRaw('LOWER(nickname) LIKE ?', [self::NEUTRAL_BASE.'%'])
-                    ->orWhereRaw('LOWER(username) LIKE ?', [self::NEUTRAL_BASE.'%']);
-            })
-            ->get(['nickname', 'username']);
-
-        foreach ($rows as $row) {
-            foreach ([$row->nickname, $row->username] as $value) {
-                if (is_string($value) && $value !== '') {
-                    $occupied[strtolower($value)] = true;
-                }
-            }
-        }
+        $occupied = $this->identifiers->occupiedWithPrefix(self::NEUTRAL_BASE, $user);
 
         if (! isset($occupied[self::NEUTRAL_BASE])) {
             return self::NEUTRAL_BASE;

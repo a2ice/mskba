@@ -43,11 +43,7 @@
         </div>
     @endif
 
-    @if(session('status'))
-        <div class="alert alert-success">
-            {{ session('status') }}
-        </div>
-    @endif
+    <x-flash-banner />
 
     @if($venue !== null && ($tab ?? 'general') === 'banner')
         @if($hasPendingModeration)

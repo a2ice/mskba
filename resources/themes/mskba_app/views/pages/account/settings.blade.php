@@ -34,9 +34,7 @@
         $requestsAllowed = $transferPrivacy === null || $transferPrivacy === \App\Modules\Identity\Domain\Enums\UserPrivacyVisibilityEnum::EVERYONE;
     @endphp
 
-    @if(session('status'))
-        <p class="app-player-workspace__notice" role="status">{{ session('status') }}</p>
-    @endif
+    <x-flash-banner />
 
     <section class="panel app-appearance-settings app-settings-panel" aria-labelledby="basic-settings-heading">
         <h2 id="basic-settings-heading">Базовые настройки</h2>

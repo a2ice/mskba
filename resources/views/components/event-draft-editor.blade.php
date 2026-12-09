@@ -33,7 +33,7 @@
             <ul data-draft-notice-errors hidden></ul>
         </div>
     </header>
-    @if(session('status') || session('error'))<p role="status">{{ session('error') ?: session('status') }}</p>@endif
+    @if(session('error'))<p role="alert">{{ session('error') }}</p>@else<x-flash-banner />@endif
     <form class="event-draft-panels {{ $quickApp ? 'quick-event-dialog--app' : 'quick-event-dialog--dark' }}" data-draft-editor data-event-draft-venue-root
         @if($quickApp) data-app-draft @endif novalidate
         data-creating="{{ $creating ? '1' : '0' }}"

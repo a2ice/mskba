@@ -40,9 +40,9 @@
 @endsection
 
 @section('section-content')
-@if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
+<x-flash-banner />
 @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
-@if(session('photo_status'))<div class="alert alert-success">{{ session('photo_status') }}</div>@endif
+<x-flash-banner :message="session('photo_status')" />
 @if(session('photo_error') || $errors->has('photo'))<div class="alert alert-danger">{{ session('photo_error') ?: $errors->first('photo') }}</div>@endif
 
 <section class="section-card mb-4">

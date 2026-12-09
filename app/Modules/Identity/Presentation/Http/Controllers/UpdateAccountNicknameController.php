@@ -4,8 +4,10 @@ namespace App\Modules\Identity\Presentation\Http\Controllers;
 
 use App\Modules\Identity\Application\Services\NicknameSuggestionService;
 use App\Modules\Identity\Application\Services\PublicUserProfileService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 final class UpdateAccountNicknameController
@@ -49,7 +51,14 @@ final class UpdateAccountNicknameController
             ], 422);
         }
 
-        $user->forceFill(['nickname' => $nickname])->save();
+        try {
+            DB::transaction(fn () => $user->forceFill(['nickname' => $nickname])->save());
+        } catch (UniqueConstraintViolationException $exception) {
+            return response()->json([
+                'message' => 'Этот никнейм уже занят.',
+                'errors' => ['nickname' => ['Этот никнейм уже занят.']],
+            ], 422);
+        }
 
         return response()->json([
             'message' => $nickname === null ? 'Никнейм удалён.' : 'Никнейм сохранён.',

@@ -10,7 +10,7 @@
 @endsection
 
 @section('section-content')
-    @if(session('status')) <div class="alert alert-success mb-3">{{ session('status') }}</div> @endif
+    <x-flash-banner />
 
     <form method="POST" action="{{ route('admin.content.seo.update', [$entityType->value, $entity->id]) }}">
         @csrf

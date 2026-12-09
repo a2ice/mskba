@@ -12,6 +12,7 @@ final class VenueCourtVisualConfiguration
 {
     private const COLORS = [
         'surface_color', 'line_color', 'key_color', 'center_color', 'mount_color', 'wall_color',
+        'three_point_color', 'key_line_color', 'inner_marking_color',
     ];
 
     private const FLAGS = ['key_fill', 'center_fill', 'padding', 'windows', 'wall_pads', 'three_point', 'key_marking'];
@@ -20,7 +21,8 @@ final class VenueCourtVisualConfiguration
 
     public static function rules(string $prefix = ''): array
     {
-        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo', 'center_circle', 'bench_position'];
+        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo', 'center_circle', 'bench_position',
+            'three_point_color_mode', 'key_line_color_mode', 'free_throw_inner', 'inner_marking', 'inner_marking_length', 'inner_marking_width', 'entrance'];
         $rules = [
             $prefix.'ceiling_height_meters' => ['nullable', 'numeric', 'between:2,30'],
             $prefix.'marking_condition' => ['nullable', Rule::enum(VenueMarkingConditionEnum::class)],
@@ -37,7 +39,27 @@ final class VenueCourtVisualConfiguration
         }
 
         $rules[$prefix.'visual_settings.center_circle'] = ['nullable', Rule::in(['none', 'outline', 'filled'])];
-        $rules[$prefix.'visual_settings.bench_position'] = ['nullable', Rule::in(['long', 'short', 'both'])];
+        $rules[$prefix.'visual_settings.bench_position'] = ['nullable', Rule::in(['long', 'short', 'both', 'short_end_1_left', 'short_end_1_right', 'short_end_2_left', 'short_end_2_right'])];
+        foreach (['three_point_color', 'key_line_color'] as $color) {
+            $rules[$prefix.'visual_settings.'.$color.'_mode'] = ['nullable', Rule::in(['inherit', 'custom'])];
+            $rules[$prefix.'visual_settings.'.$color][] = 'required_if:'.$prefix.'visual_settings.'.$color.'_mode,custom';
+        }
+        $rules[$prefix.'visual_settings.free_throw_inner'] = ['nullable', Rule::in(['solid', 'dashed'])];
+        $rules[$prefix.'visual_settings.inner_marking'] = ['nullable', Rule::in(['none', 'rectangle', 'volleyball'])];
+        foreach (['length', 'width'] as $dimension) {
+            $rules[$prefix.'visual_settings.inner_marking_'.$dimension] = [
+                'nullable', 'required_if:'.$prefix.'visual_settings.inner_marking,rectangle,volleyball', 'numeric', 'between:1,200',
+            ];
+        }
+
+        $entrance = $prefix.'visual_settings.entrance';
+        $entranceEnabled = 'required_if:'.$entrance.'.enabled,1,true';
+        $rules[$entrance] = ['nullable', 'array:enabled,wall,width_meters,height_meters,position_percent'];
+        $rules[$entrance.'.enabled'] = ['required_with:'.$entrance, 'boolean'];
+        $rules[$entrance.'.wall'] = ['nullable', $entranceEnabled, Rule::in(self::WALLS)];
+        $rules[$entrance.'.width_meters'] = ['nullable', $entranceEnabled, 'numeric', 'between:0.5,6'];
+        $rules[$entrance.'.height_meters'] = ['nullable', $entranceEnabled, 'numeric', 'between:0.8,5'];
+        $rules[$entrance.'.position_percent'] = ['nullable', $entranceEnabled, 'integer', 'between:0,100'];
 
         $walls = $prefix.'visual_settings.walls';
         $rules[$walls] = ['nullable', 'array:'.implode(',', self::WALLS)];
@@ -106,8 +128,47 @@ final class VenueCourtVisualConfiguration
             }
         }
 
+        foreach (['three_point_color', 'key_line_color'] as $color) {
+            if (($visual[$color.'_mode'] ?? null) === 'inherit') {
+                unset($visual[$color]);
+            }
+            unset($visual[$color.'_mode']);
+        }
+        if (in_array($visual['inner_marking'] ?? null, ['rectangle', 'volleyball'], true)) {
+            foreach (['length', 'width'] as $dimension) {
+                $key = 'inner_marking_'.$dimension;
+                if (isset($row[$dimension.'_meters']) && (float) $visual[$key] > (float) $row[$dimension.'_meters']) {
+                    throw ValidationException::withMessages([$prefix.'visual_settings.'.$key => 'Внутренняя разметка превышает размеры игровой зоны.']);
+                }
+                $visual[$key] = (float) $visual[$key];
+            }
+        } else {
+            unset($visual['inner_marking_length'], $visual['inner_marking_width'], $visual['inner_marking_color']);
+        }
+
         if (isset($visual['center_circle'])) {
             $visual['center_fill'] = $visual['center_circle'] === 'filled';
+        }
+
+        $entrance = $visual['entrance'] ?? null;
+        if (! is_array($entrance) || ! ($entrance['enabled'] ?? false)) {
+            unset($visual['entrance']);
+        } else {
+            $long = str_starts_with($entrance['wall'], 'long_');
+            $wallWidth = $row[$long ? 'length_meters' : 'width_meters'] ?? null;
+            $wallHeight = ($row['environment'] ?? null) === 'outdoor' ? 2.6 : $ceiling;
+            if (is_numeric($wallWidth) && (float) $entrance['width_meters'] > (float) $wallWidth) {
+                throw ValidationException::withMessages([$prefix.'visual_settings.entrance.width_meters' => 'Ширина входа превышает длину выбранной стороны.']);
+            }
+            if (is_numeric($wallHeight) && (float) $entrance['height_meters'] > (float) $wallHeight) {
+                throw ValidationException::withMessages([$prefix.'visual_settings.entrance.height_meters' => 'Высота входа превышает высоту стены или ограждения.']);
+            }
+            $visual['entrance'] = [
+                'enabled' => true, 'wall' => $entrance['wall'],
+                'width_meters' => (float) $entrance['width_meters'],
+                'height_meters' => (float) $entrance['height_meters'],
+                'position_percent' => (int) $entrance['position_percent'],
+            ];
         }
 
         if (isset($visual['walls'])) {

@@ -167,9 +167,9 @@
 @section('content')
     <section class="event-show first-screen">
         <div class="event-show__inner">
-            @if(session('status')) <div class="alert alert-success event-show__alert">{{ session('status') }}</div> @endif
+            <x-flash-banner />
             @if(session('error')) <div class="alert alert-danger event-show__alert">{{ session('error') }}</div> @endif
-            @if(session('photo_status')) <div class="alert alert-success event-show__alert">{{ session('photo_status') }}</div> @endif
+            <x-flash-banner :message="session('photo_status')" />
             @if(session('photo_error') || $errors->has('photo')) <div class="alert alert-danger event-show__alert">{{ session('photo_error') ?: $errors->first('photo') }}</div> @endif
             @include('theme::pages.events.partials.pending-booking-publication-notice')
             @include('theme::pages.events.partials.venue-interest-status')

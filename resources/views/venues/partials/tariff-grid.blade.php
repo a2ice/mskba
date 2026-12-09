@@ -46,7 +46,7 @@
             Диапазоны формируются из последовательных шагов с одинаковой стоимостью. Источник, ручной тариф и исключения показываются в одной сетке.
             Все цены указаны за один шаг {{ $step }} мин, {{ $policy->currency }}.
         </p>
-        @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+        <x-flash-banner />
         @if($errors->any())<p role="alert" class="app-rental-pricing__error">{{ $errors->first() }}</p>@endif
 
         <form method="GET" action="{{ $embedded
