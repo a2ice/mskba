@@ -22,8 +22,12 @@
         $venueAddress?->street,
         $venueAddress?->building,
     );
-    $dateLabel = $event->starts_at?->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y')
-        ?? ($event->draft_date ? $event->draft_date->format('d.m.Y') : 'Дата уточняется');
+    $displayDate = $event->starts_at?->setTimezone($timezone) ?? $event->draft_date;
+    $dateLabel = $displayDate?->locale('ru')->translatedFormat('j F') ?? 'Дата уточняется';
+    $fullDateLabel = $displayDate?->locale('ru')->translatedFormat('j F Y');
+    $dateHint = \App\Modules\Event\Application\Services\EventTimeComment::isPreliminary($event)
+        ? $fullDateLabel."\n".(filled($event->time_comment) ? $event->time_comment : \App\Modules\Event\Application\Services\EventTimeComment::DEFAULT_COMMENT)
+        : null;
     $timeLabel = $event->starts_at?->setTimezone($timezone)->format('H:i');
     if ($timeLabel && $event->ends_at) $timeLabel .= '–'.$event->ends_at->setTimezone($timezone)->format('H:i');
     $formats = $event->games->map(fn ($game) => $game->formatLabel())->filter()->unique();
@@ -31,7 +35,7 @@
     $priceLabel = $costTerms ? number_format($costTerms['amount_minor'] / 100, $costTerms['amount_minor'] % 100 ? 2 : 0, ',', ' ').' ₽' : ($event->is_paid ? 'Стоимость уточняется' : 'Бесплатно');
     $priceHint = $costTerms
         ? ($event->participant_cost_auto
-            ? 'Предварительная стоимость: общая сумма мероприятия делится на планируемое число участников. Итоговая сумма может измениться.'
+            ? \App\Modules\Event\Application\Services\EventParticipationPricing::PRELIMINARY_HINT
             : 'Стоимость указана за одного участника. Принятие приглашения не является оплатой.')
         : null;
     $publicQuestion = $wall->canAskQuestion($event);
@@ -50,7 +54,7 @@
             <h1 id="invitation-heading" @class(['event-invitation-landing__title--long' => mb_strlen($event->title ?? '') > 24])>{{ $event->title ?: $event->type->label() }}</h1>
             @if(filled($event->description))<p class="event-invitation-landing__description">{{ $event->description }}</p>@endif
             <div class="event-invitation-landing__facts">
-                <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><span><strong>{{ $dateLabel }}</strong><small>{{ $timeLabel ?: 'Время уточняется' }}</small></span></div>
+                <div class="event-invitation-landing__date-fact"><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><div><div class="event-invitation-landing__date-line"><strong @if($fullDateLabel) title="{{ $fullDateLabel }}" @endif>{{ $dateLabel }}</strong>@include('components.event-comment-tooltip', ['commentText' => $dateHint, 'commentLabel' => 'Предварительная дата и время мероприятия'])</div><small>{{ $timeLabel ?: 'Время уточняется' }}</small></div></div>
                 <div><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#people"/></svg></span><span><strong>{{ $formatLabel }}</strong><small>Участники: {{ $confirmedCount }}@if($event->max_participants) / {{ $event->max_participants }}@endif</small></span></div>
                 <div class="event-invitation-landing__price-fact"><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#currency-ruble"/></svg></span><div><div class="event-invitation-landing__price-line"><strong>{{ $priceLabel }}</strong>@include('components.event-comment-tooltip', ['commentText' => $priceHint, 'commentLabel' => 'Как рассчитана стоимость участия'])</div>@if($costTerms)<small>с участника</small>@endif</div></div>
             </div>
