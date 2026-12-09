@@ -89,7 +89,15 @@ final class MobileAuthApiTest extends TestCase
         $legacy = $this->account('Legacy_Mixed');
         $this->assertSame($legacy->id, $this->login('legacy_mixed')['user']['id']);
 
-        $this->account('legacy_mixed', 'Different#pass123');
+        // Recreate data that predates the namespace guard. Restore the actual
+        // migration before verifying login: new collisions must never be accepted.
+        $migration = require database_path('migrations/2026_12_09_190000_guard_global_user_identifier_namespace.php');
+        $migration->down();
+        try {
+            $this->account('legacy_mixed', 'Different#pass123');
+        } finally {
+            $migration->up();
+        }
 
         $this->postJson(route('api.v1.auth.login'), [
             'login' => 'LEGACY_MIXED',
