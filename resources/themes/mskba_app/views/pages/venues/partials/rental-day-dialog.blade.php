@@ -32,6 +32,11 @@
     @else
         <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
             class="app-venue-day-dialog__footer" data-venue-day-booking-form
+            @if(config('features.venue_rental.rental_flow') && config('features.venue_rental.private_conversations') && config('features.venue_rental.conversations'))
+                data-external-claim-viewer="{{ auth()->check() ? '1' : '0' }}"
+                data-external-claim-url="{{ route('venues.external-rental-claims.store', $venue->id) }}"
+                data-external-claim-channels='@json(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::CHANNEL_LABELS, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)'
+            @endif
             data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
             data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
             data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">

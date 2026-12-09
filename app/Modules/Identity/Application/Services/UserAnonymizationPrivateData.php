@@ -17,6 +17,26 @@ final class UserAnonymizationPrivateData
 
         $id = $user->id;
         $now = now();
+        $claims = DB::table('venue_external_rental_claims')->where('requester_user_id', $id)->lockForUpdate()->pluck('id');
+        $edges = DB::table('rental_conversation_edges')->whereIn('chain_id',
+            DB::table('rental_conversation_chains')->whereIn('external_claim_id', $claims)->select('id'))->pluck('id');
+        // External proof threads can contain PII from either party. Preserve the
+        // message IDs/timestamps and decisions, not the confidential free text.
+        DB::table('rental_conversation_messages')->whereIn('edge_id', $edges)->update(['body' => 'deleted']);
+        DB::table('venue_external_rental_claims')->whereIn('id', $claims)->where('status', 'pending')->update(['status' => 'cancelled']);
+        DB::table('venue_external_rental_claims')->whereIn('id', $claims)->update([
+            'channel' => null, 'comment' => null, 'review_reason' => null, 'planned_event_id' => null, 'updated_at' => $now,
+        ]);
+        DB::table('venue_external_rental_claim_revisions')->whereIn('claim_id', $claims)->update([
+            'channel' => null, 'comment' => null, 'review_reason' => null,
+        ]);
+        // Preserve the historical booking and renter ID, remove free-form notes.
+        DB::table('venue_external_rental_records')->where('renter_user_id', $id)->whereIn('id', DB::table('venue_external_rental_claims')->whereIn('id', $claims)->whereNotNull('external_rental_record_id')->select('external_rental_record_id'))->update([
+            'renter_label' => null, 'internal_note' => null, 'updated_at' => $now,
+        ]);
+        DB::table('audit_logs')->where('auditable_type', \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::class)
+            ->whereIn('auditable_id', $claims)->update(['old_values' => '[]', 'new_values' => '[]', 'metadata' => '[]']);
+
         $requests = DB::table('profile_change_requests')->where('user_id', $id)->lockForUpdate()->pluck('id');
         DB::table('profile_change_requests')->whereIn('id', $requests)->whereIn('status', ['pending', 'blocked'])
             ->update(['status' => 'cancelled', 'cancelled_at' => $now]);

@@ -12,6 +12,7 @@
                 <p title="{{ $card['rental_title'] }}">{{ $card['rental_title'] }}</p>
             </div>
         </header>
+        @include('account.partials.external-rental-claim', ['buttonClass' => 'button primary'])
         <div class="panel app-messages__chat-log" tabindex="0" role="region" aria-label="История переписки">
             @if($hasMore)
                 <a class="button secondary" href="{{ route('account.rental-conversations.show', ['edge' => $edge, 'before_id' => $messages->first()['id']]) }}">Предыдущие сообщения</a>
@@ -24,6 +25,7 @@
                     <article class="app-messages__bubble app-messages__bubble--{{ $message['is_own'] ? 'outgoing' : 'incoming' }}">
                         <div class="app-messages__bubble-head"><strong>{{ $message['is_own'] ? 'Вы' : 'Участник диалога' }}</strong></div>
                         <p class="app-messages__bubble-body">{{ $message['body'] }}</p>
+                        @if($message['attachment'] ?? null)<a href="{{ $message['attachment']['url'] }}" download>{{ $message['attachment']['name'] }}</a>@endif
                         <time class="app-messages__timestamp" datetime="{{ $message['created_at'] }}">{{ \Illuminate\Support\Carbon::parse($message['created_at'])->setTimezone(config('app.timezone'))->format('d.m H:i') }}</time>
                     </article>
                 @empty

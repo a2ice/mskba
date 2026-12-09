@@ -1,4 +1,4 @@
-import { addDays, rentalDefaults, summarizeRental, rangeSlots, eligibleRuns, eligibleInquiryRuns, groupRentalSlots, searchHorizon, searchCourtRange } from './venue-rental-search-logic.js';
+import { addDays, rentalDefaults, summarizeRental, rangeSlots, eligibleRuns, eligibleInquiryRuns, groupRentalSlots, searchHorizon, searchCourtRange, chooseRentalCourt } from './venue-rental-search-logic.js';
 
 function criteriaForDay(date, criteria) {
     return date >= criteria.from && date <= criteria.to ? criteria
@@ -18,8 +18,11 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
         next = field('[data-rental-search-next]');
     const courts = JSON.parse(dialog.dataset.courts || '[]');
     const availabilityCourts = JSON.parse(dialog.dataset.availabilityCourts || '[]');
+    const backButton = field('[data-rental-search-back]');
+    let wizardOrigin = false, resumeWizardDate = false;
     let pending = null, defaults, transfer = false, readOnly = Boolean(onApplyPrice && !allowApply), selectedCourt = '';
     function startAvailability(detail = {}) {
+        wizardOrigin = false; resumeWizardDate = false;
         readOnly = true;
         selectedCourt = String(detail.courtId || '');
         open();
@@ -65,6 +68,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
             syncRange();
         }
         showError();
+        if(backButton)backButton.disabled = !wizardOrigin;
         if (!dialog.open) dialog.showModal();
         field('[data-rental-search-close]').focus({preventScroll:true});
     }
@@ -75,7 +79,12 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
         if (!button) return;
         event.preventDefault();
         readOnly = false; selectedCourt = '';
-        open();
+        const fromWizard = button.dataset.venuePlayOrigin === 'choice';
+        const preserve = fromWizard && resumeWizardDate && defaults;
+        resumeWizardDate = false;
+        wizardOrigin = fromWizard;
+        if(fromWizard)button.closest('dialog')?.close();
+        open(!preserve);
     });
     from.addEventListener('change', () => {
         if (!from.value) return;
@@ -86,6 +95,13 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
     });
     range.addEventListener('change', () => { if (range.checked && from.value) resetEnd(); syncRange(); showError(); });
     for (const input of [fromTime, to, toTime]) input.addEventListener('input', () => showError());
+    backButton?.addEventListener('click', () => {
+        if(!wizardOrigin)return;
+        resumeWizardDate = true;
+        pending?.abort();
+        dialog.close();
+        document.querySelector('[data-venue-play-dialog]')?.dispatchEvent(new CustomEvent('mskba:venue-play-return',{detail:{step:'choice'}}));
+    });
     field('[data-rental-search-close]').addEventListener('click', () => dialog.close());
     let outside = false;
     dialog.addEventListener('pointerdown', event => { outside = event.target === dialog; });
@@ -135,10 +151,16 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
         next.textContent = 'Проверяем расписание…';
         try {
             const results = [];
+            // One-date rental intent may fall forward within the existing
+            // nine-day search limit; explicit ranges and previews stay exact.
+            const extendedTo=addDays(criteria.from,8);
+            const lookup=!onApplyPrice&&!readOnly&&!range.checked
+                ? {...criteria,to:extendedTo<defaults.maxDate?extendedTo:defaults.maxDate}
+                : criteria;
             // Limit concurrent requests, even when a venue has many halls.
             for (let index = 0; index < searchCourts.length; index += 3) {
                 const batch = await Promise.allSettled(searchCourts.slice(index,index+3)
-                    .map(court => searchCourt(court,criteria,controller.signal)));
+                    .map(court => searchCourt(court,lookup,controller.signal)));
                 if (controller.signal.aborted) return;
                 results.push(...batch.map((item, i) => item.status === 'fulfilled'
                     ? item.value : {...searchCourts[index+i], days:[], failed:true}));
@@ -147,16 +169,18 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
             const relevant=results.filter(court=>!court.outsideHorizon);
             if(!relevant.length){showError('Выбранная дата за пределами периода просмотра залов.');return;}
             const days = relevant.flatMap(court => court.days);
-            const first = relevant.find(court => court.days.some(day => eligibleRuns(day,criteria).length))
-                || (!onApplyPrice&&!readOnly ? relevant.find(court=>court.days.some(day=>eligibleInquiryRuns(day,criteria).length)) : null)
-                || relevant[0];
+            const preferred = !onApplyPrice&&!readOnly ? chooseRentalCourt(relevant,lookup) : null;
+            const first = !onApplyPrice&&!readOnly
+                ? (relevant.find(court=>String(court.id)===String(preferred?.courtId))||relevant[0])
+                : (relevant.find(court=>court.days.some(day=>eligibleRuns(day,criteria).length))||relevant[0]);
             const horizonNote=results.some(court=>court.outsideHorizon||court.partialHorizon)?' Часть залов имеет более короткий период просмотра.':'';
             transfer = true;
             dialog.close();
             result.dispatchEvent(new CustomEvent('mskba:rental-search', {detail:{
                 criteria, readOnly, courts:relevant, courtId:first.id,
                 applyPrice:allowApply ? onApplyPrice : null,
-                date:first.days.find(day => eligibleRuns(day,criteria).length)?.date || (!onApplyPrice&&!readOnly?first.days.find(day=>eligibleInquiryRuns(day,criteria).length)?.date:null) || criteria.from,
+                date:preferred?.date || (onApplyPrice||readOnly?first.days.find(day => eligibleRuns(day,criteria).length)?.date:null) || criteria.from,
+                initialTime:preferred?.time || criteria.fromTime,
                 note:(onApplyPrice ? (allowApply ? 'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.' : 'Просмотр расписания и цен. Изменение связанной аренды недоступно.') : readOnly ? 'Занятость по выбранным датам. Просмотр расписания не создаёт бронь.' : summarizeRental(days,criteria,results.some(court => court.failed)))+horizonNote,
                 // Outside the original dates, browse the entire day without
                 // changing the remembered request or its summary.
@@ -181,7 +205,7 @@ export function mountVenueRentalSearch(dialog, result, {onApplyPrice = null, all
         if(!first){open(true,prefill);return;}
         const criteria={from:date,to:date,fromTime:prefill.time||'00:00',toTime:'23:59'};
         result.dispatchEvent(new CustomEvent('mskba:rental-search',{detail:{
-            criteria,readOnly,courts:candidates,courtId:first.id,date,direct:true,
+            criteria,readOnly,courts:candidates,courtId:first.id,date,direct:true,initialTime:criteria.fromTime,
             applyPrice:allowApply?onApplyPrice:null,
             note:allowApply?'Выбери зал и интервалы, чтобы рассчитать ориентировочную стоимость. Бронь не создаётся.':'Просмотр расписания и цен.',
             filterSlots:data=>rangeSlots(data,criteriaForDay(data.date,criteria)),

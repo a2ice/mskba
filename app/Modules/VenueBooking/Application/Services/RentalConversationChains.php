@@ -39,6 +39,11 @@ final readonly class RentalConversationChains
         return $this->record(['pre_request_id' => $pre->id], $venue, $court, $customer);
     }
 
+    public function recordExternalClaim(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim $claim, Venue $venue, VenueCourt $court, User $customer): RentalConversationChain
+    {
+        return $this->record(['external_claim_id' => $claim->id], $venue, $court, $customer);
+    }
+
     public function forBooking(VenueBooking $booking): ?RentalConversationChain
     {
         return RentalConversationChain::query()->where($booking->pre_request_id === null
@@ -56,7 +61,12 @@ final readonly class RentalConversationChains
             return $existing;
         }
 
-        $plan = $this->routing->plan($venue, $court, $customer, inquiry: isset($root['pre_request_id']));
+        $plan = isset($root['external_claim_id'])
+            ? $this->routing->initialExternalClaim($venue, $customer)
+            : $this->routing->plan($venue, $court, $customer, inquiry: isset($root['pre_request_id']));
+        if (isset($root['external_claim_id'])) {
+            abort_unless($plan['ready'], 503, 'Нет доступного представителя MSKBA. Попробуйте позже.');
+        }
         $chain = RentalConversationChain::query()->create([
             ...$root,
             'public_id' => (string) Str::uuid(),

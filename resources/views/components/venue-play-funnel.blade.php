@@ -27,8 +27,18 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
         </button>
     </header>
-    <div class="mskba-modal__body venue-play-dialog__body mskba-scroll" data-venue-play-step="list">
-        <div class="venue-play-dialog__events">
+    @if($isAppTheme)
+        @include('components.venue-play-actions-styles')
+        <div class="mskba-modal__body venue-play-dialog__body mskba-scroll" data-venue-play-step="choice">
+            @include('components.venue-play-actions', [
+                'venuePlayLive' => true,
+                'hasEvents' => $upcomingVenueEvents->isNotEmpty(),
+                'rentalEnabled' => $venuePlayRentalEnabled ?? false,
+            ])
+        </div>
+    @endif
+    <div class="mskba-modal__body venue-play-dialog__body mskba-scroll" data-venue-play-step="list" @if($isAppTheme) hidden @endif>
+        <div class="venue-play-dialog__events @if($isAppTheme) venue-play-candidate-events mskba-scroll @endif">
             @forelse($upcomingVenueEvents as $upcoming)
                 @php
                     $venueEventStart = $upcoming->starts_at?->setTimezone(
@@ -36,27 +46,29 @@
                     );
                 @endphp
                 <button type="button" class="venue-play-dialog__event" data-venue-play-preview="{{ $upcoming->id }}">
+                    <strong>{{ $upcoming->title }}</strong>
                     <span class="venue-play-dialog__event-meta">{{ $upcoming->type->label() }}
-                        @if($venueEventStart) · {{ $venueEventStart->format('d.m.Y H:i') }}@endif
+                        @if($venueEventStart) · {{ $venueEventStart->translatedFormat($venueEventStart->year === now()->year ? 'j M H:i' : 'j M Y H:i') }}@endif
                         @if($upcoming->starts_at && !$upcoming->time_confirmed) · время предварительное @endif
                     </span>
-                    <strong>{{ $upcoming->title }}</strong>
                     <small data-venue-play-card-count>{{ $upcoming->participants->where('status', \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED)->count() }} пойдут · Подробнее</small>
                 </button>
             @empty
                 <p class="venue-play-dialog__empty">Пока нет предстоящих игр. Вы можете организовать свою или добавить площадку в избранное, чтобы следить за новыми играми.</p>
             @endforelse
         </div>
-        @if($upcomingVenueEvents->isNotEmpty())
+        @if(!$isAppTheme && $upcomingVenueEvents->isNotEmpty())
             @include('components.venue-favorite-follow', ['buttonClass' => $primaryButton])
         @endif
     </div>
-    <footer class="mskba-modal__footer venue-play-dialog__footer" data-venue-play-list-footer @if($isAppTheme && $upcomingVenueEvents->isEmpty()) data-venue-play-empty-footer @endif>
-        @if($upcomingVenueEvents->isEmpty())
+    <footer class="mskba-modal__footer venue-play-dialog__footer" data-venue-play-list-footer @if($isAppTheme) hidden @endif>
+        @if($isAppTheme)
+            <button type="button" class="{{ $secondaryButton }}" data-venue-play-list-back>Назад</button>
+        @elseif($upcomingVenueEvents->isEmpty())
             <button type="button" class="{{ $secondaryButton }}" data-venue-favorite-footer aria-pressed="false" disabled><svg class="venue-favorite-follow__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span data-venue-favorite-footer-label>Проверяем избранное…</span></button>
         @endif
         <button type="button" class="{{ $upcomingVenueEvents->isEmpty() ? $secondaryButton : $primaryButton }}" data-quick-event-open
-            data-quick-event-venue-id="{{ $venue->id }}" data-venue-play-create>Создать мероприятие</button>
+            data-quick-event-venue-id="{{ $venue->id }}" @if($isAppTheme) data-venue-play-origin="list" @endif data-venue-play-create>Создать мероприятие</button>
     </footer>
     <div class="mskba-modal__body venue-play-dialog__body mskba-scroll" data-venue-play-step="detail" hidden>
         @foreach($venuePlayDetailEvents as $upcoming)

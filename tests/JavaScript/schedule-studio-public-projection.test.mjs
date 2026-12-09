@@ -132,3 +132,27 @@ test('initial day is reused by warm opening without caching owner permissions or
     assert.equal(readCachedCalendarDay({...options,pricePreviewOnly:true},{cache,now:()=>1000}),null);
     assert.equal(readCachedCalendarDay(options,{cache,now:()=>300000}),null);
 });
+
+test('private claim details bypass the public cache and cannot leak into public day projection',async()=>{
+    const cache=new Map();
+    const claim={starts_at:'18:00',ends_at:'18:30',status:'pending',label:'На рассмотрении',mine:true,conversation_url:'/private/claim'};
+    const data=payload([raw('18:00','18:30','booked',{external_claim_allowed:true})],{scope:'whole',display_cache_seconds:300,external_claims:[claim]});
+    let calls=0;
+    const args={dayUrl:'/day',courtId:court,dateRange:{from:date,to:date},baseUrl:'https://dev.mskba.ru',cache,now:()=>1,fetcher:async url=>{
+        calls++;
+        return {ok:true,json:async()=>({venue_court_id:court,scope:'whole',days:[data]})};
+    }};
+    const privateResult=await loadCalendarDays({...args,privateClaims:true});
+    assert.equal(privateResult.days.get(date).external_claims[0].status,'pending');
+    assert.equal(cache.size,0);
+    const {projectDayDialog}=await import('../../resources/themes/mskba_app/js/schedule-studio/day-dialog-context.js');
+    assert.equal(projectDayDialog(data).slots.get(1080).ownClaim.status,'pending');
+    assert.equal(projectDayDialog(data).slots.get(1080).externalClaimAllowed,false);
+    assert.deepEqual(projectDayDialog(data,{readOnly:true}).slots.get(1080).claims,[]);
+    const publicResult=await loadCalendarDays(args);
+    assert(!JSON.stringify(publicResult.days.get(date)).includes('/private/claim'));
+    assert(!JSON.stringify([...cache]).includes('/private/claim'));
+    assert(!JSON.stringify([...projectPublicDay(data,date,court).slots]).includes('/private/claim'));
+    await loadCalendarDays({...args,privateClaims:true});
+    assert.equal(calls,3);
+});

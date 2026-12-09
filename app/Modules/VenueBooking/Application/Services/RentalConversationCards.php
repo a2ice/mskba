@@ -53,15 +53,17 @@ final readonly class RentalConversationCards
             return null;
         }
         $chain = $edge->chain()->firstOrFail();
-        $root = $chain->pre_request_id !== null
+        $root = $chain->external_claim_id !== null
+            ? \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->with(['venue', 'court'])->find($chain->external_claim_id)
+            : ($chain->pre_request_id !== null
             ? VenueRentalPreRequest::query()->with(['venue', 'court'])->find($chain->pre_request_id)
-            : VenueBooking::query()->with(['venue', 'court'])->find($chain->venue_booking_id);
+            : VenueBooking::query()->with(['venue', 'court'])->find($chain->venue_booking_id));
         if ($root === null) {
             return null;
         }
         $role = $side === 'from' ? $edge->to_role : $edge->from_role;
         $name = self::ROLES[$role] ?? 'Участник';
-        $title = ($chain->pre_request_id !== null ? 'Уточнение аренды' : 'Заявка на аренду')
+        $title = ($chain->external_claim_id !== null ? 'Подтверждение внешней аренды' : ($chain->pre_request_id !== null ? 'Уточнение аренды' : 'Заявка на аренду'))
             .' №'.$root->id.' · '.$root->starts_at->setTimezone(config('app.timezone'))->format('d.m.Y H:i')
             .' · '.($root->venue?->name ?? 'Площадка').' · '.($root->court?->name ?? 'Зал');
         $latest = RentalConversationMessage::query()->where('edge_id', $edge->id)->latest('id')->first();
@@ -77,6 +79,7 @@ final readonly class RentalConversationCards
             'rental_group' => $chain->public_id,
             'rental_title' => $title,
             'other_role_label' => $name,
+            'external_claim_url' => $chain->external_claim_id !== null ? route('account.external-rental-claims.show', $root) : null,
         ];
     }
 }

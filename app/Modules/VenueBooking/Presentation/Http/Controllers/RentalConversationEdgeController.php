@@ -30,10 +30,13 @@ final class RentalConversationEdgeController extends Controller
         $data = $request->validate(['before_id' => ['nullable', 'integer', 'min:1']]);
         $page = $messages->recent($edge, $actor, isset($data['before_id']) ? (int) $data['before_id'] : null);
         $first = $page->first();
+        $claimId = $edge->chain()->firstOrFail()->external_claim_id;
+        $claim = $claimId === null ? null : app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->describe(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->findOrFail($claimId), $actor);
 
         return ThemeResolver::page('account.rental-conversation', [
             'edge' => $edge,
             'card' => $card,
+            'externalClaim' => $claim,
             'messages' => $page->map(fn (RentalConversationMessage $message): array => $this->payload($message, $actor)),
             'hasMore' => $first !== null && RentalConversationMessage::query()->where('edge_id', $edge->id)
                 ->where('id', '<', $first->id)->exists(),
@@ -116,7 +119,9 @@ final class RentalConversationEdgeController extends Controller
     {
         $author = Actor::query()->with('user')->find($message->author_actor_id)?->user;
         $own = $author !== null && $actor->user->isSameIdentity($author);
+        $document = \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaimFile::query()->where('message_id', $message->id)->first();
         return [
+            'attachment' => $document === null ? null : ['name' => $document->name, 'url' => route('account.external-rental-claims.files', [\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->findOrFail($document->claim_id), $document->public_id])],
             'id' => $message->id,
             'message_id' => $message->public_id,
             'client_id' => $own ? $message->client_id : null,
