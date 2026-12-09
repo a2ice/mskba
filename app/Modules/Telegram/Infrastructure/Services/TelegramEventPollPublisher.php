@@ -5,6 +5,7 @@ namespace App\Modules\Telegram\Infrastructure\Services;
 use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
+use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
 use App\Modules\Telegram\Domain\Enums\TelegramEventPublicationMode;
 use App\Modules\Telegram\Domain\Models\TelegramEventPoll;
 use App\Modules\Telegram\Domain\Models\TelegramEventPublication;
@@ -73,7 +74,7 @@ final class TelegramEventPollPublisher
             || $publication->message_id === null || $publication->status !== 'published'
             || $event->visibility !== EventVisibilityEnum::PUBLIC
             || $event->status !== EventStatusEnum::PUBLISHED
-            || $event->starts_at === null || ! $event->starts_at->isFuture()) {
+            || ! app(ApplyInitialTelegramPollParticipation::class)->eligible($event)) {
             return null;
         }
 

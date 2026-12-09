@@ -212,6 +212,15 @@ final class ApplyInitialTelegramPollParticipationTest extends TestCase
         $this->assertFalse($event->participants()->where('user_id', $user->id)->exists());
     }
 
+    public function test_closed_event_is_ineligible_even_if_its_schedule_is_future(): void
+    {
+        $event = $this->event();
+        // #1322 adds the column; this tests the in-memory boundary without
+        // requiring the concurrent migration to be present in this branch.
+        $event->forceFill(['closed_at' => now()]);
+        $this->assertFalse(app(ApplyInitialTelegramPollParticipation::class)->eligible($event));
+    }
+
     private function event(array $attributes = []): Event
     {
         return Event::factory()->create([

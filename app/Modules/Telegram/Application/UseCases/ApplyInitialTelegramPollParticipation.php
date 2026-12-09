@@ -16,7 +16,7 @@ use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Explicitly invoked, source-aware RSVP writer; not dispatched yet.
+ * Source-aware RSVP writer used by the background poll reconciliation job.
  * Existing responses without a current ownership record remain authoritative.
  */
 final readonly class ApplyInitialTelegramPollParticipation
@@ -120,7 +120,9 @@ final readonly class ApplyInitialTelegramPollParticipation
 
     public function eligible(Event $event): bool
     {
-        return $event->visibility === EventVisibilityEnum::PUBLIC
+        return ! $event->trashed()
+            && ($event->getAttributes()['closed_at'] ?? null) === null
+            && $event->visibility === EventVisibilityEnum::PUBLIC
             && $event->status === EventStatusEnum::PUBLISHED
             && $event->type === EventTypeEnum::TRAINING
             && $event->starts_at !== null && $event->starts_at->isFuture()
@@ -131,8 +133,21 @@ final readonly class ApplyInitialTelegramPollParticipation
             && (int) $event->participant_cost_minor === 0
             && $event->booking_id === null
             && ! $event->booking()->exists()
-            && $event->sourceBooking === null
+            && ! $event->sourceBooking()->exists()
+            && ! $event->trainingSession()->exists()
+            && ! $this->hasPendingExternalRental($event)
             && $event->primary_game_id === null
             && ! $event->games()->exists();
+    }
+
+    private function hasPendingExternalRental(Event $event): bool
+    {
+        // #1332 introduces this model together with the planned_event_id schema.
+        // Keep the MVP independently testable before that PR is integrated.
+        // Remove the existence check when the centralized integration is complete.
+        return class_exists(\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::class)
+            && \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
+                ->where('planned_event_id', $event->id)
+                ->where('status', 'pending')->exists();
     }
 }

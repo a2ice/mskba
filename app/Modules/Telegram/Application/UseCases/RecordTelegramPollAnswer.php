@@ -50,6 +50,8 @@ final class RecordTelegramPollAnswer
                 || $publication === null || $publication->mode !== TelegramEventPublicationMode::CARD_WITH_POLL
                 || $event === null || $event->visibility !== EventVisibilityEnum::PUBLIC
                 || $event->status !== EventStatusEnum::PUBLISHED
+                || ($event->getAttributes()['closed_at'] ?? null) !== null
+                || ($poll->terms_hash !== null && ($event->starts_at === null || ! $event->starts_at->isFuture()))
                 || ! TelegramStagingGuard::allowsPollTarget($publication->chat_id, $voterId)) {
                 return null;
             }
