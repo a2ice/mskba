@@ -33,12 +33,12 @@ return new class extends Migration
         if ($driver === 'pgsql') {
             // migrate:fresh removes tables/triggers, but standalone PG functions survive.
             DB::unprepared(<<<'SQL'
-                CREATE OR REPLACE FUNCTION mskba_revoke_rsvp_source() RETURNS trigger LANGUAGE plpgsql AS $
+                CREATE OR REPLACE FUNCTION mskba_revoke_rsvp_source() RETURNS trigger LANGUAGE plpgsql AS $rsvp_source$
                 BEGIN
                     DELETE FROM event_participant_rsvp_sources WHERE participant_id = OLD.id;
                     RETURN NEW;
                 END;
-                $$;
+                $rsvp_source$;
                 CREATE TRIGGER mskba_revoke_rsvp_source AFTER UPDATE ON event_participants
                     FOR EACH ROW EXECUTE FUNCTION mskba_revoke_rsvp_source();
                 SQL);
