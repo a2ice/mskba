@@ -58,3 +58,18 @@
 .invoice-management__composer{scroll-margin-top:calc(var(--app-sticky-offset,100px) + 16px)}
 .invoice-management__composer .select-control{width:100%;display:block}
 @media(max-width:599px){.invoice-management__totals{grid-template-columns:1fr;gap:8px}.invoice-management__totals>div{padding:12px;gap:4px;grid-template-columns:1fr auto;align-items:center}.invoice-management__totals dd{font-size:20px}}
+/* Link composer is shared by the event dialog and invitation workspace. */
+.event-invite-link-fields{display:grid;gap:12px;min-width:0}
+.event-invite-link-fields select{width:100%;min-width:0}
+.event-invite-link-expiry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,132px);gap:12px;align-items:end}
+.event-invite-link-fields p{margin:0}
+.event-invite-link-result canvas,.event-invite-record-qr canvas{display:block;width:min(256px,100%);height:auto;margin-inline:auto;border-radius:8px;background:#fff}
+.event-invite-link-result input,.event-invite-record-qr input{width:100%;min-width:0}
+.event-invite-link-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.event-invite-link-actions form{margin:0}
+.event-invite-link-record{display:grid;gap:8px;border-top:1px solid var(--line);padding-block:14px}
+.event-invite-link-record p{margin:4px 0}
+.event-invite-record-qr{display:grid;gap:8px;max-width:420px;padding:12px}
+[data-invite-link-result][hidden],[data-invite-link-setup][hidden],[data-invite-expiry-amount][hidden],[data-invite-link-create] [hidden]{display:none!important}
+#create-invite-link{scroll-margin-top:calc(var(--app-sticky-offset,100px) + 16px)}
+@media(max-width:420px){.event-invite-link-expiry{grid-template-columns:1fr}}

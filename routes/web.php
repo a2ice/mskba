@@ -966,6 +966,8 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware('throttle:60,1')->name('events.participation-invitations.index')->defaults('breadcrumb', 'Персональные приглашения');
         Route::post('/{event}/participation-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'store'])
             ->middleware('throttle:10,1')->name('events.participation-invitations.store');
+        Route::post('/{event}/participation-invitations/links/{kind}/{link}/revoke', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationManagementController::class, 'revokeLink'])
+            ->where('kind', 'shared|individual')->whereNumber('link')->middleware('throttle:10,1')->name('events.participation-invitations.links.revoke');
         Route::get('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'index'])
             ->middleware('throttle:60,1')->name('events.attendance-invitations.index')->defaults('breadcrumb', 'Фактические участники');
         Route::post('/{event}/attendance-invitations', [\App\Modules\Invitation\Presentation\Http\Controllers\EventAttendanceManagementController::class, 'store'])
@@ -1762,6 +1764,14 @@ Route::post('/invites/continue/resume', [\App\Modules\Invitation\Presentation\Ht
 Route::post('/invites/continue/confirmation', [\App\Modules\Invitation\Presentation\Http\Controllers\AccountInvitationController::class, 'confirmation'])
     ->middleware(['auth', 'throttle:10,1'])->name('account-invitations.confirmation');
 
+
+// Shared source links first enter a token-free page. Only explicit POST issues a child.
+Route::get('/event-shared-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'show'])
+    ->middleware('throttle:60,1')->name('event-shared-invitations.continue');
+Route::post('/event-shared-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'begin'])
+    ->middleware('throttle:10,1')->block(10, 10)->name('event-shared-invitations.begin');
+Route::get('/event-shared-invites/{token}', [\App\Modules\Invitation\Presentation\Http\Controllers\EventSharedInvitationController::class, 'entry'])
+    ->where('token', '[a-f0-9]{64}')->middleware('throttle:60,1')->name('event-shared-invitations.show');
 
 // Token-free continuation for individual external event invitations.
 Route::get('/event-invites/continue', [\App\Modules\Invitation\Presentation\Http\Controllers\EventParticipationLinkController::class, 'show'])

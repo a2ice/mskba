@@ -110,6 +110,57 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame('completed', $forwarded->fresh()->status);
     }
 
+    public function test_link_workspace_creates_and_reveals_only_own_links_and_revokes_them(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $outsider = $this->user();
+        $index = route('events.participation-invitations.index', $event->routeIdentifier());
+        $store = route('events.participation-invitations.store', $event->routeIdentifier());
+        $this->actingAs($outsider)->postJson($store, ['external'=>true,'link_type'=>'shared','expiry_unit'=>'until_closed'])->assertForbidden();
+        $this->actingAs($owner)->postJson($store, ['external'=>true,'link_type'=>'shared','expiry_unit'=>'hours','days'=>721])->assertUnprocessable();
+        $response = $this->postJson($store, ['external'=>true,'link_type'=>'shared','expiry_unit'=>'until_closed'])->assertCreated()->assertJsonPath('type','shared');
+        $source = \App\Modules\Invitation\Domain\Models\EventInvitationLink::query()->sole();
+        $url = route('event-shared-invitations.show', $source->token_ciphertext);
+        $response->assertJsonPath('url',$url)->assertHeader('Referrer-Policy','no-referrer');
+        $this->assertNull($source->expires_at);
+        $individual = $this->postJson($store, ['external'=>true,'link_type'=>'individual','expiry_unit'=>'hours','days'=>2])->assertCreated();
+        $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->sole();
+        $individual->assertJsonPath('url',route('event-invitations.show',$record->token_ciphertext));
+        $this->get($index)->assertOk()->assertSee('Ссылки на приглашение')->assertSee($url)->assertSee('data-invite-show-qr',false);
+        $this->getJson($index)->assertOk()->assertDontSee($source->token_ciphertext);
+        $revoke = route('events.participation-invitations.links.revoke', [$event->routeIdentifier(),'shared',$source->id]);
+        $this->actingAs($outsider)->post($revoke)->assertForbidden();
+        $this->actingAs($owner)->post($revoke)->assertRedirect($index);
+        $this->assertNotNull($source->fresh()->revoked_at);
+        $this->get($index)->assertOk()->assertDontSee($url)->assertSee('Отозвана');
+        $this->post(route('events.participation-invitations.links.revoke', [$event->routeIdentifier(),'individual',$record->id]))->assertRedirect($index);
+        $this->assertSame('revoked',$record->fresh()->status);
+    }
+
+    public function test_shared_http_entry_does_not_issue_on_get_and_deduplicates_explicit_post(): void
+    {
+        [$event, $owner, $service] = $this->fixture();
+        $source = $service->createSharedLink($event, $owner, 'until_closed', 0);
+        $entry = route('event-shared-invitations.show',$source->token_ciphertext);
+        $continue = route('event-shared-invitations.continue');
+        $begin = route('event-shared-invitations.begin');
+        $this->get($entry)->assertRedirect($continue)->assertHeader('Referrer-Policy','no-referrer');
+        $this->get($continue)->assertOk()->assertSee('Открыть приглашение')->assertDontSee($source->token_ciphertext);
+        $this->assertDatabaseCount('account_invitations',0);
+        $this->post($begin,['source_id'=>$source->id+1])->assertConflict();
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('event-invitations.continue'));
+        $child = $source->invitations()->sole();
+        $this->assertNull($child->recipient_user_id);
+        $this->post($begin,['source_id'=>$source->id])->assertRedirect(route('event-invitations.continue'));
+        $this->assertSame(1,$source->invitations()->count());
+        $this->get(route('event-invitations.continue'))->assertOk();
+        $this->actingAs($owner)->post($begin,['source_id'=>$source->id])->assertRedirect(route('events.show',$event->routeIdentifier()));
+        $this->assertSame(1,$source->invitations()->count());
+        $service->revokeSharedLink($source,$owner);
+        $this->get($continue)->assertOk()->assertSee('Приглашение больше не действует');
+        $this->post($begin,['source_id'=>$source->id])->assertGone();
+    }
+
     public function test_hourly_and_until_closed_invitation_expiry(): void
     {
         [$event, $owner, $service] = $this->fixture();

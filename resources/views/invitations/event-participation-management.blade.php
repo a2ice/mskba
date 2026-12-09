@@ -39,25 +39,53 @@
                 @endforelse
             @endif
         </section>
-        <section class="panel participation-management__card">
+        <section class="panel participation-management__card" id="create-invite-link">
             <h2>Пригласить по ссылке</h2>
-            <p class="muted">Для человека без аккаунта или без известного логина. Ссылка индивидуальная, после подтверждённого ответа она закрепляется за одним аккаунтом.</p>
-            <form class="participation-management__form" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
+            <form class="event-invite-link-fields" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
                 @csrf
                 <input type="hidden" name="external" value="1">
-                <label class="field-group participation-management__days"><span>Срок, дней</span><input type="number" name="days" value="7" min="1" max="30" required></label>
-                <button class="button primary" type="submit">Создать индивидуальную ссылку</button>
+                @include('components.event-invitation-link-fields')
+                <button class="button primary" type="submit">Создать ссылку</button>
             </form>
-            @if($link)
-                <div class="participation-management__issued" role="status">
-                    <strong>Индивидуальная ссылка создана</strong>
-                    <p class="muted">Скопируйте ссылку сейчас. Повторно она не показывается.</p>
-                    <label class="field-group"><span>Ссылка на приглашение</span><input readonly value="{{ $link }}" onclick="this.select()"></label>
-                    @if($telegramLink)<label class="field-group"><span>Ссылка для Telegram Mini App</span><input readonly value="{{ $telegramLink }}" onclick="this.select()"></label>@endif
-                </div>
+            @php($freshShared = $sharedLinks->firstWhere('id', session('shared_invitation_issued')))
+            @if($link || ($freshShared && $freshShared->isActive()))
+                @include('components.event-invitation-link-result', ['resultUrl'=>$link ?: route('event-shared-invitations.show',$freshShared->token_ciphertext), 'resultType'=>$link ? 'individual' : 'shared'])
             @endif
         </section>
     </div>
+    <section class="panel participation-management__card" id="invitation-links">
+        <div class="section-heading participation-management__list-heading">
+            <h2>Ссылки на приглашение</h2>
+            <a class="button secondary" href="#create-invite-link">Создать</a>
+        </div>
+        @foreach($sharedLinks as $source)
+            @php($active = $source->isActive())
+            <article class="event-invite-link-record" data-invite-link-record>
+                <div class="event-invite-link-record__info">
+                    <strong>Общая ссылка №{{ $source->id }}</strong> <span class="badge">{{ $active ? 'Активна' : ($source->revoked_at ? 'Отозвана' : 'Истекла') }}</span>
+                    <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expires_at ? 'до '.$source->expires_at->format('d.m H:i') : 'до закрытия мероприятия' }}</p>
+                    <p>{{ $source->invitations_count }} приглашений · {{ $source->joined_count }} вступили</p>
+                </div>
+                @if($active)
+                    @include('components.event-invitation-link-record-actions',['recordUrl'=>route('event-shared-invitations.show',$source->token_ciphertext),'recordKind'=>'shared','recordId'=>$source->id])
+                @endif
+            </article>
+        @endforeach
+        @foreach($individualLinks as $source)
+            @php($active = $source->canManageLink() && !$source->isExpired())
+            <article class="event-invite-link-record" data-invite-link-record>
+                <div class="event-invite-link-record__info">
+                    <strong>Индивидуальная ссылка №{{ $source->id }}</strong> <span class="badge">{{ $source->invitationStatusLabel() }}</span>
+                    <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expiryLabel() }}</p>
+                </div>
+                @if($active)
+                    @include('components.event-invitation-link-record-actions',['recordUrl'=>$source->token_ciphertext ? route('event-invitations.show',$source->token_ciphertext) : null,'recordKind'=>'individual','recordId'=>$source->id])
+                @endif
+            </article>
+        @endforeach
+        @if($sharedLinks->isEmpty() && $individualLinks->isEmpty())<p class="muted">Ссылок пока нет.</p>@endif
+        {{ $sharedLinks->links() }} {{ $individualLinks->links() }}
+    </section>
     <section class="panel participation-management__card">
         <div class="section-heading participation-management__list-heading">
             <h2>Мои отправленные приглашения</h2>

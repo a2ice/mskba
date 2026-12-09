@@ -10,6 +10,7 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Invitation\Application\Services\EventParticipationInvitationService;
 use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Invitation\Domain\Models\EventInvitationLink;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,6 +64,14 @@ final class EventParticipationManagementController
         $records = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
             ->whereIn('created_by_user_id', $issuer->identityIds())->latest('id')->paginate(20)->withQueryString();
 
+        $sharedLinks = EventInvitationLink::query()->where('event_id', $record->id)
+            ->whereIn('created_by_user_id', $issuer->identityIds())
+            ->withCount(['invitations', 'invitations as joined_count' => fn ($q) => $q->where('status', 'completed')])
+            ->latest('id')->paginate(10, ['*'], 'shared_page')->withQueryString();
+        $individualLinks = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+            ->whereIn('created_by_user_id', $issuer->identityIds())->whereNull('event_invitation_link_id')
+            ->where(fn ($q) => $q->where('recipient_mode', 'single_use_link')->orWhereNotNull('token_ciphertext'))
+            ->latest('id')->paginate(10, ['*'], 'individual_page')->withQueryString();
         $link = null;
         $telegramLink = null;
         $issued = $request->session()->get('participation_invitation_issued');
@@ -81,16 +90,38 @@ final class EventParticipationManagementController
 
         return response()->view('invitations.event-participation-management', [
             'event' => $record, 'friendMode' => ! $this->invitations->canIssue($record, $issuer), 'query' => $query, 'candidates' => $candidates, 'records' => $records, 'link' => $link, 'telegramLink' => $telegramLink,
+            'sharedLinks' => $sharedLinks, 'individualLinks' => $individualLinks,
         ])->withHeaders(self::HEADERS);
     }
 
-    public function store(Request $request, string $event, SearchDiscoverableUsers $search): RedirectResponse
+    public function store(Request $request, string $event, SearchDiscoverableUsers $search): RedirectResponse|JsonResponse
     {
         [$record, $issuer] = $this->context($request, $event);
-        $data = $request->validate(['user_id' => ['required_without:external', 'nullable', 'integer', 'min:1'], 'external' => ['nullable', 'boolean'], 'days' => ['required', 'integer', 'between:1,30']]);
+        $data = $request->validate([
+            'user_id' => ['required_without:external', 'nullable', 'integer', 'min:1'],
+            'external' => ['nullable', 'boolean'],
+            'link_type' => ['nullable', 'in:individual,shared'],
+            'expiry_unit' => ['nullable', 'in:hours,days,until_closed'],
+            'days' => ['required_unless:expiry_unit,until_closed', 'nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $unit = $data['expiry_unit'] ?? 'days';
+        $amount = (int) ($data['days'] ?? 0);
         if ($request->boolean('external')) {
             abort_if(isset($data['user_id']), 422);
-            [$invitation, $token] = $this->invitations->issue($record, $issuer, null, (int) $data['days']);
+            if (($data['link_type'] ?? 'individual') === 'shared') {
+                $source = $this->invitations->createSharedLink($record, $issuer, $unit, $amount);
+                $url = route('event-shared-invitations.show', $source->token_ciphertext);
+                if ($request->expectsJson()) {
+                    return response()->json(['url' => $url, 'type' => 'shared', 'workspace_url' => route('events.participation-invitations.index', $record->routeIdentifier())], 201)->withHeaders(self::HEADERS);
+                }
+
+                return redirect()->route('events.participation-invitations.index', $record->routeIdentifier())
+                    ->with('shared_invitation_issued', $source->id)->withHeaders(self::HEADERS);
+            }
+            [$invitation, $token] = $this->invitations->issue($record, $issuer, null, $amount, $unit);
+            if ($request->expectsJson()) {
+                return response()->json(['url' => route('event-invitations.show', $token), 'type' => 'individual', 'workspace_url' => route('events.participation-invitations.index', $record->routeIdentifier())], 201)->withHeaders(self::HEADERS);
+            }
 
             return redirect()->route('events.participation-invitations.index', $record->routeIdentifier())
                 ->with('participation_invitation_issued', [
@@ -101,11 +132,30 @@ final class EventParticipationManagementController
         $recipient = $search->findVisibleById($issuer, (int) ($data['user_id'] ?? 0),
             UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED);
         abort_unless($recipient !== null, 403);
-        [$invitation] = $this->invitations->issue($record, $issuer, $recipient, (int) $data['days']);
+        [$invitation] = $this->invitations->issue($record, $issuer, $recipient, $amount, $unit);
 
         return redirect()->route('account.invitations.show', $invitation->public_id)
             ->with('status', 'Приглашение отправлено. Получатель увидит его в личном кабинете.')
             ->withHeaders(self::HEADERS);
+    }
+
+    public function revokeLink(Request $request, string $event, string $kind, int $link): RedirectResponse
+    {
+        [$record, $issuer] = $this->context($request, $event);
+        if ($kind === 'shared') {
+            $source = EventInvitationLink::query()->where('event_id', $record->id)
+                ->whereIn('created_by_user_id', $issuer->identityIds())->findOrFail($link);
+            $this->invitations->revokeSharedLink($source, $issuer);
+        } else {
+            abort_unless($kind === 'individual', 404);
+            $source = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                ->whereIn('created_by_user_id', $issuer->identityIds())->whereNull('event_invitation_link_id')
+                ->where(fn ($q) => $q->where('recipient_mode', 'single_use_link')->orWhereNotNull('token_ciphertext'))->findOrFail($link);
+            $this->invitations->revoke($source, $issuer);
+        }
+
+        return redirect()->route('events.participation-invitations.index', $record->routeIdentifier())
+            ->with('status', 'Ссылка отозвана.')->withHeaders(self::HEADERS);
     }
 
     private function context(Request $request, string $event): array

@@ -253,6 +253,34 @@ final class EventParticipationInvitationService
             && $this->canSend($event, $issuer) ? $event : null;
     }
 
+    public function sharedViewerContext(EventInvitationLink $source, ?User $viewer): ?Event
+    {
+        $event = $this->sharedContext($source);
+        if ($event === null || $viewer === null) {
+            return $event;
+        }
+        $viewer = $viewer->canonical();
+        if ($viewer->isBlocked() || $viewer->trashed() || $viewer->isAnonymized()) {
+            return null;
+        }
+        if ($viewer->isSameIdentity((int) $source->organizer_user_id)
+            || $viewer->isSameIdentity((int) $source->created_by_user_id)) {
+            return $event;
+        }
+        $issuer = User::query()->find($source->created_by_user_id)?->canonical();
+        $owner = $event->organizerActor?->user?->canonical();
+        if ($issuer === null || $owner === null) {
+            return null;
+        }
+        try {
+            $this->assertPair($issuer, $viewer, $owner);
+        } catch (HttpExceptionInterface) {
+            return null;
+        }
+
+        return $event;
+    }
+
     /** Explicit POST only. The session visitor hash is server-generated, never supplied by a client. */
     public function openSharedLink(EventInvitationLink $source, string $visitorHash): array
     {
@@ -479,8 +507,9 @@ final class EventParticipationInvitationService
             $event = Event::query()->lockForUpdate()->findOrFail($invitation->scope_id);
             $record = $this->lockInvitation($invitation, $event);
             $actor = $this->actors->resolve($issuer, null);
-            abort_unless($actor !== null && $this->access->allows($event, $actor,
-                EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS), 403);
+            abort_unless(($actor !== null && $this->access->allows($event, $actor,
+                EventResponsibilityPermissionEnum::MANAGE_PARTICIPANTS))
+                || ($issuer->isSameIdentity((int) $record->created_by_user_id) && $this->canSend($event, $issuer)), 403);
             if ($record->status === 'revoked') {
                 return;
             }

@@ -302,7 +302,7 @@
     <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invite-choices">
         @if($canPersonalInvite)
             <button type="button" class="button secondary full" data-event-dialog-next="event-invite-user">Пригласить пользователя MSKBA</button>
-            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Создать индивидуальную ссылку</button>
+            <button type="button" class="button secondary full" data-event-dialog-next="event-invite-link">Приглашение по ссылке</button>
             <a class="button secondary full" href="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">Отправленные приглашения</a>
         @else
             <p>Персональные приглашения недоступны для этого мероприятия или текущих полномочий.</p>
@@ -341,14 +341,14 @@
 @if($canPersonalInvite)
 <dialog class="mskba-modal app-event-dialog" id="event-invite-link" aria-labelledby="event-invite-link-title">
     <header class="mskba-modal__header"><h2 id="event-invite-link-title">Приглашение по ссылке</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
-    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">@csrf
+    <form method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}" data-invite-link-create>@csrf
         <input type="hidden" name="external" value="1">
         <div class="mskba-modal__body mskba-scroll app-event-panel">
-            <p>Создай индивидуальную ссылку для человека, чей логин неизвестен. После подтверждённого ответа она закрепляется за одним аккаунтом.</p>
-            <label class="field-group">Срок действия, дней<input type="number" name="days" value="7" min="1" max="30" required></label>
-            <p class="muted">После создания откроется страница приглашений, где можно скопировать ссылку.</p>
+            <div data-invite-link-setup>@include('components.event-invitation-link-fields')</div>
+            @include('components.event-invitation-link-result', ['resultWorkspace' => route('events.participation-invitations.index', $event->routeIdentifier())])
+            <p class="muted" data-invite-link-error role="alert" hidden></p>
         </div>
-        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="submit" class="button primary">Создать ссылку</button></footer>
+        <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-event-dialog-next="event-invite">Назад</button><button type="button" class="button secondary" data-invite-create-another hidden>Создать ещё</button><button type="submit" class="button primary" data-invite-create-submit>Создать ссылку</button></footer>
     </form>
 </dialog>
 @endif
