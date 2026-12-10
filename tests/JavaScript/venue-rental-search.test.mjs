@@ -194,3 +194,10 @@ test('auto selection falls forward across days only inside lookup bounds',()=>{
     assert.equal(chooseRentalCourt(candidates,range),null);
     assert.deepEqual(chooseRentalCourt(candidates,{...range,to:later,fromTime:'13:00'}),{courtId:2,date:tomorrow,time:'07:00'});
 });
+
+test('price-only search can select unknown contiguous intervals without changing booking availability',()=>{
+    const slots=[slot('10:00','10:30','unknown',true),slot('10:30','11:00','unknown',true),slot('11:00','11:30','booked',true)];
+    assert.equal(eligibleRuns(day(slots),range).length,0);
+    assert.deepEqual(eligibleRuns(day(slots,{price_preview_enabled:true}),range),slots.slice(0,2));
+    assert.equal(eligibleRuns(day(slots,{price_preview_enabled:true,stale:true}),range).length,0);
+});

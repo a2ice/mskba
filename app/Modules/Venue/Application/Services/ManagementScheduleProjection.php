@@ -75,7 +75,7 @@ final readonly class ManagementScheduleProjection
         if ($snapshot !== null && $snapshot->timezone !== $timezone) {
             throw ValidationException::withMessages(['court_id' => 'Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.']);
         }
-        $evidenceRequired = $court !== null && app(RentalOccupancyEvidence::class)->required($court, $policy, $import !== null);
+        $evidenceRequired = $court !== null && app(RentalOccupancyEvidence::class)->required($venue, $court, $policy, $import !== null);
         // Do not contradict imported occupancy, even while integration is disabled.
         $occupancyEditable = $court !== null && $canEditHours && ! VenueCourtExternalScheduleImport::query()
             ->where('venue_court_id', $court->id)->exists();

@@ -72,10 +72,14 @@ final class GetVenueAvailability
         $timezone = config('app.timezone');
         $policy = VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->first();
         $evidence = app(RentalOccupancyEvidence::class);
-        $evidenceRequired = $evidence->required($court, $policy, $applied !== null);
+        $evidenceRequired = $evidence->required($venue, $court, $policy, $applied !== null);
         for ($day = $from->setTimezone($timezone)->startOfDay(); $day->lt($to); $day = $day->addDay()) {
             $facts = $this->occupancy->rows($court, $day->toDateString());
-            if ($evidenceRequired) {
+            // Unknown working hours remain conservative even in direct-booking mode.
+            $dayRequiresEvidence = $evidenceRequired || ($applied === null && $policy?->is_enabled === true
+                && $court->rental_enabled !== false
+                && app(\App\Modules\Venue\Application\Services\EffectiveVenueHours::class)->intervals($venue, $court, $day) === null);
+            if ($dayRequiresEvidence) {
                 $nextDay = $day->addDay();
                 $normalDay = $nextDay->getTimestamp() - $day->getTimestamp() === 86400;
                 $gaps = $normalDay ? $evidence->gaps($facts) : [['start' => 0, 'end' => 1440]];
