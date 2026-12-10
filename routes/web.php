@@ -1846,3 +1846,6 @@ Route::post('/backoffice/social-integrations/vk/complete', [\App\Http\Controller
 // UI Studio: short-lived Filament access tickets, never anonymous.
 Route::post('/backoffice/ui-studio/ticket', \App\Presentation\UiStudio\UiStudioTicketController::class)
     ->middleware(['auth', 'throttle:10,1'])->name('backoffice.ui-studio.ticket');
+
+Route::post('/backoffice/user-duplicates/{candidate}/privileged-merge', \App\Http\Controllers\Backoffice\PrivilegedDuplicateMergeController::class)
+    ->middleware(['auth:web', 'throttle:5,1'])->whereNumber('candidate')->name('backoffice.user-duplicates.privileged-merge');

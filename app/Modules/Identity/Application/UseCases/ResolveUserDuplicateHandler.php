@@ -12,6 +12,8 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserDuplicate;
 use App\Modules\Reaction\Application\Services\CanonicalReactionConsolidator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 
 final class ResolveUserDuplicateHandler
@@ -53,6 +55,7 @@ final class ResolveUserDuplicateHandler
         bool $selfService = false,
         ?string $selfServiceSessionId = null,
         ?bool $privilegedConfirmed = null,
+        #[\SensitiveParameter] ?string $currentPassword = null,
     ): User {
         return DB::transaction(function () use (
             $candidate,
@@ -61,6 +64,7 @@ final class ResolveUserDuplicateHandler
             $selfService,
             $selfServiceSessionId,
             $privilegedConfirmed,
+            $currentPassword,
         ): User {
             $candidate = UserDuplicate::query()
                 ->whereKey($candidate->id)
@@ -129,7 +133,15 @@ final class ResolveUserDuplicateHandler
                 throw new InvalidArgumentException('Эти аккаунты уже относятся к одной identity.');
             }
 
-            $this->assertRoleMergeAllowed($canonical, $sourceCanonical, $selfService);
+            if ($canonical->system_role === UserSystemRoleEnum::SUPERADMIN
+                && ($requestedCanonical->id !== $canonical->id || $other->id !== $sourceCanonical->id)) {
+                throw new InvalidArgumentException('Защищённое присоединение требует двух основных записей.');
+            }
+            $this->assertRoleMergeAllowed($canonical, $sourceCanonical, $selfService, $resolvedBy, $privilegedConfirmed, $currentPassword);
+            if ($canonical->isIdentityAuthenticationRevoked() || $sourceCanonical->isIdentityAuthenticationRevoked()
+                || $canonical->isAnonymized() || $sourceCanonical->isAnonymized()) {
+                throw new InvalidArgumentException('Аккаунт недоступен для объединения.');
+            }
             // Administrative UI must recheck the separately confirmed risk
             // against the roles locked in this transaction, not stale form data.
             if (! $selfService && $privilegedConfirmed === false
@@ -185,6 +197,7 @@ final class ResolveUserDuplicateHandler
                 'resolved_at' => now(),
                 'metadata' => array_replace($candidate->metadata ?? [], [
                     'resolution' => $selfService ? 'self_service_merge' : 'admin_merge',
+                    'own_password_confirmed' => $canonical->system_role === UserSystemRoleEnum::SUPERADMIN,
                     'canonical_user_id' => (int) $canonical->id,
                 ]),
             ])->save();
@@ -218,11 +231,14 @@ final class ResolveUserDuplicateHandler
 
     private function assertAdminResolutionAllowed(?User $resolvedBy): void
     {
-        $actor = $resolvedBy?->canonical();
+        $actor = $resolvedBy ? User::query()->find($resolvedBy->id) : null;
 
         if (
             $actor === null
             || $actor->trashed()
+            || $actor->isAnonymized()
+            || $actor->isIdentityAuthenticationRevoked()
+            || $actor->canonical_user_id !== null
             || $actor->status !== UserStatusEnum::CONFIRMED
             || $actor->system_role !== UserSystemRoleEnum::SUPERADMIN
         ) {
@@ -230,24 +246,45 @@ final class ResolveUserDuplicateHandler
         }
     }
 
-    private function assertRoleMergeAllowed(User $canonical, User $source, bool $selfService): void
-    {
-        $protectedRoles = [UserSystemRoleEnum::SUPERADMIN, UserSystemRoleEnum::SYSTEM];
-
-        if (
-            in_array($canonical->system_role, $protectedRoles, true)
-            || in_array($source->system_role, $protectedRoles, true)
-        ) {
-            throw new InvalidArgumentException('Аккаунты суперадминистратора и системного пользователя нельзя объединять через механизм дублей.');
+    private function assertRoleMergeAllowed(
+        User $canonical,
+        User $source,
+        bool $selfService,
+        ?User $actor,
+        ?bool $privilegedConfirmed,
+        #[\SensitiveParameter] ?string $currentPassword,
+    ): void {
+        if ($source->system_role === UserSystemRoleEnum::SUPERADMIN
+            || $source->system_role === UserSystemRoleEnum::SYSTEM
+            || $canonical->system_role === UserSystemRoleEnum::SYSTEM) {
+            throw new InvalidArgumentException('Системный аккаунт и суперадминистратор не могут быть присоединяемыми аккаунтами. Системный аккаунт нельзя объединять.');
         }
 
-        if (
-            $selfService
-            && (
-                $canonical->system_role !== UserSystemRoleEnum::USER
-                || $source->system_role !== UserSystemRoleEnum::USER
-            )
-        ) {
+        if ($canonical->system_role === UserSystemRoleEnum::SUPERADMIN) {
+            if ($selfService || $actor === null || (int) $actor->id !== (int) $canonical->id
+                || ! $canonical->isConfirmed() || $canonical->isBlocked() || $source->isBlocked()
+                || $canonical->isIdentityAuthenticationRevoked() || $canonical->isAnonymized()
+                || $canonical->canonical_user_id !== null || $privilegedConfirmed !== true) {
+                throw new InvalidArgumentException('Присоединить аккаунт к суперадминистратору может только сам подтверждённый суперадминистратор.');
+            }
+            // Check the exact locked primary password, not any alias credential.
+            // No reusable proof, password persistence or password in audit.
+            $key = 'identity:privileged-merge:'.$canonical->id;
+            if (RateLimiter::tooManyAttempts($key, 5)) {
+                throw new InvalidArgumentException('Слишком много попыток. Повторите позже.');
+            }
+            RateLimiter::hit($key, 600);
+            if ($currentPassword === null || strlen($currentPassword) > 1024
+                || ! $canonical->password || $canonical->is_temporary_password
+                || ! Hash::check($currentPassword, $canonical->password)) {
+                throw new InvalidArgumentException('Подтвердите операцию собственным действующим паролем.');
+            }
+
+            return;
+        }
+
+        if ($selfService && ($canonical->system_role !== UserSystemRoleEnum::USER
+                || $source->system_role !== UserSystemRoleEnum::USER)) {
             throw new InvalidArgumentException('Аккаунт с расширенными системными правами может объединить только суперадминистратор после ручной проверки.');
         }
     }

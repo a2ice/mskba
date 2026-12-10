@@ -3,6 +3,7 @@
 namespace App\Filament\Backoffice\Resources\UserDuplicates;
 
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
+use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ConfirmPrivilegedMerge;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ListUserDuplicates;
 use App\Modules\Identity\Application\Services\UserAccountCompleteness;
 use App\Modules\Identity\Application\Services\UserDuplicateResolutionAttemptLogger;
@@ -47,6 +48,11 @@ final class UserDuplicateResource extends Resource
         return 'Дубли пользователей';
     }
 
+    public static function getTitleCasePluralModelLabel(): string
+    {
+        return self::getPluralModelLabel();
+    }
+
     public static function getModelLabel(): string
     {
         return 'кандидат на объединение';
@@ -59,10 +65,11 @@ final class UserDuplicateResource extends Resource
 
     public static function canViewAny(): bool
     {
-        $actor = auth('web')->user()?->canonical()->fresh();
+        $actor = auth('web')->user()?->fresh();
 
         return $actor instanceof User && $actor->isConfirmed() && ! $actor->trashed()
             && ! $actor->isBlocked() && ! $actor->isAnonymized()
+            && ! $actor->isIdentityAuthenticationRevoked() && $actor->canonical_user_id === null
             && $actor->system_role === Role::SUPERADMIN;
     }
 
@@ -122,7 +129,7 @@ final class UserDuplicateResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListUserDuplicates::route('/')];
+        return ['index' => ListUserDuplicates::route('/'), 'privileged-merge' => ConfirmPrivilegedMerge::route('/{record}/privileged-merge')];
     }
 
     public static function table(Table $table): Table
@@ -142,7 +149,7 @@ final class UserDuplicateResource extends Resource
                     ->state(fn (UserDuplicate $record): array => $record->evidence->where('is_active', true)
                         ->map(fn ($evidence): string => $evidence->type->label())->unique()->values()->all())
                     ->badge()->placeholder('Нет актуальных оснований'),
-                TextColumn::make('score')->label('Score')->sortable(),
+                TextColumn::make('score')->label('Оценка')->tooltip('Оценка совпадения')->sortable(),
                 TextColumn::make('status')->label('Статус')->badge()
                     ->formatStateUsing(fn (Status $state): string => $state->label())
                     ->color(fn (Status $state): string => match ($state) {
@@ -150,8 +157,8 @@ final class UserDuplicateResource extends Resource
                         Status::MERGED => 'success',
                         Status::REJECTED => 'gray',
                     }),
-                TextColumn::make('resolvedByUser.username')->label('Рассмотрел')->placeholder('—')->toggleable(),
-                TextColumn::make('resolved_at')->label('Дата решения')->dateTime('d.m.Y H:i')->toggleable(),
+                TextColumn::make('resolvedByUser.username')->label('Рассмотрел')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('resolved_at')->label('Дата решения')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Статус')->options(collect(Status::cases())
@@ -173,33 +180,13 @@ final class UserDuplicateResource extends Resource
                     ->visible(fn (UserDuplicate $record): bool => self::canView($record))
                     ->modalHeading(fn (UserDuplicate $record): string => 'Проверка пары #'.$record->id)
                     ->modalWidth('5xl')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')
-                    ->modalContent(fn (UserDuplicate $record): View => self::comparison($record)),
-                Action::make('merge')->label('Объединить')->icon('heroicon-o-arrows-pointing-in')->color('warning')
-                    ->visible(fn (UserDuplicate $record): bool => self::canView($record) && self::mergeAvailable($record))
-                    ->modalHeading(fn (UserDuplicate $record): string => 'Объединить пару #'.$record->id)
-                    ->modalWidth('5xl')->modalContent(fn (UserDuplicate $record): View => self::comparison($record))
-                    ->modalSubmitActionLabel('Объединить аккаунты')
-                    ->schema([
-                        Radio::make('canonical_user_id')->label('Основной аккаунт')->required()
-                            ->options(fn (UserDuplicate $record): array => [
-                                $record->user_id => self::label($record->user, $record->user_id),
-                                $record->duplicate_user_id => self::label($record->duplicateUser, $record->duplicate_user_id),
-                            ]),
-                        Checkbox::make('confirm_merge')->label('Я проверил оба аккаунта и понимаю, что способы входа связанного аккаунта дадут доступ к основному.')->accepted(),
-                        Checkbox::make('confirm_privileged')->label('Я отдельно проверил системные роли и подтверждаю объединение аккаунта с расширенными правами.')
-                            ->visible(fn (UserDuplicate $record): bool => self::hasElevatedRole($record))
-                            ->accepted(fn (UserDuplicate $record): bool => self::hasElevatedRole($record)),
-                    ])
-                    ->beforeFormValidated(function (UserDuplicate $record, Action $action, $livewire): void {
-                        abort_unless(self::canView($record), 403);
-                        $fresh = self::getEloquentQuery()->findOrFail($record->id);
-                        $validator = self::mergeValidator($fresh, (array) ($livewire->mountedActions[$action->getNestingIndex()]['data'] ?? []));
-                        if ($validator->fails()) {
-                            app(UserDuplicateResolutionAttemptLogger::class)->mergeFailed($fresh, request(), 'validation',
-                                'Запрос на объединение не прошёл проверку.', $validator->errors()->keys());
-                        }
-                    })
-                    ->action(fn (UserDuplicate $record, array $data, Action $action) => self::merge($record, $data, $action)),
+                    ->modalContent(fn (UserDuplicate $record): View => self::comparison($record))
+                    ->extraModalFooterActions(fn (UserDuplicate $record): array => [
+                        self::mergeAction('mergeFromComparison')->record($record)->cancelParentActions(),
+                        self::privilegedMergeAction('privilegedMergeFromComparison')->record($record),
+                    ]),
+                self::mergeAction(),
+                self::privilegedMergeAction(),
                 Action::make('reject')->label('Не дубли')->icon('heroicon-o-x-mark')->color('gray')
                     ->visible(fn (UserDuplicate $record): bool => self::canView($record) && $record->status === Status::PENDING)
                     ->modalHeading('Отклонить кандидата')
@@ -223,6 +210,47 @@ final class UserDuplicateResource extends Resource
                         Notification::make()->success()->title('Кандидат отклонён')->send();
                     }),
             ]);
+    }
+
+    private static function privilegedMergeAction(string $name = 'privilegedMerge'): Action
+    {
+        return Action::make($name)->label('Объединить')->icon('heroicon-o-arrows-pointing-in')->color('warning')
+            ->visible(fn (UserDuplicate $record): bool => self::canView($record) && $record->status === Status::PENDING && self::hasSuperadmin($record))
+            ->disabled(fn (UserDuplicate $record): bool => self::privilegedPrimaryId($record) === null)
+            ->tooltip(fn (UserDuplicate $record): ?string => self::mergeUnavailableReason($record))
+            ->url(fn (UserDuplicate $record): ?string => self::privilegedPrimaryId($record) === null ? null : self::getUrl('privileged-merge', ['record' => $record]));
+    }
+
+    private static function mergeAction(string $name = 'merge'): Action
+    {
+        return Action::make($name)->label('Объединить')->icon('heroicon-o-arrows-pointing-in')->color('warning')
+            ->visible(fn (UserDuplicate $record): bool => self::canView($record) && $record->status === Status::PENDING && ! self::hasSuperadmin($record))
+            ->disabled(fn (UserDuplicate $record): bool => ! self::mergeAvailable($record))
+            ->tooltip(fn (UserDuplicate $record): ?string => self::mergeUnavailableReason($record))
+            ->modalHeading(fn (UserDuplicate $record): string => 'Объединить пару #'.$record->id)
+            ->modalWidth('5xl')->modalContent(fn (UserDuplicate $record): View => self::comparison($record))
+            ->modalSubmitActionLabel('Объединить аккаунты')
+            ->schema([
+                Radio::make('canonical_user_id')->label('Основной аккаунт')->required()
+                    ->options(fn (UserDuplicate $record): array => [
+                        $record->user_id => self::label($record->user, $record->user_id),
+                        $record->duplicate_user_id => self::label($record->duplicateUser, $record->duplicate_user_id),
+                    ]),
+                Checkbox::make('confirm_merge')->label('Я проверил оба аккаунта. Прежние способы входа присоединяемого аккаунта будут отключены.')->accepted(),
+                Checkbox::make('confirm_privileged')->label('Я отдельно проверил системные роли и подтверждаю объединение аккаунта с расширенными правами.')
+                    ->visible(fn (UserDuplicate $record): bool => self::hasElevatedRole($record))
+                    ->accepted(fn (UserDuplicate $record): bool => self::hasElevatedRole($record)),
+            ])
+            ->beforeFormValidated(function (UserDuplicate $record, Action $action, $livewire): void {
+                abort_unless(self::canView($record), 403);
+                $fresh = self::getEloquentQuery()->findOrFail($record->id);
+                $validator = self::mergeValidator($fresh, (array) ($livewire->mountedActions[$action->getNestingIndex()]['data'] ?? []));
+                if ($validator->fails()) {
+                    app(UserDuplicateResolutionAttemptLogger::class)->mergeFailed($fresh, request(), 'validation',
+                        'Запрос на объединение не прошёл проверку.', $validator->errors()->keys());
+                }
+            })
+            ->action(fn (UserDuplicate $record, array $data, Action $action) => self::merge($record, $data, $action));
     }
 
     private static function searchUser(Builder $query, string $relation, string $search): Builder
@@ -250,13 +278,62 @@ final class UserDuplicateResource extends Resource
             ->contains(fn (User $user): bool => $user->canonical()->system_role !== Role::USER);
     }
 
+    public static function hasSuperadmin(UserDuplicate $record): bool
+    {
+        return collect([$record->user, $record->duplicateUser])->filter()
+            ->contains(fn (User $user): bool => $user->canonical()->system_role === Role::SUPERADMIN);
+    }
+
+    public static function privilegedPrimaryId(UserDuplicate $record): ?int
+    {
+        if (! self::canViewAny() || $record->status !== Status::PENDING
+            || ! $record->user || ! $record->duplicateUser
+            || ! $record->evidence->contains('is_active', true)) {
+            return null;
+        }
+        $users = collect([$record->user, $record->duplicateUser]);
+        if ($users->contains(fn (User $user): bool => $user->canonical_user_id !== null
+            || $user->isBlocked() || $user->isAnonymized() || $user->isIdentityAuthenticationRevoked()
+            || $user->system_role === Role::SYSTEM)) {
+            return null;
+        }
+        $protected = $users->filter(fn (User $user): bool => $user->system_role === Role::SUPERADMIN);
+        $primary = $protected->first();
+        if ($protected->count() !== 1 || ! $primary || (int) $primary->id !== (int) auth('web')->id()
+            || ! $primary->isConfirmed() || ! $primary->password || $primary->is_temporary_password) {
+            return null;
+        }
+
+        return (int) $primary->id;
+    }
+
     public static function mergeAvailable(UserDuplicate $record): bool
     {
-        return $record->status === Status::PENDING && $record->user !== null && $record->duplicateUser !== null
-            && ! $record->user->isSameIdentity($record->duplicateUser)
-            && ! collect([$record->user, $record->duplicateUser])->contains(
-                fn (User $user): bool => in_array($user->canonical()->system_role, [Role::SUPERADMIN, Role::SYSTEM], true))
-            && $record->evidence->contains('is_active', true);
+        return self::mergeUnavailableReason($record) === null && ! self::hasSuperadmin($record);
+    }
+
+    public static function mergeUnavailableReason(UserDuplicate $record): ?string
+    {
+        if ($record->status !== Status::PENDING) {
+            return 'Кандидат уже рассмотрен.';
+        }
+        if ($record->user === null || $record->duplicateUser === null) {
+            return 'Один из аккаунтов недоступен или удалён.';
+        }
+        if ($record->user->isSameIdentity($record->duplicateUser)) {
+            return 'Аккаунты уже относятся к одной идентичности.';
+        }
+        if (! $record->evidence->contains('is_active', true)) {
+            return 'Нет актуальных оснований для объединения.';
+        }
+        if (collect([$record->user, $record->duplicateUser])->contains(fn (User $user): bool => $user->canonical()->system_role === Role::SYSTEM)) {
+            return 'Системный аккаунт нельзя объединять.';
+        }
+        if (self::hasSuperadmin($record) && self::privilegedPrimaryId($record) === null) {
+            return 'Присоединение возможно только в собственный подтверждённый аккаунт суперадминистратора с действующим постоянным паролем, без заблокированных или защищённых кандидатов.';
+        }
+
+        return null;
     }
 
     private static function comparison(UserDuplicate $record): View
@@ -281,7 +358,7 @@ final class UserDuplicateResource extends Resource
             ];
         });
 
-        return view('filament.backoffice.user-duplicate-comparison', ['record' => $record, 'accounts' => $accounts, 'mergeAvailable' => self::mergeAvailable($record)]);
+        return view('filament.backoffice.user-duplicate-comparison', ['record' => $record, 'accounts' => $accounts, 'mergeUnavailableReason' => self::mergeUnavailableReason($record)]);
     }
 
     private static function mergeValidator(UserDuplicate $record, array $data): \Illuminate\Contracts\Validation\Validator
