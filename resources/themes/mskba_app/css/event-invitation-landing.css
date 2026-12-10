@@ -164,3 +164,38 @@
 .event-invitation-landing .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
 .event-invitation-landing .app-event-video-play{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);color:#fff;background:#18212bcc;padding:12px;border-radius:50%}
 @media(max-width:600px){.event-invitation-landing .app-event-report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* #1376: native invitation dialogs use the shared top-layer shell and
+   the same header/body/footer spacing as the app context dialogs. */
+.event-invitation-landing .app-event-dialog > .mskba-modal__header {
+    display:flex;align-items:center;gap:12px;padding:18px 24px;
+    border-bottom:1px solid var(--line);
+}
+.event-invitation-landing .app-event-dialog > .mskba-modal__header h2 {
+    flex:1;min-width:0;font-size:22px;line-height:1.25;margin:0;
+}
+.event-invitation-landing .app-event-dialog > .mskba-modal__header .icon-button {
+    flex:none;
+}
+.event-invitation-landing .app-event-dialog > form {
+    display:flex;flex-direction:column;flex:1 1 auto;min-height:0;
+    margin:0;width:100%;overflow:hidden;
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__body {
+    display:flex;flex-direction:column;gap:12px;padding:20px 24px;
+    overflow-wrap:anywhere;
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__body p {margin:0}
+.event-invitation-landing .app-event-dialog .mskba-modal__footer {
+    display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+    gap:12px;padding:16px 24px;border-top:1px solid var(--line);
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__footer .button {margin:0;max-width:100%}
+@media(max-width:639px) {
+    .event-invitation-landing .app-event-dialog > .mskba-modal__header {padding:14px 16px}
+    .event-invitation-landing .app-event-dialog > .mskba-modal__header h2 {font-size:20px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__body {padding:16px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__footer {padding:12px 16px;gap:8px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__footer .button {flex:1 1 auto}
+}
