@@ -36,6 +36,16 @@
 
     <x-flash-banner />
 
+    @if($canonicalUser)
+        <div class="app-profile" data-account-profile>
+            @include('theme::pages.account.partials.profile-nickname', [
+                'user' => $canonicalUser,
+                'nicknameSuggestion' => app(\App\Modules\Identity\Application\Services\NicknameSuggestionService::class)->suggest($canonicalUser),
+                'publicProfileUrl' => app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->url($canonicalUser),
+            ])
+        </div>
+    @endif
+
     <section class="panel app-appearance-settings app-settings-panel" aria-labelledby="basic-settings-heading">
         <h2 id="basic-settings-heading">Базовые настройки</h2>
         <div class="app-settings-panel__grid">

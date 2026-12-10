@@ -3,8 +3,6 @@
 namespace App\Modules\Identity\Presentation\Http\Controllers;
 
 use App\Modules\Identity\Application\Services\AccountConfirmationWizardService;
-use App\Modules\Identity\Application\Services\NicknameSuggestionService;
-use App\Modules\Identity\Application\Services\PublicUserProfileService;
 use App\Modules\Identity\Domain\Enums\UserGenderEnum;
 use App\Modules\Identity\Domain\Models\ProfileChangeRequest;
 use App\Presentation\Theming\ThemeResolver;
@@ -16,8 +14,6 @@ final class AccountProfileController
 {
     public function __invoke(
         Request $request,
-        PublicUserProfileService $publicProfiles,
-        NicknameSuggestionService $suggestions,
         AccountConfirmationWizardService $confirmationWizard,
     ): Response|RedirectResponse {
         if (app(ThemeResolver::class)->active() !== 'mskba_app') {
@@ -30,8 +26,6 @@ final class AccountProfileController
             'user' => $user,
             'profile' => $user->profile,
             'avatars' => $user->profile?->avatars ?? collect(),
-            'publicProfileUrl' => $publicProfiles->url($user),
-            'nicknameSuggestion' => $suggestions->suggest($user),
             'genders' => UserGenderEnum::cases(),
             'profileConfirmed' => $user->isConfirmed(),
             'primaryVerifiedContact' => $confirmationWizard->primaryVerifiedContact($user),

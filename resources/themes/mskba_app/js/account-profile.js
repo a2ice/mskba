@@ -1,5 +1,6 @@
 import { initProfileInlineSave } from './profile-inline-save.js';
 import { initAvatarManager } from './avatar-manager.js';
+import { initProfileReview } from './profile-review.js';
 
 // Avatar operations use AJAX; Laravel validates and normalizes originals.
 const profileRoot = document.querySelector('[data-account-profile]');
@@ -8,7 +9,9 @@ if (profileRoot) {
     initAvatarManager(profileRoot);
 
     const personalForm = profileRoot.querySelector('[data-profile-personal-form]');
-    if (personalForm) {
+    if (personalForm?.hasAttribute('data-profile-review-form')) {
+        initProfileReview(personalForm);
+    } else if (personalForm) {
         const editor = initProfileInlineSave(personalForm, {
             onChange: () => {
                 // Display the persisted gender, not the renderer's default avatar gender.
@@ -72,26 +75,3 @@ if (profileRoot) {
         });
     }
 }
-
-function bindProfileDialog(triggerSelector, panelSelector, closeSelector) {
-    const dialog = document.querySelector(panelSelector);
-    const trigger = document.querySelector(triggerSelector);
-    if (!dialog || !trigger) return;
-
-    trigger.addEventListener('click', () => {
-        dialog.showModal();
-        dialog.querySelector(closeSelector)?.focus({ preventScroll: true });
-    });
-    dialog.querySelectorAll(closeSelector).forEach(button => {
-        button.addEventListener('click', () => dialog.close());
-    });
-    dialog.addEventListener('close', () => {
-        if (trigger.isConnected) trigger.focus({ preventScroll: true });
-    });
-}
-
-bindProfileDialog(
-    '[data-profile-change-request-open]',
-    '[data-profile-change-request-dialog]',
-    '[data-profile-change-request-close]',
-);

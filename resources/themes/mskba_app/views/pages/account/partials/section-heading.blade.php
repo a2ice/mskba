@@ -9,7 +9,7 @@
 @if (filled($intro ?? null))
     @push('account-intro')
         <section class="panel app-account-intro{{ (filled($introActionUrl ?? null) && filled($introActionLabel ?? null)) || isset($introConfirmation) ? ' app-account-intro--with-action' : '' }}" aria-label="О разделе">
-            <p>{{ $intro }}</p>
+            <p>{{ $intro }}@if(isset($introLink))<a href="{{ $introLink['url'] }}" @if($introLink['newTab'] ?? false) target="_blank" rel="noopener noreferrer" @endif>{{ $introLink['label'] }}</a>{{ $introSuffix ?? '' }}@endif</p>
             @if (isset($introConfirmation))
                 <div class="app-account-intro__actions">
                     @if($introConfirmation['confirmed'])
