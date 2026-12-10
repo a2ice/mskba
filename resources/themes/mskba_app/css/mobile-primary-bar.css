@@ -253,8 +253,25 @@
 /* Keep the dock's existing 46/42px brand circle and spacing. */
 @media (max-width: 768px) {
     .app-mobile-primary__account-coin { position: relative; display: block; flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; background: #171717; -webkit-perspective: 140px; perspective: 140px; perspective-origin: center; }
-    /* The ring overlays the coin, so it never rotates or changes its diameter. */
-    .app-mobile-primary__account-coin::after { content: ''; position: absolute; inset: 0; z-index: 1; box-sizing: border-box; border: 2px solid #e87524; border-radius: 50%; pointer-events: none; }
+    /* Stationary 2px progress ring; the avatar and hit target stay unchanged. */
+    .app-mobile-primary__account-coin::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        box-sizing: border-box;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        pointer-events: none;
+    }
+    @supports (background: conic-gradient(#e87524, #fff)) and ((-webkit-mask-image: radial-gradient(#000, transparent)) or (mask-image: radial-gradient(#000, transparent))) {
+        .app-mobile-primary__account-coin::after {
+            border: 0;
+            background: conic-gradient(from 0deg, #e87524 0deg var(--app-mobile-scroll-progress, 0deg), #fff var(--app-mobile-scroll-progress, 0deg) 360deg);
+            -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+            mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+        }
+    }
     .app-mobile-primary__account-flip { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform-style: preserve-3d; -webkit-transform-style: preserve-3d; transform: rotateY(180deg); animation: app-mobile-account-flip .45s 1.3s ease-in-out both; }
     .app-mobile-primary__account-flip > span { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
     .app-mobile-primary__account-face { display: grid; place-items: center; box-sizing: border-box; border: 0; border-radius: 50%; background: #171717; color: #e87524; overflow: hidden; transform: rotateY(180deg); }
@@ -268,21 +285,6 @@
 @media (prefers-reduced-motion: reduce) {
     .app-mobile-primary__account-flip { animation: none; }
 }
-
-/* JS takes over only on actual document scroll, from the current intro angle. */
-@media (max-width: 768px) and (prefers-reduced-motion: no-preference) {
-    .app-mobile-primary__account-flip[data-account-scroll-rotation] {
-        animation: none;
-        transform: rotateY(var(--app-mobile-account-angle, 180deg));
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .app-mobile-primary__account-flip[data-account-scroll-rotation] {
-        animation: none;
-        transform: rotateY(180deg);
-    }
-}
-
 
 /* #1382: animate the global row and glass independently of the context sheet.
    Do not move the focused field, close the panel or hide local form actions. */
