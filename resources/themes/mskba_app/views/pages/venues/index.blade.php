@@ -69,6 +69,7 @@
             ->choice('operational_status', $filters['operational_status'] ?? null, $operationalStatuses, fn ($status) => $status->value, fn ($status) => $status->label())
             ->one('access', $filters['access'] ?? null, ['free'=>'Бесплатно', 'paid'=>'Платно', 'approval'=>'По подтверждению'][$filters['access'] ?? ''] ?? null)
             ->text('search', $filters['search'] ?? null, 'Поиск: ');
+        if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
     }
 @endphp
 @extends('theme::layouts.category')
@@ -184,6 +185,7 @@
                         </div>
                     </details>
                 </div>
+                @unless($isLandingPreview ?? false) @include('theme::components.personal-tag-filter') @endunless
                 @include('theme::components.catalog-preview-count', ['total' => $total])
                 <div class="app-venues-catalog__filter-actions">
                     @include('theme::components.catalog-reset', ['resetUrl' => $categoryResetUrl])

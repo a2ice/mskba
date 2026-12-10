@@ -51,4 +51,5 @@
             <a class="btn btn--primary news-article__action" href="{{ $contentItem->destinationUrl() }}">Перейти</a>
         @endif
     </article>
+    @include('components.personal-note-legacy-mount', ['noteType' => 'content', 'noteId' => $contentItem->id, 'noteTitle' => $contentItem->title, 'noteMode' => 'section'])
 @endsection

@@ -87,6 +87,8 @@ final class ShopController extends Controller
             }
         }
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalTagFilter->apply($products, 'product', 'shop_products.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($products->count());
         }
@@ -132,10 +134,10 @@ final class ShopController extends Controller
                 ->distinct()->orderBy('value')->limit(60)->pluck('value')->all();
         }
 
-        return ThemeResolver::page('shop.index', compact(
+        return $personalTagFilter->protect(ThemeResolver::page('shop.index', compact(
             'category', 'categoryNav', 'categoryTree', 'expandedCategoryIds',
-            'favoriteProductIds', 'products', 'filters', 'tags', 'types', 'availableAttributes', 'priceCeiling',
-        ));
+            'favoriteProductIds', 'products', 'filters', 'tags', 'types', 'availableAttributes', 'priceCeiling', 'personalTagFilter',
+        )));
     }
 
     private function priceFilter(mixed $value): ?int

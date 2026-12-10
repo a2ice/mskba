@@ -111,6 +111,9 @@
                         @endif
                     @endif
                 </div>
+                @if($child->hasSportConfiguration())
+                    @include('theme::components.personal-note-mount', ['noteType' => 'game', 'noteId' => $child->id, 'noteTitle' => $child->title ?: 'Игра', 'noteMode' => 'card'])
+                @endif
                 @if($scheduled && $canEditGame && !$history)
                     <button class="icon-button event-game-plan__icon" type="button" aria-label="Редактировать игру" title="Редактировать игру" data-planned-game-edit>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16l-1 4zM14 7l3 3"/></svg>

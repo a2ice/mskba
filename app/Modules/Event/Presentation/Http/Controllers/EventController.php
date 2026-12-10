@@ -127,6 +127,7 @@ final class EventController extends Controller
         $hasMiniGames = false;
         $search = trim((string) ($validated['q'] ?? ''));
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $eventItems = $events->handle(
                 $actors->resolveForRequest($request),
                 $eventTypes,
@@ -138,6 +139,7 @@ final class EventController extends Controller
                 $venueId,
                 $hasMiniGames,
                 $search,
+                $personalTagFilter->entityIds('event'),
             );
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
@@ -154,7 +156,8 @@ final class EventController extends Controller
             'page' => $eventItems->currentPage() > 1 ? $eventItems->currentPage() : null,
         ]);
 
-        return ThemeResolver::page('events.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('events.index', [
+            'personalTagFilter' => $personalTagFilter,
             'events' => $eventItems,
             'catalogTitle' => $catalogTitle,
             'catalogDescription' => $catalogDescription,
@@ -177,7 +180,7 @@ final class EventController extends Controller
                 ->whereHas('events')
                 ->orderBy('name')
                 ->get(['id', 'name']),
-        ]);
+        ]));
     }
 
     public function create(

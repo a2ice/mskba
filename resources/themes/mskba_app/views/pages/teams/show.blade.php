@@ -165,6 +165,7 @@
             </section>
         </div>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'team', 'noteId' => $team->id, 'noteTitle' => $team->name, 'noteMode' => 'section'])
 </section>
 @if($publicMembers->contains(fn ($person) => !empty($person['recipient_id'])))
     @include('theme::pages.account.partials.direct-message-dialog')

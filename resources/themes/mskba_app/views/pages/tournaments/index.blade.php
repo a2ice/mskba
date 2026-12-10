@@ -21,6 +21,7 @@
     $categoryActiveFilters->text('query', $query ?? null, 'Поиск: ')
         ->one('period', $period === 'all' ? null : $period, ['current'=>'Текущие', 'upcoming'=>'Предстоящие', 'past'=>'Прошедшие'][$period] ?? null)
         ->group('dates', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -67,6 +68,7 @@
             </a>
             <div class="app-category__card-body">
                 <div class="app-category__badges">
+                    @include('theme::components.personal-note-mount', ['noteType' => 'tournament', 'noteId' => $tournament->id, 'noteTitle' => $tournament->title, 'noteMode' => 'card'])
                     <span>{{ $tournament->status->label() }}</span>
                     <span>{{ $tournament->phase()->label() }}</span>
                     @if($tournament->format)<span>{{ $tournament->format->label() }}</span>@endif

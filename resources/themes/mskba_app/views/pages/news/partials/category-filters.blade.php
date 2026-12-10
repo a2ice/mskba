@@ -22,6 +22,7 @@
         </div>
     </details>
     @endif
+    @include('theme::components.personal-tag-filter')
     @isset($categoryResultTotal)
     <div class="app-catalog-filter-footer">
         @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])

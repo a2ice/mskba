@@ -198,6 +198,7 @@
         @if(is_numeric($venue->address?->latitude) && is_numeric($venue->address?->longitude))
             <a href="#app-venue-nearby">Площадки рядом</a>
         @endif
+        @auth <a href="#personal-notes">Мои заметки</a> @endauth
     </nav>
 
     <div class="app-venue-page__columns">
@@ -548,6 +549,7 @@
                     </dialog>
                 @endif
             @endif
+            @include('theme::components.personal-note-mount', ['noteType' => $venue->isCourtPage ? 'court' : 'venue', 'noteId' => $venue->isCourtPage ? $venue->selectedCourt['id'] : $venue->id, 'noteTitle' => $venue->isCourtPage ? $venue->selectedCourt['name'] : $venue->name, 'noteMode' => 'section'])
         </div>
         <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives) && $sidebarVenueEvents->isEmpty()) data-venue-side-empty @endif>
             @if(!empty($venue->publicContacts))

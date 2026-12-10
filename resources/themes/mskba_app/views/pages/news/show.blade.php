@@ -65,5 +65,6 @@
             @include('theme::pages.news.partials.comments')
         </div>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'content', 'noteId' => $contentItem->id, 'noteTitle' => $contentItem->title, 'noteMode' => 'section'])
 </section>
 @endsection

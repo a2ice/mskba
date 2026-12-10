@@ -27,6 +27,7 @@
         ->choice('pricing_type', $filters['pricing_type'] ?? null, $pricingTypes, fn ($type) => $type->value, fn ($type) => $type->label())
         ->choice('venue_id', $filters['venue_id'] ?? null, $venues, fn ($venue) => $venue->id, fn ($venue) => $venue->name)
         ->choice('team_id', $filters['team_id'] ?? null, $teams, fn ($team) => $team->id, fn ($team) => $team->name);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -70,6 +71,7 @@
             </a>
             <div class="app-category__card-body">
                 <div class="app-category__badges">
+                    @include('theme::components.personal-note-mount', ['noteType' => 'sports_section', 'noteId' => $item['id'], 'noteTitle' => $item['name'], 'noteMode' => 'card'])
                     <span>{{ $item['training_mode']['label'] }}</span>
                     <span>{{ $item['format']['label'] }}</span>
                     @if($item['recruitment_text'])<span>{{ $item['recruitment_text'] }}</span>@endif
