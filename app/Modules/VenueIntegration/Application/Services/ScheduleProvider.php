@@ -19,7 +19,8 @@ final class ScheduleProvider
 
     public static function name(VenueIntegrationSource $source): ?string
     {
-        if (FindSportSourceIdentity::matches($source)) {
+        if ($source->adapter_key === 'api'
+            && preg_match('~^https://findsport\.ru/playground/[1-9][0-9]*/?$~iD', (string) $source->endpoint_url)) {
             return 'FindSport';
         }
 
