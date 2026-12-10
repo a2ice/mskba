@@ -30,7 +30,7 @@
 
 Статически обнаружены: 537 файлов PHPUnit, 3148 методов; 98 JS-файлов, 487 объявлений; 2 Python-файла, 13 методов; 5 отдельных PostgreSQL integration scripts. Всего 3653 записи. Это **не** количество исполнений PHPUnit/Node: data providers, циклы, динамические вызовы, helper-ы и standalone сценарии нужно сверить с runtime discovery. В основную PHP-сборку входят Unit/Feature. PostgreSQL-скрипты исполняются отдельным workflow с disposable PostgreSQL; SQLite не заменяет эти проверки.
 
-После девятого пакета: 586 записей (KEEP 255, REWRITE 293, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3067 PENDING, из них 436 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
+После десятого пакета: 622 записей (KEEP 273, REWRITE 311, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3031 PENDING, из них 436 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
 
 ## Подтверждённые проблемы CI
 
@@ -139,10 +139,19 @@ PHP suite на базовом SHA ещё не запускался в отдел
 - Workflow rbac-postgresql-migration.yml runs all five on PostgreSQL 16/17 in disposable DB, plus selected PHPUnit classes including EventFirstFunnel and EventParticipationInvoice. Path filter includes Venue/VenueBooking/Invitation modules but not general Event paths or EventParticipationInvoiceTest/EventFirstFunnelTest themselves (only one specific Event service). Add risk-relevant paths or separate appropriately scoped jobs after full workflow audit; do not broaden blindly. Review whether PG16/17 matrix is required for supported deployment versions. UserDeletion/ScheduleStudio steps rely on process exit alone; StaffRbac explicitly installs a nonzero exception handler and other steps check success markers. Verify failure propagation for both scripts in disposable CI and harden if necessary. Second artisan migrate proves no pending migration, not explicit rerun of migration body.
 - No tests/CI changed and no new test execution. All findings are source-level; no production DB touched. Next package: remaining rental event linking/external claims and highest-priority UI/source assertions; reassess current dev before implementation.
 
+## Десятый пакет: связь аренды с мероприятиями, внешние заявки, изоляция залов
+
+- Полностью разобраны VenueBookingEventLinkTest (15), VenueExternalRentalClaimTest (12), VenueCourtBookingIsolationTest (5), VenueBookingProjectionTest (4). Новые решения: 36 (KEEP 18, REWRITE 18); всего 622/3653. Не удалять actual ACL, mutual consent, immutable commercial state, cancellation/withdrawal, reciprocal links, idempotency, external claims without charges, evidence cleanup and court geometry.
+- Event linking: fixture booking in HTTP create test has no explicit court, so conditional branch does not demonstrate copying a chosen nonprimary hall. Existing-link test claims future active requirement but has no past/started active booking. Add these cases. Preserve distinct semantics: cancellation of booking-origin event vs independent event vs preparation draft; cancellation agreement when confirmed/claimed; two-sided external link with revocation/stale version and independent detach. Replace only generic copy/exception strings with stable reasons or semantic states; fixture content and private sentinels remain.
+- External claim: notification count by title and changed-draft notification by exact body are brittle; locate stable source/claim identity or introduce discriminator before replacing. Preserve optional evidence, content ownership, no duplicate file, moderator handover/live revocation, actual anonymization and pending obligations. Competing confirmations are sequential; do not claim real concurrency from this test. Add privacy of private amount to two-sided link response; retain fixture note exclusion.
+- Court isolation: event and rental use distinct availability/conflict services, both preserve. Half capability test sets both halls unsupported; add mixed capabilities A=true/B=false, positive A and negative B to demonstrate selected hall matters. Legacy null court remains venue-wide.
+- Inbox projection: current query budget <=8 is useful but only one page size measured; compare populated small/large pages, keep pagination semantics and stable bounded growth. Fixture uses superadmin rather than scoped owner; do not claim owner ACL coverage. Public availability should assert exact interval and structured sensitive-field absence. Exact displayed interval format should not gate general Feature test; preserve start/end/duration, optionally isolate formatter.
+- Source review on frozen baseline only, no test execution or changes to product/tests/CI. No merge/deploy. Next: remaining rental conversation/routing/access and ScheduleStudioRequests, then prioritize the remaining source/DOM/CSS candidates (not a blanket removal). Reconcile against current dev before implementation.
+
 ## Порядок продолжения
 
 1. PHPUnit runtime список и data providers сверены; сверить Node и Python; отдельные integration scripts разбить на контрактные сценарии, проверить остальные инструменты и проверки CI.
-2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Девять пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
+2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Десять пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
 3. Разобрать все модули Unit/Feature, Node, Python, PostgreSQL и cross-workflow. Проверить дублирование по защищаемому поведению, а не одинаковым названиям. Записать доказательство, в каком тесте сохраняется необходимая ветка.
 4. После согласования изменений применять небольшими независимыми пакетами. Не понижать проверку до бессодержательной. Проверить функциональные UI-контракты (действия, ошибки, клавиатура, доступность) и визуальные сценарии в соответствующих контурах.
 5. Сравнить baseline и итог: число тестов/проверок/время CI, реальные типы обнаруживаемых дефектов; запустить профильные тесты каждого пакета и полный CI перед передачей управляющему чату. Не считать уменьшение числа тестов самоцелью. Изменения CaseRule10 или CI-политики согласовать отдельно.
@@ -153,4 +162,4 @@ PHP suite на базовом SHA ещё не запускался в отдел
 
 ## Статус
 
-Проведена начальная инвентаризация и предметный разбор 586 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
+Проведена начальная инвентаризация и предметный разбор 622 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
