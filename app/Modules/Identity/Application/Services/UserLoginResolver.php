@@ -59,7 +59,7 @@ final class UserLoginResolver
             ->unique()
             ->values();
 
-        return $canonicalIds->count() === 1 ? $users : collect();
+        return $canonicalIds->count() === 1 ? $users->reject(fn (User $user): bool => $user->isIdentityAuthenticationRevoked())->values() : collect();
     }
 
     /**

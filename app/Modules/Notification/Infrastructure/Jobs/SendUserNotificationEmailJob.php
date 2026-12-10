@@ -3,6 +3,7 @@
 namespace App\Modules\Notification\Infrastructure\Jobs;
 
 use App\Modules\Identity\Domain\Enums\UserMessengerNotificationPreferenceEnum;
+use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserNotificationSetting;
 use App\Modules\Notification\Domain\Enums\UserNotificationDeliveryCategoryEnum;
 use App\Modules\Notification\Domain\Models\UserNotification;
@@ -44,6 +45,7 @@ final class SendUserNotificationEmailJob implements ShouldQueue
         $selected = data_get($notification->payload, 'delivery_channels');
         if (is_array($selected) && ! in_array('email', $selected, true)) {
             $delivery->update(['status' => 'skipped', 'last_error' => 'Channel disabled for this subscription.']);
+
             return;
         }
 
@@ -63,6 +65,7 @@ final class SendUserNotificationEmailJob implements ShouldQueue
         // Prefer the verified primary email, then another verified email from
         // the same canonical identity; never deliver to unverified addresses.
         $email = $canonicalUser->identityContactsQuery()
+            ->whereIn('contactable_id', User::query()->whereNull('identity_authentication_revoked_at')->select('id'))
             ->where('type', 'email')
             ->whereNotNull('verified_at')
             ->orderByDesc('is_primary')

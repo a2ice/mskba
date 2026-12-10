@@ -56,6 +56,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     {
         return [
             'canonical_user_id' => 'integer',
+            'identity_authentication_revoked_at' => 'immutable_datetime',
             'show_help_launcher' => 'boolean',
             'password' => 'hashed',
             'is_temporary_password' => 'boolean',
@@ -72,6 +73,11 @@ class User extends Authenticatable implements FilamentUser, HasName
             'system_role' => UserSystemRoleEnum::class,
             'status' => UserStatusEnum::class,
         ];
+    }
+
+    public function isIdentityAuthenticationRevoked(): bool
+    {
+        return $this->identity_authentication_revoked_at !== null;
     }
 
     public function canonicalUser(): BelongsTo
@@ -340,6 +346,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     public function canAccessPanel(Panel $panel): bool
     {
         return $panel->getId() === 'backoffice'
+            && self::query()->whereKey($this->id)->whereNull('identity_authentication_revoked_at')->exists()
             && app(BackofficePermissionManager::class)->allows(
                 $this, UserOperationalPermissionEnum::BACKOFFICE_ACCESS,
             );

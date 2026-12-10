@@ -28,14 +28,19 @@ final class CredentialAuthenticationService
 
         /** @var User $identityUser */
         $identityUser = $candidates->first();
-        $canonicalUser = $this->canonicalUserResolver->resolve($identityUser);
+        try {
+            $canonicalUser = $this->canonicalUserResolver->resolve($identityUser);
+        } catch (\InvalidArgumentException) {
+            return $this->invalid();
+        }
         $credentialUsers = User::query()->whereIn('id', $canonicalUser->identityIds())->get();
 
         $matching = $credentialUsers
-            ->filter(fn (User $user): bool => $user->password !== null && Hash::check($password, $user->password))
+            ->filter(fn (User $user): bool => ! $user->isIdentityAuthenticationRevoked() && $user->password !== null && Hash::check($password, $user->password))
             ->values();
 
-        if ($matching->isEmpty()) {
+        if ($matching->isEmpty() || $canonicalUser->isIdentityAuthenticationRevoked()
+            || ! User::query()->whereKey($identityUser->id)->whereNull('identity_authentication_revoked_at')->exists()) {
             return $this->invalid();
         }
 

@@ -58,7 +58,13 @@ final class RecoverUserPasswordHandler
             return;
         }
 
-        $user = $users->first()->canonical();
+        $contacts = $contacts->filter(fn (Contact $contact): bool => ! $users->firstWhere('id', $contact->contactable_id)?->isIdentityAuthenticationRevoked())->values();
+        if ($contacts->isEmpty()) {
+            return;
+        }
+
+        $physical = $users->firstWhere('id', $contacts->first()->contactable_id);
+        $user = $physical->canonical();
         if ($user->isBlocked() || $user->trashed()) {
             return;
         }
@@ -84,10 +90,11 @@ final class RecoverUserPasswordHandler
         // Cryptographically random, always meeting the shared PasswordVO rules.
         $password = bin2hex(random_bytes(14)).'Aa1!';
 
-        $this->passwords->handleRecovery($user, $password, function () use ($contact, $email, $password, $telegramAccount): void {
+        $this->passwords->handleRecovery($physical, $password, function () use ($contact, $email, $password, $telegramAccount): void {
             // Revalidate the exact selected contact inside the credential
             // transaction, not merely the account's primary contact.
-            if (! Contact::query()->whereKey($contact->id)->whereNotNull('verified_at')->exists()) {
+            if (! Contact::query()->whereKey($contact->id)->whereNotNull('verified_at')
+                ->whereIn('contactable_id', User::query()->whereNull('identity_authentication_revoked_at')->select('id'))->exists()) {
                 throw new RuntimeException('Recovery contact is no longer verified.');
             }
 

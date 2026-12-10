@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Application\Services\UserDuplicateSelfServiceProofStore;
+use App\Modules\Identity\Application\Services\UserIdentityMergeAccessRevoker;
 use App\Modules\Identity\Domain\Enums\UserDuplicateStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
@@ -17,6 +18,7 @@ final class ResolveUserDuplicateHandler
     public function __construct(
         private readonly UserDuplicateSelfServiceProofStore $selfServiceProofs,
         private readonly CanonicalReactionConsolidator $reactionConsolidator,
+        private readonly UserIdentityMergeAccessRevoker $accessRevoker,
     ) {}
 
     public function reject(UserDuplicate $candidate, ?User $resolvedBy, ?string $reason = null): void
@@ -149,6 +151,14 @@ final class ResolveUserDuplicateHandler
                     throw new InvalidArgumentException('Подтверждение Telegram устарело. Повторно подтвердите Telegram перед объединением аккаунтов.');
                 }
             }
+
+            $sourceIds = $sourceCanonical->identityIds();
+            $lockedSourceIds = $identityUsers->filter(fn (User $user): bool => (int) $user->id === (int) $sourceCanonical->id
+                || (int) $user->canonical_user_id === (int) $sourceCanonical->id)->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all();
+            if ($sourceIds !== $lockedSourceIds) {
+                throw new InvalidArgumentException('Состав присоединяемого аккаунта изменился. Повторите операцию.');
+            }
+            $this->accessRevoker->revokeLocked($sourceIds);
 
             User::query()
                 ->where('canonical_user_id', $sourceCanonical->id)

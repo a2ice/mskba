@@ -12,7 +12,8 @@ final class TelegramNotificationRecipientResolver
     public function resolve(User $user): ?TelegramAccount
     {
         $canonical = $user->canonical();
-        $identityIds = $canonical->identityIds();
+        $identityIds = User::query()->whereIn('id', $canonical->identityIds())
+            ->whereNull('identity_authentication_revoked_at')->pluck('id')->all();
 
         $verifiedTelegramIds = Contact::query()
             ->where('contactable_type', 'user')

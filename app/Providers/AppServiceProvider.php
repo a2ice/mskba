@@ -60,6 +60,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Auth::provider('identity-eloquent', fn ($app, array $config) =>
+            new \App\Modules\Identity\Infrastructure\Auth\IdentityUserProvider($app['hash'], $config['model']));
         EventFacade::listen(\Illuminate\Queue\Events\JobProcessing::class, static function (): void {
             app(\App\Modules\Portal\Application\Services\SocialIntegrationSettings::class)->apply();
         });
