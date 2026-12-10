@@ -28,6 +28,9 @@ return [
         in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
+    // Campus preview is an independent opt-in until native import acceptance.
+    'campus_preview_enabled' => (bool) env('VENUE_INTEGRATIONS_CAMPUS_PREVIEW_ENABLED', false),
+
     'findsport_preview_enabled' => (bool) env(
         'VENUE_INTEGRATIONS_FINDSPORT_PREVIEW_ENABLED',
         in_array(env('APP_ENV'), ['staging', 'production'], true),

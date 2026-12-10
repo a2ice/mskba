@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Modules\VenueIntegration\Application\Services;
+
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
+use App\Modules\VenueIntegration\Infrastructure\Adapters\CampusReadOnlyAdapter;
+use App\Modules\VenueIntegration\Infrastructure\Adapters\FindSportReadOnlyAdapter;
+use RuntimeException;
+
+/** Resolve only reviewed, explicitly supported provider identities. */
+final class ScheduleProvider
+{
+    public static function campusIdentity(string $url, string $id): bool
+    {
+        return (bool) preg_match('~^https://sportcampus\.ru/[a-zA-Z0-9_-]+_booking/?$~D', $url)
+            && (bool) preg_match('~^[1-9][0-9]{0,8}$~D', $id);
+    }
+
+    public static function name(VenueIntegrationSource $source): ?string
+    {
+        if (FindSportSourceIdentity::matches($source)) {
+            return 'FindSport';
+        }
+
+        return $source->adapter_key === 'campus'
+            && self::campusIdentity((string) $source->endpoint_url, (string) $source->external_id)
+            ? 'Campus' : null;
+    }
+
+    public static function previewEnabled(VenueIntegrationSource $source): bool
+    {
+        return match (self::name($source)) {
+            'FindSport' => (bool) config('venue_integrations.findsport_preview_enabled', false),
+            'Campus' => (bool) config('venue_integrations.campus_preview_enabled', false),
+            default => false,
+        };
+    }
+
+    public function preview(VenueIntegrationSource $source, User $actor): array
+    {
+        return match (self::name($source)) {
+            'FindSport' => app(FindSportReadOnlyAdapter::class)->preview($source, $actor),
+            'Campus' => app(CampusReadOnlyAdapter::class)->preview($source, $actor),
+            default => throw new RuntimeException('Источник расписания не поддерживается. Проверьте адаптер, URL и ID.'),
+        };
+    }
+}

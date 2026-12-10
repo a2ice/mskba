@@ -6,7 +6,7 @@ use App\Filament\Backoffice\Resources\Venues\VenueResource;
 use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum as Permission;
 use App\Modules\VenueIntegration\Application\Services\VenueIntegrationManager;
 use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
-use App\Modules\VenueIntegration\Infrastructure\Adapters\FindSportReadOnlyAdapter;
+use App\Modules\VenueIntegration\Application\Services\ScheduleProvider;
 use App\Modules\VenueIntegration\Application\Services\ExternalAvailabilitySnapshotRecorder;
 use App\Modules\VenueIntegration\Application\Services\ApplyFindSportSnapshotToNativeSchedule;
 use App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport;
@@ -70,11 +70,11 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
         return [
             TextInput::make('name')->label('Название источника')->required()->maxLength(120),
             Select::make('adapter_key')->label('Тип адаптера')->required()
-                ->options(['manual' => 'Ручной источник', 'api' => 'API', 'browser' => 'Browser Agent'])
+                ->options(['manual' => 'Ручной источник', 'api' => 'FindSport (API)', 'campus' => 'Campus (Beinteam API)', 'browser' => 'Browser Agent'])
                 ->default('manual'),
             TextInput::make('external_id')->label('Внешний ID')->maxLength(190),
             TextInput::make('endpoint_url')->label('HTTPS-адрес источника')
-                ->maxLength(2048)->helperText('Ручная проверка доступна для тестового FindSport API-источника. Автоматическая синхронизация остаётся отключённой. Секреты в URL запрещены.'),
+                ->maxLength(2048)->helperText('Для FindSport укажите страницу площадки; для Campus — страницу вида https://sportcampus.ru/..._booking и числовой ID зала (например 69). Секреты в URL запрещены.'),
             TextInput::make('priority')->label('Приоритет')->numeric()->integer()
                 ->minValue(0)->maxValue(1000)->default(100)->required(),
             CheckboxList::make('capabilities')->label('Данные источника')
@@ -137,7 +137,13 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
         return $table
             ->columns([
                 TextColumn::make('name')->label('Источник')->searchable(),
-                TextColumn::make('adapter_key')->label('Адаптер'),
+                TextColumn::make('adapter_key')->label('Адаптер')
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'api' => 'FindSport (API)',
+                        'campus' => 'Campus (Beinteam API)',
+                        'manual' => 'Ручной',
+                        default => $state,
+                    }),
                 TextColumn::make('permission_status')->label('Доступ')->badge(),
                 IconColumn::make('enabled')->label('Включён')->boolean(),
                 TextColumn::make('visit_refresh_last_success')->label('Последнее обновление')
@@ -188,16 +194,15 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                 Action::make('previewFindSport')->label('Получить данные')
                     ->icon('heroicon-o-eye')
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
-                        && $record->adapter_key === 'api'
-                        && str_starts_with((string) $record->endpoint_url, 'https://findsport.ru/playground/'))
-                    ->modalHeading('FindSport — read-only предпросмотр')
+                        && ScheduleProvider::name($record) !== null)
+                    ->modalHeading(fn (VenueIntegrationSource $record): string => (ScheduleProvider::name($record) ?? 'Источник').' — read-only предпросмотр')
                     ->modalWidth('7xl')
                     ->modalSubmitAction(false)
                     ->modalContent(function (VenueIntegrationSource $record): View {
                         abort_unless($this->canExecute(), 403);
 
                         try {
-                            $report = app(FindSportReadOnlyAdapter::class)->preview(
+                            $report = app(ScheduleProvider::class)->preview(
                                 $record, auth('web')->user(),
                             );
                             $error = null;
@@ -215,15 +220,14 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                 Action::make('saveFindSportSnapshot')->label('Сохранить снимок')
                     ->icon('heroicon-o-circle-stack')
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
-                        && $record->adapter_key === 'api'
-                        && str_starts_with((string) $record->endpoint_url, 'https://findsport.ru/playground/'))
+                        && ScheduleProvider::name($record) !== null)
                     ->requiresConfirmation()
                     ->modalHeading('Сохранить наблюдаемое расписание')
-                    ->modalDescription('Данные FindSport будут сохранены отдельным историческим снимком. Время работы, цены, существующие заявки и бронирования MSKBA не меняются. Автоматический опрос не запускается.')
+                    ->modalDescription('Данные источника будут сохранены отдельным историческим снимком. Время работы, цены, существующие заявки и бронирования MSKBA не меняются. Автоматический опрос не запускается.')
                     ->action(function (VenueIntegrationSource $record): void {
                         abort_unless($this->canExecute(), 403);
                         try {
-                            $report = app(FindSportReadOnlyAdapter::class)->preview(
+                            $report = app(ScheduleProvider::class)->preview(
                                 $record, auth('web')->user(),
                             );
                             $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record(
@@ -280,7 +284,7 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
                         && ExternalAvailabilitySnapshot::query()
                             ->where('venue_integration_source_id', $record->id)->exists())
-                    ->modalHeading('История наблюдений FindSport')
+                    ->modalHeading('История наблюдений источника')
                     ->modalWidth('7xl')
                     ->modalSubmitAction(false)
                     ->modalContent(function (VenueIntegrationSource $record): View {

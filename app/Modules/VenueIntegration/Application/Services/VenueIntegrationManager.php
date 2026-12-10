@@ -135,7 +135,7 @@ final readonly class VenueIntegrationManager
         $data = Validator::make($input, [
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'external_id' => ['nullable', 'string', 'max:190'],
-            'adapter_key' => ['required', Rule::in(['manual', 'api', 'browser'])],
+            'adapter_key' => ['required', Rule::in(['manual', 'api', 'campus', 'browser'])],
             'endpoint_url' => ['nullable', 'string', 'max:2048'],
             'priority' => ['required', 'integer', 'min:0', 'max:1000'],
             'capabilities' => ['nullable', 'array', 'max:5'],
@@ -165,6 +165,16 @@ final readonly class VenueIntegrationManager
         }
 
         $courtIds = array_values(array_unique(array_map('intval', $data['court_ids'])));
+        if ($data['adapter_key'] === 'campus') {
+            if (! ScheduleProvider::campusIdentity($url, (string) ($data['external_id'] ?? ''))) {
+                throw ValidationException::withMessages([
+                    'endpoint_url' => 'Укажите HTTPS-страницу Campus вида https://sportcampus.ru/..._booking и числовой ID зала.',
+                ]);
+            }
+            if (count($courtIds) !== 1) {
+                throw ValidationException::withMessages(['court_ids' => 'Источник Campus должен быть связан ровно с одним залом.']);
+            }
+        }
         if ($integration->venue->courts()->whereIn('id', $courtIds)->count() !== count($courtIds)) {
             throw ValidationException::withMessages([
                 'court_ids' => 'Все выбранные залы должны принадлежать этой площадке.',
@@ -181,6 +191,18 @@ final readonly class VenueIntegrationManager
                 throw new AuthorizationException('Источник не принадлежит выбранной площадке.');
             }
             $before = $created ? [] : $this->safeSourceState($record);
+            // An applied source keeps its identity; switching providers must
+            // use a separate source and an explicitly validated new import.
+            if (! $created && ($record->adapter_key === 'campus' || $data['adapter_key'] === 'campus')
+                && VenueCourtExternalScheduleImport::query()->where('venue_integration_source_id', $record->id)->exists()
+                && ($record->adapter_key !== $data['adapter_key']
+                    || (string) $record->external_id !== (string) ($data['external_id'] ?? '')
+                    || (string) $record->endpoint_url !== $url
+                    || $record->courtMappings()->pluck('venue_court_id')->map(fn ($id) => (int) $id)->all() !== $courtIds)) {
+                throw ValidationException::withMessages([
+                    'adapter_key' => 'Создайте отдельный источник для смены провайдера или зала. Применённый источник менять нельзя.',
+                ]);
+            }
             $requestedEnabled = (bool) ($data['enabled'] ?? $record->enabled ?? false);
             $ref = trim((string) ($data['permission_reference'] ?? ''));
             $status = (string) $data['permission_status'];

@@ -61,7 +61,9 @@ final class ExternalAvailabilitySnapshotRecorder
         array $report,
         bool $persist = true,
     ): ExternalAvailabilitySnapshot|array {
-        if ($source->integration?->mode !== 'test' || $source->adapter_key !== 'api') {
+        $provider = ScheduleProvider::name($source);
+        if ($source->integration?->mode !== 'test' || $provider === null
+            || ($provider === 'Campus' && ! ScheduleProvider::previewEnabled($source))) {
             throw new RuntimeException('Снимок пилота можно сохранить только для API-источника в тестовом режиме.');
         }
         if (! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
@@ -74,7 +76,11 @@ final class ExternalAvailabilitySnapshotRecorder
 
         $mapping = $source->courtMappings()->firstOrFail();
         $step = (int) ($report['step_minutes'] ?? 0);
-        if (($report['provider'] ?? null) !== 'FindSport'
+        if (($report['provider'] ?? null) !== $provider
+            || ($provider === 'Campus' && ($step !== 15
+                || (string) ($report['external_court_id'] ?? '') !== (string) $source->external_id
+                || (int) ($report['minimum_minutes'] ?? 0) % 15 !== 0
+                || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')))
             || (int) ($report['source_id'] ?? -1) !== (int) $source->id
             || (int) ($report['venue_court_id'] ?? -1) !== (int) $mapping->venue_court_id
             || (string) ($report['external_id'] ?? '') !== (string) $source->external_id
@@ -91,7 +97,7 @@ final class ExternalAvailabilitySnapshotRecorder
 
         $days = $report['days'] ?? null;
         if (! is_array($days) || count($days) !== 7 || ! array_is_list($days)) {
-            throw new RuntimeException('Ожидались семь последовательных дат из недельного ответа FindSport.');
+            throw new RuntimeException('Ожидались семь последовательных дат из недельного ответа источника.');
         }
 
         try {
@@ -236,7 +242,7 @@ final class ExternalAvailabilitySnapshotRecorder
 
         return DB::transaction(function () use (
             $source, $actor, $report, $mapping, $observed, $coverageStart, $coverageEnd,
-            $allComplete, $countsByDay, $checksum, $key, $rows, $step,
+            $allComplete, $countsByDay, $checksum, $key, $rows, $step, $provider,
         ): ExternalAvailabilitySnapshot {
             $snapshot = ExternalAvailabilitySnapshot::query()->firstOrCreate(
                 ['snapshot_key' => $key],
@@ -246,9 +252,9 @@ final class ExternalAvailabilitySnapshotRecorder
                     'venue_court_id' => $mapping->venue_court_id,
                     'created_by_user_id' => $actor?->id,
                     'external_court_id' => (string) $report['external_court_id'],
-                    'provider' => 'FindSport',
+                    'provider' => $provider,
                     'timezone' => 'Europe/Moscow',
-                    'parser_version' => self::PARSER_VERSION,
+                    'parser_version' => $provider === 'Campus' ? 'campus-readonly-v1' : self::PARSER_VERSION,
                     'checksum' => $checksum,
                     'currency' => 'RUB',
                     'step_minutes' => $step,
