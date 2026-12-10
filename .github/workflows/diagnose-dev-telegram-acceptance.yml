@@ -1,0 +1,52 @@
+name: DEV Telegram acceptance prerequisites (read only)
+on:
+  push:
+    branches: [diagnostic/1320-dev-telegram-pinned-route-20261210]
+    paths: ['.github/workflows/diagnose-dev-telegram-acceptance.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify approved tester's existing DEV portal link and chat inventory
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: deploy
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          command_timeout: 2m
+          script: |
+            set -euo pipefail
+            cd /var/www/mskba-dev-next
+            grep -Fxq 'APP_ENV=staging' .env
+            grep -Fxq 'APP_URL=https://dev.mskba.ru' .env
+            grep -Fxq 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
+            echo "DEV_HEAD=$(git rev-parse --short HEAD)"
+            approval="$HOME/.config/mskba-dev/telegram-approval.json"
+            test -f "$approval" && test "$(stat -c %a "$approval")" = 600
+            docker compose --env-file .env -f compose.dev.yaml -f compose.dev.local.yaml exec -T phpfpm php -r '
+              try {
+                require "vendor/autoload.php";
+                $app=require "bootstrap/app.php";
+                $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+                if (config("app.env")!=="staging" || config("app.url")!=="https://dev.mskba.ru") exit(1);
+                $approval=json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);
+                if (($approval["bot_id"]??"")!=="9110836906" || !in_array("-5377890348",$approval["allowed_chat_ids"]??[],true)) exit(2);
+                $states=["linked"=>0,"unlinked"=>0,"excluded"=>0];
+                foreach ($approval["allowed_chat_ids"] as $id) {
+                  if ((int)$id<=0) continue;
+                  $account=\App\Modules\Telegram\Domain\Models\TelegramAccount::query()->where("telegram_user_id",(int)$id)->first();
+                  $identity=app(\App\Modules\Telegram\Application\Services\TelegramPollVoterIdentity::class)->resolve($account);
+                  $states[$identity["state"]]++;
+                }
+                foreach ($states as $state=>$count) echo "DEV_TESTERS_".strtoupper($state)."=".$count."\n";
+                $q=\App\Modules\Telegram\Domain\Models\TelegramChat::query();
+                echo "DEV_OTHER_ACTIVE_EVENT_CHATS=".(clone $q)->where("telegram_chat_id","!=",-5377890348)->where("is_active",true)->where("publishes_events",true)->count()."\n";
+                echo "DEV_TEST_GROUP_ROWS=".(clone $q)->where("telegram_chat_id",-5377890348)->count()."\n";
+                foreach (["telegram-inbound","telegram-background","telegram-dev-inbound","telegram-dev-background"] as $queue) {
+                  echo strtoupper(str_replace("-","_",$queue))."_SIZE=".\Illuminate\Support\Facades\Queue::connection("redis")->size($queue)."\n";
+                }
+              } catch (\Throwable) { echo "DEV_ACCEPTANCE_PROBE_FAILED\n"; exit(1); }
+            ' < "$approval"
