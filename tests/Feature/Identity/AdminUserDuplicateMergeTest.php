@@ -135,6 +135,7 @@ final class AdminUserDuplicateMergeTest extends TestCase
     private function duplicatePair(): array
     {
         $canonical = User::factory()->create([
+            'username' => 'canonical_fixture', 'password' => 'Fixture#Pass123',
             'status' => UserStatusEnum::CONFIRMED,
             'system_role' => UserSystemRoleEnum::USER,
         ]);

@@ -12,6 +12,7 @@ export default defineConfig({
                 'resources/js/app.js',
                 'resources/js/flash-banner-entry.js',
                 'resources/js/backoffice-support-chat.js',
+                'resources/js/duplicate-verification-chat.js',
                 'resources/js/backoffice-schedule-studio.js',
                 'resources/js/backoffice-graphiql.jsx',
                 'resources/js/backoffice-swagger.js',

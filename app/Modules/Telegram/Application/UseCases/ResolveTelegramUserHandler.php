@@ -52,6 +52,10 @@ final class ResolveTelegramUserHandler
             $user = $telegramAccount->user()->lockForUpdate()->firstOrFail();
         }
 
+        if ($user->isIdentityAuthenticationRevoked()) {
+            throw new \InvalidArgumentException('Войдите в основной аккаунт. Прежняя привязка требует подтверждения.');
+        }
+
         $accountData = [
             'username' => $identity->username,
             'first_name' => $identity->firstName,

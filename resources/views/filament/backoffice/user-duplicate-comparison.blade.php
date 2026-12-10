@@ -1,5 +1,5 @@
 <div class="space-y-4">
-    <p>Статус: {{ $record->status->label() }} · Score: {{ $record->score ?? '—' }}</p>
+    <p>Статус: {{ $record->status->label() }} · Оценка совпадения: {{ $record->score ?? '—' }}</p>
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         @foreach($accounts as $account)
             @if($account === null)
@@ -49,8 +49,8 @@
             @if($record->metadata['canonical_user_id'] ?? null)
                 <p>Основной аккаунт: #{{ $record->metadata['canonical_user_id'] }}</p>
             @endif
-        @elseif(!$mergeAvailable)
-            <p>Объединение сейчас недоступно: проверь актуальные основания, состояние и системные роли обоих аккаунтов.</p>
+        @elseif($mergeUnavailableReason)
+            <p>Объединение недоступно: {{ $mergeUnavailableReason }}</p>
         @endif
     </div>
 </div>

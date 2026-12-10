@@ -4,8 +4,8 @@ namespace App\Modules\Vk\Application\UseCases;
 
 use App\Modules\Contact\Application\UseCases\SyncVerifiedVkContactHandler;
 use App\Modules\Identity\Application\DTO\PrivacyConsentDTO;
-use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
 use App\Modules\Identity\Application\Services\UsernameSuggestionService;
+use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
@@ -75,6 +75,10 @@ final class ResolveVkUserHandler
             $created = true;
         } else {
             $user = $account->user()->lockForUpdate()->firstOrFail();
+        }
+
+        if ($user->isIdentityAuthenticationRevoked()) {
+            throw new \InvalidArgumentException('Войдите в основной аккаунт. Прежняя привязка требует подтверждения.');
         }
 
         $account->forceFill([
