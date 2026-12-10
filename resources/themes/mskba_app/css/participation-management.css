@@ -116,3 +116,25 @@ body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{
 .participation-management__record>.invitation-peer{flex:1 1 200px;flex-wrap:nowrap}
 .app-event-invitation-picker .predictive-search__item[data-selection-blocked="1"]{color:var(--text);background:color-mix(in srgb,var(--accent) 10%,var(--surface));text-decoration:none}
 .app-event-invitation-picker a.predictive-search__item[data-selection-blocked="1"] .predictive-search__meta{color:var(--accent);text-decoration:underline}
+
+/* Fixed insets prevent both a cramped highlight and layout shift. */
+.participation-management__record{padding:12px}
+.participation-management__record-title{font-weight:600;color:var(--text);text-decoration:none}
+.participation-management__record-title:hover{text-decoration:underline;color:var(--accent)}
+.invitation-peer__info{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.invitation-peer__info a{font-weight:700}
+.invitation-composer-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.invitation-composer-tabs .button{width:100%;white-space:normal}
+.invitation-composer-tabs [aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+[data-invite-panel][hidden]{display:none!important}
+[data-invite-panel]>form{display:grid;gap:12px}
+.invitation-details-dialog{width:min(720px,calc(100% - 24px))}
+.invitation-details-dialog>.mskba-modal__header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
+.invitation-details-dialog>.mskba-modal__header h2{margin:0;font-size:20px}
+.invitation-details-dialog>.mskba-modal__body{padding:20px 24px}
+@media(max-width:480px){.invitation-details-dialog>.mskba-modal__header,.invitation-details-dialog>.mskba-modal__body{padding:16px}}
+.invitation-detail-content{display:grid;gap:16px;min-width:0}
+.invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card{padding:0;border:0;box-shadow:none}
+.invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card+.account-contracts-workspace__card{border-top:1px solid var(--line);padding-top:16px}
+
+.invitation-composer-tabs[hidden]{display:none!important}

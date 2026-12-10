@@ -891,6 +891,42 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertNull($record->fresh()->accepted_user_id);
     }
 
+    public function test_workspace_composer_uses_shared_expiry_and_sender_can_revoke_from_detail_fragment(): void
+    {
+        [$event, $owner] = $this->fixture();
+        $recipient = $this->user();
+        $other = $this->user();
+        $index = route('events.participation-invitations.index', $event->routeIdentifier());
+        $store = route('events.participation-invitations.store', $event->routeIdentifier());
+        $html = $this->actingAs($owner)->get($index)->assertOk()
+            ->assertSee('data-invitation-composer-tabs', false)->assertSee('data-invite-panel="user"', false)
+            ->assertSee('data-invite-panel="link"', false)->getContent();
+        $this->assertSame(2, substr_count($html, 'name="expiry_unit"'));
+        $this->post($store, ['user_id' => $recipient->id, 'expiry_unit' => 'hours', 'days' => 3])->assertRedirect();
+        $this->postJson($store, ['external' => true, 'link_type' => 'individual', 'expiry_unit' => 'hours', 'days' => 3])->assertCreated();
+        $records = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()->get();
+        $this->assertCount(2, $records);
+        foreach ($records as $record) {
+            $this->assertEqualsWithDelta(now()->addHours(3)->timestamp, $record->expires_at->timestamp, 5);
+        }
+        $record = $records->firstWhere('recipient_user_id', $recipient->id);
+        $url = route('account.invitations.show', $record->public_id);
+        $action = route('account.invitations.respond', $record->public_id);
+        $this->get($index)->assertOk()->assertSee('data-invitation-details-open', false);
+        $this->get($url.'?detail_fragment=1')->assertOk()->assertSee('data-invitation-detail-content', false)
+            ->assertSee('Отозвать')->assertSee('data-invitation-revoke', false)->assertDontSee('<html', false);
+        $this->get($url)->assertOk()->assertSee('data-invitation-revoke', false);
+        $this->actingAs($other)->get($url.'?detail_fragment=1')->assertNotFound();
+        $this->actingAs($recipient)->get($url.'?detail_fragment=1')->assertNotFound();
+        $this->postJson($action, ['decision' => 'revoke'])->assertForbidden();
+        $this->actingAs($owner)->postJson($action, ['decision' => 'revoke'])->assertOk()->assertJsonPath('status', 'revoked');
+        $this->assertSame('revoked', $record->fresh()->status);
+        $this->get($url.'?detail_fragment=1')->assertOk()->assertSee('Отозвано')->assertDontSee('data-invitation-revoke', false);
+        $this->get($url)->assertOk()->assertDontSee('data-invitation-revoke', false);
+        $this->post($store, ['user_id' => $recipient->id, 'expiry_unit' => 'until_closed'])->assertRedirect();
+        $this->assertNull(\App\Modules\Invitation\Domain\Models\AccountInvitation::query()->latest('id')->first()->expires_at);
+    }
+
     public function test_recipient_can_decline_when_original_organizer_is_blocked(): void
     {
         [$event, $owner, $service] = $this->fixture();

@@ -317,6 +317,9 @@ class AccountInvitation extends Model
     public function invitationStatusLabel(): string
     {
         $decision = $this->decisionStatus();
+        if ($this->isEventParticipation() && $decision === InvitationDecisionStatusEnum::REVOKED) {
+            return 'Отозвано';
+        }
 
         return $decision === InvitationDecisionStatusEnum::PENDING
             ? $this->interactionStatus()->label()
