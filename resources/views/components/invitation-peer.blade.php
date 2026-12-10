@@ -4,7 +4,7 @@
         @if($peer['avatar_url'])<img src="{{ $peer['avatar_url'] }}" alt="" loading="lazy">@else<svg viewBox="0 0 24 24"><use href="#user"/></svg>@endif
     </span>
     <div class="invitation-peer__info">
-        <small class="muted">{{ $incoming ? 'Отправитель' : 'Получатель' }}</small>
+        @unless($peer['name'] === 'Получатель ещё не определён')<small class="muted">{{ $incoming ? 'Отправитель' : 'Получатель' }}:</small>@endunless
         @if($peer['url'])<a href="{{ $peer['url'] }}">{{ $peer['name'] }}</a>@else<strong>{{ $peer['name'] }}</strong>@endif
         @if($peer['nickname'] && $peer['nickname'] !== $peer['name'])<small class="muted">{{ '@'.$peer['nickname'] }}</small>@endif
     </div>
