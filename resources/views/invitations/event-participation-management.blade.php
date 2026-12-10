@@ -25,11 +25,11 @@
         @php
             $linkTab = old('external') || $link || session('shared_invitation_issued');
         @endphp
-        <div class="invitation-composer-tabs" role="tablist" aria-label="Способ приглашения">
+        <div class="invitation-composer-tabs" role="tablist" aria-label="Способ приглашения" hidden>
             <button type="button" class="button secondary" role="tab" id="invite-user-tab" aria-controls="invite-user-panel" aria-selected="{{ $linkTab ? 'false' : 'true' }}" data-invite-tab="user">Пригласить пользователя</button>
             <button type="button" class="button secondary" role="tab" id="invite-link-tab" aria-controls="create-invite-link" aria-selected="{{ $linkTab ? 'true' : 'false' }}" data-invite-tab="link">Пригласить по ссылке</button>
         </div>
-        <div id="invite-user-panel" role="tabpanel" aria-labelledby="invite-user-tab" data-invite-panel="user" @if($linkTab) hidden @endif>
+        <div id="invite-user-panel" role="tabpanel" aria-labelledby="invite-user-tab" data-invite-panel="user">
             <form class="participation-management__user-form app-event-invitation-picker" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
                 @csrf
                 <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
@@ -50,7 +50,7 @@
                 <button class="button primary" type="submit" data-entity-predictive-submit disabled>Пригласить пользователя</button>
             </form>
         </div>
-        <div id="create-invite-link" role="tabpanel" aria-labelledby="invite-link-tab" data-invite-panel="link" @unless($linkTab) hidden @endunless>
+        <div id="create-invite-link" role="tabpanel" aria-labelledby="invite-link-tab" data-invite-panel="link">
             <form class="event-invite-link-fields" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
                 @csrf
                 <input type="hidden" name="external" value="1">

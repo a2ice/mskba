@@ -6,7 +6,7 @@ export function initInvitationComposer(root) {
         const previous = active();
         const next = panels.find(panel => panel.dataset.invitePanel === mode);
         if (!next) return;
-        if (previous && previous !== next) {
+        if (previous && previous !== next && !root.querySelector('[role=tablist]').hidden) {
             const from = previous.querySelector('[name="expiry_unit"]'), to = next.querySelector('[name="expiry_unit"]');
             const amount = previous.querySelector('[name="days"]'), target = next.querySelector('[name="days"]');
             to.value = from.value;
@@ -35,7 +35,8 @@ export function initInvitationComposer(root) {
         if (event.target.closest('a[href="#create-invite-link"]')) select('link');
     });
     window.addEventListener('hashchange', showLink);
-    select(active()?.dataset.invitePanel || 'user');
+    select(tabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.inviteTab || 'user');
+    root.querySelector('[role=tablist]').hidden = false;
     showLink();
 }
 

@@ -136,3 +136,5 @@ body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{
 .invitation-detail-content{display:grid;gap:16px;min-width:0}
 .invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card{padding:0;border:0;box-shadow:none}
 .invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card+.account-contracts-workspace__card{border-top:1px solid var(--line);padding-top:16px}
+
+.invitation-composer-tabs[hidden]{display:none!important}
