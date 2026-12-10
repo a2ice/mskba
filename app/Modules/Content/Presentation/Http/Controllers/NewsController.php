@@ -45,6 +45,8 @@ final class NewsController extends Controller
             ->when($filters['type'] === '', fn ($query) => $query->where('type', '!=', ContentTypeEnum::SYSTEM_UPDATE->value))
             ->when($filters['type'] !== '', fn ($query) => $query->where('type', $filters['type']))
             ->orderByDesc('feed_published_at');
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest(request());
+        $personalTagFilter->apply($contentItems, 'content', 'content_items.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested(request())) {
             return \App\Presentation\Http\CatalogPreviewCount::response($contentItems->count());
         }
@@ -59,7 +61,7 @@ final class NewsController extends Controller
 
         $engagementSummaries = $engagement->summaries($contentItems->getCollection(), request());
 
-        return ThemeResolver::page('news.index', compact('contentItems', 'reactionSummaries', 'filters', 'types', 'filterTypes', 'engagementSummaries'));
+        return $personalTagFilter->protect(ThemeResolver::page('news.index', compact('contentItems', 'reactionSummaries', 'filters', 'types', 'filterTypes', 'engagementSummaries', 'personalTagFilter')));
     }
 
     public function show(ContentItem $contentItem, ReactionReadService $reactions, ContentEngagement $engagement): Response|RedirectResponse

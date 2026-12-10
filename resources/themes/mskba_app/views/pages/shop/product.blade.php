@@ -140,5 +140,6 @@
             @endforeach
         </div>
     @endif
+    @include('theme::components.personal-note-mount', ['noteType' => 'product', 'noteId' => $product->id, 'noteTitle' => $product->name, 'noteMode' => 'section'])
 </section>
 @endsection

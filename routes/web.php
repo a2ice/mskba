@@ -1674,6 +1674,18 @@ Route::get('/account/subscriptions', function (ThemeResolver $themes) {
 Route::get('/account/play-interests', fn () => redirect()->route('play-intents.mine', [], 301))
     ->middleware('auth:web')->name('play-intents.mine.legacy');
 
+// Private, owner-scoped notes. Never share these responses in public caches.
+Route::prefix('account/personal-notes')->name('personal-notes.')
+    ->middleware('auth:web')->controller(\App\Modules\PersonalNotes\Presentation\Http\Controllers\PersonalNotesController::class)
+    ->group(function (): void {
+        Route::get('/note', 'show')->middleware('throttle:60,1')->name('show');
+        Route::put('/note', 'update')->middleware('throttle:30,1')->name('update');
+        Route::get('/tags', 'tags')->middleware('throttle:60,1')->name('tags');
+        Route::get('/tag-options', 'tagOptions')->middleware('throttle:60,1')->name('tag-options');
+        Route::post('/statuses', 'statuses')->middleware('throttle:60,1')->name('statuses');
+        Route::get('/search', 'search')->middleware('throttle:60,1')->name('search');
+    });
+
 // Polymorphic favorites: guest cookie plus authenticated account, with reversible trash.
 Route::get('/favorites/status',
     [FavoritesController::class, 'status'])

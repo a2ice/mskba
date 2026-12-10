@@ -21,6 +21,7 @@
     </button>
     <div class="app-shop__card-body">
         <div class="app-shop__card-meta">
+            @include('theme::components.personal-note-mount', ['noteType' => 'product', 'noteId' => $product->id, 'noteTitle' => $product->name, 'noteMode' => 'card'])
             @if($product->productType)<span class="app-shop__card-badge">{{ $product->productType->name }}</span>@endif
             <span class="app-shop__card-badge">{{ match($product->stock_status) {
                 'in_stock' => 'В наличии', 'preorder' => 'Предзаказ',

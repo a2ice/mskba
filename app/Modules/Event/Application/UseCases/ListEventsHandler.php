@@ -27,6 +27,7 @@ final class ListEventsHandler
         ?int $venueId = null,
         bool $hasMiniGames = false,
         string $search = '',
+        ?\Illuminate\Database\Query\Builder $personalEventIds = null,
     ): LengthAwarePaginator {
         $timezone = (string) config('app.timezone', 'Europe/Moscow');
         $startsFrom = $dateFrom === null
@@ -45,6 +46,7 @@ final class ListEventsHandler
         }
 
         return Event::query()
+            ->when($personalEventIds !== null, fn ($query) => $query->whereIn('events.id', $personalEventIds))
             ->with([
                 'venue.schedule',
                 'venue.location.address',

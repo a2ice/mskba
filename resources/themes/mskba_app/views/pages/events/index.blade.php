@@ -24,6 +24,7 @@
         ->one('status', $statusFilter === 'not_cancelled' ? null : $statusFilter, ['all'=>'Все статусы', 'cancelled'=>'Отменённые'][$statusFilter] ?? null)
         ->one('outcome', $showOutcome ? $outcome : null, ['completed'=>'Завершённые', 'cancelled'=>'Отменённые', 'unmarked'=>'Без результата'][$outcome ?? ''] ?? null)
         ->group('period', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -78,6 +79,7 @@
             </a>
             <div class="app-category__card-body">
                 <div class="app-category__badges">
+                    @include('theme::components.personal-note-mount', ['noteType' => 'event', 'noteId' => $event->id, 'noteTitle' => $event->title, 'noteMode' => 'card'])
                     <span>{{ $event->type->label() }}</span>
                     <span>{{ $event->status->label() }}</span>
                 </div>

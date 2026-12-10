@@ -130,6 +130,7 @@
         <a href="#event-games">Игры</a>
         @if($eventWallCanView)<a href="#event-discussion">Обсуждение</a>@endif
         @if($finished)<a href="#event-report">Как это было</a>@endif
+        @auth <a href="#personal-notes">Мои заметки</a> @endauth
     </nav>
     <div class="app-venue-page__columns @unless($canEdit || $canInvite || $interest || $feedbackManager || $owner || $canSetClosure) app-event-page__columns--single @endunless">
         <div class="app-venue-page__sections">
@@ -276,6 +277,7 @@
     </div>
 
 
+    @include('theme::components.personal-note-mount', ['noteType' => 'event', 'noteId' => $event->id, 'noteTitle' => $event->title, 'noteMode' => 'section'])
 </section>
 @include('theme::pages.events.partials.event-detail-dialogs')
 @if($canSetClosure)@include('theme::pages.events.partials.event-closure-dialog')@endif

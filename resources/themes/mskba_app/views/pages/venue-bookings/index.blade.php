@@ -22,7 +22,16 @@
            href="{{ route('account.venue-bookings.index') }}">Мои бронирования</a>
     </nav>
 
-    @include('account.partials.external-rental-claims-list')
+    <form method="GET" action="{{ url()->current() }}" class="personal-note-list-filter panel">
+        @foreach(\Illuminate\Support\Arr::except(request()->query(), ['page','external_page','personal_tag_ids']) as $key => $value)
+            @if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">
+            @elseif(is_array($value)) @foreach($value as $item) @if(is_scalar($item))<input type="hidden" name="{{ $key }}[]" value="{{ $item }}">@endif @endforeach @endif
+        @endforeach
+        @include('theme::components.personal-tag-filter')
+        <button type="submit" class="button primary">Применить</button>
+        <a class="button secondary" href="{{ request()->fullUrlWithoutQuery(['personal_tag_ids','page','external_page']) }}">Сбросить теги</a>
+    </form>
+    @unless($personalTagFilter->active()) @include('account.partials.external-rental-claims-list') @endunless
     <div class="app-rental-inbox__list" aria-live="polite">
         @forelse($bookingRows as $booking)
             @php
@@ -33,6 +42,7 @@
             <article class="panel app-rental-inbox__entry">
                 <div class="app-rental-inbox__entry-head">
                     <h2>{{ $booking['venue']['name'] ?? 'Площадка' }}</h2>
+                    @include('theme::components.personal-note-mount', ['noteType' => 'venue_booking', 'noteId' => $noteIds[$booking['booking_id']] ?? 0, 'noteTitle' => $booking['venue']['name'] ?? 'Бронирование', 'noteMode' => 'card'])
                     <span class="app-rental-inbox__status" data-status="{{ $booking['status'] ?? '' }}">{{ $booking['status_label'] ?? 'Заявка' }}</span>
                 </div>
                 <p class="app-rental-inbox__date">{{ $startsAt->format('d.m.Y H:i') }}–{{ $endsAt->format('H:i') }} · {{ $durationMinutes }} мин</p>

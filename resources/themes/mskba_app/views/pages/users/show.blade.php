@@ -74,6 +74,7 @@
             @endforeach
         </div>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'user', 'noteId' => $publicProfileNoteId, 'noteTitle' => $publicProfile['name'], 'noteMode' => 'section'])
 </section>
 @if(!empty($publicProfileMessageRecipientId))
     @include('theme::pages.account.partials.direct-message-dialog')
