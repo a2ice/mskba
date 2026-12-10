@@ -289,7 +289,11 @@ final class TeamController extends Controller
                 $avatar = $subject === null
                     ? ['avatar_url' => null, 'avatar_restricted' => true]
                     : $profiles->avatarProjection($subject, $viewer);
-                return [$membership->id => ['name' => 'Участник', 'url' => null, ...$avatar, 'recipient_id' => null]];
+                // The team membership is already public in this context. It
+                // does not grant profile access, but messaging has its own ACL.
+                $recipientId = $subject !== null && !$subject->isAnonymized()
+                    && $messages->canSend($subject, $viewer, $blocks) ? $subject->id : null;
+                return [$membership->id => ['name' => 'Участник', 'url' => null, ...$avatar, 'recipient_id' => $recipientId]];
             }
 
             $person = $profiles->preview($subject, $viewer);

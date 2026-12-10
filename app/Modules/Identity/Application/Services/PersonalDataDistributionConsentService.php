@@ -112,8 +112,8 @@ final class PersonalDataDistributionConsentService
     {
         $user = $user->canonical();
 
-        // Public disclosure must be an affirmative choice during onboarding,
-        // not a set of prechecked checkboxes for newly created accounts.
+        // This method returns recorded choices only. The guided registration
+        // form may separately propose defaults; consent remains an explicit action.
         if ($user->personal_data_distribution_setup_completed_at === null) {
             return [];
         }
