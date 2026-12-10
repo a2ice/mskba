@@ -20,13 +20,21 @@ final class PublicUserProfileController
         $canonical = $user->canonical();
         abort_if($user->isBlocked() || $canonical->isBlocked() || $canonical->trashed(), 404);
         $data = $profiles->page($canonical, $request->user(), $role);
-        $canonicalIdentifier = $canonical->nickname ?: $canonical->username;
+        $roleOnly = $data['role_only'] ?? false;
+        $canonicalUrl = $roleOnly
+            ? route('users.id.role', ['user' => $canonical->id, 'role' => $role])
+            : $profiles->url($canonical, $role);
+        $canonicalIdentifier = $roleOnly ? null : ($canonical->nickname ?: $canonical->username);
         if (
             $canonical->id !== $user->id
+            || ($roleOnly && ! $request->route('by_id'))
             || ($request->route('by_id') && $canonicalIdentifier)
             || (! $request->route('by_id') && $canonicalIdentifier && strcasecmp($requestedIdentifier, $canonicalIdentifier) !== 0)
         ) {
-            return redirect($profiles->url($canonical, $role), 301);
+            // Viewer-dependent privacy redirects must not be cached permanently.
+            return $roleOnly
+                ? redirect($canonicalUrl, 302)->header('Cache-Control', 'private, no-store')
+                : redirect($canonicalUrl, 301);
         }
 
         $viewer = $request->user()?->canonical();
@@ -57,7 +65,7 @@ final class PublicUserProfileController
                     : null),
             'metaTitle' => $metaTitle,
             'metaDescription' => Str::limit(trim($metaDescription), 300, '…'),
-            'canonicalUrl' => $profiles->url($canonical, $role),
+            'canonicalUrl' => $canonicalUrl,
         ])->header('Cache-Control', 'private, no-store');
     }
 

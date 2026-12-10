@@ -888,10 +888,10 @@ Route::prefix('rental-interest')
 Route::get('/users/{user:username}/preview', [PublicUserProfileController::class, 'preview'])->name('users.preview');
 Route::get('/users/id/{user}/preview', [PublicUserProfileController::class, 'preview'])->whereNumber('user')->defaults('by_id', true)->name('users.id.preview');
 Route::get('/users/id/{user}', [PublicUserProfileController::class, 'show'])->whereNumber('user')->defaults('by_id', true)->name('users.id.show');
-Route::get('/users/id/{user}/{role}', [PublicUserProfileController::class, 'show'])->whereNumber('user')->where('role', 'player|coach|referee|statistician|media|venue_related')->defaults('by_id', true)->name('users.id.role');
+Route::get('/users/id/{user}/{role}', [PublicUserProfileController::class, 'show'])->whereNumber('user')->where('role', 'player|coach|referee|statistician|media|venue_related|organizer')->defaults('by_id', true)->name('users.id.role');
 Route::get('/users/{user:username}', [PublicUserProfileController::class, 'show'])->name('users.show');
 Route::get('/users/{user:username}/{role}', [PublicUserProfileController::class, 'show'])
-    ->where('role', 'player|coach|referee|statistician|media|venue_related')->name('users.role');
+    ->where('role', 'player|coach|referee|statistician|media|venue_related|organizer')->name('users.role');
 
 Route::get('/events', [EventController::class, 'index'])->name('events.index')->defaults('breadcrumb', 'Мероприятия');
 Route::post('/events', [EventController::class, 'store'])->middleware('auth')->name('events.store');

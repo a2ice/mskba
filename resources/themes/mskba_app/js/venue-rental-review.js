@@ -12,6 +12,7 @@ if (review) {
     const calculate = form?.querySelector('[data-rental-submit]');
     const calendar = document.querySelector('[data-venue-day-dialog]');
     const timePicker = form?.querySelector('[data-rental-open-calendar]');
+    const refresh = review.querySelector('[data-rental-refresh-calendar]');
     const monitor = review.querySelector('[data-rental-quote-monitor]');
     const chosenCourt = review.dataset.rentalCurrentCourt || '';
     const calendarRoot = form?.querySelector('[data-rental-inline-calendar]');
@@ -23,7 +24,7 @@ if (review) {
     const invalidateQuote = () => {if(monitor)monitor.hidden=parameters()!==quotedParameters;};
 
     const syncFields = () => {
-        if (!court || !duration || !scope || !start || !calculate) return;
+        if (!court || !duration || !scope || !start) return;
         const option = court.selectedOptions[0];
         const min = Number(option?.dataset.min || 60);
         const max = Number(option?.dataset.max || 480);
@@ -44,16 +45,16 @@ if (review) {
         if (scope.selectedOptions[0]?.disabled) {
             scope.value = Array.from(scope.options).find(item => !item.disabled)?.value || '';
         }
-        calculate.disabled = !Array.from(scope.options).some(item => !item.disabled);
+        if(calculate)calculate.disabled = !Array.from(scope.options).some(item => !item.disabled);
     };
 
-    const inline = calendarRoot&&court&&start&&duration&&scope ? mountQuoteCalendar(calendarRoot,{court,start,duration,scope,onApply(selection){
+    const inline = calendarRoot&&court&&start&&duration&&scope ? mountQuoteCalendar(calendarRoot,{court,start,duration,scope,allowInquiry:calendarRoot.dataset.inquiryAvailable==='1',reloadOnParameterChange:true,onApply(selection){
         invalidateQuote();
         note(selection.inquiry?'Время выбрано для уточнения. Отправьте вопрос о доступности — бронь не создаётся.':'Время выбрано. Рассчитайте стоимость с учётом условий аренды.');
         (selection.inquiry?inquiryButton:calculate)?.focus();
     },onUnavailable(){note('Не удалось открыть встроенное расписание. Повторите выбор времени или заполните поля вручную.');}}) : null;
-    const openCalendar = (targetCourt = court?.value) => {
-        if(inline?.open())return;
+    const openCalendar = (targetCourt = court?.value, force = false) => {
+        if(force ? inline?.refresh() : inline?.open())return;
         if(scope?.value!=='whole'){note('Не удалось открыть расписание выбранной половины. Укажите начало и длительность вручную.');start?.focus();return;}
         if (!calendar) return;
         calendar.dispatchEvent(new CustomEvent('mskba:choose-court', {
@@ -82,6 +83,7 @@ if (review) {
         location.assign(url.href);
     });
     timePicker?.addEventListener('click', () => openCalendar(court?.value));
+    refresh?.addEventListener('click', () => openCalendar(court?.value, true));
 
     // Leaving the picker without confirming a new quote never silently
     // changes the hall attached to the already calculated offer.

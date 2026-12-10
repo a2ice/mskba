@@ -17,6 +17,13 @@ final readonly class EnsureVenueRentalFeatureEnabled
 
         $venue = $request->route('venue');
         $venueId = is_object($venue) ? (int) $venue->getKey() : (is_numeric($venue) ? (int) $venue : null);
+        // A conversation is still scoped to the original venue after the
+        // inquiry redirects to its account URL. Only use the route-bound
+        // record; the controller separately enforces participant ACL.
+        $preRequest = $request->route('preRequest');
+        if ($venueId === null && $preRequest instanceof \App\Modules\VenueBooking\Domain\Models\VenueRentalPreRequest) {
+            $venueId = (int) $preRequest->venue_id;
+        }
         $contract = $request->route('contract');
         $contractId = is_object($contract) ? (int) $contract->getKey() : (is_numeric($contract) ? (int) $contract : null);
         $stableKey = (string) ($request->user()?->canonical()->id ?? $venueId ?? $request->ip());

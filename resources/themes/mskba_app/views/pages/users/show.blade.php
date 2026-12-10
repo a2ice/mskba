@@ -50,7 +50,9 @@
             </article>
             @if(count($publicProfile['roles']))
                 <nav class="panel app-community-tabs" aria-label="Роли участника">
-                    <a href="{{ $publicProfile['url'] }}" @if($publicProfile['role'] === null) aria-current="page" @endif>Обзор</a>
+                    @if($publicProfile['url'])
+                        <a href="{{ $publicProfile['url'] }}" @if($publicProfile['role'] === null) aria-current="page" @endif>Обзор</a>
+                    @endif
                     @foreach($publicProfile['roles'] as $profileRole)
                         <a href="{{ $profileRole['url'] }}" @if($publicProfile['role'] === $profileRole['value']) aria-current="page" @endif>{{ $profileRole['name'] }}</a>
                     @endforeach
