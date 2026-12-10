@@ -17,6 +17,7 @@ final class FaqController extends Controller
 {
     public function index(): Response
     {
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest(request());
         $contentItems = ContentItem::query()
             ->published()
             ->where('type', ContentTypeEnum::FAQ)
@@ -24,10 +25,11 @@ final class FaqController extends Controller
             ->where(fn ($query) => $query->whereNull('system_key')->orWhere('system_key', 'not like', 'faq.page.%'))
             ->with('tags')
             ->orderByRaw('system_key is null')
-            ->orderBy('title')
-            ->get();
+            ->orderBy('title');
+        $personalTagFilter->apply($contentItems, 'content', 'content_items.id');
+        $contentItems = $contentItems->get();
 
-        return ThemeResolver::page('faq.index', compact('contentItems'));
+        return $personalTagFilter->protect(ThemeResolver::page('faq.index', compact('contentItems', 'personalTagFilter')));
     }
 
     public function creation(string $topic): Response

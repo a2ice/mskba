@@ -26,6 +26,7 @@
     if (($filters['type'] ?? '') === 'system_update' && !collect($categoryActiveFilters->all())->contains('key', 'type')) {
         $categoryActiveFilters->one('type', 'system_update', 'Обновления платформы');
     }
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -54,6 +55,7 @@
                 @include('theme::pages.news.partials.metadata')
                 @if($contentItem->short_description)<p class="app-category__description">{{ $contentItem->short_description }}</p>@endif
                 <div class="app-news-card-actions">
+                    @include('theme::components.personal-note-mount', ['noteType' => 'content', 'noteId' => $contentItem->id, 'noteTitle' => $contentItem->title, 'noteMode' => 'card'])
                     <a class="button secondary" href="{{ $url }}">Подробнее</a>
                     @include('theme::pages.news.partials.engagement', ['stats' => $engagementSummaries[$contentItem->id], 'compact' => true])
                 </div>

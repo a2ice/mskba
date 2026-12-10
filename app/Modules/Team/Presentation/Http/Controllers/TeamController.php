@@ -97,14 +97,17 @@ final class TeamController extends Controller
                 ->withCount(['memberships as active_memberships_count' => $activeMemberships])
                 ->withCount(['hiringPositions as active_hiring_positions_count' => fn ($positions) => $positions->available()])
                 ->orderBy('name');
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalTagFilter->apply($teams, 'team', 'teams.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($teams->count());
         }
 
-        return ThemeResolver::page('teams.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('teams.index', [
+            'personalTagFilter' => $personalTagFilter,
             'teams' => $teams->paginate(20)->withQueryString(),
             'filters' => ['q' => $search, 'member_count' => $memberCount, 'sport_type' => $sportType, 'hiring' => $hiring],
-        ]);
+        ]));
     }
 
     public function create(TeamLogoPresets $presets): Response

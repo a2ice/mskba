@@ -379,5 +379,6 @@
             </form>
         </section>
     @endif
+    @include('theme::components.personal-note-mount', ['noteType' => 'venue_booking', 'noteId' => $booking->id, 'noteTitle' => $title, 'noteMode' => 'section'])
 </section>
 @endsection

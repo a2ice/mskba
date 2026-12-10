@@ -1,0 +1,21 @@
+/* Local compatibility for public pages still using the legacy template. */
+.personal-notes-legacy .personal-note-section,.personal-notes-legacy .personal-note-popover,.personal-notes-legacy .personal-note-dialog{--control-line:var(--line);--danger:#f87171;--success:#86efac;--shadow-popover:#0005;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.personal-notes-legacy .personal-note-section{margin:16px 0;padding:20px;max-width:100%}
+.personal-notes-legacy .personal-note-editor{display:flex;flex-direction:column}
+.personal-notes-legacy .personal-note-editor .field-group{display:flex;flex-direction:column;gap:8px}
+.personal-notes-legacy .personal-note-editor input,.personal-notes-legacy .personal-note-editor textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised);color:var(--text);font:inherit;font-size:16px}
+.personal-notes-legacy :is(.personal-note-editor,.personal-note-popover) .button{border:1px solid var(--line);border-radius:12px;min-height:44px;background:var(--surface-raised);color:var(--text);padding:10px 16px}
+.personal-notes-legacy .personal-note-editor .button.primary{background:var(--accent);color:#171717}
+.personal-notes-legacy .personal-note-editor .button:disabled{opacity:.55}
+.personal-notes-legacy .personal-note-editor .badge,.personal-notes-legacy .personal-note-popover .badge{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;background:var(--surface-raised);color:var(--text);font-weight:500}
+.personal-notes-legacy .personal-note-trigger,.personal-notes-legacy .personal-note-dialog .icon-button{display:grid;place-items:center;background:transparent;border:0;color:var(--muted);padding:4px;min-width:44px;min-height:44px}
+.personal-notes-legacy .personal-note-trigger--active{color:var(--accent)}
+.personal-notes-legacy .personal-note-trigger svg{width:18px;height:18px}
+.personal-notes-legacy .personal-note-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0}
+.personal-notes-legacy .personal-note-dialog[open]{display:flex;flex-direction:column}
+.personal-notes-legacy .personal-note-dialog::backdrop{background:#0008}
+.personal-notes-legacy .personal-note-dialog .mskba-modal__body{overflow:auto;min-height:0}
+.personal-notes-legacy .personal-note-editor--modal .personal-note-editor__fields{flex:1}
+.personal-notes-legacy .personal-note-legacy-filter .personal-tag-filter{margin-bottom:8px}
+.personal-notes-legacy .personal-tag-filter .app-catalog-advanced__fields{display:grid;max-height:240px;overflow:auto;gap:8px;padding:8px}
+.personal-notes-legacy .personal-tag-filter .check-label{display:flex;align-items:center;gap:8px}

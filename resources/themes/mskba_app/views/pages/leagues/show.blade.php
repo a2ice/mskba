@@ -29,7 +29,7 @@
                 @endif
             </div>
             @forelse ($league->seasons as $season)
-                <a class="app-league-item" href="{{ route('leagues.seasons.show', [$league->alias, $season->id]) }}">
+                <div class="personal-note-related-row"><a class="app-league-item" href="{{ route('leagues.seasons.show', [$league->alias, $season->id]) }}">
                     <span><strong>{{ $season->name }}</strong>
                         <small>
                             {{ $season->starts_on?->format('d.m.Y') ?: 'Начало не указано' }}
@@ -39,6 +39,7 @@
                     </span>
                     <span class="badge">{{ $season->status === 'active' ? 'Активный' : 'Архив' }}</span>
                 </a>
+                @include('theme::components.personal-note-mount', ['noteType' => 'season', 'noteId' => $season->id, 'noteTitle' => $season->name, 'noteMode' => 'card'])</div>
             @empty
                 <p class="app-team-card__detail">Сезонов пока нет.</p>
             @endforelse
@@ -71,5 +72,6 @@
             @endforelse
         </section>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'league', 'noteId' => $league->id, 'noteTitle' => $league->name, 'noteMode' => 'section'])
 </section>
 @endsection

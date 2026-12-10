@@ -1,0 +1,56 @@
+/* Shared compact venue card metadata; no global button or tooltip changes. */
+.venue-catalog-card-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;min-width:0}
+.venue-catalog-card-top>.app-venues-catalog__badges,.venue-catalog-card-top>.venue-catalog-item__badges{margin:0;min-width:0}
+.venue-catalog-card-icons{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;margin-left:auto;flex:none;max-width:100%;flex-wrap:wrap;white-space:nowrap;color:var(--muted,#b7bcb5)}
+.venue-catalog-card-icons__group{display:inline-flex;align-items:center;flex:none;gap:0}
+.venue-catalog-card-icons__group--pill{border-radius:999px;border:1px solid var(--line,#ffffff24);overflow:hidden}
+.venue-catalog-card-icons__item{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:inherit;padding:2px 0;min-height:24px;cursor:pointer;font:inherit;font-size:12px;line-height:1}
+.venue-catalog-card-icons__item svg{display:block;width:16px;height:16px;flex:none}
+.venue-catalog-card-icons__group--pill .venue-catalog-card-icons__item{padding:2px 4px;min-height:22px}
+.venue-catalog-card-icons__item--positive{color:var(--success,#2c9b66);background:var(--success-bg,#dff3e7)}
+.venue-catalog-card-icons__item--warning{color:var(--warning,#95640e);background:var(--warning-bg,#fff2d3)}
+.venue-catalog-card-icons__item--negative{color:var(--danger,#c44747);background:var(--danger-bg,#fce5e5)}
+.venue-catalog-card-icons__item--neutral{background:var(--surface-raised,#333a35)}
+.venue-catalog-card-icons__item:is(:hover,[aria-expanded="true"]){filter:brightness(.9)}
+.venue-catalog-card-icons__group--pill .venue-catalog-card-icons__item:focus-visible{outline-offset:-2px}
+.venue-catalog-card-icons__separator{font-size:11px;line-height:1;opacity:.55}
+@media(max-width:520px){.venue-catalog-card-top{gap:4px}.venue-catalog-card-icons__item svg{width:15px;height:15px}.venue-catalog-card-icons__group--pill .venue-catalog-card-icons__item{padding-inline:3px}}
+@media(max-width:360px){.venue-catalog-card-icons{flex-wrap:wrap;white-space:normal}}
+.venue-card-tooltip{position:fixed;z-index:10000;box-sizing:border-box;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:8px 11px;border-radius:8px;background:#222831;color:#fff;font:500 12px/1.4 system-ui,sans-serif;box-shadow:0 4px 14px #0003;text-align:center;pointer-events:none}
+.venue-card-tooltip[hidden]{display:none}
+.venue-catalog-address{appearance:none;display:inline-flex;align-items:center;gap:7px;align-self:flex-start;max-width:100%;padding:0;border:0;background:none;text-align:left;color:var(--muted,#b7bcb5);font:inherit;font-size:14px;line-height:1.4;cursor:pointer}
+.venue-catalog-address svg{width:17px;height:17px;flex:none}
+.venue-catalog-address:hover span{text-decoration:underline;text-underline-offset:3px}
+.venue-catalog-address-row{display:flex;align-items:flex-start;gap:7px;min-width:0;max-width:100%;align-self:flex-start;font-size:14px;line-height:1.4;color:var(--muted,#b7bcb5)}
+.venue-catalog-address-row>svg{width:17px;height:17px;flex:none;margin-top:1px}
+.venue-catalog-address-flow{min-width:0;overflow-wrap:anywhere}
+.venue-catalog-address-flow .venue-catalog-address{display:inline;color:inherit;font:inherit;text-decoration:none}
+.venue-catalog-address-flow .venue-catalog-address:hover{text-decoration:underline;text-underline-offset:3px}
+.venue-catalog-address-flow .venue-catalog-address-distance{display:inline-block;font:inherit;vertical-align:baseline}
+@media(max-width:520px){.venue-catalog-item--list .venue-catalog-address-row,.venue-catalog-item--list .venue-catalog-address-flow .venue-catalog-address{font-size:11px}}
+.venue-catalog-address-distance{appearance:none;flex:none;padding:0;border:0;background:none;color:var(--muted,#b7bcb5);font:inherit;font-size:14px;line-height:1.4;white-space:nowrap;cursor:pointer}
+.venue-catalog-address-distance:focus-visible{outline:2px solid var(--accent,#ff7a1a);outline-offset:2px;border-radius:4px}
+.venue-catalog-address-distance:is(:hover,[aria-expanded="true"]){text-decoration:underline;text-underline-offset:3px}
+.venue-catalog-metro{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;color:var(--text,#f2f3ef);font-size:12px;line-height:1.35}
+.venue-catalog-metro__station{display:inline-flex;align-items:center;gap:5px}
+.venue-catalog-metro__dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--metro-color,#758392);border:1px solid #0002}
+.venue-catalog-card-description{display:block;margin:0;color:var(--muted,#b7bcb5);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.venue-catalog-card-icons__item:focus-visible,.venue-catalog-address:focus-visible{outline:2px solid var(--accent,#ff7a1a);outline-offset:2px;border-radius:4px}
+@media(max-width:520px){.venue-catalog-item--list .venue-catalog-address{font-size:11px}.venue-catalog-item--list .venue-catalog-metro,.venue-catalog-item--list .venue-catalog-card-description{font-size:11px}}
+
+
+/* Shared venue card rating, mirrored to the favorite heart. */
+.venue-catalog-card-rating{position:absolute;top:12px;left:12px;z-index:8;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:42px;height:42px;border-radius:12px;background:rgba(0,0,0,.25);color:#fff;font-size:23px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:auto}
+.venue-catalog-card-rating.is-unrated::before{content:"";display:block;width:23px;height:23px;flex:none;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.8 15 9l6.8 1-4.9 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8L2.2 10 9 9Z' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* Reusable venue favorite hearts + opt-in confirmation dialog. */
+.mskba-favorite-heart{border:1px solid var(--control-line,#cbd0d8);background:var(--surface-raised,#fff);
+    color:var(--text,#303d4c);width:42px;height:42px;display:inline-flex;align-items:center;
+    justify-content:center;border-radius:12px;cursor:pointer;flex:none;padding:9px;
+    transition:color .15s ease,border-color .15s ease,background .15s ease}
+.mskba-favorite-heart svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.mskba-favorite-heart[aria-pressed=true]{color:var(--accent,#c34c00);border-color:currentColor}
+.mskba-favorite-heart[aria-pressed=true] svg{fill:currentColor}
+.mskba-favorite-heart:hover{border-color:var(--accent,#c34c00)}
+.mskba-favorite-heart:disabled{opacity:.65;cursor:wait}
+.mskba-favorite-heart--card{position:absolute;top:12px;right:12px;z-index:8;background:var(--surface,#fff);box-shadow:0 3px 15px #0002}

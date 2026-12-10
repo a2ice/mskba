@@ -19,6 +19,7 @@
         ->flag('hiring', $filters['hiring'] ?? false, 'Идёт набор')
         ->choice('sport_type', $filters['sport_type'] ?? null, \App\Modules\Team\Domain\Enums\TeamSportTypeEnum::cases(), fn ($type) => $type->value, fn ($type) => $type->label())
         ->one('member_count', $filters['member_count'] ?? null, ['small'=>'До 5 участников', 'medium'=>'6–10 участников', 'large'=>'От 11 участников'][$filters['member_count'] ?? ''] ?? null);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -54,6 +55,7 @@
                         <div class="app-community-card-content">
                     <div class="app-team-card__title">
                         <h2><a href="{{ route('teams.show', $team->routeIdentifier()) }}">{{ $team->name }}</a></h2>
+                        @include('theme::components.personal-note-mount', ['noteType' => 'team', 'noteId' => $team->id, 'noteTitle' => $team->name, 'noteMode' => 'card'])
                         @if ($team->active_hiring_positions_count > 0)
                             <span class="badge success">Идёт набор</span>
                         @endif
