@@ -38,12 +38,8 @@ final class EventParticipationManagementController
         $data = $request->validate(['query' => ['nullable', 'string', 'max:100']]);
         $query = trim((string) ($data['query'] ?? ''));
         $confirmedIds = $participants->confirmedIdentityIds($record);
-        $excluded = array_merge($confirmedIds,
-            AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
-                ->where('status', 'pending')->unexpired()
-                ->pluck('recipient_user_id')->map(fn ($id): int => (int) $id)->all());
         $candidates = ! $live && $canCreate && mb_strlen($query) >= 2
-            ? $search->handle($issuer, $query, $excluded, 15, UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED)
+            ? $search->handle($issuer, $query, $confirmedIds, 15, UserPrivacySettingTypeEnum::GROUP_INVITATIONS, UserStatusEnum::CONFIRMED)
             : collect();
         // Keep the search surface consistent with block suppression before showing candidates.
         $candidates = $candidates->filter(function (User $candidate) use ($issuer, $record): bool {
@@ -63,10 +59,24 @@ final class EventParticipationManagementController
         })->values();
         if ($request->expectsJson() && ! $live) {
             abort_unless($canCreate, 403);
-            return response()->json(['candidates' => $candidates->map(fn (User $candidate): array => [
-                'id' => $candidate->id,
-                'name' => $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id,
-            ])->values()])->withHeaders(self::HEADERS);
+            $identityIds = $issuer->identityIds();
+            $candidateIds = $candidates->flatMap(fn (User $candidate) => $candidate->identityIds())->unique()->all();
+            $pending = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                ->whereIn('recipient_user_id', $candidateIds)->where('status', 'pending')->unexpired()->latest('id')->get();
+            return response()->json(['candidates' => $candidates->map(function (User $candidate) use ($pending, $identityIds, $record): array {
+                $ids = $candidate->identityIds();
+                $duplicate = $pending->first(fn ($item) => in_array((int) $item->recipient_user_id, $ids, true));
+                $result = ['id' => $candidate->id, 'name' => $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id];
+                if (!$duplicate) return $result;
+                $result += ['disabled' => true, 'meta' => 'Приглашение уже отправлено'];
+                // Never disclose another issuer's invitation identifier or history.
+                if (in_array((int) $duplicate->created_by_user_id, $identityIds, true)) {
+                    $newer = AccountInvitation::query()->eventParticipation()->where('scope_id', $record->id)
+                        ->whereIn('created_by_user_id', $identityIds)->where('id', '>', $duplicate->id)->count();
+                    $result['href'] = route('events.participation-invitations.index', [$record->routeIdentifier(), 'page' => intdiv($newer, 20) + 1], absolute: false).'#sent-invitation-'.$duplicate->id;
+                }
+                return $result;
+            })->values()])->withHeaders(self::HEADERS);
         }
         $identityIds = $issuer->identityIds();
         $pagination = $request->except('workspace_state');
@@ -87,6 +97,7 @@ final class EventParticipationManagementController
             'event' => $record, 'canCreate' => $canCreate, 'canManageHistory' => $canManage,
             'issuerIdentityIds' => $identityIds, 'sharedLinks' => $sharedLinks,
             'individualLinks' => $individualLinks, 'records' => $records,
+            'invitationPeers' => $records->getCollection()->mapWithKeys(fn ($item) => [$item->id => app(\App\Modules\Invitation\Application\Services\InvitationPeerPresentation::class)->describe($item, $issuer, false)]),
         ];
         if ($live) {
             return response()->json([

@@ -56,8 +56,9 @@
             <a class="button secondary" href="{{ route('account.invitations', ['direction' => 'outgoing']) }}">Все исходящие приглашения</a>
         </div>
         @forelse($records as $record)
-            <article class="participation-management__record">
+            <article class="participation-management__record" id="sent-invitation-{{ $record->id }}">
                 <div><strong>Приглашение №{{ $record->id }}</strong> <span class="badge">{{ $record->invitationStatusLabel() }}</span></div>
+                <x-invitation-peer :peer="$invitationPeers[$record->id]" />
                 <a class="button secondary" href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
             </article>
         @empty

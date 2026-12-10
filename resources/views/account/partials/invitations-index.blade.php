@@ -12,6 +12,7 @@
                 <span class="account-contracts-workspace__status {{ $selected->status === 'completed' ? 'is-active' : '' }}">{{ $selected->invitationStatusLabel() }}</span>
             </div>
             <p>{{ $incoming ? 'Входящее' : 'Исходящее' }} · №{{ $selected->id }}</p>
+            @if(isset($invitationPeer))<x-invitation-peer :peer="$invitationPeer" :incoming="$incoming" />@endif
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · {{ $selected->expires_at ? 'Действует до '.$selected->expiryLabel() : $selected->expiryLabel() }}</p>
             @if($selected->isEventParticipation() && $event)
                 @if($event->hasEnded())<p>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}. <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a></p>@endif
@@ -163,6 +164,7 @@
                         <span class="account-contracts-workspace__status {{ $record->status === 'completed' ? 'is-active' : '' }}">{{ $record->invitationStatusLabel() }}</span>
                     </div>
                     <p>№{{ $record->id }} · {{ $record->created_at?->format('d.m.Y H:i') }}</p>
+                    @if(isset($invitationPeers[$record->id]))<x-invitation-peer :peer="$invitationPeers[$record->id]" :incoming="$direction === 'incoming'" />@endif
                     <a class="account-contracts-workspace__text-link" href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
                 </article>
             @empty

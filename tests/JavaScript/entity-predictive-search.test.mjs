@@ -60,3 +60,17 @@ test('predictive invitation picker cancels stale requests, requires a selected I
     assert.equal(f.chip.hidden,true);
     assert.equal(f.submit.disabled,true);
 });
+
+test('already invited candidate remains visible, links to history and never selects a recipient',async()=>{
+    const f=fixture();
+    f.type('dio');const response=f.flush();
+    f.requests[0].respond([{id:'42',name:'dio',disabled:true,meta:'Приглашение уже отправлено',href:'/events/1/invitations?page=2#sent-invitation-8'}]);
+    await response;
+    const option=f.results.children[0];
+    assert.equal(option.href,'https://mskba.test/events/1/invitations?page=2#sent-invitation-8');
+    assert.equal(option.dataset.selectionBlocked,'1');
+    assert.match(option.children[1].textContent,/Перейти к приглашению/);
+    option.click();
+    assert.equal(f.value.value,'');
+    assert.equal(f.submit.disabled,true);
+});

@@ -165,6 +165,7 @@ final class UserInvitationWorkspaceController
         return ThemeResolver::page('account.invitations', [
             'friendEnabled' => $this->friends->enabled(), 'friendQuery' => $friendQuery,
             'friendCandidates' => $friendCandidates, 'peerLabels' => $peerLabels,
+            'invitationPeers' => $records->getCollection()->mapWithKeys(fn ($row) => [$row->id => app(\App\Modules\Invitation\Application\Services\InvitationPeerPresentation::class)->describe($row, $user, $direction === 'incoming')]),
             'records' => $records, 'groupRecords' => $groupRecords, 'groupTeams' => $groupTeams, 'types' => $types, 'events' => $events, 'sections' => $sections,
             'direction' => $direction, 'filters' => $filters, 'selected' => null,
             'statuses' => InvitationDecisionStatusEnum::cases(),
@@ -211,6 +212,7 @@ final class UserInvitationWorkspaceController
             'gameParticipationResult' => $this->participation->gameResult($record, $user),
             'standaloneAdmission' => $preview !== null && $this->participation->standaloneGame($preview) !== null,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
+            'invitationPeer' => app(\App\Modules\Invitation\Application\Services\InvitationPeerPresentation::class)->describe($record, $user, $incoming),
             'types' => $this->types(),
             'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
             'trustRecording' => ! $record->isExternalRentalEventLink() && ! $record->isSectionTrainee() && ! $record->isPersonalFriend() && (bool) config('features.invitations.event_trust_recording'),
