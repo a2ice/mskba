@@ -14,11 +14,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['public_id', 'venue_id', 'venue_court_id', 'requester_user_id', 'created_by_actor_id',
     'idempotency_key', 'payload_hash', 'scope', 'starts_at', 'ends_at', 'status', 'channel', 'comment',
-    'external_rental_record_id', 'planned_event_id', 'reviewed_by_actor_id', 'reviewed_at', 'review_reason', 'version'])]
+    'external_rental_record_id', 'planned_event_id', 'planned_event_context', 'reviewed_by_actor_id', 'reviewed_at', 'review_reason', 'version'])]
 final class VenueExternalRentalClaim extends Model
 {
     protected $hidden = ['requester_user_id', 'created_by_actor_id', 'idempotency_key', 'payload_hash',
-        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'planned_event_id', 'source_id', 'source_snapshot_id', 'source_check_state', 'files', 'chain', 'plannedEvent'];
+        'channel', 'comment', 'review_reason', 'reviewed_by_actor_id', 'planned_event_id', 'planned_event_context', 'source_id', 'source_snapshot_id', 'source_check_state', 'files', 'chain', 'plannedEvent'];
 
     public function getRouteKeyName(): string { return 'public_id'; }
     public function venue(): BelongsTo { return $this->belongsTo(Venue::class)->withTrashed(); }
@@ -33,6 +33,6 @@ final class VenueExternalRentalClaim extends Model
         return ['venue_id' => 'integer', 'venue_court_id' => 'integer', 'requester_user_id' => 'integer',
             'scope' => VenueBookingScopeEnum::class, 'status' => ExternalRentalClaimStatus::class,
             'starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime',
-            'reviewed_at' => 'immutable_datetime', 'version' => 'integer'];
+            'reviewed_at' => 'immutable_datetime', 'version' => 'integer', 'planned_event_context' => 'array'];
     }
 }

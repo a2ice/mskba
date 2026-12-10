@@ -301,6 +301,54 @@ final class VenueBookingEventLinkTest extends TestCase
         $this->assertNull($second->fresh()->booking_id);
     }
 
+    public function test_detaching_ordinary_rental_preserves_booking_and_event_schedule(): void
+    {
+        [$user, $actor] = $this->userAndActor();
+        [$outsider] = $this->userAndActor();
+        $venue = $this->venue();
+        $booking = $this->booking($venue, $user, $actor);
+        $event = $this->preparation($actor, 'Detach independent rental');
+        $event->forceFill([
+            'status' => EventStatusEnum::PUBLISHED, 'venue_id' => $venue->id,
+            'starts_at' => $booking->starts_at, 'ends_at' => $booking->ends_at,
+        ])->save();
+        $this->actingAs($user)->postJson(route('events.booking.attach', $event->routeIdentifier()),
+            ['booking_id' => $booking->id])->assertOk();
+        $booking->refresh();
+        $version = $booking->optimistic_version;
+        $snapshot = $booking->quote_snapshot;
+        $payment = $booking->payment_state;
+        $start = $booking->starts_at;
+        $end = $booking->ends_at;
+        $transitions = $booking->transitions()->count();
+        $url = route('events.booking.detach', $event->routeIdentifier());
+        $params = ['booking_id' => $booking->id, 'booking_version' => $version, 'detach_confirmed' => true];
+
+        $this->actingAs($outsider)->postJson($url, $params)->assertNotFound();
+        $this->actingAs($user)->postJson($url, [...$params, 'detach_confirmed' => false])->assertUnprocessable();
+        $this->postJson($url, [...$params, 'booking_version' => $version + 1])->assertConflict();
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+        $this->postJson($url, $params)->assertOk()->assertJsonPath('booking_id', null);
+        $this->postJson($url, $params)->assertConflict();
+        $event->refresh();
+        $booking->refresh();
+        $this->assertNull($event->booking_id);
+        $this->assertNull($event->booking_snapshot);
+        $this->assertTrue($event->booking_deferred);
+        $this->assertNull($booking->event_id);
+        $this->assertSame(EventStatusEnum::PUBLISHED, $event->status);
+        $this->assertSame(VenueBookingStatusEnum::CONFIRMED, $booking->status);
+        $this->assertSame($payment, $booking->payment_state);
+        $this->assertSame($snapshot, $booking->quote_snapshot);
+        $this->assertSame($transitions, $booking->transitions()->count());
+        $this->assertTrue($booking->status->occupiesVenue());
+        $this->assertTrue($booking->starts_at->equalTo($start));
+        $this->assertTrue($booking->ends_at->equalTo($end));
+        $this->assertTrue($event->starts_at->equalTo($start));
+        $this->assertTrue($event->ends_at->equalTo($end));
+        $this->assertSame($version + 1, $booking->optimistic_version);
+    }
+
     public function test_independently_linked_published_event_can_be_cancelled_without_touching_rental(): void
     {
         [$user, $actor] = $this->userAndActor();

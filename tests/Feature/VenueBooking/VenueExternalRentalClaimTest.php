@@ -204,6 +204,149 @@ final class VenueExternalRentalClaimTest extends TestCase
         $this->getJson(route('account.venue-bookings.index'))->assertOk()->assertJsonPath('external_claims.data.0.event_url', route('events.show', $event->routeIdentifier()))->assertJsonPath('external_claims.data.0.link_url', null);
     }
 
+    public function test_published_event_claim_preserves_schedule_until_review_and_adopts_confirmed_interval(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($customer, null);
+        $event = app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
+            'title' => 'Published event claim', 'type' => 'training', 'visibility' => 'public',
+            'draft_first' => true, 'event_first_funnel' => true, 'is_paid' => false,
+        ]);
+        $old = CarbonImmutable::parse('2026-12-13 12:00', 'Europe/Moscow');
+        $event->forceFill(['status' => \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED,
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id, 'starts_at' => $old, 'ends_at' => $old->addHour()])->save();
+        $version = $event->participation_confirmation_version;
+        $url = route('events.booking.external-claim', $event->routeIdentifier());
+        $params = [...$input, 'event_version' => $version, 'adopt_schedule' => true];
+        $this->actingAs($this->person())->postJson($url, $params)->assertNotFound();
+        $this->actingAs($customer)->postJson($url, [...$params, 'adopt_schedule' => false])->assertUnprocessable();
+        $data = $this->postJson($url, $params)->assertCreated()->assertJsonPath('preliminary_event_linked', true)->json();
+        $this->postJson($url, $params)->assertCreated()->assertJsonPath('id', $data['id']);
+        $this->assertDatabaseCount('venue_external_rental_claims', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+        $this->assertTrue($event->fresh()->starts_at->equalTo($old));
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $this->assertSame($event->id, $claim->planned_event_id);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()->assertSee('Ожидает подтверждения')->assertSee('data-rental-refresh', false);
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim), [
+            'version' => 1, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked',
+        ])->assertOk()->assertJsonPath('status', 'confirmed');
+        $event->refresh();$claim->refresh();
+        $booking = $claim->record->booking;
+        $this->assertSame($booking->id, $event->booking_id);
+        $this->assertSame($event->id, $booking->event_id);
+        $this->assertTrue($event->starts_at->equalTo($booking->starts_at));
+        $this->assertTrue($event->ends_at->equalTo($booking->ends_at));
+        $this->assertSame($version + 1, $event->participation_confirmation_version);
+        $this->assertSame(1, $event->venueRevisions()->count());
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        $this->assertNull($claim->planned_event_id);
+        $this->assertNull($claim->planned_event_context);
+        $day = route('venues.schedule.day', ['venue' => $venue, 'venue_court_id' => $court->id, 'date' => '2026-12-13']);
+        $slots = $this->actingAs($customer)->getJson($day)->assertOk()->json('slots');
+        $linkedSlots = array_filter($slots, fn ($slot) => $slot['booking_group']['has_event'] ?? false);
+        $this->assertCount(2, $linkedSlots);
+        foreach ($linkedSlots as $slot) {
+            $this->assertNull($slot['booking_group']['event']['title']);
+        }
+        $event->forceFill(['visibility' => \App\Modules\Event\Domain\Enums\EventVisibilityEnum::PUBLIC])->save();
+        $slots = $this->getJson($day)->assertOk()->json('slots');
+        $this->assertCount(2, array_filter($slots, fn ($slot) => ($slot['booking_group']['event']['title'] ?? null) === $event->title));
+    }
+
+    public function test_event_changed_during_claim_review_is_not_overwritten(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($customer, null);
+        $event = app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
+            'title' => 'Changed event', 'type' => 'training', 'visibility' => 'public',
+            'draft_first' => true, 'event_first_funnel' => true, 'is_paid' => false,
+        ]);
+        $old = CarbonImmutable::parse('2026-12-13 12:00', 'Europe/Moscow');
+        $event->forceFill(['status' => \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED,
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id, 'starts_at' => $old, 'ends_at' => $old->addHour()])->save();
+        $this->postJson(route('events.booking.external-claim', $event->routeIdentifier()),
+            [...$input, 'event_version' => $event->participation_confirmation_version, 'adopt_schedule' => true])->assertCreated();
+        $claim = VenueExternalRentalClaim::query()->sole();
+        $changed = $old->addDays(1);
+        $event->forceFill(['starts_at' => $changed, 'ends_at' => $changed->addHour(),
+            'participation_confirmation_version' => $event->participation_confirmation_version + 1])->save();
+        $this->actingAs($reviewer)->postJson(route('account.external-rental-claims.review', $claim),
+            ['version' => 1, 'decision' => 'confirm', 'verified' => true, 'reason' => 'Checked'])->assertOk();
+        $this->assertNull($event->fresh()->booking_id);
+        $this->assertTrue($event->fresh()->starts_at->equalTo($changed));
+        $this->assertNull($claim->fresh()->planned_event_id);
+        $this->assertNull($claim->fresh()->record->booking->event_id);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+    }
+
+    public function test_owned_confirmed_interval_can_be_linked_without_claim_or_payment(): void
+    {
+        [$reviewer, $customer, $venue, $court, $input] = $this->fixture();
+        config(['features.venue_rental.portal' => true, 'features.venue_rental.booking_events' => true]);
+        $this->actingAs($customer);
+        $actor = app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolve($customer, null);
+        $event = app(\App\Modules\Event\Application\UseCases\CreateEventHandler::class)->handle($actor, [
+            'title' => 'Owned rental', 'type' => 'training', 'visibility' => 'public',
+            'draft_first' => true, 'event_first_funnel' => true, 'is_paid' => false,
+        ]);
+        $old = CarbonImmutable::parse('2026-12-13 12:00', 'Europe/Moscow');
+        $start = $old->addHours(2);
+        $event->forceFill(['status' => \App\Modules\Event\Domain\Enums\EventStatusEnum::PUBLISHED,
+            'venue_id' => $venue->id, 'venue_court_id' => $court->id, 'starts_at' => $old, 'ends_at' => $old->addHour()])->save();
+        $booking = \App\Modules\VenueBooking\Domain\Models\VenueBooking::query()->create([
+            'public_id' => (string) Str::uuid(), 'flow' => 'rental', 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
+            'created_by_actor_id' => $actor->id, 'requester_user_id' => $customer->id,
+            'quote_snapshot' => ['policy' => ['version' => 1], 'pricing' => ['amount_minor' => 0, 'currency' => 'RUB']],
+            'status' => 'confirmed', 'scope' => 'whole', 'payment_state' => 'not_required', 'optimistic_version' => 1,
+            'starts_at' => $start, 'ends_at' => $start->addHour(), 'confirmed_at' => now(),
+        ]);
+        $params = ['venue' => $venue, 'venue_court_id' => $court->id, 'date' => '2026-12-13', 'claim_details' => 1];
+        $day = route('venues.schedule.day', $params);
+        $slots = $this->getJson($day)->assertOk()->json('slots');
+        $this->assertCount(2, array_filter($slots, fn ($slot) => $slot['owned_rental_allowed'] ?? false));
+        $bulk = $this->getJson(route('venues.schedule.day', [...$params, 'calendar_until' => '2026-12-14']))->assertOk()->json('days.0.slots');
+        $this->assertCount(2, array_filter($bulk, fn ($slot) => $slot['owned_rental_allowed'] ?? false));
+        $other = $this->person();
+        $slots = $this->actingAs($other)->getJson($day)->assertOk()->json('slots');
+        $this->assertCount(0, array_filter($slots, fn ($slot) => $slot['owned_rental_allowed'] ?? false));
+        $url = route('events.booking.external-claim', $event->routeIdentifier());
+        $payload = [...$input, 'starts_at' => '2026-12-13T14:00', 'event_version' => $event->participation_confirmation_version,
+            'adopt_schedule' => true, 'own_booking' => true];
+        $this->postJson($url, $payload)->assertNotFound();
+        $this->actingAs($customer)->postJson($url, [...$payload, 'duration_minutes' => 30])->assertConflict();
+        $this->postJson($url, [...$payload, 'adopt_schedule' => false])->assertUnprocessable();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('booking_id', $booking->id);
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('booking_id', $booking->id);
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+        $this->assertTrue($event->fresh()->starts_at->equalTo($start));
+        $this->assertSame('confirmed', $booking->fresh()->status->value);
+        $this->assertDatabaseCount('venue_bookings', 1);
+        $this->assertDatabaseCount('venue_external_rental_claims', 0);
+        $this->assertDatabaseCount('venue_booking_payment_attempts', 0);
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        $html = $this->get(route('events.show', $event->routeIdentifier()))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<dialog[^>]+id="event-rental-detach"[\s\S]*?<\/dialog>/', $html);
+        preg_match('/<dialog[^>]+id="event-rental-detach"[\s\S]*?<\/dialog>/', $html, $modal);
+        $this->assertStringNotContainsString('Отмена', $modal[0]);
+        $this->assertStringContainsString('data-rental-dialog-close', $modal[0]);
+        $this->postJson(route('events.booking.detach', $event->routeIdentifier()), [
+            'booking_id' => $booking->id, 'booking_version' => $booking->fresh()->optimistic_version, 'detach_confirmed' => true,
+        ])->assertOk();
+        $this->get(route('events.show', $event->routeIdentifier()))->assertOk()->assertSee('data-event-rental-open', false);
+        $this->postJson($url, [...$payload, 'event_version' => $event->fresh()->participation_confirmation_version])->assertOk();
+        $this->assertSame($booking->id, $event->fresh()->booking_id);
+    }
+
     public function test_pending_draft_link_is_not_booking_and_completes_only_after_review(): void
     {
         [$reviewer, $customer, $venue, $court, $input] = $this->fixture();

@@ -38,3 +38,14 @@ test('end of day can be 24:00 without crossing into next date',()=>{
     const d=day([cell(1410)]);
     assert.equal(externalClaimPayload(d,toggleExternalClaim(null,d,d.slots.get(1410))).duration_minutes,30);
 });
+
+test('owned rental selects the whole verified group and cannot mix with external cells',()=>{
+    const key=date+':own';
+    const d=day([cell(780,{externalClaimAllowed:false,ownedRentalAllowed:true,groupKey:key}),cell(810,{externalClaimAllowed:false,ownedRentalAllowed:true,groupKey:key}),cell(840)]);
+    const selected=toggleExternalClaim(null,d,d.slots.get(810));
+    assert.deepEqual(externalClaimPayload(d,selected),{venue_court_id:'1',date,starts_at:date+'T13:00',duration_minutes:60,scope:'whole',own_booking:1});
+    assert.equal(toggleExternalClaim(selected,d,d.slots.get(840)),selected);
+    assert.equal(toggleExternalClaim(selected,d,d.slots.get(780)),null);
+    const external=toggleExternalClaim(null,d,d.slots.get(840));
+    assert.equal(toggleExternalClaim(external,d,d.slots.get(810)),external);
+});

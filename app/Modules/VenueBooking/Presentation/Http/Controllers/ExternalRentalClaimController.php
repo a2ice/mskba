@@ -32,6 +32,29 @@ final class ExternalRentalClaimController extends Controller
         return response()->json($this->service->describe($claim, $actor), 201)->header('Cache-Control', 'private, no-store');
     }
 
+    public function storeForEvent(Request $request, string $event): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $data = $request->validate(['event_version' => ['required','integer','min:1'], 'adopt_schedule' => ['required','boolean']]);
+        $item = \App\Modules\Event\Domain\Models\Event::query()->whereRouteIdentifier($event)
+            ->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $actor->user->canonical()->identityIds()))->firstOrFail();
+        $venue = $item->venue ?? abort(409);
+        if ($request->boolean('own_booking')) {
+            $interval = $request->validate([
+                'venue_court_id' => ['required','integer','min:1'], 'starts_at' => ['required','date_format:Y-m-d\TH:i'],
+                'duration_minutes' => ['required','integer','min:1','max:1440'],
+                'scope' => ['required', \Illuminate\Validation\Rule::enum(\App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::class)],
+            ]);
+            $linked = app(\App\Modules\VenueBooking\Application\Services\LinkExistingEventBooking::class)->attachOwnedInterval(
+                $item, $actor, (int) $data['event_version'], (int) $interval['venue_court_id'],
+                \Carbon\CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $interval['starts_at'], config('app.timezone')),
+                (int) $interval['duration_minutes'], \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($interval['scope']), $request->boolean('adopt_schedule'));
+            return response()->json(['event_url' => route('events.show',$linked->routeIdentifier()),'booking_id' => $linked->booking_id], 200)->header('Cache-Control', 'private, no-store');
+        }
+        $claim = $this->service->create($actor, $venue, $request->all(), $item, (int) $data['event_version'], $request->boolean('adopt_schedule'));
+        return response()->json($this->service->describe($claim, $actor) + ['event_url' => route('events.show', $item->routeIdentifier())], 201)->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(Request $request, VenueExternalRentalClaim $claim): JsonResponse
     {
         return response()->json($this->service->describe($claim, $this->actor($request)))->header('Cache-Control', 'private, no-store');

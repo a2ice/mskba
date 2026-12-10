@@ -46,9 +46,22 @@
     $confirmedCount = app(\App\Modules\Event\Application\Services\EventIdentityParticipationService::class)->confirmedIdentityCount($event);
     $participants = $event->participants->sortBy(fn ($p) => $p->role === EventParticipantRoleEnum::ORGANIZER ? 0 : 1)->unique(fn ($p) => $p->user?->canonical()?->id ?? $p->user_id);
     $interest = $canManage ? $event->venueInterests->sortByDesc('revision')->first() : null;
-    $canStartRental = $canEdit && !$booking && $event->booking_deferred
+    $rentalFeatures = config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events');
+    $rentalViewer = auth()->user()?->canonical();
+    $canDetachRental = $owner && $editable && $rentalFeatures && $event->sourceBooking && $booking->starts_at?->isFuture()
+        && in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::PUBLISHED], true)
+        && !$event->trainingSession()->exists()
+        && $rentalViewer->isConfirmed() && !$rentalViewer->isBlocked() && !$rentalViewer->isAnonymized()
+        && app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($rentalViewer)
+        && ($externalRental
+            ? ($booking->status->value === 'confirmed' && data_get($event->booking_snapshot, 'external_record') && data_get($event->booking_snapshot, 'independent_link'))
+            : ($booking->flow === 'rental' && in_array((int) $booking->requester_user_id, $rentalViewer->identityIds(), true)
+                && in_array($booking->status->value, ['requested','held','confirmed'], true) && !$booking->eventIntent()->exists()));
+    $canPrepareRental = $canEdit && ($event->booking_deferred || $canDetachRental)
         && ($event->status === EventStatusEnum::PUBLISHED || ($owner && $event->status === EventStatusEnum::DRAFT && !$event->starts_at));
-    $policy = $canStartRental
+    $pendingRental = $owner && !$booking ? app(\App\Modules\VenueBooking\Application\Services\ExternalRentalClaimEvents::class)->pendingForEvent($event, $rentalViewer) : null;
+    $canStartRental = $canPrepareRental && !$booking && !$pendingRental;
+    $policy = $canPrepareRental
         ? \App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy::query()->where('venue_id', $venue->id)->where('active_marker', true)->where('is_enabled', true)->first() : null;
 @endphp
 @extends('theme::layouts.app', ['title' => $event->title])
@@ -123,7 +136,7 @@
             <section class="panel app-venue-block app-event-where" id="event-where" data-venue-id="{{ $venue->id }}">
                 <header class="app-venue-block__header"><h2>{{ $finished ? 'Где играли' : 'Где играем' }}</h2></header>
                 <a class="app-event-link" href="{{ $venueUrl }}" target="_blank" rel="noopener noreferrer">{{ $venue->name }}</a>
-                <p>{{ $courtLabel }}</p>
+                <p data-event-rental-court-label>{{ $courtLabel }}</p>
                 @if($address)<button type="button" class="app-venue-intro__address" data-venue-map-open aria-label="Посмотреть на карте"><svg aria-hidden="true"><use href="#pin"/></svg><span>{{ $address }}</span></button>@endif
                 @if($venue->location?->metroStations?->isNotEmpty())
                     <div class="app-venue-intro__metro" aria-label="Ближайшие станции метро">
@@ -141,7 +154,7 @@
                 </div>
                 @unless($address)<button type="button" class="app-event-link" data-venue-map-open>Посмотреть на карте</button>@endunless
             </section>
-            <section class="panel app-venue-block" id="event-rental">
+            <section class="panel app-venue-block" id="event-rental" data-rental-refresh-url="{{ route('events.show', $event->routeIdentifier()) }}">
                 <header class="app-venue-block__header"><h2>Аренда</h2></header>
             @if($booking)
                 <div class="app-event-rental-card">
@@ -165,11 +178,26 @@
                         </details>
                     @endif
                 </div>
+                @if($canDetachRental || ($owner && in_array($booking->status->value, ['requested','held'], true)))
+                    <div class="app-event-actions">
+                        @if($canDetachRental)<button class="button secondary" type="button" data-rental-detach-open>Отвязать</button>@endif
+                        @if($owner && in_array($booking->status->value, ['requested','held'], true))<button class="icon-button" type="button" data-rental-refresh aria-label="Обновить статус аренды"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#refresh"/></svg></button>@endif
+                    </div>
+                @endif
+            @elseif($pendingRental)
+                @php
+                    $claim = $pendingRental['claim'];
+                @endphp
+                <div class="app-event-rental-pending" data-rental-pending>
+                    <div class="app-event-rental-pending__heading"><strong>Ожидает подтверждения</strong><button type="button" class="icon-button" data-rental-refresh aria-label="Обновить статус аренды"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#refresh"/></svg></button></div>
+                    <strong>{{ $venue->name }}</strong>
+                    <span>{{ $claim->court?->publicName() }}</span>
+                    <span>{{ $claim->starts_at->setTimezone($timezone)->locale('ru')->translatedFormat('j M · H:i') }}–{{ $claim->ends_at->setTimezone($timezone)->format('H:i') }}</span>
+                    <p class="muted">Заявка на подтверждение внешней аренды отправлена.</p>
+                    <a class="app-event-link" href="{{ $pendingRental['url'] }}">Подробнее</a>
+                </div>
             @else
                 <p class="muted">Площадка пока не забронирована.</p>
-                @if($owner && $editable && (!$event->starts_at || $event->starts_at->isFuture()) && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
-                    <a class="button secondary" href="{{ route('events.booking.link',$event->routeIdentifier()) }}">Привязать существующее бронирование</a>
-                @endif
                 @if($canStartRental)
                     @if(!app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact(auth()->user()))
                         @php
@@ -183,14 +211,14 @@
                                 {{ $pendingEmail ? 'Продолжить подтверждение' : 'Подтвердить контакт' }}
                             </button>
                         </div>
-                    @elseif(($policy || $venue->hasFreeAccess()) && $venue->courts()->exists())
-                        <button class="button primary" type="button" data-event-rental-open>Выбрать время аренды</button>
+                    @elseif(($policy || $venue->hasFreeAccess()) && $venue->courts()->published()->exists())
+                        <div class="app-event-actions"><button class="button primary" type="button" data-event-rental-open>Выбрать время аренды</button></div>
                     @else
                         <p class="muted">Онлайн-бронирование этого объекта пока недоступно.</p>
                     @endif
                 @endif
             @endif
-
+                <p class="notice" role="alert" data-rental-state-error hidden></p>
             </section>
             @if($eventWallCanView)
             <div class="app-event-chat-layout venue-play-dialog--app" data-venue-play-page data-event-native-discussion
@@ -259,7 +287,7 @@
     @include('theme::pages.events.partials.lifecycle-dialog', ['restoring' => false])
 @endif
 @include('theme::partials.venue-map-dialog', ['mapVenue' => null, 'mapShowCurrentVenueLink'=>true])
-@if($canStartRental && ($policy || $venue->hasFreeAccess()) && $venue->courts()->exists())
+@if($canPrepareRental && ($policy || $venue->hasFreeAccess()) && $venue->courts()->published()->exists() && app(\App\Modules\Identity\Application\Services\VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact(auth()->user()))
     @include('theme::pages.events.partials.rental-selection-dialog')
 @endif
 @if($booking)
@@ -274,18 +302,20 @@
         <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
-    @if($owner && $externalRental && $booking->starts_at->isFuture() && $booking->status->value === 'confirmed' && $event->status !== EventStatusEnum::COMPLETED && config('features.venue_rental.rental_flow') && config('features.venue_rental.booking_events'))
-        <footer class="mskba-modal__footer">
-            <form method="POST" action="{{ route('events.booking.detach-external', $event->routeIdentifier()) }}">
-                @csrf
-                <input type="hidden" name="booking_id" value="{{ $booking->id }}">
-                <input type="hidden" name="booking_version" value="{{ $booking->optimistic_version }}">
-                <label class="check-label"><input type="checkbox" name="detach_confirmed" value="1" required><span>Снять только связь. Аренда и занятость сохраняются.</span></label>
-                <button class="button secondary" type="submit">Отвязать мероприятие</button>
-            </form>
-        </footer>
-    @endif
     @if($owner && $event->sourceBooking?->public_id)<footer class="mskba-modal__footer"><a class="button secondary" href="{{ route('account.venue-bookings.show', $event->sourceBooking) }}">Перейти к заявке</a></footer>@endif
+</dialog>
+@endif
+@if($canDetachRental)
+<dialog class="mskba-modal app-event-dialog" id="event-rental-detach" aria-labelledby="event-rental-detach-title">
+    <header class="mskba-modal__header"><h2 id="event-rental-detach-title">Отвязать аренду</h2><button type="button" class="icon-button" data-rental-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button></header>
+    <form method="POST" action="{{ route($externalRental ? 'events.booking.detach-external' : 'events.booking.detach', $event->routeIdentifier()) }}" data-rental-detach-form>
+        @csrf
+        <input type="hidden" name="booking_id" value="{{ $booking->id }}">
+        <input type="hidden" name="booking_version" value="{{ $booking->optimistic_version }}">
+        <input type="hidden" name="detach_confirmed" value="1">
+        <div class="mskba-modal__body mskba-scroll"><p>Отвязка аренды от мероприятия не означает отмену самого бронирования, возврат средств или освобождение слотов.</p><p class="notice" role="alert" data-rental-detach-error hidden></p></div>
+        <footer class="mskba-modal__footer"><button class="button primary" type="submit">Отвязать</button></footer>
+    </form>
 </dialog>
 @endif
 @if(!$event->starts_at && $owner && $editable)
@@ -371,6 +401,12 @@
 .app-event-audience .app-venue-interest-summary__avatar[data-status="tentative"]::after{background:var(--warning)}.app-event-audience .app-venue-interest-summary__avatar[data-status="left"]::after{background:var(--danger)}
 .app-event-audience-count{color:var(--accent);font-weight:650}.app-event-completed,.app-event-like-tally{display:inline-flex;align-items:center;gap:6px}.app-event-like-tally svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .app-event-rental-card{position:relative;min-width:0;isolation:isolate}.app-event-rental-card>.app-venue-activity{width:100%}
+.app-event-rental-pending{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
+.app-event-rental-pending__heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.app-event-rental-pending__heading .icon-button{flex:0 0 44px;width:44px;height:44px;min-width:44px;padding:0}
+#event-rental [data-rental-refresh][aria-busy=true] svg{animation:event-rental-spin .8s linear infinite}
+@keyframes event-rental-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#event-rental [data-rental-refresh][aria-busy=true] svg{animation:none}}
 .app-event-rental-review{position:absolute;right:12px;top:12px;z-index:2}.app-event-rental-review[open]{z-index:5}
 .app-event-rental-review summary{display:inline-flex;align-items:center;gap:4px;cursor:pointer;min-height:32px;list-style:none}.app-event-rental-review summary::-webkit-details-marker{display:none}
 .app-event-rental-review__popover{position:absolute;right:0;top:calc(100% + 6px);width:min(280px,calc(100vw - 64px));padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px #0002;text-align:left;white-space:normal}
@@ -452,91 +488,96 @@ if(requiredContact){
         }else if(changed || contactModal.dataset.contactVerified==='true')location.reload();
     });
 }
-const rentalStart=document.querySelector('[data-event-rental-open]');
-const rentalPrompt=document.querySelector('[data-event-rental-prompt]');
 const rentalCalendar=document.querySelector('[data-event-rental-calendar]');
-if(rentalStart && rentalPrompt && rentalCalendar){
-    const title=rentalPrompt.querySelector('[data-rental-prompt-title]');
-    const message=rentalPrompt.querySelector('[data-rental-prompt-message]');
-    const choose=rentalPrompt.querySelector('[data-rental-choose-new]');
-    const apply=rentalPrompt.querySelector('[data-rental-apply-original]');
-    const courtField=rentalPrompt.querySelector('[data-event-rental-court-field]');
-    const courtSelect=rentalPrompt.querySelector('[data-event-rental-court]');
-    const courtNext=rentalPrompt.querySelector('[data-event-rental-court-next]');
-    const originalForm=rentalPrompt.querySelector('[data-event-rental-original-form]');
-    let sequence=0;
-    function showPrompt(heading,body,showApply=false,showChoose=true){
-        title.textContent=heading;message.textContent=body;
-        courtField.hidden=true;courtNext.hidden=true;
-        apply.hidden=!showApply;choose.hidden=!showChoose;
-        choose.textContent=showApply?'Нет, выбрать другое время':'Выбрать новую дату';
-        if(!rentalPrompt.open)rentalPrompt.showModal();
-    }
-    function openCalendar(){
-        if(!courtSelect.value)return;
-        if(rentalPrompt.open)rentalPrompt.close();
-        rentalCalendar.dataset.courtName=courtSelect.selectedOptions[0]?.textContent.trim()||'';
+if(rentalCalendar){
+    function beginRental(){
         rentalCalendar.dispatchEvent(new CustomEvent('mskba:choose-court',{detail:{
-            courtId:Number(courtSelect.value),date:rentalPrompt.dataset.originalDate
+            courtId:Number(rentalCalendar.dataset.eventCalendarCourt||rentalCalendar.dataset.courtId),date:rentalCalendar.dataset.originalDate,
+            initialTime:rentalCalendar.dataset.originalTime,viewMode:'full'
         }}));
     }
-    async function checkOriginal(){
-        if(!rentalPrompt.dataset.originalDate){openCalendar();return;}
-        const current=++sequence;
-        showPrompt('Аренда','Проверяем доступность выбранного времени…',false,false);
-        try{
-            const data=new FormData(originalForm);
-            data.set('rental_action','check');data.set('venue_court_id',courtSelect.value);
-            const response=await fetch(originalForm.action,{method:'POST',body:data,credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},cache:'no-store'});
-            const result=await response.json();
-            if(current!==sequence||!rentalPrompt.open)return;
-            if(!response.ok)throw new Error(result.message||'Не удалось проверить расписание.');
-            if(result.status==='available'){
-                showPrompt('Подтвердите время','Вы уверены, что хотите применить дату и время: '+rentalPrompt.dataset.originalLabel+'?',true,true);
-            }else if(result.status==='occupied'){
-                showPrompt('Время занято','Дата и время, установленные при создании мероприятия, к сожалению, уже заняты. Выберите новую дату.');
-            }else{
-                showPrompt('Время недоступно',result.message||'Не удалось подтвердить доступность выбранного времени. Выберите другую дату.');
-            }
-        }catch(error){
-            if(current===sequence&&rentalPrompt.open)showPrompt('Расписание недоступно',error.message||'Не удалось проверить расписание.');
-        }
-    }
-    function beginRental(){
-        if(!courtSelect.value){
-            showPrompt('Выберите зал','Выберите зал для аренды.',false,false);
-            courtField.hidden=false;courtNext.hidden=false;return;
-        }
-        if(rentalPrompt.dataset.retryMessage){
-            const retry=rentalPrompt.dataset.retryMessage;
-            delete rentalPrompt.dataset.retryMessage;
-            showPrompt('Время недоступно',retry);return;
-        }
-        void checkOriginal();
-    }
-    rentalStart.addEventListener('click',beginRental);
-    courtNext.addEventListener('click',()=>{if(courtSelect.reportValidity()&&courtSelect.value)beginRental();});
-    choose.addEventListener('click',openCalendar);
-    apply.addEventListener('click',()=>{
-        originalForm.elements.venue_court_id.value=courtSelect.value;
-        originalForm.requestSubmit();
-    });
-    rentalPrompt.addEventListener('close',()=>{if(!rentalPrompt.open)++sequence;});
+    document.addEventListener('click',event=>{if(event.target.closest('[data-event-rental-open]'))beginRental();});
     const url=new URL(location.href);
-    if(url.searchParams.get('rental')==='1'||rentalPrompt.dataset.retryMessage){
+    if(document.querySelector('[data-event-rental-open]')&&(url.searchParams.get('rental')==='1'||rentalCalendar.dataset.retryMessage)){
         url.searchParams.delete('rental');history.replaceState(history.state,'',url);
-        // The shared schedule module is loaded by the layout before this interaction.
         if(document.readyState==='complete')beginRental();
         else window.addEventListener('load',beginRental,{once:true});
     }
 }
-document.querySelectorAll('[data-rental-review]').forEach(review=>{
-    document.addEventListener('click',event=>{if(review.open&&!review.contains(event.target))review.open=false;});
-    review.addEventListener('keydown',event=>{if(event.key==='Escape'&&review.open){event.preventDefault();review.open=false;review.querySelector('summary').focus();}});
+// A fresh server-rendered rental block preserves the same permissions,
+ // status labels and detail markup after a mutation or a read-only refresh.
+let rentalBusy=false;
+function rentalStateError(message){
+    const error=document.querySelector('[data-rental-state-error]');
+    if(error){error.textContent=message;error.hidden=!message;}
+}
+async function refreshRentalBlock(){
+    const block=document.getElementById('event-rental');
+    const response=await fetch(block.dataset.rentalRefreshUrl,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'}});
+    if(!response.ok)throw Error('Не удалось обновить состояние аренды.');
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    const next=doc.getElementById('event-rental');
+    if(!next||next.dataset.rentalRefreshUrl!==block.dataset.rentalRefreshUrl)throw Error('Не удалось получить состояние аренды.');
+    for(const id of ['event-booking','event-rental-detach']){
+        const current=document.getElementById(id),replacement=doc.getElementById(id);
+        if(current?.open)current.close();
+        current?.remove();
+        if(replacement)document.querySelector('[data-native-event-page]').after(document.importNode(replacement,true));
+    }
+    block.replaceWith(document.importNode(next,true));
+    const updatedCalendar=doc.querySelector('[data-event-rental-calendar]');
+    if(rentalCalendar&&updatedCalendar){
+        for(const key of ['originalDate','originalTime','originalEnd','originalCourt','originalScope','eventCalendarCourt','courtId','courtName'])rentalCalendar.dataset[key]=updatedCalendar.dataset[key]||'';
+        const expected=rentalCalendar.querySelector('[name="expected_version"]'), fresh=updatedCalendar.querySelector('[name="expected_version"]');
+        if(expected&&fresh)expected.value=fresh.value;
+    }
+    const currentDate=document.querySelector('[data-event-date-row]'),freshDate=doc.querySelector('[data-event-date-row]');
+    if(currentDate&&freshDate)currentDate.replaceWith(document.importNode(freshDate,true));
+    const currentCourt=document.querySelector('[data-event-rental-court-label]'),freshCourt=doc.querySelector('[data-event-rental-court-label]');
+    if(currentCourt&&freshCourt)currentCourt.textContent=freshCourt.textContent;
+}
+document.addEventListener('click',async event=>{
+    const detach=event.target.closest('[data-rental-detach-open]');
+    const refresh=event.target.closest('[data-rental-refresh]');
+    if(detach&&!rentalBusy)document.getElementById('event-rental-detach')?.showModal();
+    if(!refresh||rentalBusy)return;
+    rentalBusy=true;refresh.disabled=true;refresh.setAttribute('aria-busy','true');rentalStateError('');
+    try{await refreshRentalBlock();}catch(error){rentalStateError(error.message);}
+    finally{rentalBusy=false;refresh.disabled=false;refresh.removeAttribute('aria-busy');}
 });
-document.querySelectorAll('[data-event-dialog-open]').forEach(button=>button.addEventListener('click',()=>document.getElementById(button.dataset.eventDialogOpen)?.showModal()));
-document.querySelectorAll('[data-event-dialog-close]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog')?.close()));
-document.querySelectorAll('.app-event-dialog:not([data-report-reaction-dialog])').forEach(dialog=>{let outside=false;const onBackdrop=e=>{const rect=dialog.getBoundingClientRect();return e.target===dialog&&(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom);};dialog.addEventListener('pointerdown',e=>outside=onBackdrop(e));dialog.addEventListener('pointerup',e=>{if(outside&&onBackdrop(e))dialog.close();outside=false;});dialog.addEventListener('pointercancel',()=>outside=false);});
+document.addEventListener('submit',async event=>{
+    const form=event.target.closest('[data-rental-detach-form]');
+    if(!form)return;
+    event.preventDefault();
+    if(rentalBusy)return;
+    rentalBusy=true;
+    const dialog=form.closest('dialog'),button=form.querySelector('button[type="submit"]'),close=dialog.querySelector('[data-rental-dialog-close]'),error=form.querySelector('[data-rental-detach-error]');
+    const preventCancel=e=>e.preventDefault();
+    button.disabled=true;close.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Отвязываем…';error.hidden=true;
+    dialog.addEventListener('cancel',preventCancel);
+    let detached=false;
+    try{
+        const result=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+        const data=await result.json().catch(()=>({}));
+        if(!result.ok||data.booking_id!==null)throw Error(data.message||'Не удалось отвязать аренду.');
+        detached=true;dialog.close();await refreshRentalBlock();
+    }catch(e){
+        if(detached){
+            const block=document.getElementById('event-rental');
+            block.querySelector('.app-event-rental-card')?.remove();
+            block.querySelector('.app-event-actions')?.remove();
+            const retry=document.createElement('button');retry.type='button';retry.className='button secondary';retry.dataset.rentalRefresh='';retry.textContent='Обновить';
+            block.append(retry);rentalStateError('Аренда отвязана. Не удалось обновить блок. Нажмите «Обновить».');
+        }else{error.textContent=e.message;error.hidden=false;}
+    }finally{
+        rentalBusy=false;button.disabled=false;close.disabled=false;button.removeAttribute('aria-busy');button.textContent='Отвязать';dialog.removeEventListener('cancel',preventCancel);
+    }
+});
+document.addEventListener('click',event=>{document.querySelectorAll('[data-rental-review][open]').forEach(review=>{if(!review.contains(event.target))review.open=false;});});
+document.addEventListener('keydown',event=>{const review=event.target.closest('[data-rental-review][open]');if(event.key==='Escape'&&review){event.preventDefault();review.open=false;review.querySelector('summary').focus();}});
+document.addEventListener('click',event=>{const button=event.target.closest('[data-event-dialog-open]');if(button)document.getElementById(button.dataset.eventDialogOpen)?.showModal();});
+document.addEventListener('click',event=>{const button=event.target.closest('[data-event-dialog-close],[data-rental-dialog-close]');if(button&&!button.disabled)button.closest('dialog')?.close();});
+document.querySelectorAll('.app-event-dialog:not([data-report-reaction-dialog])').forEach(dialog=>{let outside=false;const onBackdrop=e=>{const rect=dialog.getBoundingClientRect();return e.target===dialog&&(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom);};dialog.addEventListener('pointerdown',e=>outside=onBackdrop(e));dialog.addEventListener('pointerup',e=>{if(outside&&onBackdrop(e)&&!dialog.querySelector('[data-rental-detach-form] button[aria-busy=true]'))dialog.close();outside=false;});dialog.addEventListener('pointercancel',()=>outside=false);});
 document.querySelectorAll('[data-event-dialog-next]').forEach(b=>b.addEventListener('click',()=>{b.closest('dialog')?.close();document.getElementById(b.dataset.eventDialogNext)?.showModal();}));
 document.querySelector('[data-event-copy]')?.addEventListener('click',async e=>{try{await navigator.clipboard.writeText(e.currentTarget.dataset.eventCopy);e.currentTarget.textContent='Ссылка скопирована';}catch{e.currentTarget.textContent='Не удалось скопировать';}});
 document.querySelector('#event-report-editor form')?.addEventListener('submit',event=>{

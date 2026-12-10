@@ -18,15 +18,19 @@ function submit(){if(!props.submitting&&props.interval)emit('submit',{channel:ch
         <form @submit.prevent="submit">
             <div class="mskba-modal__body mskba-scroll external-claim-dialog__body">
                 <div v-if="interval" class="external-claim-dialog__summary"><strong>{{ interval.venue }}</strong><span>{{ interval.court }}</span><span>{{ interval.date }} · {{ interval.time }}</span></div>
+                <p v-if="interval?.ownBooking" class="muted">{{ interval.changesEvent ? 'Это ваша подтверждённая аренда. При привязке дата, время и зал мероприятия изменятся. Повторная оплата не требуется.' : 'Это ваша подтверждённая аренда. Повторная оплата не требуется.' }}</p>
+                <p v-else-if="interval?.eventContext" class="muted">{{ interval.changesEvent ? 'После подтверждения аренды дата, время и зал мероприятия будут приведены в соответствие с выбранным интервалом. До подтверждения мероприятие не изменится.' : 'После подтверждения аренда будет привязана к этому мероприятию.' }}</p>
+                <template v-if="!interval?.ownBooking">
                 <label class="field-group">Где вы забронировали площадку?
                     <span class="select-control"><select v-model="channel" :disabled="submitting"><option value="">Не определено</option><option v-for="item in channels" :key="item.value" :value="item.value">{{ item.label }}</option></select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
                 </label>
                 <label class="field-group">Комментарий<textarea v-model="comment" rows="3" maxlength="4000" placeholder="Номер брони или другие подробности" :disabled="submitting"/></label>
                 <label class="field-group">Подтверждающий документ<input type="file" accept="image/jpeg,image/png,application/pdf,text/plain" :disabled="submitting" @change="attachment=$event.target.files?.[0]||null"></label>
                 <small class="muted">Все поля необязательны. При необходимости представитель MSKBA уточнит информацию в чате. Повторная оплата не требуется.</small>
+                </template>
                 <p v-if="error" role="alert" class="error">{{ error }}</p>
             </div>
-            <footer class="mskba-modal__footer"><button type="button" class="button secondary" :disabled="submitting" @click="back">Назад</button><button type="submit" class="button primary" :disabled="submitting">{{ submitting?'Отправляем…':'Отправить заявку' }}</button></footer>
+            <footer class="mskba-modal__footer"><button type="button" class="button secondary" :disabled="submitting" @click="back">Назад</button><button type="submit" class="button primary" :disabled="submitting">{{ submitting?'Отправляем…':interval?.ownBooking?'Привязать':'Отправить заявку' }}</button></footer>
         </form>
     </dialog>
 </template>

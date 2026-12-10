@@ -850,8 +850,16 @@ final class EventParticipationInvitationTest extends TestCase
         $this->actingAs($recipient)->get($index)->assertForbidden();
         $this->post($store, ['user_id' => $owner->id, 'days' => 7])->assertForbidden();
 
-        $this->actingAs($owner)->get($index.'?query=invite_search_player')
-            ->assertOk()->assertSee('invite_search_player');
+        $this->actingAs($owner)->get($index)
+            ->assertOk()
+            ->assertSee('Имя, никнейм или логин')
+            ->assertSee('data-entity-predictive-search', false)
+            ->assertSee('data-entity-predictive-value', false)
+            ->assertSee('data-entity-predictive-submit disabled', false)
+            ->assertSee('class="select-control"', false)
+            ->assertDontSee('Найдите участника MSKBA по имени или логину.')
+            ->assertDontSee('Подходящие пользователи не найдены.');
+        $this->getJson($index.'?query=i')->assertOk()->assertJsonCount(0, 'candidates');
         $this->getJson($index.'?query=invite_search_player')
             ->assertOk()->assertJsonPath('candidates.0.id', $recipient->id)
             ->assertJsonPath('candidates.0.name', $recipient->nickname ?: $recipient->username);

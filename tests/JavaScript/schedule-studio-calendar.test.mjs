@@ -95,3 +95,16 @@ test('dense public row window keeps full scroll geometry and bounded overscan',a
     for(const window of [middle,end])assert.equal(window.top+(window.to-window.from)*37+window.bottom,288*37);
     assert.throws(()=>studioRowWindow(288,0,500,0));
 });
+
+test('single-day calendar stays on exactly one date and moves by one day',async()=>{
+    const {studioWindow,shiftStudioWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
+    const bounds={from:'2026-12-10',to:'2027-01-20'};
+    const range=studioWindow(bounds.from,bounds.to,'2026-12-13',null,1);
+    assert.deepEqual(range,{from:'2026-12-13',to:'2026-12-13'});
+    assert.equal(shiftStudioWindow(bounds,range,-1,1),'2026-12-12');
+    assert.equal(shiftStudioWindow(bounds,range,1,1),'2026-12-14');
+    const first=studioWindow(bounds.from,bounds.to,bounds.from,null,1);
+    assert.equal(shiftStudioWindow(bounds,first,-1,1),null);
+    const last=studioWindow(bounds.from,bounds.to,bounds.to,null,1);
+    assert.equal(shiftStudioWindow(bounds,last,1,1),null);
+});

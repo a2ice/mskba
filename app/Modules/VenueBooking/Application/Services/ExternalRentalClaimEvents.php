@@ -37,6 +37,53 @@ final class ExternalRentalClaimEvents
         return $user;
     }
 
+    /** Capture the organizer's explicit consent; moderation must not overwrite
+     * an event edited while the claim was pending. Caller holds the venue lock. */
+    public function contextForEvent(Event $event, Actor $actor, int $venueId, int $version, int $courtId,
+        \Carbon\CarbonInterface $start, \Carbon\CarbonInterface $end, VenueBookingScopeEnum $scope, bool $adopt): array
+    {
+        $user = $actor->user?->canonical();
+        abort_unless(config('features.venue_rental.booking_events') && $user && $user->isConfirmed()
+            && !$user->isBlocked() && !$user->trashed() && !$user->isAnonymized()
+            && app(VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($user)
+            && $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists(), 403);
+        abort_unless((int) $event->venue_id === $venueId
+            && $event->participation_confirmation_version === $version
+            && in_array($event->status, [EventStatusEnum::DRAFT, EventStatusEnum::PUBLISHED], true)
+            && !$event->isClosed() && !$event->hasEnded() && ($event->starts_at === null || $event->starts_at->isFuture())
+            && $event->booking_id === null && !$event->booking()->exists() && !$event->trainingSession()->exists(), 409, 'Мероприятие изменилось или уже связано с арендой.');
+        $same = (int) $event->venue_court_id === $courtId && $event->starts_at?->equalTo($start)
+            && $event->ends_at?->equalTo($end) && ($event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE) === $scope;
+        abort_unless($same || $adopt, 422, 'Подтвердите изменение даты, времени или зала мероприятия.');
+        abort_if(Claim::query()->where('planned_event_id', $event->id)->exists(), 409, 'У мероприятия уже есть заявка на внешнюю аренду.');
+
+        return ['snapshot' => $this->snapshot($event), 'adopt_schedule' => $adopt];
+    }
+
+    private function snapshot(Event $event): array
+    {
+        return [
+            'version' => (int) $event->participation_confirmation_version,
+            'venue_id' => (int) $event->venue_id, 'court_id' => $event->venue_court_id === null ? null : (int) $event->venue_court_id,
+            'starts_at' => $event->starts_at?->copy()->utc()->toIso8601String(),
+            'ends_at' => $event->ends_at?->copy()->utc()->toIso8601String(),
+            'scope' => ($event->planned_booking_scope ?? VenueBookingScopeEnum::WHOLE)->value,
+        ];
+    }
+
+    public function pendingForEvent(Event $event, ?User $viewer): ?array
+    {
+        if (!$viewer || !$event->exists || !$this->claims->available() || !config('features.venue_rental.booking_events')) return null;
+        $viewer = $viewer->canonical();
+        if (!$event->organizerActor()->whereIn('user_id', $viewer->identityIds())->exists()) return null;
+        $claim = Claim::query()->where('planned_event_id', $event->id)->where('status', Status::PENDING->value)
+            ->whereIn('requester_user_id', $viewer->identityIds())->with(['court','chain.edges'])->first();
+        if (!$claim) return null;
+        $edge = $claim->chain?->edges->first();
+        if (!$edge || app(RentalConversationAccess::class)->side($edge, $viewer) !== 'from') return null;
+        return ['claim' => $claim, 'url' => route('account.rental-conversations.show', $edge)];
+    }
+
     public function eligible(Claim $claim): bool
     {
         if (! config('features.venue_rental.booking_events') || ! $claim->starts_at->isFuture()) return false;
@@ -97,9 +144,11 @@ final class ExternalRentalClaimEvents
             $user = $this->owner($claim, $actor);
             abort_unless($claim->version === (int) $data['version'] && $this->eligible($claim), 409, 'Заявка изменилась. Обновите страницу.');
             $previous = $claim->planned_event_id;
+            abort_if($claim->planned_event_context !== null && $data['action'] !== 'detach', 409, 'Заявка связана с мероприятием.');
             if ($data['action'] === 'detach') {
                 abort_unless($claim->status === Status::PENDING && $previous !== null, 409);
                 $claim->planned_event_id = null;
+                $claim->planned_event_context = null;
             } else {
                 if ($data['action'] === 'create') {
                     abort_unless($previous === null && $this->canCreate($claim), 409, 'Для этого интервала нельзя создать черновик автоматически.');
@@ -136,10 +185,20 @@ final class ExternalRentalClaimEvents
     {
         $eventId = $claim->planned_event_id;
         if ($eventId === null) return false;
+        $context = $claim->planned_event_context;
         $claim->planned_event_id = null;
+        $claim->planned_event_context = null;
         if (! config('features.venue_rental.booking_events')) return false;
         $event = Event::query()->lockForUpdate()->find($eventId);
         $user = User::query()->find($claim->requester_user_id);
+        if ($context !== null) {
+            if (!$event || !$user || $this->snapshot($event) != ($context['snapshot'] ?? null)
+                || !$event->organizerActor()->whereIn('user_id', $user->identityIds())->exists()
+                || !$user->isConfirmed() || $user->isBlocked() || $user->trashed() || $user->isAnonymized()
+                || !app(VerifiedContactOperationalPermissionGranter::class)->hasVerifiedContact($user)) return false;
+            $creator = Actor::query()->find($claim->created_by_actor_id);
+            return $creator !== null && $this->links->attachConfirmedSelection($event, $booking, $creator, (bool) ($context['adopt_schedule'] ?? false), true);
+        }
         if (! $event || ! $user || ! $user->isConfirmed() || $user->isBlocked() || $user->isAnonymized()
             || ! $event->organizerActor()->whereIn('user_id', $user->identityIds())->exists()
             || ! $this->matches($claim, $event) || $booking->event_id !== null
