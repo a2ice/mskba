@@ -1,4 +1,4 @@
-name: DEV Telegram pinned route diagnostic (read only)
+name: Prepare verified DEV Telegram approval (transport stays disabled)
 on:
   push:
     branches: [diagnostic/1320-dev-telegram-pinned-route-20261210]
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Compare DEV runtime with existing verified VDS route (no messages)
+      - name: Verify group and prepare server-only approval (no messages or runtime activation)
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -47,47 +47,67 @@ jobs:
             fi
             echo 'DEV_TOKEN_FILE=PROTECTED'
             grep -Fxq 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
-            # Pass DEV token via stdin only. TLS peer and hostname verification remain enabled.
-            d exec -T phpfpm php -r '
-              $token=trim(stream_get_contents(STDIN));
-              $pin=$argv[1];
-              if (!preg_match("/^[0-9]+:[A-Za-z0-9_-]+$/D", $token)) { echo "DEV_TOKEN_FORMAT=INVALID\n"; exit(1); }
-              function probe($method, $data, $token, $pin) {
+            # Keep identifiers/credentials off stdout. Only the exact approved test marker is considered.
+            approval=$(d exec -T phpfpm php -r '
+              $token=trim(stream_get_contents(STDIN)); $pin=$argv[1];
+              if (!preg_match("/^9110836906:[A-Za-z0-9_-]+$/D",$token)) exit(2);
+              function api($method,$data,$token,$pin) {
                 $curl=curl_init("https://api.telegram.org/bot".$token."/".$method);
                 curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($data),CURLOPT_HTTPHEADER=>["Content-Type: application/json"],CURLOPT_RESOLVE=>["api.telegram.org:443:".$pin],CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>8,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_FOLLOWLOCATION=>false]);
-                $body=curl_exec($curl); $code=curl_getinfo($curl,CURLINFO_RESPONSE_CODE); $ms=round(curl_getinfo($curl,CURLINFO_TOTAL_TIME)*1000); $error=curl_errno($curl); curl_close($curl);
+                $body=curl_exec($curl); $code=curl_getinfo($curl,CURLINFO_RESPONSE_CODE); curl_close($curl);
                 $j=is_string($body)?json_decode($body,true):null;
-                echo "DEV_".$method." HTTP=".$code." CURL_ERRNO=".$error." MS=".$ms." OK=".((($j["ok"]??false)===true)?"YES":"NO")."\n";
-                return ($j["ok"]??false)===true ? ($j["result"]??[]) : null;
+                if ($code!==200 || ($j["ok"]??false)!==true) exit(3);
+                return $j["result"];
               }
-              $me=probe("getMe",[],$token,$pin);
-              if (!$me || strtolower($me["username"]??"")!=="mskba_dev_bot" || !($me["is_bot"]??false)) { echo "DEV_IDENTITY_MATCH=NO\n"; exit(0); }
-              echo "DEV_IDENTITY_MATCH=YES\n";
-              echo "DEV_BOT_ID=".(int)$me["id"]."\n";
-              $wh=probe("getWebhookInfo",[],$token,$pin);
-              if (!$wh || !empty($wh["url"]) || (int)$me["id"]!==9110836906) { echo "DEV_DIAGNOSTIC_REFUSED\n"; exit(0); }
-              // One-shot discovery only, no offset/acknowledgement, no long polling.
-              $updates=probe("getUpdates",["limit"=>100,"timeout"=>0],$token,$pin);
-              if ($updates===null) exit(0);
-              $matches=[];
-              foreach ($updates as $u) {
+              $me=api("getMe",[],$token,$pin);
+              if ((int)$me["id"]!==9110836906 || strtolower($me["username"]??"")!=="mskba_dev_bot") exit(4);
+              $wh=api("getWebhookInfo",[],$token,$pin);
+              if (!empty($wh["url"])) exit(5);
+              $chat=api("getChat",["chat_id"=>-5377890348],$token,$pin);
+              if (($chat["title"]??"")!=="MSKBA DEV" || ($chat["type"]??"")!=="group") exit(6);
+              $member=api("getChatMember",["chat_id"=>$chat["id"],"user_id"=>$me["id"]],$token,$pin);
+              if (!in_array($member["status"]??"",["administrator","creator"],true)) exit(7);
+              $ids=[];
+              foreach(api("getUpdates",["limit"=>100,"timeout"=>0],$token,$pin) as $u) {
                 $m=$u["message"]??[];
-                $chat=$m["chat"]??[];
+                if ((int)($m["chat"]["id"]??0)!==(int)$chat["id"] || !in_array(trim($m["text"]??""),["test@mskba_dev_bot","/test@mskba_dev_bot"],true)) continue;
                 $from=$m["from"]??[];
-                if (($chat["title"]??"")!=="MSKBA DEV" || !in_array($chat["type"]??"",["group","supergroup"],true)) continue;
-                if (!in_array(trim($m["text"]??""),["test@mskba_dev_bot","/test@mskba_dev_bot"],true)) continue;
-                if (($from["is_bot"]??true) || (int)($from["id"]??0)<=0 || (int)($chat["id"]??0)>=0) continue;
-                $matches[(string)$chat["id"].":".$from["id"]]=[$chat,$from];
+                if (($from["is_bot"]??true) || (int)($from["id"]??0)<=0) continue;
+                $ids[(string)$from["id"]]=true;
               }
-              echo "DEV_MATCH_COUNT=".count($matches)."\n";
-              if (count($matches)!==1) exit(0);
-              [$chat,$from]=array_values($matches)[0];
-              $verified=probe("getChat",["chat_id"=>$chat["id"]],$token,$pin);
-              if (!$verified || ($verified["title"]??"")!=="MSKBA DEV") exit(0);
-              $member=probe("getChatMember",["chat_id"=>$chat["id"],"user_id"=>$me["id"]],$token,$pin);
-              if (!$member || !in_array($member["status"]??"",["administrator","creator"],true)) { echo "DEV_BOT_ADMIN=NO\n"; exit(0); }
-              echo "DEV_BOT_ADMIN=YES\n";
-              echo "DEV_CHAT_TYPE=".$chat["type"]."\n";
-              echo "DEV_CHAT_ID=".(int)$chat["id"]."\n";
-              echo "DEV_TESTER_ID=".(int)$from["id"]."\n";
-            ' "$pin" < "$tokenfile"
+              if (count($ids)!==1) exit(8);
+              $tester=(string)array_key_first($ids);
+              $testerMember=api("getChatMember",["chat_id"=>$chat["id"],"user_id"=>(int)$tester],$token,$pin);
+              if (!in_array($testerMember["status"]??"",["administrator","creator","member"],true)) exit(9);
+              echo json_encode(["bot_id"=>(string)$me["id"],"allowed_chat_ids"=>[(string)$chat["id"],$tester]],JSON_THROW_ON_ERROR);
+            ' "$pin" < "$tokenfile" 2>/dev/null) || { echo 'DEV_APPROVAL_PROBE_FAILED'; exit 1; }
+            printf '%s' "$approval" | python3 -c '
+            import json, os, sys, stat
+            from pathlib import Path
+            data=json.load(sys.stdin)
+            assert data["bot_id"]=="9110836906" and data["allowed_chat_ids"][0]=="-5377890348"
+            assert len(data["allowed_chat_ids"])==2 and data["allowed_chat_ids"][1].isdigit()
+            target=Path.home()/".config/mskba-dev/telegram-approval.json"
+            if target.exists() or target.is_symlink():
+                info=target.lstat()
+                assert stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode)==0o600 and info.st_uid==os.getuid()
+                assert json.loads(target.read_text())==data
+            else:
+                fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+                with os.fdopen(fd,"w") as f: json.dump(data,f)
+            print("DEV_APPROVAL_FILE=VERIFIED")
+            '
+            unset approval
+            d exec -T phpfpm php artisan tinker --execute='
+              app(\App\Modules\Portal\Application\Services\SocialIntegrationSettings::class)->apply();
+              echo "EFFECTIVE_DEV_BOT_CONFIG=".(filled(config("telegram.bot_token")) ? "SET" : "UNSET")."\n";
+              echo "EFFECTIVE_DEV_SECRET=".(filled(config("telegram.webhook_secret")) ? "SET" : "UNSET")."\n";
+              echo "DEV_REDIS_RETRY_AFTER=".(int)config("queue.connections.redis.retry_after")."\n";
+              echo "DEV_TELEGRAM_GROUP_ROW_COUNT=".\App\Modules\Telegram\Domain\Models\TelegramChat::query()->where("telegram_chat_id",-5377890348)->count()."\n";
+              echo "DEV_GROUP_PUBLICATION_COUNT=".\App\Modules\Telegram\Domain\Models\TelegramEventPublication::query()->where("chat_id","-5377890348")->count()."\n";
+              foreach (["inbound","background"] as $kind) {
+                $name=config("telegram.queues.".$kind);
+                echo "DEV_QUEUE_".strtoupper($kind)."_SIZE=".\Illuminate\Support\Facades\Queue::connection("redis")->size($name)."\n";
+              }
+            '
+            echo 'DEV_RUNTIME_UNCHANGED'
