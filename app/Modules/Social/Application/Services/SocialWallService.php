@@ -99,7 +99,7 @@ final class SocialWallService
         $query = SocialWallEntry::query()
             ->where('scope_type', $report ? 'event_report' : 'event')->where('scope_id', $event->id)
             ->whereNull('deleted_at')
-            ->with(['actor:id,username,nickname,deleted_at', 'target:id,username,deleted_at']);
+            ->with(['actor:id,username,nickname,deleted_at,canonical_user_id,personal_data_distribution_required_at,personal_data_distribution_setup_completed_at', 'target:id,username,deleted_at,canonical_user_id,personal_data_distribution_required_at,personal_data_distribution_setup_completed_at']);
 
         if ($afterId !== null) {
             return $query->where('id', '>', $afterId)->orderBy('id')
@@ -363,6 +363,18 @@ final class SocialWallService
         $target = $entry->target;
         $targetName = $target !== null && ! $target->trashed() && filled($target->username)
             ? $target->username : 'Удалённый пользователь';
+        // Never expose a generated username or imported name while the
+        // participant has not completed distribution setup. Re-read full
+        // canonical models: older eager loads selected only name columns.
+        $distribution = app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class);
+        $actorIdentity = $actor?->fresh();
+        $targetIdentity = $target?->fresh();
+        if ($actorIdentity !== null && $distribution->requiresSetup($actorIdentity)) {
+            $name = 'Участник';
+        }
+        if ($targetIdentity !== null && $distribution->requiresSetup($targetIdentity)) {
+            $targetName = 'Участник';
+        }
         $status = (string) ($entry->metadata['to'] ?? '');
         $message = match ($entry->kind) {
             'event_rsvp_changed' => $name.' '.match ($status) {

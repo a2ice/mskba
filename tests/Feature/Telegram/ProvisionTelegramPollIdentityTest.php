@@ -129,6 +129,43 @@ final class ProvisionTelegramPollIdentityTest extends TestCase
         $this->assertSame($user->id, TelegramAccount::query()->where('telegram_user_id', 777)->sole()->user_id);
     }
 
+    public function test_worker_applies_and_updates_private_provisional_rsvp_without_general_readiness(): void
+    {
+        [$event, $poll] = $this->eventPoll();
+        $this->vote($poll, 100, [0]);
+        $job = new \App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob($event->id, 777);
+        app()->call([$job, 'handle']);
+        $user = TelegramAccount::query()->where('telegram_user_id', 777)->sole()->user;
+        $this->assertFalse(app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($user));
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $user->id, 'status' => 'confirmed']);
+        $roster = app(\App\Modules\Event\Application\Services\EventPreviewRoster::class)->forEvent($event->fresh(), null);
+        $member = collect($roster['members'])->firstWhere('name', 'Участник');
+        $this->assertNotNull($member);
+        $this->assertNull($member['url']);
+        $this->assertNull($member['avatar_url']);
+        $entry = \App\Modules\Social\Domain\Models\SocialWallEntry::query()->where('actor_user_id', $user->id)
+            ->where('kind', 'event_rsvp_changed')->latest('id')->firstOrFail();
+        $presented = app(\App\Modules\Social\Application\Services\SocialWallService::class)->present($entry);
+        $this->assertSame('Участник', $presented['actor']);
+        $this->vote($poll, 101, [2]);
+        app()->call([$job, 'handle']);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $user->id, 'status' => 'tentative']);
+        $this->vote($poll, 102, []);
+        app()->call([$job, 'handle']);
+        $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $user->id, 'status' => 'left']);
+        $this->assertSame(1, TelegramAccount::query()->where('telegram_user_id', 777)->count());
+        $this->assertGuest();
+    }
+
+    public function test_worker_does_not_provision_when_feature_disabled(): void
+    {
+        [$event, $poll] = $this->eventPoll();
+        config(['features.telegram.poll_provisional_identity' => false]);
+        $this->vote($poll, 100, [0]);
+        app()->call([new \App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob($event->id, 777), 'handle']);
+        $this->assertDatabaseMissing('telegram_accounts', ['telegram_user_id' => 777]);
+    }
+
     private function eventPoll(): array
     {
         $event = Event::factory()->create(['type' => EventTypeEnum::TRAINING, 'time_confirmed' => true, 'is_paid' => false]);

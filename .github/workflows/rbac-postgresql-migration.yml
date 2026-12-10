@@ -24,7 +24,7 @@ on:
       - 'tests/Feature/Invitation/**'
       - 'app/Modules/Event/Application/Services/GameHistoricalCorrectionService.php'
       - 'tests/Feature/Identity/IdentityReferenceIntegrityTest.php'
-      - 'tests/Feature/Telegram/ApplyInitialTelegramPollParticipationTest.php'
+      - 'tests/Feature/Telegram/ApplyInitialTelegramPollParticipationTest.php tests/Feature/Telegram/ProvisionTelegramPollIdentityTest.php'
       - 'tests/Feature/Telegram/NativeTelegramPollMvpTest.php'
       - 'tests/Feature/Telegram/TelegramPollAnswerReceiptTest.php'
       - 'tests/Feature/Telegram/TelegramEventPollPublisherTest.php'

@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * First increment of #1388, deliberately not wired to the queue yet.
+ * Internal provisioning from a current durable poll vote (#1388).
  * Signed poll receipts are evidence of an intention, not authentication.
  * Do not call the ordinary authenticated resolver or grant a contact here.
  */
@@ -73,15 +73,21 @@ final readonly class ProvisionTelegramPollIdentity
             return null;
         }
 
-        // A provisioned vote cannot resurrect its identity if an account is
-        // subsequently removed. This receipt marker contains no Telegram ID.
+        // A prior provisioning marker anywhere in retained votes prevents
+        // automatic recreation after detachment, even in a different event.
+        // Explicit authenticated registration still uses the normal resolver.
+        if (DB::table('telegram_poll_identity_provisions as provisions')
+            ->join('telegram_event_poll_votes as votes', 'votes.id', '=', 'provisions.vote_id')
+            ->where('votes.telegram_user_id', $telegramUserId)->exists()) {
+            return null;
+        }
         $votes = DB::table('telegram_event_poll_votes as votes')
             ->join('telegram_event_polls as polls', 'polls.id', '=', 'votes.event_poll_id')
             ->join('telegram_event_publications as publications', 'publications.id', '=', 'polls.publication_id')
             ->where('publications.event_id', $eventId)
             ->where('votes.telegram_user_id', $telegramUserId)
             ->pluck('votes.id');
-        if (DB::table('telegram_poll_identity_provisions')->whereIn('vote_id', $votes)->exists()) {
+        if ($votes->isEmpty()) {
             return null;
         }
 

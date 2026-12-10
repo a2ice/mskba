@@ -5,6 +5,7 @@ namespace App\Modules\Telegram\Infrastructure\Jobs;
 use App\Modules\Social\Application\Exceptions\SocialActionRateLimitException;
 use App\Modules\Telegram\Application\Services\TelegramPollVoterIdentity;
 use App\Modules\Telegram\Application\UseCases\ApplyInitialTelegramPollParticipation;
+use App\Modules\Telegram\Application\UseCases\ProvisionTelegramPollIdentity;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,11 +35,20 @@ final class ProcessTelegramPollParticipationJob implements ShouldQueue, ShouldBe
     public function handle(TelegramPollVoterIdentity $identity, ApplyInitialTelegramPollParticipation $writer): void
     {
         $resolved = $identity->resolve(TelegramAccount::query()->where('telegram_user_id', $this->telegramUserId)->first());
-        if ($resolved['state'] !== 'linked') {
+        if ($resolved['state'] === 'excluded') {
             return;
         }
         try {
-            $writer->handle($this->eventId, (int) $resolved['user']->id);
+            $user = $resolved['user'] ?? app(ProvisionTelegramPollIdentity::class)->handle($this->eventId, $this->telegramUserId);
+            if ($user === null) {
+                return;
+            }
+            // Resolve again: a contact can be detached or identity merged between jobs.
+            $current = $identity->resolve(TelegramAccount::query()->where('telegram_user_id', $this->telegramUserId)->first());
+            if ($current['state'] !== 'linked' || (int) $current['user']->id !== (int) $user->id) {
+                return;
+            }
+            $writer->handle($this->eventId, (int) $user->id);
         } catch (SocialActionRateLimitException $exception) {
             $this->release($exception->retryAfter);
         } catch (InvalidArgumentException) {
