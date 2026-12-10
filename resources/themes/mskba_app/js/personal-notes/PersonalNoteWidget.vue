@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
                         <h2 :id="uid + '-title'">Мои теги и заметки</h2>
                         <p class="muted">{{ target.title }}</p>
                     </div>
-                    <button class="icon-button" type="button" aria-label="Закрыть" @click="dialog.close()">
+                    <button class="icon-button" type="button" autofocus aria-label="Закрыть" @click="dialog.close()">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><use href="#close"/></svg>
                     </button>
                 </header>

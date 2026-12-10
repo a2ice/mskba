@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
     uid: { type: String, required: true },
@@ -12,10 +12,14 @@ const emit = defineEmits(['saved']);
 const tags = ref([]);
 const comment = ref('');
 const newTag = ref('');
+const duplicateTag = ref(false);
 const suggestions = ref([]);
 const suggestionsOpen = ref(false);
 const highlighted = ref(-1);
 const field = ref(null);
+const suggestionHost = ref(null);
+const suggestionList = ref(null);
+const suggestionPosition = ref({ above: false, maxHeight: 176 });
 const saving = ref(false);
 const error = ref('');
 const status = ref('');
@@ -32,6 +36,7 @@ function reset(record) {
     tags.value = [...(record.tags || [])];
     comment.value = record.comment || '';
     baseline.value = snapshot();
+    duplicateTag.value = false;
     newTag.value = '';
     closeSuggestions();
 }
@@ -46,6 +51,28 @@ function closeSuggestions() {
     clearTimeout(timer);
     sequence++;
 }
+function positionSuggestions() {
+    if (!suggestionsOpen.value || !suggestionHost.value) return;
+    const rect = suggestionHost.value.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+    const body = props.modal ? suggestionHost.value.closest('.personal-note-editor__fields')?.getBoundingClientRect() : null;
+    const top = Math.max(viewportTop, body?.top ?? viewportTop);
+    const bottom = Math.min(viewportBottom, body?.bottom ?? viewportBottom);
+    const below = Math.max(0, bottom - rect.bottom - 8);
+    const above = Math.max(0, rect.top - top - 8);
+    const needed = Math.min(176, suggestionList.value?.scrollHeight || 176);
+    const openAbove = below < needed && above > below;
+    suggestionPosition.value = { above: openAbove, maxHeight: Math.min(176, Math.floor(openAbove ? above : below)) };
+}
+
+function openSuggestions() {
+    if (!duplicateTag.value && !suggestionsOpen.value) scheduleSuggestions();
+}
+
+watch([suggestionsOpen, visibleSuggestions], positionSuggestions, { flush: 'post' });
+
 function scheduleSuggestions() {
     clearTimeout(timer);
     const current = ++sequence;
@@ -61,13 +88,22 @@ function scheduleSuggestions() {
     }, 180);
 }
 watch(newTag, () => {
-    if (suggestionsOpen.value) scheduleSuggestions();
+    const hadError = duplicateTag.value;
+    duplicateTag.value = false;
+    if (suggestionsOpen.value || (hadError && document.activeElement === field.value)) scheduleSuggestions();
 });
 function addTag(raw = newTag.value) {
     if (saving.value || tags.value.length >= 30) return;
     const value = raw.normalize('NFC').trim().replace(/\s+/gu, ' ');
     if (!value || value.length > 100) return;
-    if (!tags.value.some(tag => normalize(tag) === normalize(value))) tags.value.push(value);
+    if (tags.value.some(tag => normalize(tag) === normalize(value))) {
+        duplicateTag.value = true;
+        closeSuggestions();
+        field.value?.focus({ preventScroll: true });
+        return;
+    }
+    tags.value.push(value);
+    duplicateTag.value = false;
     newTag.value = '';
     closeSuggestions();
     field.value?.focus({ preventScroll: true });
@@ -80,7 +116,7 @@ function keydown(event) {
         closeSuggestions();
     } else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
-        if (!suggestionsOpen.value) scheduleSuggestions();
+        if (!duplicateTag.value && !suggestionsOpen.value) scheduleSuggestions();
         const length = visibleSuggestions.value.length;
         if (length) highlighted.value = (highlighted.value + (event.key === 'ArrowDown' ? 1 : length - 1) + length) % length;
     } else if (event.key === 'Enter') {
@@ -107,7 +143,19 @@ async function submit() {
         saving.value = false;
     }
 }
-onBeforeUnmount(closeSuggestions);
+onMounted(() => {
+    window.addEventListener('resize', positionSuggestions);
+    window.addEventListener('scroll', positionSuggestions, { capture: true, passive: true });
+    window.visualViewport?.addEventListener('resize', positionSuggestions);
+    window.visualViewport?.addEventListener('scroll', positionSuggestions);
+});
+onBeforeUnmount(() => {
+    closeSuggestions();
+    window.removeEventListener('resize', positionSuggestions);
+    window.removeEventListener('scroll', positionSuggestions, true);
+    window.visualViewport?.removeEventListener('resize', positionSuggestions);
+    window.visualViewport?.removeEventListener('scroll', positionSuggestions);
+});
 </script>
 
 <template>
@@ -123,18 +171,18 @@ onBeforeUnmount(closeSuggestions);
                         </button>
                     </span>
                 </div>
-                <div class="personal-note-editor__add" @focusout="leaveSuggestions">
+                <div ref="suggestionHost" class="personal-note-editor__add" @focusout="leaveSuggestions">
                     <div class="personal-note-editor__input-row">
                         <input :id="uid + '-tag'" ref="field" v-model="newTag" type="text" maxlength="100" placeholder="Добавить тег" :disabled="saving || tags.length >= 30"
-                            role="combobox" autocomplete="off" aria-autocomplete="list" :aria-expanded="suggestionsOpen && visibleSuggestions.length > 0"
+                            role="combobox" :aria-invalid="duplicateTag" :aria-describedby="duplicateTag ? uid + '-duplicate' : undefined" :title="duplicateTag ? 'Этот тег уже добавлен' : undefined" autocomplete="off" aria-autocomplete="list" :aria-expanded="suggestionsOpen && visibleSuggestions.length > 0"
                             :aria-controls="uid + '-suggestions'" :aria-activedescendant="suggestionsOpen && highlighted >= 0 && visibleSuggestions[highlighted] ? uid + '-option-' + highlighted : undefined"
-                            @focus="scheduleSuggestions" @keydown="keydown">
-                        <button type="button" class="button secondary" :disabled="!canAdd || saving" @click="addTag()">
+                            @focus="openSuggestions" @click="openSuggestions" @input="openSuggestions" @keydown="keydown">
+                        <button type="button" class="button secondary personal-note-editor__add-button" aria-label="Добавить тег" title="Добавить тег" :disabled="!canAdd || saving" @click="addTag()">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                            <span>Добавить</span>
                         </button>
                     </div>
-                    <ul v-if="suggestionsOpen && visibleSuggestions.length" :id="uid + '-suggestions'" class="personal-note-editor__suggestions mskba-scroll" role="listbox" aria-label="Мои теги">
+                    <span v-if="duplicateTag" :id="uid + '-duplicate'" class="personal-note-editor__sr-only" role="alert">Этот тег уже добавлен</span>
+                    <ul v-if="suggestionsOpen && visibleSuggestions.length" :id="uid + '-suggestions'" ref="suggestionList" class="personal-note-editor__suggestions mskba-scroll" :class="{ 'personal-note-editor__suggestions--above': suggestionPosition.above }" :style="{ maxHeight: suggestionPosition.maxHeight + 'px' }" role="listbox" aria-label="Мои теги">
                         <li v-for="(suggestion, index) in visibleSuggestions" :id="uid + '-option-' + index" :key="suggestion" role="option"
                             :aria-selected="highlighted === index" @pointerdown.prevent @click="addTag(suggestion)">{{ suggestion }}</li>
                     </ul>
