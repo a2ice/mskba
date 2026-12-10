@@ -248,15 +248,15 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-down-on-square')
                     ->color('warning')
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
-                        && config('venue_integrations.apply_findsport_native_enabled', false)
+                        && ScheduleProvider::nativeEnabled($record)
                         && $record->adapter_key === 'api'
-                        && \App\Modules\VenueIntegration\Application\Services\FindSportSourceIdentity::matches($record)
+                        && ScheduleProvider::matches($record)
                         && ExternalAvailabilitySnapshot::query()
                             ->where('venue_integration_source_id', $record->id)
                                 ->where('parser_version', '!=', \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER)->exists())
                     ->requiresConfirmation()
                     ->modalHeading('Перезаписать расписание связанного зала?')
-                    ->modalDescription('Последний полный снимок FindSport заменит часы работы площадки и её единственного зала, исключения по датам и цены зала. Занятые интервалы станут недоступны для бронирования. Существующие мероприятия и бронирования сохраняются. Только dev.')
+                    ->modalDescription('Последний полный снимок выбранного источника заменит часы работы площадки и её единственного зала, исключения по датам и цены зала. Занятые интервалы станут недоступны для бронирования. Существующие мероприятия и бронирования сохраняются. Только dev.')
                     ->action(function (VenueIntegrationSource $record): void {
                         abort_unless($this->canExecute(), 403);
                         try {

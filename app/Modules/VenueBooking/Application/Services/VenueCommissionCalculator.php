@@ -28,7 +28,8 @@ final class VenueCommissionCalculator
             throw new VenueBookingPolicyException('Некорректная исходная стоимость аренды.');
         }
 
-        ['resolved' => $resolved, 'venuePolicy' => $venuePolicy, 'courtPolicy' => $courtPolicy, 'assignment' => $assignment] = $context ?? $this->prepare($venue, $court);
+        $context ??= $this->prepare($venue, $court);
+        ['resolved' => $resolved, 'venuePolicy' => $venuePolicy, 'courtPolicy' => $courtPolicy, 'assignment' => $assignment] = $context;
         $global = $resolved['policy'];
 
         $portal = [
@@ -66,6 +67,13 @@ final class VenueCommissionCalculator
         if ($courtPolicy?->disable_all_commissions_override !== null) {
             $allFeesDisabled = (bool) $courtPolicy->disable_all_commissions_override;
             $allFeesSource = 'court';
+        }
+
+        // Campus imported rates are a direct provider price. No portal or
+        // agent surcharge; preserve the saved policies for other sources.
+        if (($context['campus_direct'] ?? false) === true) {
+            $allFeesDisabled = true;
+            $allFeesSource = 'campus_direct';
         }
 
         $portalFee = $allFeesDisabled ? 0 : $this->fee($subtotalMinor, $currency, $portal);
@@ -122,7 +130,11 @@ final class VenueCommissionCalculator
         $assignment = $venuePolicy?->selected_agent_id !== null
             ? $venuePolicy->selectedAgent()->with('user')->first() : null;
 
-        return compact('resolved', 'venuePolicy', 'courtPolicy', 'assignment');
+        $campus_direct = \App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport::query()
+            ->where('venue_id', $venue->id)->where('venue_court_id', $court->id)
+            ->whereHas('snapshot', fn ($query) => $query->where('provider', 'Campus'))->exists();
+
+        return compact('resolved', 'venuePolicy', 'courtPolicy', 'assignment', 'campus_direct');
     }
 
     /** @param array<string,mixed> $rule */

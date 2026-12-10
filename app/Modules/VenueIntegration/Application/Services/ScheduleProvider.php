@@ -29,6 +29,20 @@ final class ScheduleProvider
             ? 'Campus' : null;
     }
 
+    public static function matches(VenueIntegrationSource $source): bool
+    {
+        return self::name($source) === 'Campus' || FindSportSourceIdentity::matches($source);
+    }
+
+    public static function nativeEnabled(VenueIntegrationSource $source): bool
+    {
+        return self::matches($source) && match (self::name($source)) {
+            'FindSport' => (bool) config('venue_integrations.apply_findsport_native_enabled', false),
+            'Campus' => (bool) config('venue_integrations.apply_campus_native_enabled', false),
+            default => false,
+        };
+    }
+
     public static function previewEnabled(VenueIntegrationSource $source): bool
     {
         return match (self::name($source)) {
