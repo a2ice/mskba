@@ -15,6 +15,10 @@ export function initProfileReview(form) {
     })).filter(field => field.input);
     const value = field => field.input.value.trim();
     const dirty = field => value(field) !== field.saved;
+    const gender = fields.find(field => field.name === 'gender');
+    const reason = request.elements.namedItem('reason');
+    let reasonEdited = reason?.hasAttribute('data-profile-review-reason-restored');
+    reason?.addEventListener('input', () => { reasonEdited = true; });
     function display(field, raw) {
         if (!raw) return 'Не указано';
         if (field.input.tagName === 'SELECT') {
@@ -53,6 +57,11 @@ export function initProfileReview(form) {
             values.append(before, arrow, after);
             row.append(label, values);
             summary.append(row);
+        }
+        if (reason && !reasonEdited) {
+            reason.value = gender && (gender.saved === 'female' || value(gender) === 'female')
+                ? 'ошиблась, с кем не бывает'
+                : 'ошибся, с кем не бывает';
         }
         dialog.showModal();
         dialog.querySelector('textarea')?.focus({preventScroll:true});
