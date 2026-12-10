@@ -177,4 +177,23 @@ final class UserDuplicateVerificationConversationTest extends TestCase
         $this->assertSame(1, $first->events()->where('action', 'duplicate_check_closed')->count());
         $this->assertSame(1, $second->events()->where('action', 'duplicate_check_closed')->count());
     }
+
+    public function test_merge_closes_both_dialogs_and_preserves_history(): void
+    {
+        [$staff, $primary, $source, $candidate, $service, $check, $first, $second] = $this->fixture();
+        $primary->forceFill(['password' => 'Fixture#Pass123'])->save();
+        $service->send($primary, $first, 'My old account.');
+        $service->send($source, $second, 'Please check this request.');
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+
+        $this->assertSame(UserDuplicateStatusEnum::MERGED, $candidate->fresh()->status);
+        $this->assertSame('closed', $check->fresh()->status);
+        $this->assertNull($check->fresh()->code);
+        $this->assertFalse($service->canWrite($primary, $first));
+        $this->assertFalse($service->canWrite($staff, $second));
+        $this->assertTrue($service->canRead($staff, $first));
+        $this->assertTrue($service->canRead($staff, $second));
+        $this->assertSame(['My old account.'], $first->messages()->pluck('body')->all());
+        $this->assertSame(['Please check this request.'], $second->messages()->pluck('body')->all());
+    }
 }

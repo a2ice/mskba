@@ -169,6 +169,8 @@ final class UserDuplicateResourceTest extends TestCase
         $this->assertNull(UserDuplicateResource::privilegedPrimaryId($candidate));
         $this->get($url)->assertForbidden();
 
+        // Switch to a new login session, not the previous reviewer's password hash.
+        $this->app['session']->flush();
         $this->actingAs($primary);
         $this->assertSame($primary->id, UserDuplicateResource::privilegedPrimaryId($candidate));
         $this->get($url)->assertOk()->assertSee('primary_fixture')->assertSee('alias_fixture')
