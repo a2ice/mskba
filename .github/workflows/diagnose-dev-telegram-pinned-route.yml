@@ -46,6 +46,7 @@ jobs:
               echo 'DEV_TOKEN_FILE=ABSENT_OR_UNSAFE'; exit 1
             fi
             echo 'DEV_TOKEN_FILE=PROTECTED'
+            grep -Fxq 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
             # Pass DEV token via stdin only. TLS peer and hostname verification remain enabled.
             d exec -T phpfpm php -r '
               $token=trim(stream_get_contents(STDIN));
@@ -63,13 +64,30 @@ jobs:
               if (!$me || strtolower($me["username"]??"")!=="mskba_dev_bot" || !($me["is_bot"]??false)) { echo "DEV_IDENTITY_MATCH=NO\n"; exit(0); }
               echo "DEV_IDENTITY_MATCH=YES\n";
               echo "DEV_BOT_ID=".(int)$me["id"]."\n";
-              $chat=probe("getChat",["chat_id"=>-1005377890348],$token,$pin);
-              if ($chat && in_array($chat["type"]??"",["group","supergroup","channel"],true)) {
-                echo "DEV_CHAT_TYPE=".$chat["type"]."\n";
-                echo "DEV_CHAT_ID=".(int)$chat["id"]."\n";
-                $member=probe("getChatMember",["chat_id"=>$chat["id"],"user_id"=>$me["id"]],$token,$pin);
-                if ($member) echo "DEV_BOT_ADMIN=".((in_array($member["status"]??"",["administrator","creator"],true))?"YES":"NO")."\n";
-              }
               $wh=probe("getWebhookInfo",[],$token,$pin);
-              if ($wh) echo "DEV_WEBHOOK_STATE=".(empty($wh["url"])?"EMPTY":($wh["url"]==="https://dev.mskba.ru/api/integrations/telegram/webhook"?"CANONICAL_DEV":"OTHER"))."\n";
+              if (!$wh || !empty($wh["url"]) || (int)$me["id"]!==9110836906) { echo "DEV_DIAGNOSTIC_REFUSED\n"; exit(0); }
+              // One-shot discovery only, no offset/acknowledgement, no long polling.
+              $updates=probe("getUpdates",["limit"=>100,"timeout"=>0],$token,$pin);
+              if ($updates===null) exit(0);
+              $matches=[];
+              foreach ($updates as $u) {
+                $m=$u["message"]??[];
+                $chat=$m["chat"]??[];
+                $from=$m["from"]??[];
+                if (($chat["title"]??"")!=="MSKBA DEV" || !in_array($chat["type"]??"",["group","supergroup"],true)) continue;
+                if (!in_array(trim($m["text"]??""),["test@mskba_dev_bot","/test@mskba_dev_bot"],true)) continue;
+                if (($from["is_bot"]??true) || (int)($from["id"]??0)<=0 || (int)($chat["id"]??0)>=0) continue;
+                $matches[(string)$chat["id"].":".$from["id"]]=[$chat,$from];
+              }
+              echo "DEV_MATCH_COUNT=".count($matches)."\n";
+              if (count($matches)!==1) exit(0);
+              [$chat,$from]=array_values($matches)[0];
+              $verified=probe("getChat",["chat_id"=>$chat["id"]],$token,$pin);
+              if (!$verified || ($verified["title"]??"")!=="MSKBA DEV") exit(0);
+              $member=probe("getChatMember",["chat_id"=>$chat["id"],"user_id"=>$me["id"]],$token,$pin);
+              if (!$member || !in_array($member["status"]??"",["administrator","creator"],true)) { echo "DEV_BOT_ADMIN=NO\n"; exit(0); }
+              echo "DEV_BOT_ADMIN=YES\n";
+              echo "DEV_CHAT_TYPE=".$chat["type"]."\n";
+              echo "DEV_CHAT_ID=".(int)$chat["id"]."\n";
+              echo "DEV_TESTER_ID=".(int)$from["id"]."\n";
             ' "$pin" < "$tokenfile"
