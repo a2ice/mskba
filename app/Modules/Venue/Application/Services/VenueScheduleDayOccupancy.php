@@ -26,13 +26,19 @@ final readonly class VenueScheduleDayOccupancy
      */
     public function forDays(Venue $venue, ?VenueCourt $court, array $days, string $timezone): array
     {
+        return $this->summaryForDays($venue, $court, $days, $timezone)['percentages'];
+    }
+
+    /** @return array{kind:string, percentages:array<string,int|null>} */
+    public function summaryForDays(Venue $venue, ?VenueCourt $court, array $days, string $timezone): array
+    {
         if ($days === []) {
-            return [];
+            return ['kind' => 'booked', 'percentages' => []];
         }
 
         $court ??= $venue->courts->count() === 1 ? $venue->courts->first() : null;
         if ($court === null) {
-            return array_fill_keys(array_column($days, 'date'), null);
+            return ['kind' => 'booked', 'percentages' => array_fill_keys(array_column($days, 'date'), null)];
         }
 
         $first = CarbonImmutable::parse($days[0]['date'], $timezone)->startOfDay();
@@ -55,6 +61,7 @@ final readonly class VenueScheduleDayOccupancy
             ->get()
             ->groupBy(fn ($slot): string => $slot->local_date->toDateString());
 
+        $kind = self::metricKind($import?->snapshot?->provider);
         $percentages = [];
         foreach ($days as $day) {
             $dayDate = $day['date'];
@@ -64,17 +71,8 @@ final readonly class VenueScheduleDayOccupancy
             if ($externalDays !== null) {
                 // A day outside the source's actual coverage is unknown,
                 // not zero-percent occupied.
-                foreach ($externalDays->get($dayDate, collect()) as $slot) {
-                    if (! $slot->day_complete || ! in_array($slot->status, ['booked', 'available'], true)) {
-                        continue;
-                    }
-
-                    $total++;
-                    if ($slot->status === 'booked'
-                        || $this->overlaps($bookings, $slot->starts_at, $slot->ends_at)) {
-                        $busy++;
-                    }
-                }
+                $percentages[$dayDate] = $this->sourcePercentage($externalDays->get($dayDate, collect()), $bookings, $kind);
+                continue;
             } else {
                 // Native schedule: compute occupancy over actual open half-hour
                 // cells, not an arbitrary 24-hour day.
@@ -98,7 +96,35 @@ final readonly class VenueScheduleDayOccupancy
                 : null;
         }
 
-        return $percentages;
+        return ['kind' => $kind, 'percentages' => $percentages];
+    }
+
+    public static function metricKind(?string $provider): string
+    {
+        // Campus reports a binary availability flag, not proof of bookings.
+        return $provider === 'Campus' ? 'unavailable' : 'booked';
+    }
+
+    public function sourcePercentage(Collection $rows, Collection $bookings, string $kind): ?int
+    {
+        $total = 0;
+        $busy = 0;
+        foreach ($rows as $slot) {
+            if (! $slot->day_complete || ! in_array($slot->status, ['booked', 'available', 'unavailable'], true)) {
+                continue;
+            }
+            // With a binary provider, unpriced blocked intervals are not part
+            // of the known rental-tariff denominator (e.g. outside hours).
+            if ($kind === 'unavailable' ? $slot->price_minor === null : $slot->status === 'unavailable') {
+                continue;
+            }
+            $total++;
+            if ($slot->status !== 'available' || $this->overlaps($bookings, $slot->starts_at, $slot->ends_at)) {
+                $busy++;
+            }
+        }
+
+        return $total > 0 ? (int) round(100 * $busy / $total) : null;
     }
 
     private function overlaps(Collection $bookings, \DateTimeInterface $start, \DateTimeInterface $end): bool

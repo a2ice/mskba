@@ -20,7 +20,7 @@
         <div class="space-y-1 text-sm">
             <p><strong>Последний снимок #{{ $latest->id }}</strong> · {{ $latest->provider }} · внешний зал #{{ $latest->external_court_id }}</p>
             <p>Получен {{ $latest->observed_at->setTimezone($latest->timezone)->format('d.m.Y H:i:s') }} ({{ $latest->timezone }})</p>
-            @if($latest->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER)
+            @if($latest->isScoped())
                 <p>Составной снимок: точечное обновление {{ data_get($latest->diagnostic, 'latest_observed_at') }}. Общая свежесть не изменена.</p>
             @endif
             <p>Источник #{{ $latest->venue_integration_source_id }} · зал MSKBA #{{ $latest->venue_court_id }} · шаг {{ $latest->step_minutes }} мин · минимальная аренда {{ $latest->minimum_minutes }} мин</p>
@@ -84,7 +84,7 @@
                 <tbody>
                     @foreach ($history as $snapshot)
                         <tr>
-                            <td data-label="Снимок">#{{ $snapshot->id }} @if($snapshot->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER) · точечный @endif</td>
+                            <td data-label="Снимок">#{{ $snapshot->id }} @if($snapshot->isScoped()) · точечный @endif</td>
                             <td data-label="Получен">{{ $snapshot->observed_at->setTimezone($snapshot->timezone)->format('d.m.Y H:i:s') }}</td>
                             <td data-label="Покрытие">{{ $snapshot->complete ? 'Полное' : 'Частичное' }}</td>
                             <td data-label="Актуальность">{{ $snapshot->isStale() ? 'Устарел' : 'В пределах TTL' }}</td>
