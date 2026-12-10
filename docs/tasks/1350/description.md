@@ -30,7 +30,7 @@
 
 Статически обнаружены: 537 файлов PHPUnit, 3148 методов; 98 JS-файлов, 487 объявлений; 2 Python-файла, 13 методов; 5 отдельных PostgreSQL integration scripts. Всего 3653 записи. Это **не** количество исполнений PHPUnit/Node: data providers, циклы, динамические вызовы, helper-ы и standalone сценарии нужно сверить с runtime discovery. В основную PHP-сборку входят Unit/Feature. PostgreSQL-скрипты исполняются отдельным workflow с disposable PostgreSQL; SQLite не заменяет эти проверки.
 
-После четвёртого пакета: 317 записей (KEEP 93, REWRITE 187, MERGE 14, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3336 PENDING, из них 460 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
+После пятого пакета: 380 записей (KEEP 117, REWRITE 225, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3273 PENDING, из них 448 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
 
 ## Подтверждённые проблемы CI
 
@@ -90,10 +90,21 @@ PHP suite на базовом SHA ещё не запускался в отдел
 - В остальных mixed JS tests сохранять exact money/slot/date/court payload, quote failure, stale/unknown vs available, price-only vs inquiry, auth/owner permissions, no fabricated events, navigation, no duplicate requests и безопасность. Реальные поведенческие тесты вместо привязки к формулировкам/CSS/именам функций.
 - Изменения только в audit docs. Следующий пакет: EventWorkflowTest, оставшиеся VenueRentalPreRequestTest и другие lifecycle/finance сценарии. Перед применением всех решений сверить актуальную dev.
 
+## Пятый пакет: EventWorkflow и VenueRentalPreRequest
+
+- Полностью завершён предметный разбор EventWorkflowTest (36 методов) и VenueRentalPreRequestTest (28 методов, один уже разобран в пакете 3). Новые решения: 63 записей (KEEP 24, REWRITE 38, MERGE 1); всего 380/3653. Не удалять бизнес-тесты из-за наличия косметических assertions.
+- В EventWorkflow сохраняются resource scope, working hours/exception, overlap vs adjacency, booking cancellation vs soft-delete, capacity, role/permission, exact time boundaries, atomic transfer, participant statuses, photo storage/tag security, past filters и responsibility. Убрать точные flash errors/status, CSS/emoji, popup headers и formatting из тяжелых Feature tests; проверять реальные данные и разрешенные действия.
+- Найдены слабые сценарии: перенос между площадками проверяет managed source→free, но не free→managed target; изменение duration проверяет лишь event, не связанную booking; join/leave capacity тест только flash, без DB state; outsider edit проверяется по сообщению, затем данные перезаписываются owner (нужен snapshot до owner edit); date filters не имеют fixture за диапазоном; private candidate add не проверяет DB missing; отказ будущего completion проверяет status, но не отсутствие result/completed_at. Это пробелы тестов, не подтвержденные дефекты.
+- Два запрета изменения состава (ended by time vs COMPLETED status) предложено объединить в параметризованный контракт, сохранив обе независимые причины, negative GET/POST и DB unchanged. Проверить PATCH/DELETE существующего участника по действующей бизнес-политике; не переносить ограничения на отдельный сценарий actual attendance через приглашение без проверки.
+- В VenueRentalPreRequest сохраняются nonoccupying request, idempotency, half scope/price, timezone, closure/horizon, no booking/payment before consent, immutable quote, grant/revision/revocation, inbox/private attachments, proposal expiry and recheck, thread continuity и real guest registration/auth. Тексты notification title и CTA не должны определять тип уведомления или право; заменить стабильным discriminator после проверки доступности.
+- Тест revoked representative проверяет blocked account, а не отозванный grant; добавить ветку или сверить покрытие отдельного grant lifecycle. Тест competing acceptance последовательный, не доказывает настоящий конкурентный mutex. Проверку реального параллелизма оставить PostgreSQL integration suite, если такой сценарий там есть, иначе обозначить пробел.
+- В rental information review price change сейчас определяется только фразой Стоимость изменилась: добавить проверку текущей суммы в review data и неизменного snapshot. Other-court alternative проверяет разрешения для published target, но не отказ hidden target. Эти проверки усиливать при реализации, не считать ошибки продукта доказанными.
+- Аудит по исходному baseline, без изменения тестов/CI и без нового прогона. Перед применением сверить текущую dev. Следующий пакет — прочие VenueBooking lifecycle/payment/quote и EventFirstFunnel, затем оставшиеся приоритетные UI/source checks.
+
 ## Порядок продолжения
 
 1. PHPUnit runtime список и data providers сверены; сверить Node и Python; отдельные integration scripts разбить на контрактные сценарии, проверить остальные инструменты и проверки CI.
-2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Четыре пакета уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
+2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Пять пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
 3. Разобрать все модули Unit/Feature, Node, Python, PostgreSQL и cross-workflow. Проверить дублирование по защищаемому поведению, а не одинаковым названиям. Записать доказательство, в каком тесте сохраняется необходимая ветка.
 4. После согласования изменений применять небольшими независимыми пакетами. Не понижать проверку до бессодержательной. Проверить функциональные UI-контракты (действия, ошибки, клавиатура, доступность) и визуальные сценарии в соответствующих контурах.
 5. Сравнить baseline и итог: число тестов/проверок/время CI, реальные типы обнаруживаемых дефектов; запустить профильные тесты каждого пакета и полный CI перед передачей управляющему чату. Не считать уменьшение числа тестов самоцелью. Изменения CaseRule10 или CI-политики согласовать отдельно.
@@ -104,4 +115,4 @@ PHP suite на базовом SHA ещё не запускался в отдел
 
 ## Статус
 
-Проведена начальная инвентаризация и предметный разбор 317 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
+Проведена начальная инвентаризация и предметный разбор 380 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
