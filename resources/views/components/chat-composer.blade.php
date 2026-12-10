@@ -6,7 +6,9 @@
     $initialBody = $chatComposerBody ?? '';
 @endphp
 <form data-chat-composer @if($postAction) data-chat-native-post data-chat-can-post="true" method="POST" action="{{ $postAction }}" @else data-venue-play-message-form data-chat-can-post="false" hidden @endif>
-    @if($postAction)@csrf@endif
+    @if($postAction)
+        @csrf
+    @endif
     <div class="chat-composer__surface">
     <textarea data-message-submit-shortcut id="{{ $chatComposerId }}" name="body" maxlength="{{ $maxLength }}" rows="2" required
         aria-label="{{ $chatComposerLabel ?? 'Написать сообщение' }}" placeholder="{{ $chatComposerLabel ?? 'Написать сообщение' }}">{{ $initialBody }}</textarea>
