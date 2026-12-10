@@ -6,8 +6,8 @@ use App\Modules\Contact\Application\UseCases\SyncVerifiedTelegramContactHandler;
 use App\Modules\Identity\Application\Services\UserDuplicateDetector;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserDuplicate;
-use App\Modules\Telegram\Application\Services\TelegramLoginWidgetDataValidator;
 use App\Modules\Telegram\Application\DTO\TelegramLoginWidgetUserDTO;
+use App\Modules\Telegram\Application\Services\TelegramLoginWidgetDataValidator;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +32,7 @@ final class LinkTelegramIdentityHandler
     /**
      * Only pass verified identities supplied by Telegram's authenticated bot callback
      * or by the signed Telegram login widget, never client-authored values.
+     *
      * @return array{status: string, telegram_account: ?TelegramAccount, duplicate: ?UserDuplicate}
      */
     public function linkVerifiedUser(User $currentUser, TelegramLoginWidgetUserDTO $telegramUser): array

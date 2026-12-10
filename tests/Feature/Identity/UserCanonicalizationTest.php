@@ -97,7 +97,7 @@ final class UserCanonicalizationTest extends TestCase
 
     public function test_merge_marks_alias_and_flattens_existing_aliases_without_rewriting_old_relations(): void
     {
-        $canonical = User::factory()->create();
+        $canonical = User::factory()->create(['username' => 'canonical_fixture', 'password' => 'Fixture#Pass123']);
         $source = User::factory()->create();
         $sourceAlias = User::factory()->create();
         $sourceAlias->forceFill(['canonical_user_id' => $source->id])->save();
@@ -180,7 +180,7 @@ final class UserCanonicalizationTest extends TestCase
 
     public function test_self_service_merge_requires_fresh_one_time_telegram_proof(): void
     {
-        $current = User::factory()->create();
+        $current = User::factory()->create(['username' => 'self_service_fixture', 'password' => 'Fixture#Pass123']);
         $telegramOwner = User::factory()->create();
         $detector = app(UserDuplicateDetector::class);
         $resolver = app(ResolveUserDuplicateHandler::class);

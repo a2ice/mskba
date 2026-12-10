@@ -87,7 +87,8 @@
 .app-wallet table{border-collapse:collapse;width:100%;text-align:left}
 .app-wallet th,.app-wallet td{border-bottom:1px solid #e4e9ef;padding:12px}
 .app-wallet td small{display:block;color:#66758a}
-.app-balance-privacy{display:grid;gap:12px;padding:20px;margin-bottom:16px}
+.app-balance-privacy{display:grid;gap:12px;padding:20px}
+.app-balance-privacy:not(.app-panel-stack > *){margin-bottom:16px}
 .app-balance-privacy h2,.app-wallet h2{margin:0}
 .app-balance-privacy form{display:grid;gap:12px;justify-items:start}
 @media(max-width:600px){

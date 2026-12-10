@@ -85,6 +85,13 @@ final class MskbaAppAccountLayoutTest extends TestCase
         $settingsXpath = new \DOMXPath($settings);
         $this->assertSame(1, $settingsXpath->query('//section[@aria-labelledby="app-profile-address-heading"]')->length);
         $this->assertSame(1, $settingsXpath->query('//section[@aria-labelledby="app-profile-address-heading" and following::section[@aria-labelledby="basic-settings-heading"]]')->length);
+        $stack = $settingsXpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " app-panel-stack ") and @data-account-profile]')->item(0);
+        $this->assertNotNull($stack);
+        $panels = $settingsXpath->query('./section[contains(concat(" ", normalize-space(@class), " "), " panel ")]', $stack);
+        $this->assertSame(6, $panels->length);
+        $this->assertSame('app-profile-address-heading', $panels->item(0)->getAttribute('aria-labelledby'));
+        $this->assertSame('basic-settings-heading', $panels->item(1)->getAttribute('aria-labelledby'));
+
     }
 
     public function test_all_standard_account_headings_are_outside_sidebar_grid(): void
