@@ -30,7 +30,7 @@
 
 Статически обнаружены: 537 файлов PHPUnit, 3148 методов; 98 JS-файлов, 487 объявлений; 2 Python-файла, 13 методов; 5 отдельных PostgreSQL integration scripts. Всего 3653 записи. Это **не** количество исполнений PHPUnit/Node: data providers, циклы, динамические вызовы, helper-ы и standalone сценарии нужно сверить с runtime discovery. В основную PHP-сборку входят Unit/Feature. PostgreSQL-скрипты исполняются отдельным workflow с disposable PostgreSQL; SQLite не заменяет эти проверки.
 
-После пятого пакета: 380 записей (KEEP 117, REWRITE 225, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3273 PENDING, из них 448 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
+После шестого пакета: 440 записей (KEEP 156, REWRITE 246, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3213 PENDING, из них 441 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
 
 ## Подтверждённые проблемы CI
 
@@ -101,10 +101,19 @@ PHP suite на базовом SHA ещё не запускался в отдел
 - В rental information review price change сейчас определяется только фразой Стоимость изменилась: добавить проверку текущей суммы в review data и неизменного snapshot. Other-court alternative проверяет разрешения для published target, но не отказ hidden target. Эти проверки усиливать при реализации, не считать ошибки продукта доказанными.
 - Аудит по исходному baseline, без изменения тестов/CI и без нового прогона. Перед применением сверить текущую dev. Следующий пакет — прочие VenueBooking lifecycle/payment/quote и EventFirstFunnel, затем оставшиеся приоритетные UI/source checks.
 
+## Шестой пакет: EventFirstFunnel, PaymentProviderPort, VenueBookingPolicyQuote
+
+- Полностью разобраны три класса: EventFirstFunnelTest, PaymentProviderPortTest, VenueBookingPolicyQuoteTest. Новые решения: 60 (KEEP 39, REWRITE 21); всего 440/3653. Все шесть методов PaymentProviderPort сохранить.
+- EventFirstFunnel: сохранить private draft and invitation scope, versioned reconfirmation, GET/check nonmutation, atomic publication, no automatic booking, separate/alternative slots, independent child games, sport configuration, per-game roster/invitation/reverb/lifecycle, participant capacity, roles и migration compatibility. Убрать CSS/heading/CTA assertions, заменить title-based notification lookup по доступному discriminator. Большой game invitation scenario содержит реальные security/lifecycle ветки; делить только с сохранением всех branches и сквозной проверки.
+- Пробелы: Telegram test проверяет counts публикаций, не exact выбранные chat IDs; planning team search не содержит явных private/temporary fixtures (сначала уточнить actual domain flags); guest wizard test проверяет только unauthorized POST; organizer attendance default test явно передает true. Reconfirmation проверяет dedup audit event, не количество самих уведомлений. Эти замечания относятся к тестам на baseline, не доказанные дефекты продукта.
+- Payment provider: сохраняются invalid signature, amount/currency/merchant/reference, duplicate/out-of-order webhook, safe payload без card/secret, retry reconciliation, late money without reviving expired booking. Sequential retry не доказывает реальный параллелизм; отдельная PostgreSQL проверка нужна при отсутствии покрытия.
+- Quote: сохраняются exact minor units, price breakdown, price floor, step/timezone/horizon, immutable policy/quote versions, scope permission, client amount tampering, rate limit, disabled feature. Catch any policy exception плюс assertTrue(true) требует усиления конкретной причины и отсутствия записей. Filament toggle test на самом деле handler-only; working editors test только GET и headings — не доказывает save. Feature-off fixture без active policy может скрывать часть причины отказа; добавить published policy. Intruder price POST использует тот же payload, что owner; проверить changed amount и unchanged DB.
+- PostgreSQL-specific migration test не удалять из-за skip на SQLite; отдельно сверить запуск в PostgreSQL CI. Никаких изменений product/test code и CI в этом пакете, нового прогона нет. Следующий пакет — VenueBookingLifecycleTest, pricing/tariff grid, special terms, expiry/billing и остальные UI/source candidates.
+
 ## Порядок продолжения
 
 1. PHPUnit runtime список и data providers сверены; сверить Node и Python; отдельные integration scripts разбить на контрактные сценарии, проверить остальные инструменты и проверки CI.
-2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Пять пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
+2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Шесть пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
 3. Разобрать все модули Unit/Feature, Node, Python, PostgreSQL и cross-workflow. Проверить дублирование по защищаемому поведению, а не одинаковым названиям. Записать доказательство, в каком тесте сохраняется необходимая ветка.
 4. После согласования изменений применять небольшими независимыми пакетами. Не понижать проверку до бессодержательной. Проверить функциональные UI-контракты (действия, ошибки, клавиатура, доступность) и визуальные сценарии в соответствующих контурах.
 5. Сравнить baseline и итог: число тестов/проверок/время CI, реальные типы обнаруживаемых дефектов; запустить профильные тесты каждого пакета и полный CI перед передачей управляющему чату. Не считать уменьшение числа тестов самоцелью. Изменения CaseRule10 или CI-политики согласовать отдельно.
@@ -115,4 +124,4 @@ PHP suite на базовом SHA ещё не запускался в отдел
 
 ## Статус
 
-Проведена начальная инвентаризация и предметный разбор 380 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
+Проведена начальная инвентаризация и предметный разбор 440 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
