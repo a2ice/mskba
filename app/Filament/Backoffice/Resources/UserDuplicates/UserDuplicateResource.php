@@ -6,6 +6,7 @@ use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ConfirmPrivilegedMerge;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ListUserDuplicates;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ManageDuplicateVerification;
+use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ManualGroupMerge;
 use App\Modules\Identity\Application\Services\UserAccountCompleteness;
 use App\Modules\Identity\Application\Services\UserDuplicateResolutionAttemptLogger;
 use App\Modules\Identity\Application\UseCases\ResolveUserDuplicateHandler;
@@ -133,6 +134,7 @@ final class UserDuplicateResource extends Resource
     {
         return [
             'index' => ListUserDuplicates::route('/'),
+            'manual-merge' => ManualGroupMerge::route('/manual-merge'),
             'verification' => ManageDuplicateVerification::route('/{record}/verification'),
             'privileged-merge' => ConfirmPrivilegedMerge::route('/{record}/privileged-merge'),
         ];

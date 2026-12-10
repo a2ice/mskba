@@ -284,10 +284,10 @@ final class ResolveUserDuplicateHandler
             if (RateLimiter::tooManyAttempts($key, 5)) {
                 throw new InvalidArgumentException('Слишком много попыток. Повторите позже.');
             }
-            RateLimiter::hit($key, 600);
             if ($currentPassword === null || strlen($currentPassword) > 1024
                 || ! $canonical->password || $canonical->is_temporary_password
                 || ! Hash::check($currentPassword, $canonical->password)) {
+                RateLimiter::hit($key, 600);
                 throw new InvalidArgumentException('Подтвердите операцию собственным действующим паролем.');
             }
 

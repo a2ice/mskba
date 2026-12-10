@@ -65,3 +65,33 @@ not create a registration notification for an already absorbed identity.
 
 DEV candidate 1 was already merged when the redirect failed. Do not retry
 or modify that historical decision. No production changes.
+
+## Manual group merge (Filament)
+
+Confirmed superadmin can select accounts via the Users table bulk action or
+the Duplicates page manual selection action. Both navigate to the same review
+page. The selection step is read-only and requires no detected duplicate.
+Select 2–10 distinct standalone accounts, explicitly choose the primary
+(own superadmin is fixed as primary), review roles, statuses, existing contacts
+and provider bindings, and the deduplicated contact set. A reason is required.
+A protected group additionally requires the initiator's current permanent
+password and explicit elevated-role confirmation. System accounts, other
+superadmins, deleted/anonymized accounts, aliases and unsafe blocked-account
+directions are rejected.
+
+The encrypted review token is bound to the initiator, selected IDs, primary,
+contact/provider snapshot and a 15-minute expiry. The server validates the
+selection and authorization again under transaction locks. Manual evidence
+and audit metadata are recorded for each pair with a shared group ID and
+reason. Existing pair handlers execute inside one outer transaction; any
+failure rolls back the entire group, including candidate records and
+notifications. Each absorbed account generates the existing completion
+notification after successful commit. A successful current-password check
+does not consume the failed-password attempt budget.
+
+Local regression: 66 tests / 464 assertions passed, frontend build passed.
+Test coverage includes both entry points, no mutation during preview,
+manual three-account merge, failure of a later pair with full rollback,
+protected group, stale review, unauthorized actor and replay. Browser
+acceptance and concurrent PostgreSQL operations still need DEV verification.
+No real accounts were merged.
