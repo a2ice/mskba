@@ -76,9 +76,9 @@ final class VenueRentalQuoteController extends Controller
     public function stageInquiry(Request $request, Venue $venue): RedirectResponse|JsonResponse
     {
         $user = $request->user()?->canonical();
-        // Keep the legacy HTML guest endpoint contract; inline clients explicitly
-        // identify the mode they saw, so an account switch does not submit silently.
-        abort_if($user !== null && ! $request->expectsJson(), 409);
+        // Both calendar and full-page forms explicitly identify the verify
+        // mode. Legacy HTML guest forms cannot silently stage for another user.
+        abort_if($user !== null && ! $request->expectsJson() && $request->input('viewer') !== 'verify', 409);
         abort_if($user !== null && ($user->isBlocked() || $user->trashed() || $user->isAnonymized()), 403);
         if ($request->expectsJson()) {
             $viewer = $request->validate(['viewer' => ['required', Rule::in(['guest', 'verify'])]])['viewer'];

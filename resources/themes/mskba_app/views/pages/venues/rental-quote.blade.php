@@ -3,11 +3,13 @@
     $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
     $inquiryFeature = \App\Support\Features\VenueRentalFeature::RENTAL_FLOW;
     $inquiryUser = auth()->user()?->canonical();
-    $inquiryAvailable = app(\App\Support\Features\FeatureFlags::class)->enabled($inquiryFeature)
+    $rentalWriteAvailable = app(\App\Support\Features\FeatureFlags::class)->enabled($inquiryFeature)
         && app(\App\Support\Features\VenueRentalRollout::class)->allows(
             $inquiryFeature, $inquiryUser, (int) $venue->id, null, (string) ($inquiryUser?->id ?? $venue->id), true
         )
         && ! ($inquiryUser && ($inquiryUser->isBlocked() || $inquiryUser->trashed() || $inquiryUser->isAnonymized()));
+    $inquiryAvailable = $rentalWriteAvailable;
+    $inquiryReady = $inquiryUser && app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($inquiryUser);
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
     $timezone = config('app.timezone');
     $publicCalendar = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
@@ -141,13 +143,13 @@
                 <label class="field-group">Промокод <input name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
             @endif
             <div class="app-rental-pricing__actions">
-                @if(!$requestOnly)
+                @if(!$requestOnly && $rentalWriteAvailable)
                     <button class="button primary" type="submit" data-rental-submit>Рассчитать</button>
                 @endif
                 @if($inquiryAvailable)
                     @auth
                         <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                        <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
+                        <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif name="{{ $inquiryReady ? 'inline_inquiry' : 'viewer' }}" value="{{ $inquiryReady ? '1' : 'verify' }}" formaction="{{ route($inquiryReady ? 'venues.pre-requests.store' : 'venues.pre-requests.stage', $venue->id) }}">Уточнить аренду</button>
                     @else
                         <a class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" data-rental-guest-inquiry data-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}" href="{{ route('login') }}">Уточнить аренду</a>
                     @endauth
