@@ -236,7 +236,7 @@ final class UserDuplicateResource extends Resource
                         $record->user_id => self::label($record->user, $record->user_id),
                         $record->duplicate_user_id => self::label($record->duplicateUser, $record->duplicate_user_id),
                     ]),
-                Checkbox::make('confirm_merge')->label('Я проверил оба аккаунта. Прежние способы входа присоединяемого аккаунта будут отключены.')->accepted(),
+                Checkbox::make('confirm_merge')->label('Я проверил оба аккаунта. Контакты и подтверждённые привязки сохранятся, прежний пароль, сессии и токены присоединяемого аккаунта будут отозваны.')->accepted(),
                 Checkbox::make('confirm_privileged')->label('Я отдельно проверил системные роли и подтверждаю объединение аккаунта с расширенными правами.')
                     ->visible(fn (UserDuplicate $record): bool => self::hasElevatedRole($record))
                     ->accepted(fn (UserDuplicate $record): bool => self::hasElevatedRole($record)),

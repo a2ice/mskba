@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Application\UseCases;
 use App\Modules\Identity\Application\Services\UserDuplicateSelfServiceProofStore;
 use App\Modules\Identity\Application\Services\UserIdentityMergeAccessPolicy;
 use App\Modules\Identity\Application\Services\UserIdentityMergeAccessRevoker;
+use App\Modules\Identity\Application\Services\UserIdentityMergeContacts;
 use App\Modules\Identity\Domain\Enums\UserDuplicateStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
@@ -23,6 +24,7 @@ final class ResolveUserDuplicateHandler
         private readonly CanonicalReactionConsolidator $reactionConsolidator,
         private readonly UserIdentityMergeAccessRevoker $accessRevoker,
         private readonly UserIdentityMergeAccessPolicy $accessPolicy,
+        private readonly UserIdentityMergeContacts $mergeContacts,
     ) {}
 
     public function reject(UserDuplicate $candidate, ?User $resolvedBy, ?string $reason = null): void
@@ -174,6 +176,7 @@ final class ResolveUserDuplicateHandler
             if ($sourceIds !== $lockedSourceIds) {
                 throw new InvalidArgumentException('Состав присоединяемого аккаунта изменился. Повторите операцию.');
             }
+            $this->mergeContacts->combineLocked($canonical, $canonical->identityIds(), $sourceIds);
             $this->accessRevoker->revokeLocked($sourceIds);
 
             User::query()

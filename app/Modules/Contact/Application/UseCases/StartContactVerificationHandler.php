@@ -30,9 +30,6 @@ class StartContactVerificationHandler
             }
             if ($locked->contactable_type === 'user') {
                 $physical = User::query()->whereKey($locked->contactable_id)->lockForUpdate()->firstOrFail();
-                if ($physical->isIdentityAuthenticationRevoked()) {
-                    throw new LogicException('Прежний контакт недоступен для подтверждения.');
-                }
                 $user = $physical->canonical();
                 try {
                     $ownership->assertAvailable($locked->type, $locked->value, $user->identityIds());

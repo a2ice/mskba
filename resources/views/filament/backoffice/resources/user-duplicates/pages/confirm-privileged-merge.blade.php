@@ -13,8 +13,32 @@
             <div>
                 <p class="font-medium">Присоединяемый аккаунт</p>
                 <p>{{ \App\Filament\Backoffice\Resources\UserDuplicates\UserDuplicateResource::label($source, $source->id) }}</p>
-                <p>Прежний пароль, сессии, токены и способы входа будут отключены.</p>
+                <p>Прежний пароль, сессии и токены будут отозваны. Подтверждённые контакты и привязки сохранятся.</p>
             </div>
+        </div>
+    </x-filament::section>
+    <x-filament::section heading="Контакты и привязки после объединения">
+        <p>Различающиеся контакты сохранятся, совпадающие будут объединены с сохранением подтверждения. Подтверждённые способы входа обоих аккаунтов будут доступны в основном аккаунте.</p>
+        <div class="grid gap-4 md:grid-cols-2">
+            @foreach([$primary, $source] as $owner)
+                <div class="space-y-2">
+                    <h4 class="font-medium">{{ $owner->id === $primaryId ? 'Уже в основном аккаунте' : 'Из присоединяемого аккаунта' }}</h4>
+                    @forelse($owner->identityContactsQuery()->orderByDesc('is_primary')->orderBy('type')->orderBy('id')->get() as $contact)
+                        <p class="break-words">{{ $contact->type->label() }}: {{ $contact->displayValue() }}
+                            · {{ $contact->hasBeenVerified() ? 'Подтверждён' : 'Не подтверждён' }}
+                            @if($contact->is_primary) · Основной @endif
+                        </p>
+                    @empty
+                        <p>Нет контактов.</p>
+                    @endforelse
+                    @foreach(\App\Modules\Telegram\Domain\Models\TelegramAccount::query()->whereIn('user_id', $owner->identityIds())->get() as $binding)
+                        <p>Вход через Telegram: {{ $binding->username ? '@'.$binding->username : 'ID '.$binding->telegram_user_id }}</p>
+                    @endforeach
+                    @foreach(\App\Modules\Vk\Domain\Models\VkAccount::query()->whereIn('user_id', $owner->identityIds())->get() as $binding)
+                        <p>Вход через VK: ID {{ $binding->vk_user_id }}</p>
+                    @endforeach
+                </div>
+            @endforeach
         </div>
     </x-filament::section>
     <x-filament::section heading="Подтверждение">

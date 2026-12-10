@@ -2,6 +2,7 @@
 
 namespace App\Modules\Identity\Application\Services;
 
+use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use App\Modules\Vk\Domain\Models\VkAccount;
@@ -31,7 +32,12 @@ final class UserIdentityMergeAccessPolicy
         if ($primary->isBlocked()) {
             return;
         }
-        if (! $this->hasLogin($primary) && ($selfService || $this->hasLogin($source))) {
+        $ids = [...$primary->identityIds(), ...$source->identityIds()];
+        $inherited = TelegramAccount::query()->whereIn('user_id', $ids)->exists()
+            || VkAccount::query()->whereIn('user_id', $ids)->exists()
+            || Contact::query()->where('contactable_type', 'user')
+                ->whereIn('contactable_id', $ids)->where('type', 'email')->whereNotNull('verified_at')->exists();
+        if (! $this->hasLogin($primary) && ! $inherited && ($selfService || $this->hasLogin($source))) {
             throw new InvalidArgumentException('У основного аккаунта нет сохранённого способа входа. Сначала настройте вход в основной аккаунт.');
         }
     }

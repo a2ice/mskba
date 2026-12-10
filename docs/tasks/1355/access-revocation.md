@@ -30,3 +30,25 @@
 Added a dedicated Filament confirmation page and a CSRF-protected POST endpoint. The primary is selected on the server and cannot be changed by form data. The domain only accepts a confirmed canonical superadmin acting on their own account, with a fresh check of the primary's own non-temporary credential under the merge locks, rate limiting, and explicit confirmation. SYSTEM, a superadmin source, blocked accounts and self-service remain prohibited for this path. No candidate credential is requested. The common revocation service is used; the decision records whether own-credential confirmation took place.
 
 The duplicate table now explains unavailable merges, has compact default columns and links/actions in the comparison dialog. Existing 29 tests / 192 assertions passed. The dedicated new privileged-path tests were not written because the remote tool rejected the operation. Do not merge: those tests, parallel authentication audit, privileged re-linking, email/phone re-verification, combined CI and browser acceptance remain outstanding. This local work is not deployed.
+
+## Agreed correction — contacts and existing provider bindings are retained
+
+This section supersedes earlier mandatory re-link/re-verification requirements.
+The canonical identity combines unique contacts, preserves verified evidence and
+retains a single preferred primary contact. Duplicate contact values are
+normalized; the verified row wins and duplicate rows remain soft-deleted history.
+Provider account IDs are distinct and multiple Telegram/VK bindings are retained
+on the root. Existing provider bindings have priority over newly inherited ones.
+Previously verified contacts do not require new verification. Source passwords,
+remember cookies, sessions and API tokens remain subject to revocation.
+
+The confirmation screen now lists contacts and provider bindings on both sides.
+Dedicated contact consolidation tests: 3 tests, 23 assertions, PASS.
+Combined regression selection: 46 tests, 282 assertions, PASS.
+The previous access-revocation / Telegram link test selection has 10 tests,
+83 assertions and 5 failures. Those five expect the superseded no-inheritance
+or mandatory re-link rules. Do not treat this as a full green suite.
+The specialized authorization test update and protected-merge test write were
+previously blocked by the remote tool. Finish the current regression expectations,
+protected merge checks, session boundary verification and combined CI before
+pushing/merging a ready version. No DEV or production deployment.

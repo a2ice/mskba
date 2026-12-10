@@ -65,7 +65,6 @@ final class SendUserNotificationEmailJob implements ShouldQueue
         // Prefer the verified primary email, then another verified email from
         // the same canonical identity; never deliver to unverified addresses.
         $email = $canonicalUser->identityContactsQuery()
-            ->whereIn('contactable_id', User::query()->whereNull('identity_authentication_revoked_at')->select('id'))
             ->where('type', 'email')
             ->whereNotNull('verified_at')
             ->orderByDesc('is_primary')

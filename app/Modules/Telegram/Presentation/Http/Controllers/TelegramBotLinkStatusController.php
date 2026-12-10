@@ -49,7 +49,7 @@ final class TelegramBotLinkStatusController extends Controller
                         rawUser: $telegram,
                     );
 
-                    $linked = $link->linkVerifiedUser($currentUser, $verified, isset($challenge['issued_at']) ? (int) $challenge['issued_at'] : null);
+                    $linked = $link->linkVerifiedUser($currentUser, $verified);
                     if ($linked['status'] === 'duplicate') {
                         $candidate = $linked['duplicate'];
                         if ($candidate === null || $candidate->status !== UserDuplicateStatusEnum::PENDING) {

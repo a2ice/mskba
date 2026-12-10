@@ -5,12 +5,12 @@ namespace App\Modules\Identity\Domain\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Modules\Audit\Domain\Traits\Auditable;
 use App\Modules\Contact\Domain\Models\Contact;
+use App\Modules\Identity\Application\Services\BackofficePermissionManager;
+use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
-use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum;
-use App\Modules\Identity\Application\Services\BackofficePermissionManager;
 use App\Modules\Identity\Domain\Exceptions\UserCannotBeChangedException;
 use App\Modules\Identity\Domain\Exceptions\UserProfileAlreadyExistsException;
 use App\Modules\Identity\Domain\Models\Participation\PlayerObjectiveAssessment;
@@ -18,6 +18,9 @@ use App\Modules\Identity\Domain\Models\Participation\PlayerProfile;
 use App\Modules\Identity\Infrastructure\Database\Factories\UserFactory;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use App\Modules\Vk\Domain\Models\VkAccount;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasName;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,17 +33,15 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasName;
-use Filament\Panel;
 
 #[Fillable(['username', 'password', 'password_updated_at', 'is_temporary_password', 'first_logged_in_at', 'personal_data_distribution_required_at', 'personal_data_distribution_setup_completed_at', 'status', 'system_role', 'registration_channel'])]
 #[Hidden(['password', 'remember_token', 'default_event_cost_comment', 'default_event_time_comment'])]
 class User extends Authenticatable implements FilamentUser, HasName
 {
     /** @use HasFactory<UserFactory> */
-    use Auditable, HasFactory, HasApiTokens, Notifiable, SoftDeletes;
+    use Auditable, HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
     protected static function newFactory(): UserFactory
     {
@@ -144,12 +145,12 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     public function telegramAccount(): HasOne
     {
-        return $this->hasOne(TelegramAccount::class);
+        return $this->hasOne(TelegramAccount::class)->orderByRaw('CASE WHEN identity_merged_at IS NULL THEN 0 ELSE 1 END')->orderBy('id');
     }
 
     public function vkAccount(): HasOne
     {
-        return $this->hasOne(VkAccount::class);
+        return $this->hasOne(VkAccount::class)->orderByRaw('CASE WHEN identity_merged_at IS NULL THEN 0 ELSE 1 END')->orderBy('id');
     }
 
     public function playerProfile(): HasOne
@@ -388,7 +389,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     public function anonymizationFilesPending(): bool
     {
         return $this->isAnonymized()
-            && \Illuminate\Support\Facades\DB::table('user_anonymization_file_cleanup')->where('user_id', $this->id)->exists();
+            && DB::table('user_anonymization_file_cleanup')->where('user_id', $this->id)->exists();
     }
 
     public function isConfirmed(): bool

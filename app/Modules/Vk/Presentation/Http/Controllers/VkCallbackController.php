@@ -63,7 +63,7 @@ final class VkCallbackController extends Controller
                     throw new InvalidArgumentException('Сессия привязки VK ID изменилась. Начните привязку заново.');
                 }
 
-                $result = $link->handle($currentUser, $identity, $flow['issued_at'] ?? null);
+                $result = $link->handle($currentUser, $identity);
 
                 if ($result['status'] === 'duplicate') {
                     return redirect()->route('account.contacts')->with(

@@ -35,9 +35,11 @@ final class UserLoginResolver
             ->map(fn ($id): int => (int) $id)
             ->all();
 
+        $contactIds = [];
         foreach ($this->contactCandidates($login) as [$type, $value]) {
-            array_push($userIds, ...$this->contactUserIds($type, $value));
+            array_push($contactIds, ...$this->contactUserIds($type, $value));
         }
+        array_push($userIds, ...$contactIds);
 
         $userIds = array_values(array_unique($userIds));
         if ($userIds === []) {
@@ -59,7 +61,17 @@ final class UserLoginResolver
             ->unique()
             ->values();
 
-        return $canonicalIds->count() === 1 ? $users->reject(fn (User $user): bool => $user->isIdentityAuthenticationRevoked())->values() : collect();
+        if ($canonicalIds->count() !== 1) {
+            return collect();
+        }
+
+        return $users->map(function (User $user) use ($contactIds): ?User {
+            if (! $user->isIdentityAuthenticationRevoked()) {
+                return $user;
+            }
+
+            return in_array((int) $user->id, $contactIds, true) ? $user->canonical() : null;
+        })->filter()->unique('id')->values();
     }
 
     /**
