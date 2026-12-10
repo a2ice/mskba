@@ -14,14 +14,17 @@
     });
 @endphp
 <main class="container" style="padding-block:24px" data-personal-notes-studio data-state="{{ $state }}">
+    <p class="muted">Каталог площадок — карточки</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px">
         @foreach($cards as $card)
             @include('ui-studio.cases.personal-notes-assets.card', ['venue' => $card, 'cardUrl' => '#personal-notes'])
         @endforeach
     </div>
     @if($state !== 'guest')
+        <hr style="margin-block:24px">
+        <p class="muted">Отдельная страница площадки — пример нижнего блока</p>
         <nav class="app-venue-page__anchors" aria-label="Разделы площадки" style="position:static">
-            <a href="#personal-notes">Мои теги и заметки</a>
+            <a href="#personal-notes">Мои заметки</a>
         </nav>
         <div data-personal-note-section style="margin-top:16px"></div>
     @endif

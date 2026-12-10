@@ -3,6 +3,8 @@
 .personal-note-trigger--active,.personal-note-trigger[aria-expanded=true]{color:var(--accent)}
 .personal-note-trigger__dot{position:absolute;width:5px;height:5px;left:calc(50% + 6px);top:calc(50% - 9px);background:#000;border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--surface) 60%,#fff);pointer-events:none}
 .personal-note-popover{position:fixed;z-index:120;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--control-line);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 16px 48px var(--shadow-popover)}
+.personal-note-popover--empty{width:max-content;max-width:calc(100vw - 16px)}
+.personal-note-popover--empty .personal-note-popover__edit{align-self:stretch;width:auto}
 .personal-note-popover__tags{display:flex;gap:6px;overflow-x:auto;min-width:0;padding:2px 0 7px;overscroll-behavior-x:contain}
 .personal-note-popover__tags .badge{flex:none;white-space:nowrap;color:var(--text)}
 .personal-note-popover__comment{white-space:pre-wrap;overflow-wrap:anywhere;max-height:128px;overflow-y:auto;overscroll-behavior:contain;font-size:14px;line-height:20px;margin:0}
