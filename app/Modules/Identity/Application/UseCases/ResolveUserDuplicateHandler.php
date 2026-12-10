@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Application\Services\UserDuplicateSelfServiceProofStore;
+use App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation;
 use App\Modules\Identity\Application\Services\UserIdentityMergeAccessPolicy;
 use App\Modules\Identity\Application\Services\UserIdentityMergeAccessRevoker;
 use App\Modules\Identity\Application\Services\UserIdentityMergeContacts;
@@ -11,6 +12,7 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserDuplicate;
+use App\Modules\Notification\Application\Services\IdentityMergeNotifications;
 use App\Modules\Reaction\Application\Services\CanonicalReactionConsolidator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -25,6 +27,7 @@ final class ResolveUserDuplicateHandler
         private readonly UserIdentityMergeAccessRevoker $accessRevoker,
         private readonly UserIdentityMergeAccessPolicy $accessPolicy,
         private readonly UserIdentityMergeContacts $mergeContacts,
+        private readonly IdentityMergeNotifications $mergeNotifications,
     ) {}
 
     public function reject(UserDuplicate $candidate, ?User $resolvedBy, ?string $reason = null): void
@@ -47,7 +50,7 @@ final class ResolveUserDuplicateHandler
                     'resolution_reason' => $reason,
                 ]),
             ])->save();
-            app(\App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
+            app(UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
         });
     }
 
@@ -206,7 +209,9 @@ final class ResolveUserDuplicateHandler
                 ]),
             ])->save();
 
-            app(\App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
+            app(UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
+
+            $this->mergeNotifications->complete($canonical, $sourceCanonical, $sourceIds, $candidate);
 
             return $canonical->refresh();
         });
