@@ -29,6 +29,7 @@ final class ProfileChangeRequestService
             'last_name' => $profile?->last_name,
             'birth_date' => $profile?->birth_date?->toDateString(),
             'gender' => $profile?->gender?->value,
+            'middle_name' => $profile?->middle_name,
         ];
     }
 
@@ -50,6 +51,14 @@ final class ProfileChangeRequestService
             ProfileChangeRequest::SCOPE_PLAYER => $this->playerSnapshot($user->playerProfile()->lockForUpdate()->first()),
             default => abort(422, 'Неизвестная область изменения данных.'),
         };
+    }
+
+    private function sameSnapshot(array $left, array $right): bool
+    {
+        ksort($left);
+        ksort($right);
+
+        return $left === $right;
     }
 
     private function assertScopeConfirmed(User $user, string $scope): void
@@ -91,7 +100,12 @@ final class ProfileChangeRequestService
             }
 
             $original = $this->scopeSnapshot($user, $scope);
-            if ($original === $proposed) {
+            // Older clients omit the optional patronymic. Keep the original
+            // key set so an old request cannot erase an unsubmitted value.
+            if ($scope === ProfileChangeRequest::SCOPE_ACCOUNT && ! array_key_exists('middle_name', $proposed)) {
+                unset($original['middle_name']);
+            }
+            if ($this->sameSnapshot($original, $proposed)) {
                 throw ValidationException::withMessages(['reason' => 'Укажи хотя бы одно изменение в подтверждённых данных.']);
             }
 
@@ -151,7 +165,12 @@ final class ProfileChangeRequestService
                     : $user->profile()->lockForUpdate()->firstOrFail();
                 $snapshot = $locked->scope === ProfileChangeRequest::SCOPE_PLAYER
                     ? $this->playerSnapshot($profile) : $this->snapshot($profile);
-                if ($snapshot !== $locked->original_data) {
+                // Requests persisted before patronymic support have only the
+                // original four account fields; do not invalidate them.
+                if ($locked->scope === ProfileChangeRequest::SCOPE_ACCOUNT && ! array_key_exists('middle_name', $locked->original_data)) {
+                    unset($snapshot['middle_name']);
+                }
+                if (! $this->sameSnapshot($snapshot, $locked->original_data)) {
                     throw ValidationException::withMessages(['review_reason' => 'Профиль изменился после подачи заявки. Нельзя применить устаревшие значения.']);
                 }
             }

@@ -75,3 +75,22 @@
 
 .app-profile__avatar-library[hidden]{display:none}
 .app-profile__upload-state[data-error="true"]{color:var(--danger, #b42318)}
+
+/* Account review: edit a local draft, then confirm only the changed values. */
+.app-profile__review-list{display:grid;gap:12px}
+.app-profile__review-row{display:grid;gap:4px;padding-block:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.app-profile__review-row strong,.app-profile__review-after{color:var(--text)}
+.app-profile__review-before{color:var(--muted)}
+.app-profile__review-row>div{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px}
+.app-profile__request-status-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.app-profile__request-status-row form{display:inline-flex;width:auto;margin:0}
+.app-profile__request-cancel{color:var(--danger)}
+.app-profile__request-status-row .icon-button{flex:0 0 auto}
+.app-profile__banner{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
+.app-profile__banner>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;min-height:44px;font-weight:700;list-style:none}
+.app-profile__banner>summary::-webkit-details-marker{display:none}
+.app-profile__banner>summary svg{width:18px;height:18px;stroke:currentColor;fill:none}
+.app-profile__banner[open]>summary svg{transform:rotate(180deg)}
+.app-profile__banner .entity-banner-editor--embedded{margin:0;padding:10px 0 0;border:0;box-shadow:none;background:transparent}
+
+.app-account-intro a[href$="#app-profile-address-heading"]{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
