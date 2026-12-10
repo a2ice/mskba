@@ -21,6 +21,8 @@ use LogicException;
 ])]
 final class ExternalAvailabilitySnapshot extends Model
 {
+    public const SCOPED_PARSER_VERSIONS = ['findsport-scoped-v1', 'campus-scoped-v1'];
+
     public $timestamps = false;
 
     // PostgreSQL timestamptz must receive an explicit UTC offset. Laravel's
@@ -54,6 +56,11 @@ final class ExternalAvailabilitySnapshot extends Model
     public function slots(): HasMany
     {
         return $this->hasMany(ExternalAvailabilitySlot::class);
+    }
+
+    public function isScoped(): bool
+    {
+        return in_array($this->parser_version, self::SCOPED_PARSER_VERSIONS, true);
     }
 
     public function isStale(?CarbonInterface $asOf = null): bool

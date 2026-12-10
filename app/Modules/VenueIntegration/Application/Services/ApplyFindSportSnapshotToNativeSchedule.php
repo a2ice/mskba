@@ -45,7 +45,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
     ): VenueCourtExternalScheduleImport {
         if (! config('venue_integrations.public_schedule_refresh_enabled', false)
             || ! ScheduleProvider::nativeEnabled($source)) {
-            throw new RuntimeException('Автоматическое применение FindSport отключено.');
+            throw new RuntimeException("Автоматическое применение ".(ScheduleProvider::name($source) ?? "источника")." отключено.");
         }
 
         return $this->applySnapshot($source, $snapshot, null);
@@ -57,6 +57,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
         ?User $actor,
     ): VenueCourtExternalScheduleImport {
         $provider = ScheduleProvider::name($source) ?? 'FindSport';
+        if ($snapshot->isScoped()) {
+            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
+        }
         if (! ScheduleProvider::nativeEnabled($source)) {
             throw new RuntimeException("Применение снимка {$provider} отключено конфигурацией сервера.");
         }
@@ -69,7 +72,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
             || $source->courtMappings()->count() !== 1
             || ! in_array('availability', $source->capabilities ?? [], true)
             || ! in_array('pricing', $source->capabilities ?? [], true)) {
-            throw new RuntimeException('Нужен проверенный тестовый API-источник FindSport с совпадающими ID/URL, ценами, занятостью и ровно одним залом.');
+            throw new RuntimeException("Нужен проверенный тестовый API-источник {$provider} с совпадающими ID/URL, ценами, занятостью и ровно одним залом.");
         }
 
         $mapping = $source->courtMappings()->firstOrFail();
@@ -89,12 +92,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             || ! $snapshot->complete
             || ! FindSportGrid::supportsStep($snapshot->step_minutes)
             || $snapshot->minimum_minutes < 1 || $snapshot->minimum_minutes > 1440) {
-            throw new RuntimeException('Снимок неполный либо не соответствует источнику, залу или формату FindSport.');
+            throw new RuntimeException("Снимок неполный либо не соответствует источнику, залу или формату {$provider}.");
         }
 
-        if ($snapshot->parser_version === ScopedFindSportReconciliation::PARSER) {
-            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
-        }
         $days = $this->validatedDays($snapshot);
         $dates = array_keys($days);
         $firstDate = $dates[0];
@@ -165,7 +165,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 && $snapshot->observed_at->lt($previous->snapshot->observed_at)) {
                 throw new RuntimeException('Новый снимок старше действующего расписания.');
             }
-            if ($previous?->snapshot?->parser_version === ScopedFindSportReconciliation::PARSER
+            if ($previous?->snapshot?->isScoped()
                 && $snapshot->observed_at->lt(CarbonImmutable::parse(data_get($previous->snapshot->diagnostic, 'latest_observed_at')))) {
                 throw new RuntimeException('Полный снимок старше точечного обновления.');
             }
@@ -182,12 +182,12 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 || ($provider === 'Campus' && $nativeStep % 15 !== 0)
                 || ($policy !== null && ($policy->time_step_minutes < 1
                     || $nativeStep % $policy->time_step_minutes !== 0 || $policy->currency !== 'RUB'))) {
-                throw new RuntimeException("FindSport: incompatible native rental step {$nativeStep} min or currency.");
+                throw new RuntimeException("{$provider}: incompatible native rental step {$nativeStep} min or currency.");
             }
             $configuredMinimum = (int) ($court->minimum_duration_minutes ?? $policy?->minimum_duration_minutes ?? 0);
             $minimum = (int) ceil(max(15, $configuredMinimum, $snapshot->minimum_minutes) / $nativeStep) * $nativeStep;
             if ($policy !== null && $minimum > (int) ($court->maximum_duration_minutes ?? $policy->maximum_duration_minutes)) {
-                throw new RuntimeException('FindSport: source minimum exceeds the configured maximum rental duration.');
+                throw new RuntimeException("{$provider}: source minimum exceeds the configured maximum rental duration.");
             }
 
             if ($integration->preserve_manual_schedule) {
@@ -409,7 +409,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
         foreach ($dates as $i => $date) {
             if ($date !== CarbonImmutable::parse($dates[0], 'Europe/Moscow')->addDays($i)->toDateString()
                 || $days[$date]->count() !== $slotsPerDay) {
-                throw new RuntimeException('Обнаружен разрыв в недельной сетке FindSport.');
+                throw new RuntimeException("Обнаружен разрыв в недельной сетке {$snapshot->provider}.");
             }
             foreach ($days[$date]->values() as $j => $slot) {
                 $expected = CarbonImmutable::parse($date.' '.$gridStart, 'Europe/Moscow')->addMinutes($j * $snapshot->step_minutes);
@@ -424,7 +424,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                     || ! $slot->day_complete
                     || ! in_array($slot->status, ['available', 'booked', 'unavailable'], true)
                     || ($slot->status === 'available' && ($slot->price_minor === null || $slot->price_minor <= 0))) {
-                    throw new RuntimeException("Невалидный или неполный интервал FindSport за {$date}.");
+                    throw new RuntimeException("Невалидный или неполный интервал {$snapshot->provider} за {$date}.");
                 }
             }
         }

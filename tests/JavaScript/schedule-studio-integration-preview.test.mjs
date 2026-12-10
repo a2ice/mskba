@@ -46,3 +46,11 @@ test('unchanged but expired source observation is eligible for explicit reconfir
     assert.equal(projectIntegrationPreview(f,expected).rows[0].refreshNeeded,true);
     f.rows[0].refresh_needed=false;assert.throws(()=>projectIntegrationPreview(f,expected));
 });
+
+test('Campus preview uses the same contract and rejects a different active provider',()=>{
+    const f=fixture();f.provider='Campus';f.rows[0].incoming=value('unavailable',237500);
+    const result=projectIntegrationPreview(f,{...expected,provider:'Campus'});
+    assert.equal(result.provider,'Campus');
+    assert.equal(result.rows[0].incoming.price,237500);
+    assert.throws(()=>projectIntegrationPreview(f,{...expected,provider:'FindSport'}));
+});

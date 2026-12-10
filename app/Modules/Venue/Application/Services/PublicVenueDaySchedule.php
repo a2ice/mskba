@@ -740,7 +740,7 @@ final readonly class PublicVenueDaySchedule
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,
-            'freshness_mode' => $snapshot?->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER ? 'interval' : 'snapshot',
+            'freshness_mode' => $snapshot?->isScoped() ? 'interval' : 'snapshot',
             'slots' => $slots,
         ];
     }

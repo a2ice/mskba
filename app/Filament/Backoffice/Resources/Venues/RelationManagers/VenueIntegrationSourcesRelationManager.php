@@ -253,7 +253,7 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                         && ScheduleProvider::matches($record)
                         && ExternalAvailabilitySnapshot::query()
                             ->where('venue_integration_source_id', $record->id)
-                                ->where('parser_version', '!=', \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER)->exists())
+                                ->whereNotIn('parser_version', ExternalAvailabilitySnapshot::SCOPED_PARSER_VERSIONS)->exists())
                     ->requiresConfirmation()
                     ->modalHeading('Перезаписать расписание связанного зала?')
                     ->modalDescription('Последний полный снимок выбранного источника заменит часы работы площадки и её единственного зала, исключения по датам и цены зала. Занятые интервалы станут недоступны для бронирования. Существующие мероприятия и бронирования сохраняются. Только dev.')
@@ -262,7 +262,7 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                         try {
                             $snapshot = ExternalAvailabilitySnapshot::query()
                                 ->where('venue_integration_source_id', $record->id)
-                                ->where('parser_version', '!=', \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER)
+                                ->whereNotIn('parser_version', ExternalAvailabilitySnapshot::SCOPED_PARSER_VERSIONS)
                                 ->orderByDesc('observed_at')->orderByDesc('id')
                                 ->firstOrFail();
                             $import = app(ApplyFindSportSnapshotToNativeSchedule::class)->apply(

@@ -126,9 +126,7 @@ final readonly class ScheduleStudioIntegrationPreview
                         'protection' => $slot['protection'] === 'booking' ? 'booking' : ($protected ? 'manual' : null)];
                 }
             }
-            // Campus initially supports full import and comparison, not scoped write.
-            $plan = $latest->snapshot->provider === 'Campus' ? []
-                : $this->reconciliation->plan($latest, $court, $candidate, $model, $rows);
+            $plan = $this->reconciliation->plan($latest, $court, $candidate, $model, $rows);
             $eligible = array_fill_keys(array_map(fn ($cell) => $cell['date'].'|'.$cell['start'], $plan), true);
             foreach ($rows as &$row) {
                 $row['eligible'] = isset($eligible[$row['date'].'|'.$row['start']]);
@@ -141,6 +139,7 @@ final readonly class ScheduleStudioIntegrationPreview
                 Cache::put('schedule-studio:integration-preview:'.$token, [
                     'backoffice' => $backoffice, 'user_id' => $user->id, 'venue_id' => $venue->id, 'court_id' => $court->id,
                     'source_id' => $source->id, 'source_version' => $version, 'snapshot_id' => $snapshotId,
+                    'provider' => $latest->snapshot->provider,
                     'integration_id' => $source->venue_integration_id, 'integration_version' => $configurationVersion,
                     'from' => $from, 'to' => $to, 'version' => $model['version'], 'candidate' => $candidate,
                     'rows' => $rows, 'plan' => $plan,
@@ -166,7 +165,9 @@ final readonly class ScheduleStudioIntegrationPreview
         abort_unless(is_array($preview), 409, 'Предпросмотр истёк. Запросите данные заново.');
         abort_unless((int) $preview['user_id'] === (int) $user->id && (int) $preview['venue_id'] === (int) $venue->id
             && (int) $preview['court_id'] === (int) $court->id && ($preview['backoffice'] ?? false) === $backoffice, 403);
-        $lock = Cache::lock('venue-integration:findsport:refresh-lock:'.$preview['source_id'], 45);
+        $source = VenueIntegrationSource::query()->find($preview['source_id']);
+        abort_unless($source !== null && ScheduleProvider::name($source) === ($preview['provider'] ?? 'FindSport'), 409, 'Источник изменился.');
+        $lock = Cache::lock(ScheduleProvider::refreshKey($source, 'lock'), 45);
         abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос.');
         try {
             $result = DB::transaction(function () use ($venue, $court, $user, $actor, $preview, $key, $backoffice) {
