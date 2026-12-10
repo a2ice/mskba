@@ -7,9 +7,17 @@ use App\Modules\Identity\Application\Services\CredentialAuthenticationService;
 use App\Modules\Identity\Application\Services\UserDuplicateDetector;
 use App\Modules\Identity\Application\UseCases\ResolveUserDuplicateHandler;
 use App\Modules\Identity\Domain\Enums\UserDuplicateEvidenceTypeEnum;
+use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum as Role;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Telegram\Application\DTO\TelegramUserIdentityDTO;
+use App\Modules\Telegram\Application\Services\TelegramPollVoterIdentity;
+use App\Modules\Telegram\Application\UseCases\ResolveTelegramUserHandler;
+use App\Modules\Telegram\Domain\Models\TelegramAccount;
+use App\Modules\Vk\Application\DTO\VkUserIdentityDTO;
+use App\Modules\Vk\Application\UseCases\LinkVkIdentityHandler;
+use App\Modules\Vk\Domain\Models\VkAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -85,5 +93,71 @@ final class UserIdentityMergeAccessRevocationTest extends TestCase
         $this->assertSame($passwordHash, $primary->fresh()->password);
         $this->actingAs($staleSource)->getJson(route('account'))->assertUnauthorized();
         $this->assertGuest();
+    }
+
+    public function test_merge_cannot_remove_the_only_login_route(): void
+    {
+        $primary = User::factory()->create(['username' => 'primary_fixture', 'password' => null]);
+        $source = User::factory()->create(['username' => 'source_fixture', 'password' => 'Fixture#Pass123']);
+        $staff = User::factory()->create(['system_role' => Role::SUPERADMIN, 'status' => UserStatusEnum::CONFIRMED]);
+        $candidate = app(UserDuplicateDetector::class)->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
+        try {
+            app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+            $this->fail('Merge removed the last login route.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('способа входа', $exception->getMessage());
+        }
+        $this->assertNull($source->fresh()->canonical_user_id);
+        $this->assertFalse($source->fresh()->isIdentityAuthenticationRevoked());
+        $this->assertNotNull($source->fresh()->password);
+        $primary->forceFill(['password' => 'NewPrimary#Pass123'])->save();
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+        $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
+    }
+
+    public function test_vk_binding_requires_new_link_flow_and_cannot_reactivate_source_account(): void
+    {
+        $primary = User::factory()->create(['username' => 'primary_fixture', 'password' => 'Fixture#Pass123']);
+        $source = User::factory()->create(['username' => 'source_fixture', 'password' => 'Source#Pass123']);
+        $staff = User::factory()->create(['system_role' => Role::SUPERADMIN, 'status' => UserStatusEnum::CONFIRMED]);
+        $primary->createProfile([]);
+        $binding = VkAccount::query()->create(['user_id' => $source->id, 'vk_user_id' => '999']);
+        $candidate = app(UserDuplicateDetector::class)->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
+        $old = now()->timestamp;
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+        $identity = new VkUserIdentityDTO('999', 'Fixture', null, null, []);
+        $link = app(LinkVkIdentityHandler::class);
+
+        foreach ([null, $old] as $issuedAt) {
+            try {
+                $link->handle($primary, $identity, $issuedAt);
+                $this->fail('Old link flow restored revoked binding.');
+            } catch (\InvalidArgumentException) {
+                $this->assertSame($source->id, $binding->fresh()->user_id);
+            }
+        }
+        $this->travel(2)->seconds();
+        $this->assertSame('linked', $link->handle($primary, $identity, now()->timestamp)['status']);
+        $this->assertSame($primary->id, $binding->fresh()->user_id);
+        $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
+        $this->assertNull($source->fresh()->password);
+    }
+
+    public function test_revoked_telegram_binding_cannot_vote_or_authenticate(): void
+    {
+        $primary = User::factory()->create(['username' => 'primary_fixture', 'password' => 'Fixture#Pass123']);
+        $source = User::factory()->create();
+        $staff = User::factory()->create(['system_role' => Role::SUPERADMIN, 'status' => UserStatusEnum::CONFIRMED]);
+        $binding = TelegramAccount::query()->create(['user_id' => $source->id, 'telegram_user_id' => 999]);
+        $candidate = app(UserDuplicateDetector::class)->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+        $this->assertSame('excluded', app(TelegramPollVoterIdentity::class)->resolve($binding->fresh())['state']);
+        $this->expectException(\InvalidArgumentException::class);
+        app(ResolveTelegramUserHandler::class)->handle(
+            new TelegramUserIdentityDTO(
+                999, null, null, null, null, null, [], 'telegram_chat_callback',
+                UserRegistrationChannelEnum::TELEGRAM_CHAT,
+            ),
+        );
     }
 }

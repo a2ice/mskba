@@ -24,6 +24,7 @@ final class TelegramBotLoginChallengeStore
             'status' => 'pending',
             'browser_session_hash' => hash('sha256', $browserKey),
             'redirect_url' => $redirectUrl,
+            'issued_at' => now()->timestamp,
             'expires_at' => $expiresAt,
             'user_id' => null,
             'telegram_account_id' => null,

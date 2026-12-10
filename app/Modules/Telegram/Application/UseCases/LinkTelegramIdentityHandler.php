@@ -3,11 +3,12 @@
 namespace App\Modules\Telegram\Application\UseCases;
 
 use App\Modules\Contact\Application\UseCases\SyncVerifiedTelegramContactHandler;
+use App\Modules\Identity\Application\Services\RevokedSocialBindingRelinker;
 use App\Modules\Identity\Application\Services\UserDuplicateDetector;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserDuplicate;
-use App\Modules\Telegram\Application\Services\TelegramLoginWidgetDataValidator;
 use App\Modules\Telegram\Application\DTO\TelegramLoginWidgetUserDTO;
+use App\Modules\Telegram\Application\Services\TelegramLoginWidgetDataValidator;
 use App\Modules\Telegram\Domain\Models\TelegramAccount;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,14 +33,19 @@ final class LinkTelegramIdentityHandler
     /**
      * Only pass verified identities supplied by Telegram's authenticated bot callback
      * or by the signed Telegram login widget, never client-authored values.
+     *
      * @return array{status: string, telegram_account: ?TelegramAccount, duplicate: ?UserDuplicate}
      */
-    public function linkVerifiedUser(User $currentUser, TelegramLoginWidgetUserDTO $telegramUser): array
+    public function linkVerifiedUser(User $currentUser, TelegramLoginWidgetUserDTO $telegramUser, ?int $flowIssuedAt = null): array
     {
+        $currentUser = User::query()->findOrFail($currentUser->id);
+        if ($currentUser->isIdentityAuthenticationRevoked() || $currentUser->isBlocked()) {
+            throw new \InvalidArgumentException('Войдите в основной аккаунт.');
+        }
         $currentUser = $currentUser->canonical();
 
-        return Cache::lock("telegram:user:{$telegramUser->id}", 15)->block(5, function () use ($currentUser, $telegramUser): array {
-            return DB::transaction(function () use ($currentUser, $telegramUser): array {
+        return Cache::lock("telegram:user:{$telegramUser->id}", 15)->block(5, function () use ($currentUser, $telegramUser, $flowIssuedAt): array {
+            return DB::transaction(function () use ($currentUser, $telegramUser, $flowIssuedAt): array {
                 $telegramAccount = TelegramAccount::query()
                     ->where('telegram_user_id', $telegramUser->id)
                     ->lockForUpdate()
@@ -48,6 +54,10 @@ final class LinkTelegramIdentityHandler
                 if ($telegramAccount !== null) {
                     $owner = $telegramAccount->user()->lockForUpdate()->firstOrFail();
 
+                    if ($owner->isIdentityAuthenticationRevoked() && $currentUser->isSameIdentity($owner)) {
+                        app(RevokedSocialBindingRelinker::class)
+                            ->reattachLocked($currentUser, $owner, $telegramAccount, $flowIssuedAt);
+                    }
                     if (! $currentUser->isSameIdentity($owner)) {
                         $candidate = $this->duplicateDetector->observeTelegramConflict(
                             currentUser: $currentUser,

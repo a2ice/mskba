@@ -2,6 +2,11 @@
 
 namespace Tests\Feature\Telegram;
 
+use App\Modules\Identity\Application\Services\UserDuplicateDetector;
+use App\Modules\Identity\Application\UseCases\ResolveUserDuplicateHandler;
+use App\Modules\Identity\Domain\Enums\UserDuplicateEvidenceTypeEnum;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
+use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Telegram\Application\UseCases\HandleTelegramBotLinkCallback;
 use App\Modules\Telegram\Application\UseCases\HandleTelegramBotLoginStartMessage;
@@ -33,6 +38,7 @@ final class TelegramBotContactLinkTest extends TestCase
     {
         $user = User::factory()->create();
         $user->createProfile([]);
+
         return $user;
     }
 
@@ -125,6 +131,7 @@ final class TelegramBotContactLinkTest extends TestCase
     {
         $existingOwner = $this->user();
         $requester = $this->user();
+        $requester->forceFill(['username' => 'requester_fixture', 'password' => 'Fixture#Pass123'])->save();
         TelegramAccount::query()->create([
             'user_id' => $existingOwner->id, 'telegram_user_id' => 888,
             'username' => 'another_user',
@@ -157,5 +164,33 @@ final class TelegramBotContactLinkTest extends TestCase
     public function test_guest_cannot_start_contact_link(): void
     {
         $this->postJson(route('account.telegram.bot.link.start'))->assertUnauthorized();
+    }
+
+    public function test_old_link_challenge_cannot_restore_revoked_binding_but_new_one_can(): void
+    {
+        $primary = $this->user();
+        $primary->forceFill(['username' => 'primary_fixture', 'password' => 'Fixture#Pass123'])->save();
+        $source = $this->user();
+        $staff = User::factory()->create([
+            'system_role' => UserSystemRoleEnum::SUPERADMIN,
+            'status' => UserStatusEnum::CONFIRMED,
+        ]);
+        TelegramAccount::query()->create(['user_id' => $source->id, 'telegram_user_id' => 999]);
+        $old = $this->startLink($primary);
+        app(HandleTelegramBotLinkCallback::class)->handle($this->linkCallback($old, 999));
+        $candidate = app(UserDuplicateDetector::class)
+            ->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+
+        $this->postJson(route('account.telegram.bot.link.status'), ['token' => $old])->assertUnprocessable();
+        $this->assertDatabaseHas('telegram_accounts', ['telegram_user_id' => 999, 'user_id' => $source->id]);
+        $this->travel(2)->seconds();
+        $fresh = $this->startLink($primary);
+        app(HandleTelegramBotLinkCallback::class)->handle($this->linkCallback($fresh, 999));
+        $this->postJson(route('account.telegram.bot.link.status'), ['token' => $fresh])->assertOk()->assertJsonPath('status', 'success');
+        $this->assertDatabaseHas('telegram_accounts', ['telegram_user_id' => 999, 'user_id' => $primary->id]);
+        $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
+        $this->assertNull($source->fresh()->password);
+        $this->assertAuthenticatedAs($primary);
     }
 }

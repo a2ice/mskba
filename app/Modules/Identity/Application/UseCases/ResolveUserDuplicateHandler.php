@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\UseCases;
 
 use App\Modules\Identity\Application\Services\UserDuplicateSelfServiceProofStore;
+use App\Modules\Identity\Application\Services\UserIdentityMergeAccessPolicy;
 use App\Modules\Identity\Application\Services\UserIdentityMergeAccessRevoker;
 use App\Modules\Identity\Domain\Enums\UserDuplicateStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
@@ -19,6 +20,7 @@ final class ResolveUserDuplicateHandler
         private readonly UserDuplicateSelfServiceProofStore $selfServiceProofs,
         private readonly CanonicalReactionConsolidator $reactionConsolidator,
         private readonly UserIdentityMergeAccessRevoker $accessRevoker,
+        private readonly UserIdentityMergeAccessPolicy $accessPolicy,
     ) {}
 
     public function reject(UserDuplicate $candidate, ?User $resolvedBy, ?string $reason = null): void
@@ -137,6 +139,8 @@ final class ResolveUserDuplicateHandler
             }
 
             $this->assertStatusMergeAllowed($canonical, $sourceCanonical, $selfService);
+
+            $this->accessPolicy->assertRetainedAccess($canonical, $sourceCanonical, $selfService);
 
             if ($selfService) {
                 if (! $this->canSelfResolve($candidate, $resolvedBy)) {

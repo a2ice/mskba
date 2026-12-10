@@ -20,6 +20,7 @@ final class VkOAuthFlowStore
             'redirect_url' => $redirectUrl,
             'user_id' => $userId,
             'code_verifier' => $verifier,
+            'issued_at' => now()->timestamp,
             'expires_at' => now()->addSeconds(max(60, (int) config('vk.flow_ttl', 600)))->timestamp,
         ];
         $request->session()->put('vk.oauth_flows', $flows);
@@ -49,6 +50,7 @@ final class VkOAuthFlowStore
             'redirect_url' => (string) $flow['redirect_url'],
             'user_id' => isset($flow['user_id']) ? (int) $flow['user_id'] : null,
             'code_verifier' => (string) $flow['code_verifier'],
+            'issued_at' => isset($flow['issued_at']) ? (int) $flow['issued_at'] : null,
         ];
     }
 
