@@ -349,7 +349,7 @@
 </dialog>
 <dialog class="mskba-modal app-event-dialog" id="event-invite-user" aria-labelledby="event-invite-user-title">
     <header class="mskba-modal__header"><h2 id="event-invite-user-title">{{ $canPersonalInvite ? 'Персональное приглашение' : 'Добавить в список «Подумаю»' }}</h2><button type="button" class="icon-button" data-event-dialog-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
-    <form method="POST" action="{{ $canPersonalInvite ? route('events.participation-invitations.store', $event->routeIdentifier()) : route('events.participants.manage.store', $event->routeIdentifier()) }}">@csrf
+    <form method="POST" action="{{ $canPersonalInvite ? route('events.participation-invitations.store', $event->routeIdentifier()) : route('events.participants.manage.store', $event->routeIdentifier()) }}" @if($canPersonalInvite) data-personal-event-invite @endif>@csrf
         <div class="mskba-modal__body mskba-scroll app-event-panel app-event-invitation-picker">
             <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
                 data-search-url="{{ $canPersonalInvite ? route('events.participation-invitations.index', $event->routeIdentifier()) : route('events.participants.candidates', $event->routeIdentifier()) }}"
