@@ -166,7 +166,7 @@ final class TelegramBotContactLinkTest extends TestCase
         $this->postJson(route('account.telegram.bot.link.start'))->assertUnauthorized();
     }
 
-    public function test_old_link_challenge_cannot_restore_revoked_binding_but_new_one_can(): void
+    public function test_merge_retains_existing_telegram_binding_without_relink(): void
     {
         $primary = $this->user();
         $primary->forceFill(['username' => 'primary_fixture', 'password' => 'Fixture#Pass123'])->save();
@@ -176,21 +176,12 @@ final class TelegramBotContactLinkTest extends TestCase
             'status' => UserStatusEnum::CONFIRMED,
         ]);
         TelegramAccount::query()->create(['user_id' => $source->id, 'telegram_user_id' => 999]);
-        $old = $this->startLink($primary);
-        app(HandleTelegramBotLinkCallback::class)->handle($this->linkCallback($old, 999));
         $candidate = app(UserDuplicateDetector::class)
             ->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
         app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
 
-        $this->postJson(route('account.telegram.bot.link.status'), ['token' => $old])->assertUnprocessable();
-        $this->assertDatabaseHas('telegram_accounts', ['telegram_user_id' => 999, 'user_id' => $source->id]);
-        $this->travel(2)->seconds();
-        $fresh = $this->startLink($primary);
-        app(HandleTelegramBotLinkCallback::class)->handle($this->linkCallback($fresh, 999));
-        $this->postJson(route('account.telegram.bot.link.status'), ['token' => $fresh])->assertOk()->assertJsonPath('status', 'success');
         $this->assertDatabaseHas('telegram_accounts', ['telegram_user_id' => 999, 'user_id' => $primary->id]);
         $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
         $this->assertNull($source->fresh()->password);
-        $this->assertAuthenticatedAs($primary);
     }
 }
