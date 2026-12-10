@@ -941,6 +941,10 @@ Route::prefix('events')->middleware(\App\Modules\Event\Presentation\Http\Middlew
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.attach');
         Route::post('/{event}/booking/request-external-link', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'requestExternal'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.request-external-link');
+        Route::post('/{event}/booking/external-claim', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExternalRentalClaimController::class, 'storeForEvent'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'venue-rental-feature:conversations', 'throttle:10,1'])->name('events.booking.external-claim');
+        Route::post('/{event}/booking/detach', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachRental'])
+            ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach');
         Route::post('/{event}/booking/detach-external', [\App\Modules\VenueBooking\Presentation\Http\Controllers\ExistingEventBookingLinkController::class, 'detachExternal'])
             ->middleware(['venue-rental-feature:rental_flow', 'venue-rental-feature:booking_events', 'throttle:10,1'])->name('events.booking.detach-external');
         Route::post('/{event}/booking/quote', [EventVenueBookingController::class, 'quote'])

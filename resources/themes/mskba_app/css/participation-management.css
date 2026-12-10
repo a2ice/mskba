@@ -14,6 +14,12 @@
 .participation-management__candidate{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line)}
 .participation-management__candidate strong{flex:1 1 100%;overflow-wrap:anywhere}
 .participation-management__days{max-width:112px}
+/* Shared predictive picker; keep normal search announcements accessible without visual clutter. */
+.participation-management__user-form{display:grid;gap:12px;min-width:0}
+.participation-management__search-message:not(.text-danger){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.participation-management__invite-actions{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.participation-management__invite-actions:has([data-entity-predictive-submit]:disabled){display:none}
+.participation-management__invite-actions .button{min-height:48px}
 .participation-management__issued{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-control,12px);background:var(--surface-raised)}
 .participation-management__record{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
 .participation-management__record>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -60,8 +66,12 @@
 @media(max-width:599px){.invoice-management__totals{grid-template-columns:1fr;gap:8px}.invoice-management__totals>div{padding:12px;gap:4px;grid-template-columns:1fr auto;align-items:center}.invoice-management__totals dd{font-size:20px}}
 /* Link composer is shared by the event dialog and invitation workspace. */
 .event-invite-link-fields{display:grid;gap:12px;min-width:0}
-.event-invite-link-fields select{width:100%;min-width:0}
+.event-invite-link-fields .select-control{display:block;width:100%;min-width:0}
+.event-invite-link-fields :is(select,input[type=number]){display:block;width:100%;min-width:0;box-sizing:border-box;height:48px;min-height:48px;font-size:16px;line-height:24px}
+/* Legacy retains its native arrow. */
+body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{display:none}
 .event-invite-link-expiry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,132px);gap:12px;align-items:end}
+.event-invite-link-expiry:has([data-invite-expiry-amount][hidden]){grid-template-columns:1fr}
 .event-invite-link-fields p{margin:0}
 .event-invite-link-result canvas,.event-invite-record-qr canvas{display:block;width:min(256px,100%);height:auto;margin-inline:auto;border-radius:8px;background:#fff}
 .event-invite-link-result input,.event-invite-record-qr input{width:100%;min-width:0}

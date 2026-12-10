@@ -115,10 +115,11 @@ export function studioWindow(from,to,wanted,previous=null,size=31){
     const end=addDays(anchor,size-1);
     return {from:anchor,to:end<to?end:to};
 }
-export function shiftStudioWindow(bounds,range,offset){
-    scheduleDates(range,31);
+export function shiftStudioWindow(bounds,range,offset,size=31){
+    if(!Number.isInteger(size)||size<1||size>31)throw new RangeError('Invalid window size');
+    scheduleDates(range,size);
     if(![-1,1].includes(offset))throw new RangeError('Invalid window direction');
-    const wanted=offset<0?addDays(range.from,-31):addDays(range.to,1);
+    const wanted=offset<0?addDays(range.from,-size):addDays(range.to,1);
     return wanted<bounds.from?(range.from>bounds.from?bounds.from:null):wanted>bounds.to?null:wanted;
 }
 

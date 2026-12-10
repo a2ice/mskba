@@ -143,6 +143,7 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
             url.searchParams.set('date',chunk[0]);url.searchParams.set('calendar_until',chunk.at(-1));
             url.searchParams.set('venue_court_id',String(courtId));
             if(pricePreviewOnly)url.searchParams.set('price_preview_only','1');
+            if(privateClaims)url.searchParams.set('claim_details','1');
             if(scope!==null)url.searchParams.set('scope',scope);
             try{
                 const response=await fetcher(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal});

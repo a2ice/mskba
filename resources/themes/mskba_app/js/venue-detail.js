@@ -353,6 +353,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const dateNav = Array.from(dayBookingDialog.querySelectorAll('[data-venue-day-nav]'));
     let activeDate = null, alignPreference = false;
     let rentalSearch = null, initialRentalTime = "";
+    let eventRentalCourts=[];
+    try{eventRentalCourts=JSON.parse(dayBookingDialog.dataset.eventRentalCourts||'[]');}catch{}
+    const eventRentalContext=Array.isArray(eventRentalCourts)&&eventRentalCourts.length>0;
+    const fullRentalToolbar=()=>!!rentalSearch||eventRentalContext;
     const searchHeader = dayBookingDialog.querySelector('[data-rental-result-header]');
     const searchNote = dayBookingDialog.querySelector('[data-rental-result-note]');
     const searchCourts = dayBookingDialog.querySelector('[data-rental-result-courts]');
@@ -402,8 +406,14 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const currency = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
     let response = null;
     let selection = [];
-    let scheduleGrid = null,studioRange=null,studioCourt=null,studioScroll=null;
+    let scheduleGrid = null,studioRange=null,studioCourt=null,studioScroll=null,studioView="full";
     const clearScheduleGrid = () => {scheduleGrid?.dispose();scheduleGrid=null;};
+    function setStudioView(view){
+        const next=view==='day'?'day':'full';
+        if(next===studioView)return;
+        studioView=next;
+        clearScheduleGrid();studioRange=null;studioScroll=null;
+    }
     let loading = null, detailLoading = null;
     let previewSequence = 0, previewMinor = null;
 
@@ -419,7 +429,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     function openClaim(payload){
         if(!claimEnabled()||!claimDialog)return;
         if(response?.viewer_authenticated!==true){
-            try{sessionStorage.setItem(claimResumeKey,JSON.stringify({...payload,path:location.pathname,savedAt:Date.now()}));}catch{}
+            try{sessionStorage.setItem(claimResumeKey,JSON.stringify({...payload,studioView,path:location.pathname,savedAt:Date.now()}));}catch{}
             window.dispatchEvent(new CustomEvent('mskba:auth:open',{detail:{mode:'login',stayOnPage:true}}));return;
         }
         claimDialog.open(payload,{venue:dayBookingDialog.dataset.venueName,court:dayBookingDialog.dataset.courtName});
@@ -440,7 +450,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const saveBookingResume = (slot) => {
         try {
             window.sessionStorage?.setItem(bookingResumeKey, JSON.stringify({
-                path: window.location.pathname, date: activeDate,
+                path: window.location.pathname, date: activeDate, studioView,
                 courtId: dayBookingDialog.dataset.courtId || null,
                 startsAt: slot.starts_at,
                 bookingKey: slot.booking_group?.key || null,
@@ -924,17 +934,25 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 const to=extraDate?.max||dateValues.at(-1)||data.date;
                 const court=String(data.venue_court_id);
                 if(studioCourt!==court){studioRange=null;studioScroll=null;studioCourt=court;}
-                studioRange=studioWindow(from,to,data.date,studioRange);
+                studioRange=studioWindow(from,to,data.date,studioRange,studioView==="day"?1:31);
                 const signal=loading?.signal;
                 scheduleGrid = mountDayDialogGrid(grid, data, {
-                    range:studioRange,navigation:{from,to},signal,scroll:studioScroll,compact,
-                    rentalToolbar:!!rentalSearch,
-                    courtOptions:rentalSearch?.courts||[],selectedCourt:court,
+                    range:studioRange,navigation:{from,to},signal,scroll:studioScroll,compact,singleDay:studioView==="day",
+                    rentalToolbar:fullRentalToolbar(),
+                    courtOptions:rentalSearch?.courts||(eventRentalContext?eventRentalCourts:[]),selectedCourt:court,
                     initialTime:initialRentalTime,
                     onChangeCourt:id=>{
                         if(inquiryDrawer?.isOpen())return;
-                        const target=rentalSearch?.courts.find(item=>String(item.id)===String(id));
-                        if(target&&String(target.id)!==String(dayBookingDialog.dataset.courtId))selectRentalCourt(target,activeDate);
+                        const target=(rentalSearch?.courts||(eventRentalContext?eventRentalCourts:[])).find(item=>String(item.id)===String(id));
+                        if(!target||String(target.id)===String(dayBookingDialog.dataset.courtId))return;
+                        if(rentalSearch)selectRentalCourt(target,activeDate);
+                        else{
+                            studioScroll=null;studioRange=null;
+                            dayBookingDialog.dataset.courtId=String(target.id);
+                            dayBookingDialog.dataset.courtName=target.name;
+                            syncCourtDates(target.id);
+                            void showDay(allowedDate(activeDate)?activeDate:dateValues[0]);
+                        }
                     },
                     onRefresh:()=>{
                         if(inquiryDrawer?.isOpen()||!activeDate)return;
@@ -961,6 +979,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                         void showDay(slot.date,{startsAt,intent:intent==='select'&&slot.inquiryAllowed&&!slot.selectable?'inquiry':intent,bookingKey:slot.groupKey?.slice(slot.date.length+1)||null});
                     },
                     allowExternalClaim:claimEnabled(),
+                    allowOwnedRental:eventRentalContext&&claimEnabled(),
                     onClaimChange:payload=>{
                         claimSelected=!!payload;
                         ++previewSequence;selection=[];previewMinor=null;bookingButton.disabled=true;
@@ -1097,7 +1116,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     dayBookingDialog.addEventListener('pointercancel', () => {dayOutside = false;});
     dayBookingDialog.addEventListener('close', () => {
         claimSelected=false;claimDialog?.close();
-        clearScheduleGrid();studioRange=null;studioCourt=null;studioScroll=null;
+        clearScheduleGrid();studioRange=null;studioCourt=null;studioScroll=null;studioView="full";
         detailLoading?.abort();detailLoading=null;
         loading?.abort();
         loading = null;
@@ -1317,10 +1336,11 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 const courtId = Number(button.dataset.courtId);
                 if (Number.isSafeInteger(courtId) && courtId > 0) {
                     dayBookingDialog.dispatchEvent(new CustomEvent('mskba:choose-court', {
-                        detail: {courtId, date: button.dataset.dayDate},
+                        detail: {courtId, date: button.dataset.dayDate, viewMode:"day"},
                     }));
                 } else {
                     // Preserve the Promise for callers (including booking tests).
+                    setStudioView("day");
                     return showDay(button.dataset.dayDate);
                 }
             });
@@ -1394,9 +1414,12 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     const pendingClaim = claimEnabled()?readClaimResume():null;
     if(pendingClaim&&/^\d+$/.test(String(pendingClaim.venue_court_id))){
         try{sessionStorage.removeItem(claimResumeKey);}catch{}
+        setStudioView(pendingClaim.studioView);
         dayBookingDialog.dataset.courtId=String(pendingClaim.venue_court_id);syncCourtDates(pendingClaim.venue_court_id);
         if(allowedDate(pendingClaim.date))void showDay(pendingClaim.date,null,{force:true}).then(()=>{
-            if(response?.viewer_authenticated===true&&scheduleGrid?.restoreClaim(pendingClaim))openClaim(pendingClaim);
+            if(response?.viewer_authenticated===true&&scheduleGrid?.restoreClaim(pendingClaim)){
+                const {studioView: savedView,...claim}=pendingClaim;openClaim(claim);
+            }
             else {status.hidden=false;status.textContent='Данные интервала изменились. Выберите время заново.';}
         });
     }
@@ -1406,6 +1429,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         syncCourtDates(pendingResume.courtId);
     }
     if (pendingResume && allowedDate(pendingResume.date)) {
+        setStudioView(pendingResume.studioView);
         try { window.sessionStorage?.removeItem(bookingResumeKey); } catch { /* optional */ }
         if (pendingResume.courtId) {
             dayBookingDialog.dataset.courtId = pendingResume.courtId;
@@ -1428,6 +1452,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     }
 
     dayBookingDialog.addEventListener('mskba:rental-search', event => {
+        setStudioView('full');
         rentalSearch = event.detail;
         initialRentalTime=rentalSearch?.initialTime||"";
         if (!rentalSearch || !searchHeader || !searchCourts) return;
@@ -1457,6 +1482,8 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     });
     dayBookingDialog.addEventListener('mskba:choose-court', event => {
         resetSearch();
+        setStudioView(event.detail?.viewMode);
+        if(eventRentalContext)initialRentalTime=event.detail?.initialTime||"";
         const nextCourt = Number(event.detail?.courtId);
         if (Number.isSafeInteger(nextCourt) && nextCourt > 0) {
             if (String(nextCourt) !== dayBookingDialog.dataset.courtId) {

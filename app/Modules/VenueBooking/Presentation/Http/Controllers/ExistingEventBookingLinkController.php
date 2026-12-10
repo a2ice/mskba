@@ -80,6 +80,25 @@ final class ExistingEventBookingLinkController extends Controller
             : redirect()->route('events.show', $detached->routeIdentifier())->with('status', 'Связь снята. Внешняя аренда сохранена.');
     }
 
+    public function detachRental(Request $request, string $event, LinkExistingEventBooking $links,
+        \App\Modules\Identity\Application\Services\CurrentActorResolver $actors): RedirectResponse|JsonResponse
+    {
+        $user = $this->user($request);
+        $data = $request->validate([
+            'booking_id' => ['required', 'integer', 'min:1'],
+            'booking_version' => ['required', 'integer', 'min:1'],
+            'detach_confirmed' => ['accepted'],
+        ]);
+        $item = Event::query()->whereRouteIdentifier($event)
+            ->whereHas('organizerActor', fn ($query) => $query->whereIn('user_id', $user->identityIds()))->firstOrFail();
+        $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $detached = $links->detachRental($user, $actor, $item->id, (int) $data['booking_id'], (int) $data['booking_version']);
+
+        return $request->expectsJson()
+            ? response()->json(['event_id' => $detached->id, 'booking_id' => null])->header('Cache-Control', 'private, no-store')
+            : redirect()->route('events.show', $detached->routeIdentifier())->with('status', 'Связь снята. Аренда сохранена.');
+    }
+
     public function attachFromBooking(Request $request, VenueBooking $venueBooking, LinkExistingEventBooking $links): RedirectResponse|JsonResponse
     {
         $user = $this->user($request);

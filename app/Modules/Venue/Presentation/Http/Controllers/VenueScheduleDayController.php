@@ -75,7 +75,8 @@ final class VenueScheduleDayController extends Controller
                         $request->user(), $viewerActor, $request->boolean('price_preview_only'), $scope, $refresh, $pricing);
                     // The browsing projection contains no private booking details,
                     // identifiers or links; these require a fresh single-day read.
-                    $result['slots'] = array_map(static function (array $slot): array {
+                    $privateClaims = $request->boolean('claim_details');
+                    $result['slots'] = array_map(static function (array $slot) use ($privateClaims): array {
                         $group = $slot['booking_group'];
                         $event = $group['event'] ?? null;
                         $publicEvent = ($event['public'] ?? false) === true
@@ -83,6 +84,7 @@ final class VenueScheduleDayController extends Controller
                                 + ['participation' => array_intersect_key($event['participation'] ?? [], array_flip(['can_join', 'can_tentative', 'state']))]
                             : null;
                         return array_intersect_key($slot, array_flip(['starts_at', 'ends_at', 'status', 'selectable', 'future', 'stale', 'inquiry_allowed', 'external_claim_allowed', 'price_minor']))
+                            + ($privateClaims ? ['owned_rental_allowed' => $slot['owned_rental_allowed']] : [])
                             + ['booking_group' => $group === null ? null : ['key' => $group['key'], 'event' => $publicEvent]];
                     }, $result['slots']);
                     if ($request->boolean('claim_details')) $result['external_claims'] = $claims[$day->toDateString()] ?? [];

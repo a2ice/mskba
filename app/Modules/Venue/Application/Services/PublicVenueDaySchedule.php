@@ -186,6 +186,7 @@ final readonly class PublicVenueDaySchedule
                 'event.organizerActor.user.profile',
                 'event.participants',
                 'requester',
+                'eventIntent',
                 'transitions' => fn ($query) => $query
                     ->where('to_status', VenueBookingStatusEnum::CONFIRMED->value)
                     ->with('actor'),
@@ -293,6 +294,13 @@ final readonly class PublicVenueDaySchedule
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
         $isSuperadmin = $viewer?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
+        $canAttachOwned = !$pricePreviewOnly && config('features.venue_rental.booking_events') && $viewer !== null
+            && $viewer->isConfirmed() && !$viewer->isBlocked() && !$viewer->trashed() && !$viewer->isAnonymized();
+        $ownedExternalIds = $canAttachOwned && $bookings->isNotEmpty()
+            ? \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->whereIn('venue_booking_id',$bookings->pluck('id'))
+                ->where('renter_kind','user')->whereIn('renter_user_id',$viewerIdentityIds)->pluck('venue_booking_id')->map(fn ($id) => (int) $id)->all()
+            : [];
+
 
         for ($index = $startIndex; $index < $endIndex; $index++) {
             $start = $day->addMinutes($index * $step);
@@ -623,7 +631,13 @@ final readonly class PublicVenueDaySchedule
                 }
             }
 
+            $ownedRentalAllowed = $canAttachOwned && $booking !== null && $event === null && $booking->event_id === null
+                && $booking->status === VenueBookingStatusEnum::CONFIRMED && $booking->starts_at->isFuture()
+                && (int) $booking->venue_court_id === $court->id && $booking->scope === $scope
+                && (($booking->flow === 'rental' && in_array((int) $booking->requester_user_id,$viewerIdentityIds,true) && $booking->eventIntent === null)
+                    || ($booking->flow === 'external' && in_array((int) $booking->id,$ownedExternalIds,true)));
             $slots[] = [
+                'owned_rental_allowed' => $ownedRentalAllowed,
                 'external_claim_allowed' => $externalClaimAllowed,
                 'booking_group' => $booking === null ? null : [
                     'key' => substr(hash_hmac('sha256', $date.'|'.$booking->id, (string) config('app.key')), 0, 24),
