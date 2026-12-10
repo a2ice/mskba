@@ -28,10 +28,13 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         const selection=currentSelection();
         apply.disabled=state.loading||!selection||!validScope(scope.value)||court.value!==loadedCourt;
         apply.textContent=selection?.inquiry?'Применить время для уточнения':'Применить выбранное время';
+        const stale=currentDay()?.stale||currentDay()?.refreshState==='failed'
+            ||[...(currentDay()?.slots.values()??[])].some(slot=>slot.stale);
         status.textContent=state.loading?'Загружаем расписание…':selection?
             state.activeDate.split('-').reverse().join('.')+' · '+clock(state.selected[0])+'–'+clock(state.selected.at(-1)+state.step)+' · '+selection.duration+' мин'+(selection.inquiry?' · Требуется уточнение':' · Стоимость рассчитывается отдельно'):
+            stale?'Актуальность части расписания не подтверждена. Обновите расписание или выберите другое время.':
             state.errors.size?'Часть расписания недоступна. Можно выбрать загруженный день или повторить загрузку.':fixedDuration!==null?'Выберите начало свободного диапазона на '+fixedDuration+' мин.':'Выберите непрерывные интервалы. Минимум '+(currentDay()?.minimum??'—')+' мин.';
-        retry.hidden=!state.errors.size||state.loading;
+        retry.hidden=false;retry.disabled=state.loading;
     }
     function choose(slot){
         if(!expanded||state.loading||court.value!==loadedCourt||scope.value!==loadedScope||!validScope(scope.value))return;
@@ -49,7 +52,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         if(app){app.unmount();app=null;}
         root.hidden=true;date.disabled=true;apply.disabled=true;
     }
-    async function load(){
+    async function load({force=false}={}){
         if(!expanded||!allowed(date.value))return;
         controller?.abort();
         const active=new AbortController();controller=active;
@@ -57,7 +60,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         loadedCourt='';loadedScope='';state.selected=[];state.days=new Map();state.errors=new Map();
         const limits=bounds();state.dateRange=studioWindow(limits.from,limits.to,chosen,state.dateRange);state.loading=true;redraw();
         try{
-            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId,scope:selectedScope,timezone:root.dataset.timezone,dateRange:state.dateRange,signal:active.signal});
+            const result=await loadPublicDays({dayUrl:root.dataset.dayUrl,courtId,scope:selectedScope,timezone:root.dataset.timezone,dateRange:state.dateRange,signal:active.signal,...(force?{cache:null}:{})});
             if(active.signal.aborted||!expanded||court.value!==courtId||date.value!==chosen||scope.value!==selectedScope)return;
             const day=result.days.get(chosen)??[...result.days.values()][0];
             if(day){
@@ -77,7 +80,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
             if(!active.signal.aborted&&expanded){state.loading=false;redraw();}
         }
     }
-    function open(){
+    function open(force=false){
         if(failed||!validScope(scope.value)||!court.value)return false;
         if(expanded){close();return true;}
         let limits;try{limits=bounds();}catch{return false;}
@@ -90,22 +93,35 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
             app=createApp({setup(){return ()=>h(ScheduleStudio,{
                 dateRange:state.dateRange,timeRange:state.timeRange,days:state.days,errors:state.errors,step:state.step,
                 loading:state.loading,layout:'compact',showHeader:false,showVisibilityFilter:true,openInquiry:allowInquiry,navigation:bounds(),activeDate:state.activeDate,
-                selectedStarts:state.selected.map(s=>state.activeDate+'|'+s),onSelectSlot:choose,onRetry:load,onNavigate:chosen=>{if(allowed(chosen)){date.value=chosen;state.dateRange=studioWindow(bounds().from,bounds().to,chosen);void load();}},
+                selectedStarts:state.selected.map(s=>state.activeDate+'|'+s),onSelectSlot:choose,onRetry:()=>void load({force:true}),onNavigate:chosen=>{if(allowed(chosen)){date.value=chosen;state.dateRange=studioWindow(bounds().from,bounds().to,chosen);void load();}},
             });}});
             app.config.errorHandler=()=>queueMicrotask(()=>{failed=true;close();onUnavailable?.();});
-            app.mount(host);void load();return true;
+            app.mount(host);void load({force});return true;
         }catch{failed=true;close();return false;}
     }
     date.addEventListener('change',()=>{if(allowed(date.value))void load();else close();});
-    retry.addEventListener('click',()=>void load());
+    retry.addEventListener('click',()=>void load({force:true}));
     apply.addEventListener('click',()=>{
         const selection=currentSelection();
         if(apply.disabled||!selection||state.loading||court.value!==selection.courtId||!validScope(scope.value))return;
         start.value=selection.startsAt;duration.value=String(selection.duration);
         close();onApply(selection);
     });
-    scope.addEventListener('change',close);
-    court.addEventListener('change',close);
+    function updateParameters(){
+        if(!expanded)return;
+        if(!validScope(scope.value)||!court.value){close();return;}
+        const limits=bounds();
+        date.min=limits.from;date.max=limits.to;
+        if(!allowed(date.value))date.value=limits.from;
+        void load();
+    }
+    function refresh(){
+        if(!expanded)return open(true);
+        void load({force:true});
+        return true;
+    }
+    scope.addEventListener('change',updateParameters);
+    court.addEventListener('change',updateParameters);
     window.addEventListener('pagehide',close);
-    return {open,close};
+    return {open,close,refresh};
 }
