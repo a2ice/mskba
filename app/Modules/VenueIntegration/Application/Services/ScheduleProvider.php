@@ -52,6 +52,34 @@ final class ScheduleProvider
         };
     }
 
+    public static function anyPreviewEnabled(): bool
+    {
+        return config('venue_integrations.findsport_preview_enabled', false)
+            || config('venue_integrations.campus_preview_enabled', false);
+    }
+
+    public static function anyRefreshEnabled(): bool
+    {
+        return (config('venue_integrations.findsport_preview_enabled', false)
+                && config('venue_integrations.apply_findsport_native_enabled', false))
+            || (config('venue_integrations.campus_preview_enabled', false)
+                && config('venue_integrations.apply_campus_native_enabled', false));
+    }
+
+    public static function refreshKey(VenueIntegrationSource $source, string $kind): string
+    {
+        return 'venue-integration:'.strtolower(self::name($source) ?? 'unknown').':refresh-'.$kind.':'.$source->id;
+    }
+
+    public function readFromPublicSchedule(VenueIntegrationSource $source): array
+    {
+        return match (self::name($source)) {
+            'FindSport' => app(FindSportReadOnlyAdapter::class)->readFromPublicSchedule($source),
+            'Campus' => app(CampusReadOnlyAdapter::class)->readFromPublicSchedule($source),
+            default => throw new RuntimeException('Источник расписания не поддерживается.'),
+        };
+    }
+
     public function preview(VenueIntegrationSource $source, User $actor): array
     {
         return match (self::name($source)) {

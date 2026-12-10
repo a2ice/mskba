@@ -5,6 +5,7 @@ namespace App\Modules\VenueIntegration\Infrastructure\Adapters;
 use App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum as Permission;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\VenueIntegration\Application\Services\VenueIntegrationManager;
+use App\Modules\VenueIntegration\Application\Services\ScheduleProvider;
 use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\PendingRequest;
@@ -27,13 +28,31 @@ final readonly class CampusReadOnlyAdapter
             $actor, Permission::BACKOFFICE_VENUE_INTEGRATIONS_EXECUTE,
         );
 
+        return $this->read($source, $actor);
+    }
+
+    public function readFromPublicSchedule(VenueIntegrationSource $source): array
+    {
+        if (! config('venue_integrations.public_schedule_refresh_enabled', false)
+            || ! ScheduleProvider::nativeEnabled($source)
+            || ! $source->enabled || ! $source->integration?->enabled) {
+            throw new RuntimeException('Автоматическое обновление Campus отключено.');
+        }
+
+        return $this->read($source, null);
+    }
+
+    private function read(VenueIntegrationSource $source, ?User $actor): array
+    {
         if (! config('venue_integrations.campus_preview_enabled', false)
             || $source->adapter_key !== 'campus'
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')
             || blank($source->permission_reference) || ! $source->access_reviewed_at
-            || $source->courtMappings()->count() !== 1) {
+            || $source->courtMappings()->count() !== 1
+            || ! in_array('availability', $source->capabilities ?? [], true)
+            || ! in_array('pricing', $source->capabilities ?? [], true)) {
             throw new RuntimeException('Campus: требуется разрешённый тестовый источник с одним залом.');
         }
 
@@ -44,6 +63,7 @@ final readonly class CampusReadOnlyAdapter
             throw new RuntimeException('Campus: укажите страницу бронирования и проверенный ID зала.');
         }
 
+        $courtId = $source->courtMappings()->value('venue_court_id');
         $today = CarbonImmutable::now('Europe/Moscow')->startOfDay();
         $identity = hash('sha256', implode('|', [$source->id, $source->version, $url, $expectedId, $today->toDateString()]));
         $cacheKey = "venue-integration:campus:preview:{$identity}";
@@ -77,13 +97,19 @@ final readonly class CampusReadOnlyAdapter
 
         $result = $this->parser->parse($schedule->body(), $calendar['place_id'], $today, $calendar['minimum_minutes']);
         $result['source_id'] = $source->id;
-        $result['venue_court_id'] = $source->courtMappings()->value('venue_court_id');
+        $latest = $source->fresh(['integration']);
+        if ($latest === null || $latest->version !== $source->version
+            || $latest->integration?->version !== $source->integration?->version
+            || (int) $latest->courtMappings()->value('venue_court_id') !== (int) $courtId) {
+            throw new RuntimeException('Campus: источник изменился во время получения расписания.');
+        }
+        $result['venue_court_id'] = $courtId;
         $result['observed_at'] = now()->toIso8601String();
 
         DB::table('venue_integration_audit_events')->insert([
             'venue_integration_id' => $source->venue_integration_id,
             'venue_integration_source_id' => $source->id,
-            'actor_user_id' => $actor->id,
+            'actor_user_id' => $actor?->id,
             'action' => 'source.read_only_preview',
             'changes' => json_encode([
                 'provider' => 'Campus',
@@ -91,7 +117,7 @@ final readonly class CampusReadOnlyAdapter
                 'days' => count($result['days']),
                 'slots' => array_sum(array_column($result['days'], 'slot_count')),
             ], JSON_THROW_ON_ERROR),
-            'metadata' => json_encode(['execution' => 'manual_test_read_only'], JSON_THROW_ON_ERROR),
+            'metadata' => json_encode(['execution' => $actor === null ? 'public_read_only' : 'manual_test_read_only'], JSON_THROW_ON_ERROR),
             'created_at' => now(),
         ]);
         Cache::put($cacheKey, $result, now()->addMinutes(2));

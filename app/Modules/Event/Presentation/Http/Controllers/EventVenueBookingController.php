@@ -410,7 +410,7 @@ final class EventVenueBookingController extends Controller
         } catch (InvalidArgumentException $exception) {
             $message = $exception->getMessage();
             $occupied = str_contains($message, 'уже занято');
-            if (str_contains($message, 'занято или недоступно по расписанию FindSport')) {
+            if (str_contains($message, 'занято или недоступно по расписанию ')) {
                 $imports = app(AppliedImportedCourtAvailability::class);
                 $import = $imports->activeFor($court);
                 $occupied = $import !== null && $imports->blockingSlots($import, $event->starts_at, $event->ends_at)

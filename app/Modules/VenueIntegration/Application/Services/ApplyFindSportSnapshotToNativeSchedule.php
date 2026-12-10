@@ -120,7 +120,11 @@ final class ApplyFindSportSnapshotToNativeSchedule
             $integration = $source->integration()->lockForUpdate()->firstOrFail();
             $lockedSource = VenueIntegrationSource::query()->lockForUpdate()->findOrFail($source->id);
             if ($lockedSource->version !== $source->version
+                || $integration->version !== $source->integration->version
                 || $integration->mode !== 'test'
+                || ($actor === null && (! config('venue_integrations.public_schedule_refresh_enabled', false)
+                    || ! ScheduleProvider::previewEnabled($lockedSource)
+                    || ($provider === 'Campus' && (! $lockedSource->enabled || ! $integration->enabled))))
                 || (int) $integration->venue_id !== (int) $venue->id
                 || ! ScheduleProvider::nativeEnabled($lockedSource)
                 || ! in_array($lockedSource->permission_status, ['testing_only', 'mskba_allowed'], true)

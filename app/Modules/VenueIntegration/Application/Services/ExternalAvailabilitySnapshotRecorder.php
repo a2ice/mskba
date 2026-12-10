@@ -35,11 +35,11 @@ final class ExternalAvailabilitySnapshotRecorder
     /** Only for validated server-side public refresh, never directly routed. */
     public function recordFromPublicSchedule(VenueIntegrationSource $source, array $report): ExternalAvailabilitySnapshot
     {
-        if (! config('venue_integrations.apply_findsport_native_enabled', false)
+        if (! ScheduleProvider::nativeEnabled($source)
             || ! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! FindSportSourceIdentity::matches($source)
+            || ! ScheduleProvider::matches($source)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')) {
-            throw new RuntimeException('Публичное сохранение FindSport отключено.');
+            throw new RuntimeException("Публичное сохранение ".(ScheduleProvider::name($source) ?? "источника")." отключено.");
         }
 
         return $this->store($source, null, $report);
@@ -222,6 +222,10 @@ final class ExternalAvailabilitySnapshotRecorder
             }
             $allComplete = $allComplete && $fullyKnown;
             $countsByDay[$date] = ['complete' => $fullyKnown, 'counts' => $dayCounts];
+        }
+
+        if ($provider === 'Campus' && ($expectedSlotsPerDay !== 96 || $firstStartMinute !== 0)) {
+            throw new RuntimeException('Campus: ожидается полная сетка суток из 96 интервалов.');
         }
 
         if ($coverageStart === null || $coverageEnd === null
