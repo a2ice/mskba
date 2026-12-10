@@ -277,7 +277,7 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         $this->assertArrayNotHasKey('birth_date', $data);
     }
 
-    public function test_search_and_direct_lookup_cannot_expose_a_closed_profile(): void
+    public function test_internal_search_can_find_a_closed_profile_by_handle_without_exposing_profile(): void
     {
         $viewer = User::factory()->create(['username' => 'privacy_search_viewer']);
         $subject = User::factory()->create([
@@ -298,9 +298,12 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
             'visibility' => UserPrivacyVisibilityEnum::NOBODY,
         ]);
 
-        $this->assertFalse($access->allows($subject, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY));
-        $this->assertTrue($search->handle($viewer, 'privacy_search_target')->isEmpty());
-        $this->assertNull($search->findVisibleById($viewer, $subject->id));
+        $this->assertTrue($access->allows($subject, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY));
+        $this->assertFalse($access->allows($subject, null, UserPrivacySettingTypeEnum::DISCOVERABILITY));
+        $this->assertFalse($access->allows($subject, $viewer, UserPrivacySettingTypeEnum::PROFILE));
+        $this->assertSame([$subject->id], $search->handle($viewer, 'privacy_search_target')->pluck('id')->all());
+        $this->assertSame($subject->id, $search->findVisibleById($viewer, $subject->id)?->id);
+        $this->assertSame('privacy_search_target', $search->displayName($subject, $viewer));
 
         $profile->update(['visibility' => UserPrivacyVisibilityEnum::EVERYONE]);
         $this->assertTrue($access->allows($subject, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY));

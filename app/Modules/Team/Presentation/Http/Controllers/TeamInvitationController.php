@@ -51,7 +51,7 @@ final class TeamInvitationController extends Controller
         )->map(fn (User $user) => [
             'id' => $user->id,
             'username' => $user->username,
-            'name' => trim(($user->profile?->first_name ?? '').' '.($user->profile?->last_name ?? '')) ?: $user->username,
+            'name' => $users->displayName($user, $actor->user),
         ])->values()]);
     }
 

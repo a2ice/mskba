@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
     'user_id',
     'type',
     'visibility',
+    'admin_public_access',
 ])]
 final class UserPrivacySetting extends Model
 {
@@ -24,6 +25,7 @@ final class UserPrivacySetting extends Model
         return [
             'type' => UserPrivacySettingTypeEnum::class,
             'visibility' => UserPrivacyVisibilityEnum::class,
+            'admin_public_access' => 'boolean',
         ];
     }
 

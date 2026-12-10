@@ -49,7 +49,7 @@ final class TournamentCandidateSearchController extends Controller
                 requiredAccess: UserPrivacySettingTypeEnum::GROUP_INVITATIONS,
             )->map(fn (User $user): array => [
                 'id' => $user->id,
-                'name' => trim(($user->profile?->first_name ?? '').' '.($user->profile?->last_name ?? '')) ?: $user->username,
+                'name' => $users->displayName($user, $actor->user),
                 'meta' => '@'.$user->username,
             ]);
         }

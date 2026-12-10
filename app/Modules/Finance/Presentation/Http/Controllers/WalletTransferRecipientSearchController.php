@@ -29,11 +29,8 @@ final class WalletTransferRecipientSearchController extends Controller
             limit: 10,
             requiredStatus: UserStatusEnum::CONFIRMED,
             requiredAccess: ($validated['purpose'] ?? 'transfer') === 'request' ? UserPrivacySettingTypeEnum::WALLET_TRANSFER_REQUESTS : null,
-        )->map(function (User $user): array {
-                $name = trim(implode(' ', array_filter([
-                    $user->profile?->first_name,
-                    $user->profile?->last_name,
-                ])));
+        )->map(function (User $user) use ($users, $viewer): array {
+                $name = $users->displayName($user, $viewer);
                 $handle = trim((string) ($user->nickname ?: $user->username));
 
                 return [
