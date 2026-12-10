@@ -5,10 +5,6 @@
     @else
         <span class="muted">Старая ссылка: исходный ключ не сохранён.</span>
     @endif
-    <form method="POST" action="{{ route('events.participation-invitations.links.revoke', [$event->routeIdentifier(),$recordKind,$recordId]) }}" data-invite-revoke>
-        @csrf
-        <button class="button secondary" type="submit">Отозвать</button>
-    </form>
 </div>
 @if($recordUrl)
     <div class="event-invite-record-qr" data-invite-link-result hidden>

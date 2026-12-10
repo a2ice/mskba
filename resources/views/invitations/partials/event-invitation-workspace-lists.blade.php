@@ -10,7 +10,12 @@
             @endphp
             <article class="event-invite-link-record" data-invite-link-record data-invite-record-key="shared-{{ $source->id }}">
                 <div class="event-invite-link-record__info">
-                    <strong>Общая ссылка №{{ $source->id }}</strong> <span class="badge">{{ $active ? 'Активна' : ($source->revoked_at ? 'Отозвана' : ($source->isActive() ? 'Недоступна' : 'Истекла')) }}</span>
+                    <div class="event-invite-link-record__heading">
+                        <div class="event-invite-link-record__title"><strong>Общая ссылка №{{ $source->id }}</strong> <span class="badge">{{ $active ? 'Активна' : ($source->revoked_at ? 'Отозвана' : ($source->isActive() ? 'Недоступна' : 'Истекла')) }}</span></div>
+                        @if($active && $own && $canCreate)
+                            @include('components.event-invitation-link-revoke',['recordKind'=>'shared','recordId'=>$source->id])
+                        @endif
+                    </div>
                     <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expires_at ? 'до '.$source->expires_at->format('d.m H:i') : 'до закрытия мероприятия' }}</p>
                     @unless($own)<p class="muted">Ссылка другого организатора или участника</p>@endunless
                     <div class="event-invite-history-counts">
@@ -29,7 +34,12 @@
             @php($active = $canCreate && $source->canManageLink() && !$source->isExpired())
             <article class="event-invite-link-record" data-invite-link-record data-invite-record-key="individual-{{ $source->id }}">
                 <div class="event-invite-link-record__info">
-                    <strong>Индивидуальная ссылка №{{ $source->id }}</strong> <span class="badge">{{ $source->invitationStatusLabel() }}</span>
+                    <div class="event-invite-link-record__heading">
+                        <div class="event-invite-link-record__title"><strong>Индивидуальная ссылка №{{ $source->id }}</strong> <span class="badge">{{ $source->invitationStatusLabel() }}</span></div>
+                        @if($active)
+                            @include('components.event-invitation-link-revoke',['recordKind'=>'individual','recordId'=>$source->id])
+                        @endif
+                    </div>
                     <p class="muted">Создана {{ $source->created_at->format('d.m H:i') }} · {{ $source->expiryLabel() }}</p>
                 </div>
                 @if($active)

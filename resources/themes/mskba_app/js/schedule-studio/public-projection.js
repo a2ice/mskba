@@ -99,41 +99,59 @@ export function readCachedCalendarDay(options,{cache=calendarCache,now=Date.now}
 }
 // Seed the same public display cache from the initial single-day response.
 // Never store private booking details, owner links, notes, or a quote.
-export function rememberPublicCalendarDay(options,raw,{cache=calendarCache,now=Date.now,started=now()}={}){
+export function rememberPublicCalendarDay(options,raw,{cache=calendarCache,now=Date.now,started=now(),privateClaims=false}={}){
+    // Only the calling dialog may opt in to an isolated in-memory private cache.
+    if(privateClaims&&cache===calendarCache)throw new Error('Private calendar cache must be isolated');
     projectPublicDay(raw,options.date,options.courtId,options.scope??'whole',options.timezone??null);
     const copy=(obj,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(obj,k)).map(k=>[k,obj[k]]));
     const safe=copy(raw,['date','venue_court_id','scope','venue_court_name','timezone','step_minutes','minimum_minutes','maximum_minutes','booking_enabled','price_preview_enabled','occupancy_requires_confirmation','occupancy_evidence_required','last_updated_at','refresh_interval_seconds','display_cache_seconds','refresh_state','refresh_message','stale','freshness_mode']);
     safe.slots=raw.slots.map(slot=>{
-        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','external_claim_allowed','price_minor']);
+        const item=copy(slot,['starts_at','ends_at','status','selectable','future','stale','inquiry_allowed','external_claim_allowed','price_minor',...(privateClaims?['owned_rental_allowed']:[])]);
         const group=slot.booking_group,event=group?.event;
         item.booking_group=group?{key:group.key,event:event?.public===true?{...copy(event,['public','title','description','type','status','url','confirmed_count','max_participants']),participation:copy(event.participation??{},['can_join','can_tentative','state'])}:null}:null;
         return item;
     });
+    if(privateClaims){
+        safe.display_cache_seconds=Math.min(60,safe.display_cache_seconds??0);
+        safe.external_claims=(Array.isArray(raw.external_claims)?raw.external_claims:[]).map(claim=>copy(claim,['starts_at','ends_at','status','label','mine','conversation_url']));
+    }
     rememberCalendarEntry(cache,calendarKey(options),safe,started,now);
 }
-export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay,privateClaims=false}){
+export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[],signal,pricePreviewOnly=false,scope=null,timezone=null,fetcher=globalThis.fetch,baseUrl=globalThis.location?.href,cache=calendarCache,now=Date.now,onDay,privateClaims=false,privateCache=null,priorityDate=null}){
     const dates=scheduleDates(dateRange,31).filter(date=>!excludeDates.includes(date));
     const endpoint=new URL(dayUrl,baseUrl),origin=new URL(baseUrl).origin;
     if(endpoint.origin!==origin||!['http:','https:'].includes(endpoint.protocol))throw new Error('Invalid schedule endpoint');
     const key=date=>JSON.stringify([endpoint.href,String(courtId),scope??'whole',pricePreviewOnly,timezone,date]);
+    const displayCache=privateClaims?privateCache:cache;
     const days=new Map(),errors=new Map(),missing=[];
     // Cap actual cached slot volume as well as days (5-minute courts have
     // six times more slots than 30-minute courts). Drop expired entries.
-    for(const [key,entry] of cache)if(entry.expires<=now())cache.delete(key);
+    for(const [key,entry] of displayCache??[])if(entry.expires<=now())displayCache.delete(key);
     const assertActive=()=>{if(signal?.aborted)throw signal.reason??new Error('Cancelled');};
-    const accept=(date,raw)=>{projectPublicDay(raw,date,courtId,scope,timezone);const {external_claims,...publicRaw}=raw;const data=privateClaims?raw:publicRaw;onDay?.(date,data);days.set(date,data);};
+    const accept=(date,raw)=>{
+        projectPublicDay(raw,date,courtId,scope,timezone);
+        const {external_claims,...publicRaw}=raw;
+        const data=privateClaims?raw:{...publicRaw,slots:publicRaw.slots.map(({owned_rental_allowed,...slot})=>slot)};
+        onDay?.(date,data);days.set(date,data);
+    };
     assertActive();
     for(const date of dates){
-        if(privateClaims){missing.push(date);continue;}
-        const hit=cache.get(key(date));
+        if(!displayCache){missing.push(date);continue;}
+        const hit=displayCache.get(key(date));
         if(hit&&hit.expires>now()){accept(date,hit.raw);}
-        else{cache.delete(key(date));missing.push(date);}
+        else{displayCache.delete(key(date));missing.push(date);}
     }
     const chunks=[];
     for(const date of missing){
         const last=chunks.at(-1),previous=last?.at(-1);
         if(last&&last.length<9&&Date.parse(date+'T00:00:00Z')-Date.parse(previous+'T00:00:00Z')===86400000)last.push(date);
         else chunks.push([date]);
+    }
+    if(priorityDate){
+        // The columns to the right of the active date are initially visible.
+        // Fetch them before distant dates at the start of the month.
+        const rank=chunk=>chunk[0]>=priorityDate?Date.parse(chunk[0])-Date.parse(priorityDate):86400000*366+Date.parse(priorityDate)-Date.parse(chunk.at(-1));
+        chunks.sort((a,b)=>rank(a)-rank(b));
     }
     let next=0;
     async function worker(){
@@ -154,7 +172,7 @@ export async function loadCalendarDays({dayUrl,courtId,dateRange,excludeDates=[]
                 for(const date of chunk){
                     try{
                         const raw=byDate.get(date);accept(date,raw);
-                        if(!privateClaims){const {external_claims,...safe}=raw;rememberCalendarEntry(cache,key(date),safe,started,now);}
+                        if(displayCache)rememberPublicCalendarDay({dayUrl,courtId,date,scope:scope??'whole',timezone,pricePreviewOnly,baseUrl},raw,{cache:displayCache,started,now,privateClaims});
                     }catch{errors.set(date,'Не удалось загрузить расписание');}
                 }
             }catch(error){
