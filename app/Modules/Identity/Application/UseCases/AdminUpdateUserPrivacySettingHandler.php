@@ -7,7 +7,6 @@ use App\Modules\Identity\Application\Services\CurrentActorResolver;
 use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum as Type;
 use App\Modules\Identity\Domain\Enums\UserPrivacyVisibilityEnum as Visibility;
 use App\Modules\Identity\Domain\Models\User;
-use App\Modules\Identity\Domain\Models\UserConsent;
 use App\Modules\Identity\Domain\Models\UserPrivacySetting;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 final class AdminUpdateUserPrivacySettingHandler
 {
-    /** @return array{visibility:string,allowed_user_ids:list<int>,version:string} */
+    /** @return array{visibility:string,allowed_user_ids:list<int>,admin_public_access:bool,version:string} */
     public function snapshot(User $actor, User $target, Type $type): array
     {
         $actor = $actor->canonical();
@@ -26,7 +25,7 @@ final class AdminUpdateUserPrivacySettingHandler
         return $this->state($target, $type);
     }
 
-    /** @return array{visibility:string,allowed_user_ids:list<int>,version:string} */
+    /** @return array{visibility:string,allowed_user_ids:list<int>,admin_public_access:bool,version:string} */
     private function state(User $target, Type $type): array
     {
         $setting = $target->privacySettings()->where('type', $type->value)->first();
@@ -36,7 +35,8 @@ final class AdminUpdateUserPrivacySettingHandler
         return [
             'visibility' => $visibility->value,
             'allowed_user_ids' => $ids,
-            'version' => hash('sha256', json_encode([$target->id, $type->value, $setting?->id, $visibility->value, $ids], JSON_THROW_ON_ERROR)),
+            'admin_public_access' => (bool) $setting?->admin_public_access,
+            'version' => hash('sha256', json_encode([$target->id, $type->value, $setting?->id, $visibility->value, $ids, (bool) $setting?->admin_public_access], JSON_THROW_ON_ERROR)),
         ];
     }
 
@@ -50,7 +50,7 @@ final class AdminUpdateUserPrivacySettingHandler
     }
 
     /** @param list<int|string> $allowedUserIds */
-    public function handle(User $actor, User $target, Type $type, Visibility $visibility, array $allowedUserIds, string $reason, string $expectedVersion): bool
+    public function handle(User $actor, User $target, Type $type, Visibility $visibility, array $allowedUserIds, string $reason, string $expectedVersion, bool $adminPublicAccess = false): bool
     {
         $actor = $actor->canonical();
         $target = $target->canonical();
@@ -68,7 +68,9 @@ final class AdminUpdateUserPrivacySettingHandler
             throw ValidationException::withMessages(['visibility' => 'Режим «Мои связи» доступен только для сообщений и приглашений.']);
         }
 
-        return DB::transaction(function () use ($actor, $target, $type, $visibility, $allowedUserIds, $reason, $expectedVersion): bool {
+        $adminPublicAccess = $adminPublicAccess && $type->requiresDistributionConsent() && $visibility === Visibility::EVERYONE;
+
+        return DB::transaction(function () use ($actor, $target, $type, $visibility, $allowedUserIds, $reason, $expectedVersion, $adminPublicAccess): bool {
             $locked = User::query()->whereIn('id', [$actor->id, $target->id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             $actor = $locked->get($actor->id);
             $target = $locked->get($target->id);
@@ -98,28 +100,15 @@ final class AdminUpdateUserPrivacySettingHandler
                 sort($ids);
             }
 
-            if ($before['visibility'] === $visibility->value && $before['allowed_user_ids'] === $ids) {
+            if ($before['visibility'] === $visibility->value && $before['allowed_user_ids'] === $ids && $before['admin_public_access'] === $adminPublicAccess) {
                 return false;
             }
 
-            // Administrators must never create or replace personal-data consent
-            // or complete a user's onboarding. Even legacy accounts require actual
-            // current consent for an administrative expansion to public access.
-            if ($type->requiresDistributionConsent() && $visibility === Visibility::EVERYONE && $before['visibility'] !== Visibility::EVERYONE->value) {
-                $consent = $target->consents()
-                    ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
-                    ->whereNull('revoked_at')->latest('accepted_at')->latest('id')->first();
-                if ($target->personal_data_distribution_setup_completed_at === null
-                    || $consent === null
-                    || $consent->document_version !== (string) config('legal.personal_data_distribution_consent_version')
-                    || ! in_array($type->value, (array) ($consent->payload['allowed_types'] ?? []), true)) {
-                    throw ValidationException::withMessages(['visibility' => 'Расширение публичного доступа требует действующего согласия самого пользователя.']);
-                }
-            }
-
+            // Administrative settings do not manufacture user consent.
+            // Public disclosure without consent needs an explicit, audited independent basis.
             $setting = UserPrivacySetting::query()->updateOrCreate(
                 ['user_id' => $target->id, 'type' => $type->value],
-                ['visibility' => $visibility->value],
+                ['visibility' => $visibility->value, 'admin_public_access' => $adminPublicAccess],
             );
             $setting->allowedUsers()->sync($ids);
 
@@ -128,8 +117,8 @@ final class AdminUpdateUserPrivacySettingHandler
                 'auditable_type' => User::class,
                 'auditable_id' => $target->id,
                 'event' => 'admin_user_privacy_changed',
-                'old_values' => ['type' => $type->value, 'visibility' => $before['visibility'], 'allowed_user_ids' => $before['allowed_user_ids']],
-                'new_values' => ['type' => $type->value, 'visibility' => $visibility->value, 'allowed_user_ids' => $ids],
+                'old_values' => ['type' => $type->value, 'visibility' => $before['visibility'], 'allowed_user_ids' => $before['allowed_user_ids'], 'admin_public_access' => $before['admin_public_access']],
+                'new_values' => ['type' => $type->value, 'visibility' => $visibility->value, 'allowed_user_ids' => $ids, 'admin_public_access' => $adminPublicAccess],
                 'metadata' => ['reason' => $reason, 'admin_user_id' => $actor->id],
             ]);
 

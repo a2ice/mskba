@@ -38,10 +38,10 @@ final class UserPrivacyAccessService
             return false;
         }
 
-        // Discoverability must never exceed the effective visibility of the
-        // profile itself, including its separate distribution consent.
-        if ($type === UserPrivacySettingTypeEnum::DISCOVERABILITY
-            && ! $this->allows($subject, $viewer, UserPrivacySettingTypeEnum::PROFILE)) {
+        // Authenticated interaction discovery is independent of public profile
+        // access. Anonymous discovery still requires effective public visibility.
+        if ($type === UserPrivacySettingTypeEnum::DISCOVERABILITY && $viewer === null
+            && ! $this->allows($subject, null, UserPrivacySettingTypeEnum::PROFILE)) {
             return false;
         }
 
@@ -52,6 +52,7 @@ final class UserPrivacyAccessService
 
         return match ($visibility) {
             UserPrivacyVisibilityEnum::EVERYONE => ! $type->requiresDistributionConsent()
+                || (bool) $setting?->admin_public_access
                 || $this->distributionConsents->allows($subject, $type),
             UserPrivacyVisibilityEnum::NOBODY => false,
             UserPrivacyVisibilityEnum::MY_CONNECTIONS => $viewer !== null
@@ -64,6 +65,11 @@ final class UserPrivacyAccessService
 
     public function allowsDistribution(User $subject, UserPrivacySettingTypeEnum $type): bool
     {
-        return $this->distributionConsents->allows($subject->canonical(), $type);
+        $subject = $subject->canonical();
+        return $this->distributionConsents->allows($subject, $type)
+            || (!$this->distributionConsents->requiresSetup($subject)
+                && $subject->privacySettings()->where('type', $type->value)
+                    ->where('visibility', UserPrivacyVisibilityEnum::EVERYONE->value)
+                    ->where('admin_public_access', true)->exists());
     }
 }

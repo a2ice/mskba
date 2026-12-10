@@ -16,7 +16,7 @@ Placeholder никнейма на `/account` не является общим с
 
 ## Публичный каталог участников
 
-`/participants`, `/players` и `/coaches` используют `PublicUserProfileService::catalogEntry()` и публикуют только явную projection: display name, разрешённый avatar, nickname при доступном PROFILE, публичные роли и URL профиля. В каталог не попадают удалённые, заблокированные, неподтверждённые или недоступные через DISCOVERABILITY canonical users.
+`/participants`, `/players` и `/coaches` используют `PublicUserProfileService::catalogEntry()` и публикуют только явную projection: display name, разрешённый avatar, nickname при доступном PROFILE, публичные роли и URL профиля. В каталог не попадают удалённые, заблокированные, неподтверждённые или недоступные через DISCOVERABILITY или эффективный PROFILE canonical users. Внутренние авторизованные predictive pickers отдельно подчиняются DISCOVERABILITY и не публикуют закрытое имя/профиль.
 
 Роль считается видимой, если она активна, PROFILE доступен текущему viewer и разрешён соответствующий `ROLE_*`. Для coach сохраняется существующее исключение публичного тренера с действующей открытой секцией. AVATAR проверяется отдельно. Результат зависит от viewer, поэтому каталог отвечает `Cache-Control: private, no-store`.
 

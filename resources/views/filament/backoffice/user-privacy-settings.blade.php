@@ -65,7 +65,7 @@
                                     @endforelse
                                 @endif
                                 @if($visibility === UserPrivacyVisibilityEnum::EVERYONE && $type->requiresDistributionConsent() && $consents->isEnforcedFor($target))
-                                    <div class="text-sm">{{ $consents->allows($target, $type) && !$consents->requiresSetup($target) ? 'Согласие на этот тип зафиксировано' : 'Публичный доступ ограничен согласием или незавершённой настройкой' }}</div>
+                                    <div class="text-sm">{{ $consents->requiresSetup($target) ? 'Публичный доступ ограничен незавершённой настройкой' : ($setting?->admin_public_access ? 'Самостоятельное основание администратора (см. аудит)' : ($consents->allows($target, $type) ? 'Согласие на этот тип зафиксировано' : 'Публичный доступ ограничен: нет основания')) }}</div>
                                 @endif
                             </td>
                             <td data-label="Действия">

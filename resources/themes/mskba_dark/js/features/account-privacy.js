@@ -282,7 +282,7 @@ function initDistributionConsentForm(form) {
     function updateConsentState() {
         const selected = new Set(
             rules
-                .filter((rule) => rule.querySelector('[data-privacy-visibility]')?.value === 'everyone')
+                .filter((rule) => rule.dataset.distributionConsentAdmin !== '1' && rule.querySelector('[data-privacy-visibility]')?.value === 'everyone')
                 .map((rule) => rule.dataset.distributionConsentType),
         );
         const changed = !sameSet(current, selected);

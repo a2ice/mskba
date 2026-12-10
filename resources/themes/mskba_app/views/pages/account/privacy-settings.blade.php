@@ -57,9 +57,13 @@
                         data-privacy-rule
                         data-user-search-url="{{ route('account.settings.privacy.users') }}"
                         @if($type->requiresDistributionConsent()) data-distribution-consent-type="{{ $type->value }}" @endif
+                        @if($setting?->admin_public_access && !in_array($type->value, $distributionConsentAllowedTypes ?? [], true)) data-distribution-consent-admin="1" @endif
                     >
                         <legend>{{ $type->label() }}</legend>
                         <p class="account-privacy__description">{{ $type->description() }}</p>
+                        @if($setting?->admin_public_access)
+                            <p class="muted">Публичный доступ установлен администратором на отдельном основании. Это не ваше согласие. Вы можете изменить видимость.</p>
+                        @endif
 
                         <label class="form-label account-privacy__access-label" for="privacy-{{ $type->value }}">Доступ</label>
                         <span class="select-control app-appearance-settings__select">
@@ -85,10 +89,7 @@
                             <div class="account-privacy__selected" data-privacy-selected>
                                 @foreach($allowedUsers as $allowedUser)
                                     @php
-                                        $allowedName = trim(implode(' ', array_filter([
-                                            $allowedUser->profile?->first_name,
-                                            $allowedUser->profile?->last_name,
-                                        ]))) ?: ($allowedUser->username ?: "Пользователь #{$allowedUser->id}");
+                                        $allowedName = app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class)->displayName($allowedUser, $user);
                                     @endphp
                                     <span class="account-privacy__chip" data-privacy-user-id="{{ $allowedUser->id }}">
                                         <span>{{ $allowedName }}</span>

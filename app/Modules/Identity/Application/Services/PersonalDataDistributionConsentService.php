@@ -77,6 +77,11 @@ final class PersonalDataDistributionConsentService
         }
 
         $selectedTypeValues = $this->normalizeAllowedTypeValues($selectedTypeValues);
+        // The separate administrative basis is not a request for user consent.
+        $administrative = $user->privacySettings()->where('admin_public_access', true)
+            ->where('visibility', 'everyone')->get()->map(fn ($setting) => $setting->type->value)->all();
+        $selectedTypeValues = array_values(array_diff($selectedTypeValues, array_diff($administrative, $this->allowedTypeValues($user))));
+
 
         if ($selectedTypeValues === []) {
             return false;
