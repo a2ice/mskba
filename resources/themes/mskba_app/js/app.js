@@ -81,6 +81,7 @@ import './venue-play-funnel.js';
 import './event-invitation-landing.js';
 import '../../../js/event-invitation-links.js';
 import '../../../js/event-invitation-history.js';
+import '../../../js/invitation-workspace-controls.js';
 import './event-share.js';
 import './event-quick-create.js';
 import './event-planned-games.js';

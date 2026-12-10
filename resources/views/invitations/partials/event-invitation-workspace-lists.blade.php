@@ -57,9 +57,9 @@
         </div>
         @forelse($records as $record)
             <article class="participation-management__record" id="sent-invitation-{{ $record->id }}">
-                <div><strong>Приглашение №{{ $record->id }}</strong> <span class="badge">{{ $record->invitationStatusLabel() }}</span></div>
+                <div><a class="participation-management__record-title" data-invitation-details-open href="{{ route('account.invitations.show', $record->public_id) }}">Приглашение №{{ $record->id }}</a> <span class="badge">{{ $record->invitationStatusLabel() }}</span></div>
                 <x-invitation-peer :peer="$invitationPeers[$record->id]" />
-                <a class="button secondary" href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
+                <a class="button secondary" data-invitation-details-open href="{{ route('account.invitations.show', $record->public_id) }}">Подробнее</a>
             </article>
         @empty
             <p class="muted">Приглашений пока нет.</p>

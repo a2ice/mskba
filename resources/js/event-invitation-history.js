@@ -205,6 +205,7 @@ function init(root) {
         timer = setTimeout(() => void refresh(), 450);
     }
     const unsubscribe = subscribePrivate(root.dataset.invitationHistoryChannel,'.invitation.history.changed',schedule);
+    document.addEventListener('mskba:invitation-revoked',schedule);
     const onState = event => { if (event.detail.state === 'connected') schedule(); };
     const onVisible = () => { if (!document.hidden) schedule(); };
     window.addEventListener('mskba:realtime-state',onState);
@@ -212,6 +213,7 @@ function init(root) {
     const fallback = setInterval(schedule,30000);
     window.addEventListener('pagehide',() => {
         stopped = true; clearTimeout(timer); clearInterval(fallback); unsubscribe(); rowHighlight.dispose();
+        document.removeEventListener('mskba:invitation-revoked',schedule);
         window.removeEventListener('mskba:realtime-state',onState);
         document.removeEventListener('visibilitychange',onVisible);
     },{once:true});
