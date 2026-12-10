@@ -132,3 +132,12 @@ export function studioRowWindow(total,scrollTop,height,rowHeight,overscan=10){
     const to=Math.min(total,Math.max(from,first+Math.ceil(Math.max(0,height)/rowHeight)+overscan));
     return {from,to,top:from*rowHeight,bottom:(total-to)*rowHeight};
 }
+
+// Prime a small group of visible days around the selected date, not the entire month.
+export function initialCalendarWindow(range,wanted,size=4){
+    const dates=scheduleDates(range,31);
+    const index=dates.indexOf(wanted);
+    if(index<0||!Number.isInteger(size)||size<1||size>9)throw new RangeError('Invalid initial calendar window');
+    const start=Math.max(0,Math.min(index,dates.length-size));
+    return {from:dates[start],to:dates[Math.min(start+size-1,dates.length-1)]};
+}

@@ -191,7 +191,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
                 requestAnimationFrame(()=>{if(!disposed&&!state.selectedStarts.length&&scroller){scroller.scrollLeft=restore.left;scroller.scrollTop=restore.top;}});
             }
             state.selectionInfo=first&&last?{
-                date:new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(state.activeDate+'T00:00:00Z')),
+                date:state.activeDate,
                 time:first.starts_at+'–'+last.ends_at,duration:indexes.length*day.step,court:activePayload.venue_court_name||'',
                 totalMinor,priceState,
                 status:activePayload.occupancy_requires_confirmation||indexes.some(index=>{const raw=activePayload.slots[index];const slot=state.days.get(state.activeDate)?.slots.get(Number(raw.starts_at.slice(0,2))*60+Number(raw.starts_at.slice(3,5)));return slot?.status!=='available'||slot.stale||!slot.selectable;})?'Занятость требует уточнения':'Свободные интервалы по расписанию',

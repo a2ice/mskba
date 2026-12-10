@@ -3,7 +3,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import PriceChangeInfo from './PriceChangeInfo.vue';
 import SlotInfo from './SlotInfo.vue';
 import {claimable} from './external-claim-selection.js';
-import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow } from './calendar.js';
+import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow, isScheduleDate } from './calendar.js';
 import { cellAt, cellCategory, isJoinable, matchesVisibility } from './public-projection.js';
 
 const props = defineProps({
@@ -61,6 +61,7 @@ const formatter = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',t
 const weekdays = new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'});
 const selectedDateFormatter = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dayDate = date => new Date(date+'T00:00:00Z');
+const selectedDateLabel = date => isScheduleDate(date) ? selectedDateFormatter.format(dayDate(date)).replace(/\s*г\.$/u,'') : (typeof date==='string'?date:'');
 const dateLabels=computed(()=>new Map(dates.value.map(date=>[date,formatter.format(dayDate(date))])));
 const labelDate = date => dateLabels.value.get(date)??formatter.format(dayDate(date));
 const money = computed(()=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:props.currency,minimumFractionDigits:0,maximumFractionDigits:props.currencyExponent}));
@@ -227,7 +228,7 @@ async function keyboardTraversal(event){
                 <small class="muted">Выбрано</small>
                 <button type="button" class="button secondary schedule-studio__selection-close" aria-label="Снять выделение" @click="emit('clear-selection')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
-            <h3 class="schedule-studio__selection-date">{{ selectedDateFormatter.format(dayDate(selectionInfo.date)).replace(/\s*г\.$/u,'') }}</h3>
+            <h3 class="schedule-studio__selection-date">{{ selectedDateLabel(selectionInfo.date) }}</h3>
             <div class="schedule-studio__selection-facts">
                 <strong>{{ selectionInfo.time }}</strong>
                 <span>{{ selectionInfo.duration }} мин</span>

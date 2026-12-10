@@ -108,3 +108,11 @@ test('single-day calendar stays on exactly one date and moves by one day',async(
     const last=studioWindow(bounds.from,bounds.to,bounds.to,null,1);
     assert.equal(shiftStudioWindow(bounds,last,1,1),null);
 });
+
+test('initial calendar batches contain the preferred date and the nearest visible days',async()=>{
+    const {initialCalendarWindow}=await import('../../resources/themes/mskba_app/js/schedule-studio/calendar.js');
+    const range={from:'2026-12-10',to:'2027-01-09'};
+    assert.deepEqual(initialCalendarWindow(range,'2026-12-13'),{from:'2026-12-13',to:'2026-12-16'});
+    assert.deepEqual(initialCalendarWindow(range,'2027-01-09'),{from:'2027-01-06',to:'2027-01-09'});
+    assert.deepEqual(initialCalendarWindow({from:'2026-12-10',to:'2026-12-10'},'2026-12-10'),{from:'2026-12-10',to:'2026-12-10'});
+});
