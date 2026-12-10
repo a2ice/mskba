@@ -25,6 +25,9 @@
     @endif
     <x-flash-banner />
     @if($errors->any())<div class="panel event-invitation-landing__panel" role="alert">{{ $errors->first() }}</div>@endif
+    @if($pendingResponse && isset($invitationPeer))
+        <div class="panel event-invitation-landing__panel"><x-invitation-peer :peer="$invitationPeer" :incoming="true" /></div>
+    @endif
     @if($pendingResponse)
         <form id="invitation-maybe" method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}" hidden>@csrf</form>
         @if($preliminary)

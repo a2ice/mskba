@@ -1,5 +1,6 @@
 import { subscribePrivate } from './realtime.js';
 import { initInvitationLinks } from './event-invitation-links.js';
+import { initInvitationRowHighlight } from './invitation-row-highlight.js';
 
 const labels = {
     joined: 'Вступил', accepted: 'Принял', declined: 'Отклонил', revoked: 'Отозвано',
@@ -35,6 +36,7 @@ function cell(row, value) {
 
 function init(root) {
     const lists = root.querySelector('[data-invitation-workspace-lists]');
+    const rowHighlight = initInvitationRowHighlight(root, lists);
     const status = root.querySelector('[data-invitation-workspace-status]');
     const readOnly = root.querySelector('[data-invitation-readonly]');
     const composer = root.querySelector('[data-invitation-workspace-composer]');
@@ -165,6 +167,7 @@ function init(root) {
                 const template = document.createElement('template');
                 template.innerHTML = data.html;
                 lists.replaceChildren(template.content);
+                rowHighlight.sync();
                 lastHtml = data.html;
                 initInvitationLinks(lists);
                 for (const [key,selection] of open) {
@@ -208,7 +211,7 @@ function init(root) {
     document.addEventListener('visibilitychange',onVisible);
     const fallback = setInterval(schedule,30000);
     window.addEventListener('pagehide',() => {
-        stopped = true; clearTimeout(timer); clearInterval(fallback); unsubscribe();
+        stopped = true; clearTimeout(timer); clearInterval(fallback); unsubscribe(); rowHighlight.dispose();
         window.removeEventListener('mskba:realtime-state',onState);
         document.removeEventListener('visibilitychange',onVisible);
     },{once:true});

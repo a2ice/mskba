@@ -168,3 +168,28 @@ test('unknown priced slots stay unknown and selectable only in price preview',()
     for(const minute of [1110,1140,1170])assert.equal(preview.slots.get(minute).selectable,false);
     assert.equal(projectPublicDay(payload(slots,{price_preview_enabled:true,stale:true}),date,court).slots.get(1080).selectable,false);
 });
+
+test('isolated private display cache reuses short-lived authorized day data without mixing public results',async()=>{
+    const cache=new Map(),privateCache=new Map();
+    let time=1000,calls=0;
+    const claim={starts_at:'18:00',ends_at:'18:30',status:'pending',label:'Pending',mine:true,conversation_url:'/private/claim',comment:'secret'};
+    const data=payload([raw('18:00','18:30','booked',{owned_rental_allowed:true,booking_group:{key:'g',request_url:'/private/booking'}})],{scope:'whole',display_cache_seconds:300,external_claims:[claim]});
+    const args={dayUrl:'/day',courtId:court,dateRange:{from:date,to:date},baseUrl:'https://dev.mskba.ru',cache,privateCache,now:()=>time,fetcher:async url=>{
+        calls++;
+        return {ok:true,json:async()=>({venue_court_id:court,scope:'whole',days:[data]})};
+    }};
+    await loadCalendarDays({...args,privateClaims:true});
+    const warm=await loadCalendarDays({...args,privateClaims:true});
+    assert.equal(calls,1);
+    assert.equal(warm.days.get(date).slots[0].owned_rental_allowed,true);
+    assert.equal(warm.days.get(date).external_claims[0].conversation_url,'/private/claim');
+    assert.equal(warm.days.get(date).external_claims[0].comment,undefined);
+    assert.equal(warm.days.get(date).slots[0].booking_group.request_url,undefined);
+    assert.equal(cache.size,0);
+    await loadCalendarDays(args);
+    assert.equal(calls,2);
+    assert(!JSON.stringify([...cache]).includes('/private/'));
+    time+=60001;
+    await loadCalendarDays({...args,privateClaims:true});
+    assert.equal(calls,3);
+});

@@ -23,7 +23,7 @@
                     @endforeach
                     <div class="field-group">
                         <label for="profile-change-reason">Причина изменения</label>
-                        <textarea id="profile-change-reason" name="reason" required minlength="10" maxlength="2000" rows="3">{{ old('reason', 'ошибся, с кем не бывает') }}</textarea>
+                        <textarea id="profile-change-reason" name="reason" required minlength="10" maxlength="2000" rows="3" @if(session()->hasOldInput('reason')) data-profile-review-reason-restored @endif>{{ old('reason', 'ошибся, с кем не бывает') }}</textarea>
                         @error('reason') <small class="app-profile__error">{{ $message }}</small> @enderror
                     </div>
                 </form>

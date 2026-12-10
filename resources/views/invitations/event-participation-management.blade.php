@@ -31,7 +31,7 @@
                     data-search-param="query" data-results-key="candidates">
                     <label for="participation-invite-user-search">Найти пользователя</label>
                     <div class="predictive-search__input-wrap">
-                        <input id="participation-invite-user-search" class="form-control predictive-search__input" type="search" placeholder="Имя, никнейм или логин" autocomplete="off" maxlength="100" data-entity-predictive-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="participation-invite-user-results">
+                        <input id="participation-invite-user-search" class="form-control predictive-search__input" type="text" inputmode="search" placeholder="Имя, никнейм или логин" autocomplete="off" maxlength="100" data-entity-predictive-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="participation-invite-user-results">
                         <button class="predictive-search__control" type="button" data-entity-predictive-clear hidden aria-label="Очистить"></button>
                         <div class="predictive-search__list d-none mskba-scroll" role="listbox" id="participation-invite-user-results" data-entity-predictive-results></div>
                     </div>
