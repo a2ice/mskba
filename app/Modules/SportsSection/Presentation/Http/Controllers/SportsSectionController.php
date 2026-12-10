@@ -40,6 +40,8 @@ final class SportsSectionController extends Controller
         $acceptsRequests = $request->boolean('accepts_requests');
         $recruiting = $request->boolean('recruiting');
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalSearchIds = $personalTagFilter->searchEntityIds('sports_section', $search);
         $query = SportsSection::query()
             ->where('status', SportsSectionStatusEnum::ACTIVE->value)
             ->with([
@@ -57,7 +59,8 @@ final class SportsSectionController extends Controller
             $needle = '%'.$search.'%';
             $query->where(fn ($builder) => $builder
                 ->where('name', 'like', $needle)
-                ->orWhere('description', 'like', $needle));
+                ->orWhere('description', 'like', $needle)
+                ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('sports_sections.id', $personalSearchIds)));
         }
         if ($trainingMode !== '') {
             $query->where('training_mode', $trainingMode);
@@ -84,7 +87,6 @@ final class SportsSectionController extends Controller
             $query->where('is_recruiting', true);
         }
 
-        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $personalTagFilter->apply($query, 'sports_section', 'sports_sections.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($query->count());

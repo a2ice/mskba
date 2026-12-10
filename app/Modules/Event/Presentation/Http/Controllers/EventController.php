@@ -140,6 +140,7 @@ final class EventController extends Controller
                 $hasMiniGames,
                 $search,
                 $personalTagFilter->entityIds('event'),
+                $personalTagFilter->searchEntityIds('event', $search),
             );
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());

@@ -63,11 +63,14 @@ final class ShopController extends Controller
         $priceCeiling = max(1000, (int) (ceil($highestPriceKopecks / 100 / 500) * 500),
             $filters['min_price'] ?? 0, $filters['max_price'] ?? 0);
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalSearchIds = $personalTagFilter->searchEntityIds('product', $filters['q']);
         $products = (clone $baseProducts)->with(['categories', 'tags', 'productType'])
             ->when($filters['q'] !== '', fn ($query) => $query->where(fn ($q) => $q
                 ->whereRaw('LOWER(shop_products.name) LIKE ?', ['%'.mb_strtolower($filters['q']).'%'])
                 ->orWhereRaw('LOWER(shop_products.sku) LIKE ?', ['%'.mb_strtolower($filters['q']).'%'])
-                ->orWhereRaw('LOWER(shop_products.description) LIKE ?', ['%'.mb_strtolower($filters['q']).'%'])))
+                ->orWhereRaw('LOWER(shop_products.description) LIKE ?', ['%'.mb_strtolower($filters['q']).'%'])
+                ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('shop_products.id', $personalSearchIds))))
             ->when($filters['tag'] !== '', fn ($query) => $query->whereHas('tags',
                 fn ($q) => $q->where('shop_tags.slug', $filters['tag'])))
             ->when($filters['product_type'] > 0, fn ($query) => $query
@@ -87,7 +90,6 @@ final class ShopController extends Controller
             }
         }
 
-        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $personalTagFilter->apply($products, 'product', 'shop_products.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($products->count());
