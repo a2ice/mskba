@@ -7,7 +7,7 @@ import {toggleQuoteSlot,quoteSelection,fixedQuoteRange} from './quote-selection.
 const validScope=value=>['whole','half_a','half_b'].includes(value);
 const clock=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
 
-export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUnavailable,allowInquiry=true,fixedDuration=null}){
+export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUnavailable,allowInquiry=true,fixedDuration=null,reloadOnParameterChange=false}){
     const host=root.querySelector('[data-quote-calendar-host]');
     const date=root.querySelector('[data-quote-calendar-date]');
     const apply=root.querySelector('[data-quote-calendar-apply]');
@@ -107,13 +107,25 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         start.value=selection.startsAt;duration.value=String(selection.duration);
         close();onApply(selection);
     });
+    let parameterReloadPending=false;
     function updateParameters(){
         if(!expanded)return;
-        if(!validScope(scope.value)||!court.value){close();return;}
-        const limits=bounds();
-        date.min=limits.from;date.max=limits.to;
-        if(!allowed(date.value))date.value=limits.from;
-        void load();
+        if(!reloadOnParameterChange){close();return;}
+        // Invalidate immediately, then wait for the other synchronous change
+        // handlers (the hall can also change the selected scope and duration).
+        controller?.abort();
+        loadedCourt='';loadedScope='';state.selected=[];state.loading=true;redraw();
+        if(parameterReloadPending)return;
+        parameterReloadPending=true;
+        queueMicrotask(()=>{
+            parameterReloadPending=false;
+            if(!expanded)return;
+            if(!validScope(scope.value)||!court.value){close();return;}
+            let limits;try{limits=bounds();}catch{close();onUnavailable?.();return;}
+            date.min=limits.from;date.max=limits.to;
+            if(!allowed(date.value))date.value=limits.from;
+            void load();
+        });
     }
     function refresh(){
         if(!expanded)return open(true);

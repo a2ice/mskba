@@ -48,7 +48,7 @@ if (review) {
         if(calculate)calculate.disabled = !Array.from(scope.options).some(item => !item.disabled);
     };
 
-    const inline = calendarRoot&&court&&start&&duration&&scope ? mountQuoteCalendar(calendarRoot,{court,start,duration,scope,allowInquiry:calendarRoot.dataset.inquiryAvailable==='1',onApply(selection){
+    const inline = calendarRoot&&court&&start&&duration&&scope ? mountQuoteCalendar(calendarRoot,{court,start,duration,scope,allowInquiry:calendarRoot.dataset.inquiryAvailable==='1',reloadOnParameterChange:true,onApply(selection){
         invalidateQuote();
         note(selection.inquiry?'Время выбрано для уточнения. Отправьте вопрос о доступности — бронь не создаётся.':'Время выбрано. Рассчитайте стоимость с учётом условий аренды.');
         (selection.inquiry?inquiryButton:calculate)?.focus();
