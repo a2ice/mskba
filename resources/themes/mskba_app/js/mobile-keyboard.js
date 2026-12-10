@@ -37,3 +37,11 @@ export function createKeyboardTracker() {
         return {open, offset: open ? Math.max(0, Math.round(layoutHeight - visualHeight - visualTop)) : 0};
     };
 }
+
+// Hide only explicitly registered viewport action bars, never local Apply or
+// modal actions. Keep original disabled states and form values untouched.
+export function syncKeyboardHiddenActions(doc, open) {
+    for (const bar of doc.querySelectorAll('[data-app-keyboard-hide]')) {
+        if (bar.inert !== open) bar.inert = open;
+    }
+}

@@ -1289,7 +1289,7 @@ UI Studio account-invitation r1: изолированный ui-preview cfe2877, 
 
 #### Epic #1175 — приёмка мобильного редактора черновика
 
-См. [согласованные UI-правки](../mskba_app/tasks/1175-draft-editor-ui/description.md). Локальные стили редактора: дата/время раздельно, 20px checkbox + 8px gap, textarea 14px/400, акцентный баннер, sticky footer над мобильной навигацией, FAQ вне зоны CTA, горизонтальная sticky навигация секций. API starts_at и независимость плашек сохранены. UI Studio revision 3; визуальная проверка iOS/desktop после dev deploy.
+См. [согласованные UI-правки](../mskba_app/tasks/1175-draft-editor-ui/description.md). Локальные стили редактора: дата/время раздельно, 20px checkbox + 8px gap, textarea 14px/400 на desktop, минимум 16px на мобильных и touch-устройствах (#1386), акцентный баннер, sticky footer над мобильной навигацией, FAQ вне зоны CTA, горизонтальная sticky навигация секций. API starts_at и независимость плашек сохранены. UI Studio revision 3; визуальная проверка iOS/desktop после dev deploy.
 
 #### Карты и быстрый выбор даты (#1184)
 
@@ -1411,3 +1411,9 @@ UI Studio account-invitation r1: изолированный ui-preview cfe2877, 
 ### Mobile Dock и экранная клавиатура (#1382)
 
 Глобальная нижняя навигация mskba_app скрывается при фактическом появлении экранной клавиатуры (не по одному focus), вместе со стеклянной подложкой; возвращается после закрытия, включая сохранённый focus. 240 мс transform/opacity, prefers-reduced-motion отключает движение. Зарезервированная высота dock освобождается. Контекстная панель поиска/фильтров, её поля и локальные действия сохраняются; глобальный ряд inert. Desktop без изменений. См. [контракт Mobile Dock](../mskba_app/tasks/mobile-dock-two-level-navigation/description.md).
+
+### Поля ввода и нижние панели при экранной клавиатуре (#1386)
+
+В поддерживаемом mskba_app размер текста нативных полей ввода, textarea, select и редактируемых областей на узком экране (до 1023px) или coarse pointer — стандарт `max(16px,1rem)` с приоритетом над обычными локальными стилями. Checkbox/radio/range, кнопки, file/color и скрытые поля исключены. Это защита от автоматического Safari zoom, не запрет пользовательского масштабирования. Локальный desktop-стиль textarea не переносить на мобильный. Не использовать viewport maximum-scale/user-scalable=no.
+
+Нижние sticky-панели действий, не нужные во время печати, явно помечаются `data-app-keyboard-hide`. До 768px они используют существующий `data-app-keyboard-open`: 240ms плавное смещение вниз и opacity, inert при открытой клавиатуре, visibility после перехода, reduced motion без анимации. Не поднимать их на keyboard offset. Редактор черновика и сохранение приватности используют этот контракт. Локальные Apply, кнопки контекстных панелей и модальных форм остаются доступны. Ручной zoom, desktop и legacy-шаблоны не меняются. Проверка на физическом iPhone после DEV deploy обязательна.

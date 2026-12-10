@@ -4,7 +4,7 @@
 <main class="container event-draft-page" style="padding-block:32px">
     <h2>Черновик мероприятия</h2>
     <div class="event-draft-notice" data-draft-notice data-state="info" role="status"><p data-draft-notice-text>Это черновик. Заполните необходимые данные, чтобы опубликовать мероприятие.</p><ul data-draft-notice-errors hidden></ul></div>
-    <form data-draft-editor novalidate class="event-draft-panels" style="margin-block:20px">
+    <form data-draft-editor novalidate class="event-draft-panels" data-app-draft style="margin-block:20px">
         @include('components.event-draft-section-nav')
         <x-event-draft-panel key="base" title="Основное" summary="Игра" :open="true">
             <div class="field-group"><label for="draft-title">Название</label><input id="draft-title" name="title" required maxlength="150" value="Игра"></div>
@@ -28,7 +28,7 @@
             <div class="field-group"><label for="draft-visibility">Видимость</label><span class="select-control"><select id="draft-visibility" name="visibility"><option>Публичное</option><option>По приглашению</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron-down"/></svg></span></div>
             @include('components.event-feedback-fields')
         </x-event-draft-panel>
-        <footer class="panel event-draft-panels__footer" data-draft-footer>
+        <footer class="panel event-draft-panels__footer" data-draft-footer data-app-keyboard-hide>
             <p class="error" data-draft-global-error role="alert" hidden></p><p class="muted" data-studio-result role="status" hidden></p>
             <div class="event-draft-footer-actions"><button type="button" class="button primary" data-draft-publish>Опубликовать</button></div>
         </footer>
