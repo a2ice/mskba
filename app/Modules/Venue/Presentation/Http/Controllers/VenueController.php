@@ -122,7 +122,8 @@ class VenueController extends Controller
         if ($personalTagFilter->active()) {
             $filters['personal_tag_ids'] = $personalTagFilter->ids;
         }
-        $landing = $isLandingPreview ? $requestedLanding : ($personalTagFilter->active() ? null : $navigation->match($request, $filters));
+        $personalSearchIds = $isLandingPreview ? null : $personalTagFilter->searchEntityIds('venue', (string) ($filters['search'] ?? ''));
+        $landing = $isLandingPreview ? $requestedLanding : (($personalTagFilter->active() || $personalSearchIds !== null) ? null : $navigation->match($request, $filters));
         $isFragment = in_array($filters['fragment'] ?? null, ['items', 'count'], true);
         if (! $isLandingPreview && ! $isFragment && ! $request->expectsJson()) {
             if ($landing !== null && ! $landing->is($requestedLanding)) {
@@ -165,6 +166,7 @@ class VenueController extends Controller
             configuredRentalOnly: $request->boolean('rental_configured'),
             distanceOrigin: $distanceOrigin,
             personalVenueIds: $personalTagFilter->entityIds('venue'),
+            personalSearchIds: $personalSearchIds,
         );
         if (($filters['fragment'] ?? null) === 'count') {
             return response()->json(['total' => count($venues)])

@@ -85,6 +85,18 @@ final class PersonalCatalogFilterTest extends TestCase
             $params = ['fragment' => 'count', 'personal_tag_ids' => $ids];
             $this->getJson(route($route, $params))->assertOk()->assertExactJson(['total' => 1]);
             $this->getJson(route($route, ['fragment' => 'count', 'personal_tag_ids' => [$foreign]]))->assertOk()->assertExactJson(['total' => 0]);
+            $searchKey = match ($route) {
+                'venues' => 'search',
+                'tournaments.index' => 'query',
+                default => 'q',
+            };
+            $expected = $route === 'venues' ? 2 : 1;
+            $this->getJson(route($route, ['fragment' => 'count', $searchKey => 'ЛИЧНЫЙ ТЕГ']))
+                ->assertOk()->assertExactJson(['total' => $expected]);
+            $this->getJson(route($route, ['fragment' => 'count', $searchKey => 'ЛИЧНЫЙ ТЕГ', 'personal_tag_ids' => $ids]))
+                ->assertOk()->assertExactJson(['total' => 1]);
+            $this->getJson(route($route, ['fragment' => 'count', $searchKey => 'Чужой личный']))
+                ->assertOk()->assertExactJson(['total' => 0]);
             $this->get(route($route, ['personal_tag_ids' => $ids]))->assertOk()
                 ->assertSee('data-note-type="'.$type.'"', false)
                 ->assertSee('data-personal-tag-filter', false)
@@ -109,10 +121,22 @@ final class PersonalCatalogFilterTest extends TestCase
             $this->followingRedirects()->get($detail['url'])->assertOk()
                 ->assertSee('data-note-mode="section"', false);
         }
+        $this->getJson(route('venues', ['fragment' => 'count', 'search' => 'Other Filter']))
+            ->assertOk()->assertExactJson(['total' => 1]);
         $venue->update(['is_published' => false]);
         $this->getJson(route('venues', ['fragment' => 'count', 'personal_tag_ids' => $ids]))->assertOk()->assertExactJson(['total' => 0]);
+        $this->getJson(route('venues', ['fragment' => 'count', 'search' => 'Личный тег', 'personal_tag_ids' => $ids]))
+            ->assertOk()->assertExactJson(['total' => 0]);
         $subject->privacySettings()->where('type', 'profile')->update(['visibility' => 'nobody']);
         $this->getJson(route('participants.index', ['fragment' => 'count', 'personal_tag_ids' => $ids]))->assertOk()->assertExactJson(['total' => 0]);
+        $this->getJson(route('participants.index', ['fragment' => 'count', 'q' => 'Личный тег']))
+            ->assertOk()->assertExactJson(['total' => 0]);
         $this->actingAs($other)->getJson(route('venues', ['fragment' => 'count', 'personal_tag_ids' => $ids]))->assertOk()->assertExactJson(['total' => 0]);
+        $this->getJson(route('venues', ['fragment' => 'count', 'search' => 'Общий личный']))
+            ->assertOk()->assertExactJson(['total' => 0]);
+        $this->app['auth']->guard('web')->logout();
+        $this->getJson(route('venues', ['fragment' => 'count', 'search' => 'Общий личный']))
+            ->assertOk()->assertExactJson(['total' => 0]);
+
     }
 }

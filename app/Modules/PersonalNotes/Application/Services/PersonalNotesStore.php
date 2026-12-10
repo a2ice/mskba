@@ -30,7 +30,7 @@ final class PersonalNotesStore
 
     /**
      * Replace the tag set and comment atomically. Empty input removes the note,
-     * but not the user's reusable dictionary entries.
+     * and removes tags after their last association disappears.
      *
      * @param  list<string>  $tags
      * @return array{tags: list<string>, comment: ?string, has_data: bool}
@@ -65,6 +65,7 @@ final class PersonalNotesStore
 
             if ($names === [] && $comment === null) {
                 $query->delete();
+                $this->pruneUnusedTags($user);
 
                 return $this->payload($user, null);
             }
@@ -96,6 +97,8 @@ final class PersonalNotesStore
                     'user_id' => $user->id, 'personal_note_id' => $noteId, 'personal_tag_id' => $tagId,
                 ], $tagIds));
             }
+
+            $this->pruneUnusedTags($user);
 
             return $this->payload($user, $query->first());
         });
@@ -215,6 +218,37 @@ final class PersonalNotesStore
             ->groupBy('personal_notes.entity_id')
             ->havingRaw('COUNT(DISTINCT link.personal_tag_id) = ?', [count($tagIds)])
             ->select('personal_notes.entity_id');
+    }
+
+    /** Match a literal, Unicode-normalized substring of one of the viewer's own tags. */
+    public function catalogEntityIdsBySearch(User $viewer, string $type, string $search): Builder
+    {
+        $owner = $this->owner($viewer);
+        abort_unless(isset(PersonalNoteTargetRegistry::TYPES[$type]), 422);
+        $needle = PersonalTagNameVO::normalizedPrefix($search);
+        $escaped = strtr($needle, ['!' => '!!', '%' => '!%', '_' => '!_']);
+
+        return $this->notes($owner)->where('personal_notes.entity_type', $type)
+            ->join('personal_note_tag as link', function ($join): void {
+                $join->on('link.user_id', '=', 'personal_notes.user_id')
+                    ->on('link.personal_note_id', '=', 'personal_notes.id');
+            })
+            ->join('personal_tags as tag', function ($join): void {
+                $join->on('tag.user_id', '=', 'link.user_id')->on('tag.id', '=', 'link.personal_tag_id');
+            })
+            ->whereRaw("tag.normalized_name LIKE ? ESCAPE '!'", ['%'.$escaped.'%'])
+            ->when($needle === '', fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->select('personal_notes.entity_id');
+    }
+
+    /** Called under the same owner lock as note replacement. */
+    private function pruneUnusedTags(User $owner): void
+    {
+        $this->tags($owner)->whereNotExists(function (Builder $query): void {
+            $query->selectRaw('1')->from('personal_note_tag as link')
+                ->whereColumn('link.user_id', 'personal_tags.user_id')
+                ->whereColumn('link.personal_tag_id', 'personal_tags.id');
+        })->delete();
     }
 
     private function owner(User $viewer): User

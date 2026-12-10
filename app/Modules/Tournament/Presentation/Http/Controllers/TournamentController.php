@@ -56,10 +56,14 @@ final class TournamentController extends Controller
         ]);
         $period = $validated['period'] ?? 'all';
         $now = now();
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalSearchIds = $personalTagFilter->searchEntityIds('tournament', (string) ($validated['query'] ?? ''));
         $tournaments = Tournament::query()
             ->whereIn('status', [TournamentStatusEnum::CONFIRMED->value, TournamentStatusEnum::CANCELLED->value])
             ->with(['cover', 'defaultVenue.location.address'])
-            ->when($validated['query'] ?? null, fn ($query, $value) => $query->where('title', 'like', '%'.$value.'%'))
+            ->when(filled($validated['query'] ?? null), fn ($query) => $query->where(fn ($match) => $match
+                ->where('title', 'like', '%'.$validated['query'].'%')
+                ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('tournaments.id', $personalSearchIds))))
             ->when($validated['date_from'] ?? null, fn ($query, $value) => $query->where('starts_on', '>=', $value))
             ->when($validated['date_to'] ?? null, fn ($query, $value) => $query->where('starts_on', '<=', $value))
             ->when($period === 'upcoming', fn ($query) => $query
@@ -74,7 +78,6 @@ final class TournamentController extends Controller
                 ->orWhere(fn ($dated) => $dated->whereNotNull('ends_on')->where('ends_on', '<', $now->toDateString()))))
             ->orderByDesc('starts_on')
             ->orderByDesc('id');
-        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $personalTagFilter->apply($tournaments, 'tournament', 'tournaments.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($tournaments->count());
