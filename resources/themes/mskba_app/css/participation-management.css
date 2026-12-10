@@ -123,9 +123,13 @@ body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{
 .participation-management__record-title:hover{text-decoration:underline;color:var(--accent)}
 .invitation-peer__info{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
 .invitation-peer__info a{font-weight:700}
-.invitation-composer-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.invitation-composer-tabs .button{width:100%;white-space:normal}
-.invitation-composer-tabs [aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
+/* Underline tabs follow the participant profile navigation pattern. */
+.invitation-composer-tabs{display:flex;align-items:stretch;gap:16px;min-width:0;border-bottom:1px solid var(--line)}
+.invitation-composer-tabs .invitation-composer-tab{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:8px 0;margin:0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--text);font:inherit;font-weight:600;line-height:1.3;text-align:center;cursor:pointer}
+.invitation-composer-tabs .invitation-composer-tab:hover:not([aria-selected=true]){color:var(--accent)}
+.invitation-composer-tabs .invitation-composer-tab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.invitation-composer-tabs .invitation-composer-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:480px){.invitation-composer-tabs{gap:12px}.invitation-composer-tabs .invitation-composer-tab{flex:1 1 0;font-size:14px}}
 [data-invite-panel][hidden]{display:none!important}
 [data-invite-panel]>form{display:grid;gap:12px}
 .invitation-details-dialog{width:min(720px,calc(100% - 24px))}

@@ -25,3 +25,5 @@
 - Локально 61 PHP-тест / 775 assertions, 6 JS-тестов, Vite PASS; Chromium fixture 390/1440 с mock API проверяет вкладки, срок, открытие обоими действиями, ошибку и успешный AJAX-отзыв. Реальная визуальная приёмка DEV/iOS ожидается.
 
 Code review: инициализаторы вкладок, срока и predictive picker подключены также в blank и mskba_streetball. До инициализации JS обе формы доступны, вкладки скрыты; при успешной загрузке остаётся выбранная панель. Визуальная приёмка legacy и опубликованных Filament-палитр отдельно не выполнена.
+
+DEV acceptance: composer tabs use the UI Kit underline pattern (participant profile navigation), no secondary button class. The light appearance secondary selector formerly overrode active background/color. Active tab has accent text and underline, 44px touch target and focus ring; mobile labels wrap if required. Scope: mskba_app only.
