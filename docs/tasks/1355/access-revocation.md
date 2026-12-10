@@ -1,54 +1,51 @@
-# 1355 — Отзыв авторизационного доступа при объединении (этап 1, draft)
+# 1355 — Identity merge: final agreed implementation
 
-[Issue #1355](https://github.com/a2ice/mskba/issues/1355). Связан с draft PR #1358 (два независимых диалога).
+Issue #1355. Coordinated integration PR #1359 includes #1358 (verification
+conversations), #1352 (account layout), and #1354 (profile moderation).
+This document supersedes the earlier draft rules in git history.
 
-## Реализовано
+## Agreed behavior
 
-- UserIdentityMergeAccessRevoker вызывается внутри существующей транзакции ResolveUserDuplicateHandler до смены canonical_user_id; обрабатываются все физические записи присоединяемой группы. Отзываются пароль, remember token, Sanctum tokens и DB sessions. Сессии и credentials основного аккаунта не меняются.
-- Новый nullable identity_authentication_revoked_at отделяет бизнес-историю identity от права авторизации. Миграция не отзывает доступ исторических alias автоматически: обратная совместимость для прежних объединений сохраняется до отдельного согласованного решения.
-- IdentityUserProvider исключает отозванные записи из session / remember / credential retrieval; middleware проверяет свежий физический аккаунт перед канонизацией. Запрет также проверяется при password login, password recovery, mobile token authorization, Telegram/VK authentication. Filament canAccessPanel проверяет физическую запись. Подтверждённые контакты источника сохраняются, но исключаются из password recovery и delivery email/Telegram. Обычная публичная история и relations сохраняются.
-- Тесты: 96 tests / 804 assertions (Identity, password, Telegram, VK, мобильный API), сборка Vite успешна. Первая расширенная проверка упала на отсутствии manifest в новом worktree; после сборки повторная проверка полностью зелёная. Реальных слияний не выполнялось.
+- Keep the primary account, its password, role and existing sessions. Revoke
+  source-family passwords, remember cookies, API tokens and database sessions.
+  The source remains a historical identity, not a physical session principal.
+- Combine distinct contacts without losing verification. Normalize and
+  deduplicate equal values, prefer verified records and the primary account.
+  Keep soft-deleted duplicate history and one preferred primary contact.
+  Distinct Telegram and VK provider IDs are retained on the root account,
+  with the existing primary binding preferred. No mandatory re-verification
+  or re-linking. Verified inherited contacts remain eligible for new sign-in
+  and supported recovery. A source username alone is not a new sign-in
+  identifier; the verified contacts are retained.
+- Keep existing business relations and canonical identity history.
+- Protect against removing the last usable sign-in route.
+- Protected superadmin merge is only into the authenticated, confirmed
+  superadmin's own root; requires explicit confirmation and a fresh check
+  of their own permanent credential, with rate limiting, under merge locks.
+  Source credential is not requested. SYSTEM and another superadmin cannot
+  be absorbed; blocked status cannot be bypassed.
+- Optional independent ownership confirmation conversations do not trigger
+  automatic merge. Both close when a decision is saved and history remains.
+  Only the source user sees the code; no code in staff view or broadcasts.
 
-## До готовности к merge
+## Implementation and checks
 
-Не сливать отдельно в dev: это промежуточный security draft.
-1. Проверить все оставшиеся каналы действий (включая Telegram bot callbacks, link challenges, pending contact verification и recovery flows), запросы начатые до объединения, гонки role/credential/merge и выдачи session/API tokens, PostgreSQL concurrency.
-2. Реализовать явное повторное подключение авторизационных способов источника без восстановления доверия ко всей alias. Проверить защиту от потери последнего способа входа основного аккаунта, включая self-service Telegram; определить UX повторной привязки и отображение исторических контактов. Исторический доступ уже существующих alias пока не изменён.
-3. Защищённое присоединение к собственному confirmed superadmin: повторное подтверждение собственным паролем инициатора, строгое направление, проверка всех альтернативных входов; существующий запрет на protected roles пока сохраняется.
-4. Объединить изменения с #1358 и UX дублей, проверить конфликты с актуальным dev, CI/PG 16+17, браузер и DEV. Интеграция ранее согласованных #1352/#1354 после готовности; production отдельно.
+Common transaction: UserIdentityMergeContacts, UserIdentityMergeAccessRevoker,
+UserIdentityMergeAccessPolicy, ResolveUserDuplicateHandler. Physical session
+provider and middleware reject revoked identities. Existing historic aliases
+are not automatically revoked by the migration. Provider bindings are
+preserved across new merges; newly inherited bindings are marked with
+identity_merged_at. Earlier pending contact verification codes for source
+records are cancelled, verified evidence is not discarded.
 
-## Продолжение — защита последнего входа и повторная привязка
+Filament duplicate resource has actions and reasons for unavailable merges,
+comparison view, dedicated protected confirmation page, and separate
+verification page. The confirmation page lists contacts and providers on
+both sides. A POST form avoids keeping the current password in Livewire state.
 
-- UserIdentityMergeAccessPolicy запрещает удалять единственный существующий способ входа. Для self-service требуется сохранённый способ входа основного аккаунта. Административное объединение двух записей без способов входа не запрещено; blocked остаётся blocked. Проверяется наличие локального пароля с идентификатором или привязки Telegram/VK, а не доступность внешнего провайдера в данный момент.
-- RevokedSocialBindingRelinker переносит только конкретную подтверждённую Telegram/VK привязку на физический основной аккаунт обычного пользователя. Отозванная запись, её пароль, токены и остальные способы авторизации не восстанавливаются. Допускается только новый server-issued link flow, начатый после отзыва, в основном аккаунте. Старые bot challenges и OAuth flows, включая legacy без issued_at, не подходят для повторной привязки. Привязка через старый подписанный Telegram widget без server-issued link flow не восстанавливает отозванный доступ. Для привилегированных аккаунтов повторная привязка пока закрыта до отдельного step-up.
-- Закрыты прежние Telegram callback/poll paths и начало/завершение проверки контакта на отозванной физической записи. Исторический email/телефон остаётся недоступным для входа и восстановления; отдельный сценарий повторной проверки этих контактов ещё необходим.
-- Тестовые фикстуры, где основной аккаунт по сценарию должен иметь рабочий вход, теперь детерминированы (factory ранее случайно выбирала username/password). Добавлены тесты rollback при потере последнего входа, старого и нового Telegram bot link, VK flow, отозванной Telegram привязки.
-- Расширенный локальный прогон: 571 tests, 4692 assertions, 1 skipped, 0 failures. В том числе Identity, Contact, Filament, Telegram login, bot callbacks, polls и VK. Browser/real Reverb и PostgreSQL concurrency не проверены. Этот PR остаётся draft, пока не выполнена оставшаяся проверка параллельной авторизации, защищённого присоединения и повторной привязки privileged destinations. Реальные аккаунты и DEV/prod не изменялись.
-
-## Privileged direction — local draft, not ready for deployment
-
-Added a dedicated Filament confirmation page and a CSRF-protected POST endpoint. The primary is selected on the server and cannot be changed by form data. The domain only accepts a confirmed canonical superadmin acting on their own account, with a fresh check of the primary's own non-temporary credential under the merge locks, rate limiting, and explicit confirmation. SYSTEM, a superadmin source, blocked accounts and self-service remain prohibited for this path. No candidate credential is requested. The common revocation service is used; the decision records whether own-credential confirmation took place.
-
-The duplicate table now explains unavailable merges, has compact default columns and links/actions in the comparison dialog. Existing 29 tests / 192 assertions passed. The dedicated new privileged-path tests were not written because the remote tool rejected the operation. Do not merge: those tests, parallel authentication audit, privileged re-linking, email/phone re-verification, combined CI and browser acceptance remain outstanding. This local work is not deployed.
-
-## Agreed correction — contacts and existing provider bindings are retained
-
-This section supersedes earlier mandatory re-link/re-verification requirements.
-The canonical identity combines unique contacts, preserves verified evidence and
-retains a single preferred primary contact. Duplicate contact values are
-normalized; the verified row wins and duplicate rows remain soft-deleted history.
-Provider account IDs are distinct and multiple Telegram/VK bindings are retained
-on the root. Existing provider bindings have priority over newly inherited ones.
-Previously verified contacts do not require new verification. Source passwords,
-remember cookies, sessions and API tokens remain subject to revocation.
-
-The confirmation screen now lists contacts and provider bindings on both sides.
-Dedicated contact consolidation tests: 3 tests, 23 assertions, PASS.
-Combined regression selection: 46 tests, 282 assertions, PASS.
-The previous access-revocation / Telegram link test selection has 10 tests,
-83 assertions and 5 failures. Those five expect the superseded no-inheritance
-or mandatory re-link rules. Do not treat this as a full green suite.
-The specialized authorization test update and protected-merge test write were
-previously blocked by the remote tool. Finish the current regression expectations,
-protected merge checks, session boundary verification and combined CI before
-pushing/merging a ready version. No DEV or production deployment.
+Tests updated to reflect the final agreed policy. Targeted integration tests
+cover contact consolidation, inherited authentication, stale physical sessions,
+protected merge page and own-account confirmation, direction and incomplete
+confirmation denial, and closing both dialogs on merge. Real browser/Reverb,
+DEV smoke and PostgreSQL migration/CI remain required. No real user accounts
+have been merged. Do not deploy production as part of this task.
