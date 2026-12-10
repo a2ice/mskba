@@ -23,15 +23,17 @@ export function createKeyboardTracker() {
             baseline = 0; open = false;
         }
         width = layoutWidth;
-        const fullHeight = Math.max(layoutHeight, visualHeight);
-        if (!open) baseline = Math.max(baseline, fullHeight);
+        // Learn the actual visible height before editing, not the layout
+        // height: Safari's address bar may already occupy some of that space.
+        if (!baseline) baseline = editable ? Math.max(layoutHeight, visualHeight) : visualHeight;
+        if (!open) baseline = Math.max(baseline, visualHeight);
         const loss = Math.max(0, baseline - visualHeight);
         const threshold = Math.max(120, baseline * .18);
-        // Hysteresis covers focus transfers and blur before the keyboard closes.
-        // On Android both viewports can shrink together, so loss and bottom
-        // occlusion are deliberately separate measurements.
-        open = open ? loss > 70 : Boolean(editable && loss >= threshold);
-        if (!open && !editable) baseline = fullHeight;
+        // Hysteresis covers focus transfers, a reappearing browser toolbar,
+        // and blur before the keyboard closes. Layout occlusion is separate
+        // because Android can resize both viewports together.
+        open = open ? loss > Math.max(70, threshold * .75) : Boolean(editable && loss >= threshold);
+        if (!open && !editable) baseline = visualHeight;
         return {open, offset: open ? Math.max(0, Math.round(layoutHeight - visualHeight - visualTop)) : 0};
     };
 }

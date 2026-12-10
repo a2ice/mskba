@@ -46,3 +46,12 @@ test('native pickers, readonly and hardware focus are not software keyboard sign
     assert.equal(isKeyboardEditable({isContentEditable:true}),true);
     assert.equal(isKeyboardEditable({tagName:'INPUT',type:'text',getAttribute:()=> 'none'}),false);
 });
+
+
+test('keyboard dismissal restores dock even if Safari browser chrome returns', () => {
+    const track = run();
+    track({visualHeight:700});
+    assert.equal(track({editable:true,visualHeight:400}).open,true);
+    assert.deepEqual(track({editable:true,visualHeight:620}),{open:false,offset:0});
+    assert.equal(track({editable:true,visualHeight:620}).open,false);
+});
