@@ -5,6 +5,7 @@ namespace App\Filament\Backoffice\Resources\UserDuplicates;
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ConfirmPrivilegedMerge;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ListUserDuplicates;
+use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ManageDuplicateVerification;
 use App\Modules\Identity\Application\Services\UserAccountCompleteness;
 use App\Modules\Identity\Application\Services\UserDuplicateResolutionAttemptLogger;
 use App\Modules\Identity\Application\UseCases\ResolveUserDuplicateHandler;
@@ -12,6 +13,7 @@ use App\Modules\Identity\Domain\Enums\UserDuplicateStatusEnum as Status;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum as Role;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\UserDuplicate;
+use App\Modules\Identity\Domain\Models\UserDuplicateVerification;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Radio;
@@ -129,7 +131,11 @@ final class UserDuplicateResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListUserDuplicates::route('/'), 'privileged-merge' => ConfirmPrivilegedMerge::route('/{record}/privileged-merge')];
+        return [
+            'index' => ListUserDuplicates::route('/'),
+            'verification' => ManageDuplicateVerification::route('/{record}/verification'),
+            'privileged-merge' => ConfirmPrivilegedMerge::route('/{record}/privileged-merge'),
+        ];
     }
 
     public static function table(Table $table): Table
@@ -176,6 +182,12 @@ final class UserDuplicateResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->recordActions([
+                Action::make('verification')->label(fn (UserDuplicate $record): string => UserDuplicateVerification::query()
+                    ->where('user_duplicate_id', $record->id)->exists() ? 'Обсуждения' : 'Запросить подтверждение')
+                    ->icon('heroicon-o-chat-bubble-left-right')
+                    ->visible(fn (UserDuplicate $record): bool => self::canView($record) && (self::mergeAvailable($record)
+                        || UserDuplicateVerification::query()->where('user_duplicate_id', $record->id)->exists()))
+                    ->url(fn (UserDuplicate $record): string => self::getUrl('verification', ['record' => $record])),
                 Action::make('compare')->label('Сравнить')->icon('heroicon-o-eye')
                     ->visible(fn (UserDuplicate $record): bool => self::canView($record))
                     ->modalHeading(fn (UserDuplicate $record): string => 'Проверка пары #'.$record->id)

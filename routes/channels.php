@@ -33,3 +33,9 @@ Broadcast::channel('operator-conversations.{id}', static fn (User $user, string 
 Broadcast::channel('operator-presence.{userId}', \App\Modules\Portal\Infrastructure\Broadcasting\OperatorPresenceChannel::class);
 
 Broadcast::channel('game-invitation-threads.{id}', static fn (User $user, string $id): bool => app(ConversationChannel::class)->gameInvitation($user, $id));
+
+Broadcast::channel('duplicate-verification-threads.{id}', static function (User $user, string $id): bool {
+    $thread = \App\Modules\Notification\Domain\Models\RequestThread::query()->find($id);
+
+    return $thread !== null && app(\App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation::class)->canRead($user, $thread);
+});

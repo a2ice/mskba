@@ -1,0 +1,85 @@
+[data-duplicate-chat] {
+    min-width: 0;
+    display: grid;
+    gap: 15px;
+}
+[data-duplicate-chat] [hidden] {
+    display: none !important;
+}
+[data-duplicate-chat] h3 {
+    font-size: 1rem;
+    font-weight: 600;
+}
+[data-duplicate-chat] [data-duplicate-history] {
+    border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+    border-radius: 12px;
+    padding: 12px;
+    max-height: 420px;
+    min-height: 100px;
+    overflow: auto;
+    display: grid;
+    gap: 12px;
+}
+[data-duplicate-chat] article {
+    max-width: 92%;
+    width: fit-content;
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    display: grid;
+    gap: 4px;
+    overflow-wrap: anywhere;
+}
+[data-duplicate-chat] article.app-messages__bubble--outgoing {
+    justify-self: end;
+    background: color-mix(in srgb, #f59e0b 13%, transparent);
+}
+[data-duplicate-chat] article.app-messages__bubble--system {
+    justify-self: center;
+    font-size: .9rem;
+}
+[data-duplicate-chat] time {
+    font-size: .75rem;
+    opacity: .8;
+}
+[data-duplicate-chat] form {
+    display: grid;
+    gap: 8px;
+}
+[data-duplicate-chat] label {
+    display: grid;
+    gap: 6px;
+}
+[data-duplicate-chat] input,
+[data-duplicate-chat] textarea {
+    font-size: 16px;
+    width: 100%;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 8px;
+    padding: 10px;
+    background: transparent;
+    color: inherit;
+    resize: vertical;
+}
+[data-duplicate-chat] form button {
+    justify-self: end;
+    background: #d97706;
+    color: #fff;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+[data-duplicate-chat] form button:disabled {
+    opacity: .55;
+    cursor: wait;
+}
+[data-duplicate-chat] [data-duplicate-code] {
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-radius: 8px;
+    padding: 12px;
+}
+[data-duplicate-chat] [data-duplicate-error] {
+    color: #dc2626;
+    font-size: .875rem;
+}

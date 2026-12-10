@@ -47,6 +47,7 @@ final class ResolveUserDuplicateHandler
                     'resolution_reason' => $reason,
                 ]),
             ])->save();
+            app(\App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
         });
     }
 
@@ -204,6 +205,8 @@ final class ResolveUserDuplicateHandler
                     'canonical_user_id' => (int) $canonical->id,
                 ]),
             ])->save();
+
+            app(\App\Modules\Identity\Application\Services\UserDuplicateVerificationConversation::class)->closeForDecision($candidate);
 
             return $canonical->refresh();
         });
