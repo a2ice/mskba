@@ -87,7 +87,11 @@ final class UiStudioController
 
         $snapshot = $this->snapshot->read();
         $themes = $snapshot['themes'];
-        $theme = $request->query('theme', array_key_first($themes));
+        $defaultTheme = isset($themes['court_day']) && $themes['court_day']['mode'] === 'light'
+            ? 'court_day'
+            : (array_key_first(array_filter($themes, static fn (array $item): bool => $item['mode'] === 'light'))
+                ?? array_key_first($themes));
+        $theme = $request->query('theme', $defaultTheme);
         $compare = $request->query('compare', '');
         $template = $request->query('template', 'mskba_app');
         $state = $request->query('state', 'normal');
@@ -123,7 +127,7 @@ final class UiStudioController
             'revision' => ['required', 'integer', 'min:1'],
             'fingerprint' => ['required', 'string', 'size:64'],
             'theme_hash' => ['required', 'string', 'size:64'],
-            'selected' => ['required', 'array'],
+            'selected' => ['present', 'array'],
             'selected.*' => ['string', 'max:100'],
         ]);
         $case = config('ui-studio.cases.'.$data['case']);

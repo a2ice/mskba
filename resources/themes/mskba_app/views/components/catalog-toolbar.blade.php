@@ -1,6 +1,11 @@
 @php
-    $cardsUrl = $baseUrl.(count($viewQuery) ? '?'.http_build_query($viewQuery) : '');
-    $listUrl = $baseUrl.'?'.http_build_query(array_merge($viewQuery, ['view' => 'list']));
+    $defaultView = $defaultView ?? 'cards';
+    $viewUrl = function (string $view) use ($baseUrl, $viewQuery, $defaultView): string {
+        $query = $view === $defaultView ? $viewQuery : array_merge($viewQuery, ['view' => $view]);
+        return $baseUrl.(count($query) ? '?'.http_build_query($query) : '');
+    };
+    $cardsUrl = $viewUrl('cards');
+    $listUrl = $viewUrl('list');
     $mapUrl = $baseUrl.'?'.http_build_query(array_merge($viewQuery, ['view' => 'map']));
     $sortQuery = request()->except(['sort', 'page', 'fragment']);
     $sortChoices = $sortChoices ?? [
@@ -11,10 +16,9 @@
     ];
 @endphp
 <div class="app-catalog-tools" aria-label="Управление каталогом">
-    <a class="app-catalog-tools__icon app-catalog-tools__reset"
-       href="{{ $resetUrl }}" title="Сбросить фильтры" aria-label="Сбросить фильтры">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v8h8"/><path d="M3.6 11A9 9 0 1 1 6 18.3"/></svg>
-    </a>
+    @if($showReset ?? true)
+        @include('theme::components.catalog-reset', ['resetUrl' => $resetUrl])
+    @endif
     @if($enableSorting ?? false)
         <details class="app-catalog-tools__sort">
             <summary @class(['app-catalog-tools__icon', 'is-active' => filled($sortValue ?? '')])
@@ -22,6 +26,30 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 4-4 4 4M7 6v12m14-4-4 4-4-4m4 4V6"/></svg>
             </summary>
             <div class="app-catalog-tools__sort-menu" role="group" aria-label="Порядок сортировки">
+                @if(!empty($sortGroups))
+                    @foreach($sortGroups as $group)
+                        @php
+                            $activeValue = ($sortValue ?? '') ?: 'name_asc';
+                            $selected = in_array($activeValue, [$group['asc'], $group['desc']], true);
+                            $direction = $selected ? ($activeValue === $group['asc'] ? 'asc' : 'desc') : $group['default'];
+                            $opposite = $direction === 'asc' ? 'desc' : 'asc';
+                            $groupUrl = fn ($value) => $baseUrl.'?'.http_build_query(array_merge($sortQuery, ['sort' => $value]));
+                        @endphp
+                        <div @class(['app-catalog-tools__sort-row', 'is-selected' => $selected])
+                            data-venue-sort-row data-sort-asc="{{ $group['asc'] }}" data-sort-desc="{{ $group['desc'] }}"
+                            data-sort-asc-hint="{{ $group['ascHint'] }}" data-sort-desc-hint="{{ $group['descHint'] }}"
+                            data-sort-direction="{{ $direction }}" data-sort-selected="{{ $selected ? '1' : '0' }}">
+                            <a class="app-catalog-tools__sort-name" data-venue-sort-name href="{{ $groupUrl($group[$direction]) }}"
+                                @if($selected) aria-current="true" @endif
+                                @if(!empty($group['distance'])) data-venue-distance-option @endif>{{ $group['label'] }}</a>
+                            <a class="app-catalog-tools__sort-direction" data-venue-sort-direction href="{{ $groupUrl($group[$opposite]) }}"
+                                title="{{ $group[$opposite.'Hint'] }}" aria-label="{{ $group['label'] }}: {{ $group[$opposite.'Hint'] }}"
+                                @if(!empty($group['distance'])) data-venue-distance-option @endif>
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path data-sort-triangle d="M4 5h8l-4 6z" @if($direction === 'asc') transform="rotate(180 8 8)" @endif/></svg>
+                            </a>
+                        </div>
+                    @endforeach
+                @else
                 @foreach($sortChoices as $value => $caption)
                     @php
                         $query = $sortQuery;
@@ -31,11 +59,13 @@
                         $url = $baseUrl.(count($query) ? '?'.http_build_query($query) : '');
                     @endphp
                     <a href="{{ $url }}" @class(['is-selected' => ($sortValue ?? '') === $value])
+                       @if($value === 'distance' && isset($venueDistanceAvailable)) data-venue-distance-option @endif
                        @if(($sortValue ?? '') === $value) aria-current="true" @endif>
                         {{ $caption }}
                         @if(($sortValue ?? '') === $value)<span aria-hidden="true">✓</span>@endif
                     </a>
                 @endforeach
+                @endif
             </div>
         </details>
     @endif
