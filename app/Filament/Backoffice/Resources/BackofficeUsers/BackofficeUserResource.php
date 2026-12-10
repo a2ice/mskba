@@ -19,6 +19,11 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Domain\Models\ManagerSpecialization;
 use App\Modules\Identity\Application\Services\StaffSpecializationManager;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Notifications\Notification;
+use App\Filament\Backoffice\Resources\UserDuplicates\UserDuplicateResource;
+use App\Modules\Identity\Application\Services\ManualIdentityGroupMerge;
+use Illuminate\Database\Eloquent\Collection;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Hidden;
@@ -430,6 +435,20 @@ final class BackofficeUserResource extends Resource
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Закрыть')
                     ->action(static function (): void {}),
+            ])->toolbarActions([
+                BulkAction::make('manualMerge')->label('Объединить выбранные аккаунты')
+                    ->icon('heroicon-o-arrows-pointing-in')
+                    ->visible(fn (): bool => UserDuplicateResource::canViewAny())
+                    ->action(function (Collection $records, BulkAction $action, $livewire): void {
+                        abort_unless(UserDuplicateResource::canViewAny(), 403);
+                        try {
+                            $review = app(ManualIdentityGroupMerge::class)->review(auth('web')->user(), $records->modelKeys());
+                        } catch (\InvalidArgumentException $exception) {
+                            Notification::make()->danger()->title($exception->getMessage())->send();
+                            $action->halt();
+                        }
+                        $livewire->redirect(UserDuplicateResource::getUrl('manual-merge', ['users' => $review['ids']], panel: 'backoffice'));
+                    }),
             ]);
     }
 

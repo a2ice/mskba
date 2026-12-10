@@ -42,10 +42,10 @@ final class UserIdentityMergeContacts
             && $contact->hasBeenVerified() && in_array((int) $contact->contactable_id, $primaryIds, true))
             ->sortBy(fn (Contact $contact): array => [(int) $contact->contactable_id === (int) $primary->id ? 0 : 1, (int) $contact->id])
             ->first();
-        $preferredKey = $preferredPrimary ? $this->key($preferredPrimary) : null;
+        $preferredKey = $preferredPrimary ? $this->contactKey($preferredPrimary) : null;
 
         $retained = collect();
-        foreach ($contacts->groupBy(fn (Contact $contact): string => $this->key($contact)) as $group) {
+        foreach ($contacts->groupBy(fn (Contact $contact): string => $this->contactKey($contact)) as $group) {
             $ordered = $group->sortBy($rank)->values();
             $winner = $ordered->first();
             $wasPrimary = $group->contains('is_primary', true);
@@ -61,7 +61,7 @@ final class UserIdentityMergeContacts
         }
 
         // The current model has one global primary contact, not one per type.
-        $main = ($preferredKey === null ? null : $retained->first(fn (Contact $contact): bool => $this->key($contact) === $preferredKey))
+        $main = ($preferredKey === null ? null : $retained->first(fn (Contact $contact): bool => $this->contactKey($contact) === $preferredKey))
             ?? $retained->sortBy($rank)->first();
         if ($main !== null) {
             foreach ($retained as $contact) {
@@ -85,7 +85,7 @@ final class UserIdentityMergeContacts
             ->update(['status' => ContactVerificationStatusEnum::CANCELLED->value]);
     }
 
-    private function key(Contact $contact): string
+    public function contactKey(Contact $contact): string
     {
         $value = (string) $contact->value;
         // A provider numeric ID is not a mutable username. Never infer

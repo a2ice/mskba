@@ -1867,3 +1867,6 @@ Route::post('/backoffice/ui-studio/ticket', \App\Presentation\UiStudio\UiStudioT
 
 Route::post('/backoffice/user-duplicates/{candidate}/privileged-merge', \App\Http\Controllers\Backoffice\PrivilegedDuplicateMergeController::class)
     ->middleware(['auth:web', 'throttle:5,1'])->whereNumber('candidate')->name('backoffice.user-duplicates.privileged-merge');
+
+Route::post('/backoffice/user-duplicates/manual-merge', \App\Http\Controllers\Backoffice\ManualGroupMergeController::class)
+    ->middleware(['auth:web', 'throttle:5,1'])->name('backoffice.user-duplicates.manual-merge');
