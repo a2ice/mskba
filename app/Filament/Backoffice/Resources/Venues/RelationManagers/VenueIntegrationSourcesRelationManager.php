@@ -145,7 +145,10 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                         default => $state,
                     }),
                 TextColumn::make('permission_status')->label('Доступ')->badge(),
-                IconColumn::make('enabled')->label('Включён')->boolean(),
+                IconColumn::make('selected_schedule_source')->label('Выбран для зала')->boolean()
+                    ->state(fn (VenueIntegrationSource $record): bool => VenueCourtExternalScheduleImport::query()
+                        ->where('venue_integration_source_id', $record->id)->exists()),
+                IconColumn::make('enabled')->label('Автообновление')->boolean(),
                 TextColumn::make('visit_refresh_last_success')->label('Последнее обновление')
                     ->state(fn (VenueIntegrationSource $record): ?string => VenueCourtExternalScheduleImport::query()
                         ->where('venue_integration_source_id', $record->id)->with('snapshot')->first()
@@ -249,19 +252,20 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                     ->color('warning')
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
                         && ScheduleProvider::nativeEnabled($record)
-                        && $record->adapter_key === 'api'
                         && ScheduleProvider::matches($record)
                         && ExternalAvailabilitySnapshot::query()
                             ->where('venue_integration_source_id', $record->id)
+                                ->where('complete', true)
                                 ->whereNotIn('parser_version', ExternalAvailabilitySnapshot::SCOPED_PARSER_VERSIONS)->exists())
                     ->requiresConfirmation()
-                    ->modalHeading('Перезаписать расписание связанного зала?')
-                    ->modalDescription('Последний полный снимок выбранного источника заменит часы работы площадки и её единственного зала, исключения по датам и цены зала. Занятые интервалы станут недоступны для бронирования. Существующие мероприятия и бронирования сохраняются. Только dev.')
+                    ->modalHeading('Применить расписание выбранного источника?')
+                    ->modalDescription('Последний полный снимок обновит расписание и импортированные цены связанного зала. При смене источника автоматическое обновление предыдущего источника отключится; новый источник можно включить отдельно. Ручные правила Schedule Studio и существующие бронирования сохраняются; защита старых ручных календарных записей зависит от настроек интеграции.')
                     ->action(function (VenueIntegrationSource $record): void {
                         abort_unless($this->canExecute(), 403);
                         try {
                             $snapshot = ExternalAvailabilitySnapshot::query()
                                 ->where('venue_integration_source_id', $record->id)
+                                ->where('complete', true)
                                 ->whereNotIn('parser_version', ExternalAvailabilitySnapshot::SCOPED_PARSER_VERSIONS)
                                 ->orderByDesc('observed_at')->orderByDesc('id')
                                 ->firstOrFail();

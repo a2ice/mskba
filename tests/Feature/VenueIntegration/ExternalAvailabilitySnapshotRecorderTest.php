@@ -153,6 +153,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $importer = app(ApplyFindSportSnapshotToNativeSchedule::class);
         $old = $recorder->record($oldSource, $actor, $this->report($oldSource));
         $importer->apply($oldSource, $old, $actor);
+        $oldSource->update(['enabled' => true]);
         $source = app(VenueIntegrationManager::class)->saveSource($oldSource->integration, $actor, [
             'name' => 'Campus', 'adapter_key' => 'campus', 'external_id' => '69',
             'endpoint_url' => 'https://sportcampus.ru/molnia_1_booking',
@@ -170,11 +171,20 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             unset($slot);
         }
         unset($day);
+        foreach ([4, 5] as $i) {
+            $report['days'][0]['slots'][$i]['status'] = 'unavailable';
+            $report['days'][0]['slots'][$i]['price_minor'] = null;
+        }
+        foreach ([6, 7] as $i) {
+            $report['days'][0]['slots'][$i]['status'] = 'unavailable';
+        }
         $snapshot = $recorder->record($source, $actor, $report);
         $importer->apply($source, $snapshot, $actor);
+        $this->assertFalse($oldSource->fresh()->enabled);
+        $this->assertFalse($source->fresh()->enabled);
         $this->assertSame(672, $snapshot->slots()->count());
         $this->assertSame('Campus', app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->provider);
-        $this->assertSame(336, $court->calendarSlotPrices()->count());
+        $this->assertSame(335, $court->calendarSlotPrices()->count());
         $this->assertSame(237500, $court->calendarSlotPrices()->whereDate('date', '2026-11-13')
             ->where('starts_at', '00:00:00')->value('whole_price_per_step_minor'));
         $commissionPolicy = \App\Modules\Venue\Domain\Models\VenueCommissionPolicy::query()->create([
@@ -205,7 +215,14 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
             ->assertJsonPath('slots.0.price_minor', 237500)
             ->assertJsonPath('slots.1.status', 'unavailable')
             ->assertJsonPath('slots.1.selectable', false)
+            ->assertJsonPath('slots.2.status', 'unavailable')
+            ->assertJsonPath('slots.2.price_minor', null)
+            ->assertJsonPath('occupancy_summary.kind', 'unavailable')
+            ->assertJsonPath('occupancy_summary.percent', 3)
             ->assertJsonPath('slots.47.ends_at', '24:00');
+        $summary = app(\App\Modules\Venue\Application\Services\VenueScheduleDayOccupancy::class)
+            ->summaryForDays($venue, $court, [['date' => '2026-11-13']], 'Europe/Moscow');
+        $this->assertSame(['kind' => 'unavailable', 'percentages' => ['2026-11-13' => 3]], $summary);
 
         // A manual overlay remains authoritative; raw Campus facts still refresh.
         \Illuminate\Support\Facades\DB::table('venue_court_manual_slot_prices')->insert([
@@ -225,12 +242,13 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
         try {
-            $importer->applyFromPublicSchedule($oldSource, $old);
+            $importer->applyFromPublicSchedule($oldSource->fresh(), $old);
             $this->fail('A delayed refresh must not switch the active source.');
         } catch (RuntimeException $exception) {
             $this->assertStringContainsString('Активный источник', $exception->getMessage());
         }
         $this->assertSame($next->id, app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->id);
+        $oldSource = $oldSource->fresh();
         $restored = $recorder->record($oldSource, $actor, $this->report($oldSource));
         $importer->apply($oldSource, $restored, $actor);
         $this->assertSame('FindSport', app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->provider);
@@ -1215,6 +1233,17 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $oldSource = $this->source($actor, $venue, '4805', true);
         $court = $venue->courts()->firstOrFail();
+        VenueBookingPolicy::query()->create([
+            'venue_id' => $venue->id, 'version' => 1, 'is_enabled' => true,
+            'allows_whole' => true, 'allows_halves' => false,
+            'minimum_duration_minutes' => 60, 'maximum_duration_minutes' => 180,
+            'time_step_minutes' => 30, 'minimum_lead_time_minutes' => 0,
+            'maximum_advance_days' => 90, 'currency' => 'RUB',
+            'whole_price_per_step_minor' => 100000, 'half_price_per_step_minor' => null,
+            'hold_duration_minutes' => 30, 'requires_payment' => true,
+            'payment_window_minutes' => 30, 'quote_validity_minutes' => 15,
+            'published_by_user_id' => $actor->id, 'published_at' => now(), 'active_marker' => true,
+        ]);
         $source = app(VenueIntegrationManager::class)->saveSource($oldSource->integration, $actor, [
             'name' => 'Campus', 'adapter_key' => 'campus', 'external_id' => '69',
             'endpoint_url' => 'https://sportcampus.ru/molnia_1_booking',

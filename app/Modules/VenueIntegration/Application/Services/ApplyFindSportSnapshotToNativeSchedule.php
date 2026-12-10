@@ -305,6 +305,24 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 ],
             );
 
+            $previousSourceId = $previous?->venue_integration_source_id;
+            $previousSourceDisabled = false;
+            if ($previousSourceId !== null && (int) $previousSourceId !== (int) $source->id
+                && ! VenueCourtExternalScheduleImport::query()->where('venue_integration_source_id', $previousSourceId)->exists()) {
+                // Source.enabled controls automatic schedule refresh, not its
+                // historical identity. Keep the alternative source available
+                // for a later explicit switch, but stop polling it.
+                $previousSource = VenueIntegrationSource::query()->lockForUpdate()->find($previousSourceId);
+                if ($previousSource?->enabled && (int) $previousSource->venue_integration_id === (int) $integration->id) {
+                    $previousSource->forceFill([
+                        'enabled' => false,
+                        'version' => $previousSource->version + 1,
+                        'updated_by_user_id' => $actor?->id,
+                    ])->save();
+                    $previousSourceDisabled = true;
+                }
+            }
+
             DB::table('venue_integration_audit_events')->insert([
                 'venue_integration_id' => $source->venue_integration_id,
                 'venue_integration_source_id' => $source->id,
@@ -313,6 +331,8 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 'changes' => json_encode([
                     'snapshot_id' => $snapshot->id,
                     'replaced_snapshot_id' => $previous?->external_availability_snapshot_id,
+                    'previous_source_id' => $previousSourceId,
+                    'previous_source_auto_refresh_disabled' => $previousSourceDisabled,
                     'venue_court_id' => $court->id,
                     'first_date' => $firstDate,
                     'last_date' => $lastDate,
