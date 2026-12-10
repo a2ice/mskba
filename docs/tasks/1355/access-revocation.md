@@ -49,3 +49,19 @@ protected merge page and own-account confirmation, direction and incomplete
 confirmation denial, and closing both dialogs on merge. Real browser/Reverb,
 DEV smoke and PostgreSQL migration/CI remain required. No real user accounts
 have been merged. Do not deploy production as part of this task.
+
+## DEV acceptance correction (2026-12-10)
+
+Protected POST completed the merge but returned HTTP 500 because URL generation
+was outside Filament's active panel. Explicitly target the backoffice panel on
+all success/failure redirects. Regression tests run the POST without an active
+panel, including missing and incorrect confirmation.
+
+Unread registration notices from absorbed identities are historical after
+merging: mark them read, retain the rows and all other unread notifications.
+Create one in-app identity.merged notice for the main account inside the
+merge transaction, broadcast after commit. A delayed first-login listener must
+not create a registration notification for an already absorbed identity.
+
+DEV candidate 1 was already merged when the redirect failed. Do not retry
+or modify that historical decision. No production changes.
