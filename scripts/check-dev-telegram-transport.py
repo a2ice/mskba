@@ -14,6 +14,7 @@ KEYS = {
     "TELEGRAM_BOT_USERNAME", "TELEGRAM_MAIN_CHAT_ID", "TELEGRAM_WEBHOOK_SECRET",
     "TELEGRAM_DEV_BOT_ID", "TELEGRAM_DEV_ALLOWED_CHAT_IDS",
     "TELEGRAM_API_BASE_URL", "TELEGRAM_API_IP", "TELEGRAM_HTTP_PROXY",
+    "TELEGRAM_QUEUE_CONNECTION", "TELEGRAM_QUEUE_INBOUND", "TELEGRAM_QUEUE_BACKGROUND",
 }
 ID = re.compile(r"-?[1-9][0-9]*")
 
@@ -68,6 +69,10 @@ def validate(env_path, approval_dir):
     require(not env.get("TELEGRAM_HTTP_PROXY"))
     pin = ipaddress.ip_address(env.get("TELEGRAM_API_IP", ""))
     require(pin.version == 4 and pin.is_global)
+    # Never drain the historical Telegram queues when enabling a fresh DEV bot.
+    require(env.get("TELEGRAM_QUEUE_CONNECTION") == "telegram_dev")
+    require(env.get("TELEGRAM_QUEUE_INBOUND") == "telegram-dev-inbound")
+    require(env.get("TELEGRAM_QUEUE_BACKGROUND") == "telegram-dev-background")
     return "approved webhook"
 
 if __name__ == "__main__":

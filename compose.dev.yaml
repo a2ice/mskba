@@ -49,6 +49,14 @@ services:
     # Deployment reuses the already installed DEV queue image.
     image: ${VENUE_SCHEDULE_WORKER_IMAGE:-mskbanew-phpfpm:latest}
     command: ["php", "artisan", "queue:work", "redis", "--queue=venue-schedule-refresh", "--sleep=2", "--tries=1", "--timeout=60"]
+  # Independent, opt-in DEV Telegram worker. Never consumes legacy backlog.
+  telegram-dev-queue:
+    <<: *app
+    image: ${VENUE_SCHEDULE_WORKER_IMAGE:-mskbanew-phpfpm:latest}
+    profiles: ["telegram-dev"]
+    mem_limit: 192m
+    stop_grace_period: 95s
+    command: ["php", "artisan", "queue:work", "telegram_dev", "--queue=telegram-dev-inbound,telegram-dev-background", "--sleep=2", "--tries=3", "--timeout=90", "--memory=128", "--max-time=1800"]
   scheduler:
     <<: *app
     command: ["php", "artisan", "schedule:work"]

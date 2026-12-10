@@ -24,6 +24,9 @@ class DevTelegramTransportTest(unittest.TestCase):
             "TELEGRAM_MAIN_CHAT_ID": "-100123",
             "TELEGRAM_WEBHOOK_SECRET": "x" * 40,
             "TELEGRAM_API_IP": "149.154.167.220",
+            "TELEGRAM_QUEUE_CONNECTION": "telegram_dev",
+            "TELEGRAM_QUEUE_INBOUND": "telegram-dev-inbound",
+            "TELEGRAM_QUEUE_BACKGROUND": "telegram-dev-background",
         }
         self.protected("telegram-token", "123456:example-token")
         self.protected("telegram-approval.json", json.dumps(
@@ -60,6 +63,9 @@ class DevTelegramTransportTest(unittest.TestCase):
             {"TELEGRAM_WEBHOOK_SECRET": ""},
             {"TELEGRAM_API_BASE_URL": "https://example.com"},
             {"TELEGRAM_API_IP": "127.0.0.1"},
+            {"TELEGRAM_QUEUE_CONNECTION": "redis"},
+            {"TELEGRAM_QUEUE_INBOUND": "telegram-inbound"},
+            {"TELEGRAM_QUEUE_BACKGROUND": "telegram-background"},
         ]:
             with self.subTest(field=next(iter(overrides))), self.assertRaises(ValueError):
                 self.validate(**overrides)
