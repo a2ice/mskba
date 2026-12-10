@@ -30,7 +30,7 @@
 
 Статически обнаружены: 537 файлов PHPUnit, 3148 методов; 98 JS-файлов, 487 объявлений; 2 Python-файла, 13 методов; 5 отдельных PostgreSQL integration scripts. Всего 3653 записи. Это **не** количество исполнений PHPUnit/Node: data providers, циклы, динамические вызовы, helper-ы и standalone сценарии нужно сверить с runtime discovery. В основную PHP-сборку входят Unit/Feature. PostgreSQL-скрипты исполняются отдельным workflow с disposable PostgreSQL; SQLite не заменяет эти проверки.
 
-После двенадцатого пакета: 699 записей (KEEP 297, REWRITE 357, MERGE 17, REMOVE 1, MOVE_TO_UI_REVIEW 27). Остальные 2954 PENDING, из них 404 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
+После тринадцатого пакета: 745 записей (KEEP 317, REWRITE 383, MERGE 17, REMOVE 1, MOVE_TO_UI_REVIEW 27). Остальные 2908 PENDING, из них 380 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
 
 ## Подтверждённые проблемы CI
 
@@ -165,10 +165,18 @@ PHP suite на базовом SHA ещё не запускался в отдел
 - uniform-workshop-navigation — три дешевых теста реального импортируемого алгоритма, сохранить. Play intent: разделить состояния и реальные действия подписки/избранного; не закреплять текст страниц и строки исходника. Сохранить независимый retry, контекстные ограничения и явный add/remove. Перед объединением сверить реальное покрытие favorite-action-flow.
 - Только документация аудита. Никаких изменений тестов/CI, нового прогона, merge/deploy. Следующий пакет: AccountUnifiedMessagesTest, AccountDashboardTest, PlayIntentApiTest и Page Builder. До реализации сверить текущую dev.
 
+## Тринадцатый пакет: центр сообщений, кабинет и LQIP
+
+- Полностью разобраны AccountUnifiedMessagesTest (21), AccountDashboardTest (15), PageBuilderAutoLqipTest (10). Новые решения: 46 (KEEP 20, REWRITE 26). Суммарно 745/3653, осталось 2908, из них 380 приоритетных source/DOM кандидатов. Реестр обновлен через GitHub contents API в ветке chore/1350-test-audit; RDC не использовался.
+- Центр сообщений: сохранить реальную приватность, reply consent, bilateral block, историю, independent read markers, лимиты 500 Unicode chars и 3/10sec per sender, idempotent realtime updates, thread isolation and pagination. Точные заголовки, классы, порядок панели и footer не должны блокировать CI. Notification identity проверять по payload, не title. Search discoverability tests содержат только PROFILE=EVERYONE; добавить скрытый профиль при разрешенных сообщениях. Ordered blocked/unblocked history test проверяет присутствие, не последовательность. Pagination проверяет первые две страницы, добавить последнюю и отсутствие пересечения IDs. Keep actual HTTP route variants until coverage equivalence verified.
+- Dashboard: сохранить widget targeting, authorization, sandbox/CSP, URL validation, per-user visibility, reorder/fixed-slot, color input validation. Excluded outsider unconfirmed уже не подходит под confirmed targeting, поэтому исключение не изолировано; добавить otherwise eligible excluded user. Dynamic unread placeholder проверяется только на 0; добавить 1→0 и другого получателя. Can_hide/can_move test задает оба false; проверить оба смешанных состояния. Custom glow global string count не доказывает правильный widget binding; сохранить данные и scope, opacity/appearance визуально. Проверять реальный iframe sandbox/CSP, не считать security attributes косметикой.
+- LQIP: сохранить реальные media upload/publish/restore, immutable content snapshots, preview/full URLs, srcset, no untrusted preview, сохранение пользовательского CSS и различие managed/unmanaged assets. В first-viewport тесте duplicate full-src assertion и отсутствует заявленная проверка intrinsic dimensions; дополнить width/height или aspect-ratio по контракту. External URL/no requests test содержит только local fixtures и не проверяет сетевые запросы; добавить соответствующую ветку или уточнить название. Legacy dark renderer compatibility — проверить фактическую политику поддержки mskba_dark перед удалением; не расширять поддержку тем самостоятельно.
+- Только audit docs по frozen baseline, без изменения тестов/CI и без нового прогона. Следующий пакет: PlayIntentApiTest, PageBuilderFeatureTest, остальные UI/source candidates. После работы исключительно через GitHub локальный worktree может отставать; если потребуется RDC/local run, сначала сверить HEAD и fast-forward isolated branch, не затрагивая чужие checkout.
+
 ## Порядок продолжения
 
 1. PHPUnit runtime список и data providers сверены; сверить Node и Python; отдельные integration scripts разбить на контрактные сценарии, проверить остальные инструменты и проверки CI.
-2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Двенадцать пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
+2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Тринадцать пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
 3. Разобрать все модули Unit/Feature, Node, Python, PostgreSQL и cross-workflow. Проверить дублирование по защищаемому поведению, а не одинаковым названиям. Записать доказательство, в каком тесте сохраняется необходимая ветка.
 4. После согласования изменений применять небольшими независимыми пакетами. Не понижать проверку до бессодержательной. Проверить функциональные UI-контракты (действия, ошибки, клавиатура, доступность) и визуальные сценарии в соответствующих контурах.
 5. Сравнить baseline и итог: число тестов/проверок/время CI, реальные типы обнаруживаемых дефектов; запустить профильные тесты каждого пакета и полный CI перед передачей управляющему чату. Не считать уменьшение числа тестов самоцелью. Изменения CaseRule10 или CI-политики согласовать отдельно.
@@ -179,4 +187,4 @@ PHP suite на базовом SHA ещё не запускался в отдел
 
 ## Статус
 
-Проведена начальная инвентаризация и предметный разбор 699 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
+Проведена начальная инвентаризация и предметный разбор 745 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
