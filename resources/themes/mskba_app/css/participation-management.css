@@ -96,3 +96,10 @@ body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{
 .event-invite-history [data-history-stage=declined]{color:#c85151}
 [data-invite-history][hidden],[data-invitation-readonly][hidden],[data-invitation-workspace-composer][hidden]{display:none!important}
 [data-invitation-workspace-lists]{display:grid;gap:16px;min-width:0}
+
+/* Invitation history: compact, aligned action in the title row. */
+.event-invite-link-record__heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.event-invite-link-record__title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.event-invite-link-record__heading .event-invite-link-revoke{display:flex;flex:0 0 auto;width:auto;margin:0;padding:0;align-items:center}
+.event-invite-link-record__heading .event-invite-link-revoke .button{width:auto;min-width:0;white-space:nowrap;margin:0;color:var(--danger,#b63b31)}
+.event-invite-link-record [data-invite-copy-status]:empty{display:none}

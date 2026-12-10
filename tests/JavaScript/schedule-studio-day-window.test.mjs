@@ -35,6 +35,7 @@ test('public dialog keeps weekday headers and routes another day to the authorit
     assert.deepEqual(page.selected,[0]);
     assert.deepEqual(page.other,[{date:next,intent:'select'}]);
     page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],from+'|600');
+    assert.equal(page.render().selectionInfo.date,from);
     assert.equal(page.api.activateDate(next).date,next);
     page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],next+'|600');
     assert.equal(page.render().activeDate,next);assert.equal(page.render().selectionInfo.time,'10:00–10:30');
