@@ -87,7 +87,9 @@ final class UiStudioController
 
         $snapshot = $this->snapshot->read();
         $themes = $snapshot['themes'];
-        $theme = $request->query('theme', array_key_first($themes));
+        $defaultTheme = array_key_first(array_filter($themes, fn (array $item): bool => $item['mode'] === 'light'))
+            ?? array_key_first($themes);
+        $theme = $request->query('theme', $defaultTheme);
         $compare = $request->query('compare', '');
         $template = $request->query('template', 'mskba_app');
         $state = $request->query('state', 'normal');
