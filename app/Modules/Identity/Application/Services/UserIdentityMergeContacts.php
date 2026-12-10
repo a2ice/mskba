@@ -38,6 +38,12 @@ final class UserIdentityMergeContacts
             $this->cancelPending($contact);
         }
 
+        $preferredPrimary = $contacts->filter(fn (Contact $contact): bool => $contact->is_primary
+            && $contact->hasBeenVerified() && in_array((int) $contact->contactable_id, $primaryIds, true))
+            ->sortBy(fn (Contact $contact): array => [(int) $contact->contactable_id === (int) $primary->id ? 0 : 1, (int) $contact->id])
+            ->first();
+        $preferredKey = $preferredPrimary ? $this->key($preferredPrimary) : null;
+
         $retained = collect();
         foreach ($contacts->groupBy(fn (Contact $contact): string => $this->key($contact)) as $group) {
             $ordered = $group->sortBy($rank)->values();
@@ -55,7 +61,8 @@ final class UserIdentityMergeContacts
         }
 
         // The current model has one global primary contact, not one per type.
-        $main = $retained->sortBy($rank)->first();
+        $main = ($preferredKey === null ? null : $retained->first(fn (Contact $contact): bool => $this->key($contact) === $preferredKey))
+            ?? $retained->sortBy($rank)->first();
         if ($main !== null) {
             foreach ($retained as $contact) {
                 $contact->forceFill(['is_primary' => $contact->id === $main->id])->save();

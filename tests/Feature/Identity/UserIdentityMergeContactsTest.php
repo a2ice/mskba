@@ -84,4 +84,26 @@ final class UserIdentityMergeContactsTest extends TestCase
         $this->assertNull($other->fresh()->verified_at);
         $this->assertSame(2, $primary->fresh()->identityContactsQuery()->count());
     }
+
+    public function test_source_primary_duplicate_does_not_replace_existing_verified_primary(): void
+    {
+        $primary = User::factory()->create();
+        $source = User::factory()->create();
+        $extra = $primary->contacts()->create([
+            'type' => 'phone', 'value' => '+79990001234', 'verified_at' => now(),
+        ]);
+        $main = $primary->contacts()->create([
+            'type' => 'email', 'value' => 'main@example.test', 'verified_at' => now(), 'is_primary' => true,
+        ]);
+        $duplicate = $source->contacts()->create([
+            'type' => 'phone', 'value' => '89990001234', 'verified_at' => now(), 'is_primary' => true,
+        ]);
+        DB::transaction(function () use ($primary, $source): void {
+            app(UserIdentityMergeContacts::class)->combineLocked($primary, [$primary->id], [$source->id]);
+            $source->forceFill(['canonical_user_id' => $primary->id])->save();
+        });
+        $this->assertSame($main->id, $primary->fresh()->identityContactsQuery()->where('is_primary', true)->sole()->id);
+        $this->assertFalse($extra->fresh()->is_primary);
+        $this->assertSoftDeleted($duplicate);
+    }
 }
