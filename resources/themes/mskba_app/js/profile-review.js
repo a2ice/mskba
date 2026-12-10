@@ -59,7 +59,7 @@ export function initProfileReview(form) {
             summary.append(row);
         }
         if (reason && !reasonEdited) {
-            reason.value = gender && (gender.saved === 'female' || value(gender) === 'female')
+            reason.value = gender && value(gender) === 'female'
                 ? 'ошиблась, с кем не бывает'
                 : 'ошибся, с кем не бывает';
         }
