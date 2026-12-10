@@ -873,6 +873,14 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertSame(['in_app'], $notification->payload['delivery_channels']);
         $this->assertNotNull($record->sent_at);
         $this->assertSame('sent', $record->progress);
+        $this->getJson($index.'?query=invite_search_player')->assertOk()
+            ->assertJsonPath('candidates.0.id', $recipient->id)
+            ->assertJsonPath('candidates.0.disabled', true)
+            ->assertJsonPath('candidates.0.meta', 'Приглашение уже отправлено')
+            ->assertJsonPath('candidates.0.href', route('events.participation-invitations.index', [$event->routeIdentifier(), 'page' => 1], absolute: false).'#sent-invitation-'.$record->id);
+        $this->get($index)->assertOk()->assertSee('id="sent-invitation-'.$record->id.'"', false)->assertSee('Получатель')->assertSee($recipient->username);
+        $this->get(route('account.invitations.show', $record->public_id))->assertOk()->assertSee('Получатель')->assertSee($recipient->username);
+
         $this->assertNull($record->accepted_user_id);
         $this->assertDatabaseMissing('event_participants', ['event_id' => $event->id, 'user_id' => $recipient->id]);
         $this->post($store, ['user_id' => $recipient->id, 'days' => 7])->assertStatus(409);

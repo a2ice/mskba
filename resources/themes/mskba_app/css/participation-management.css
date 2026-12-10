@@ -103,3 +103,16 @@ body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{
 .event-invite-link-record__heading .event-invite-link-revoke{display:flex;flex:0 0 auto;width:auto;margin:0;padding:0;align-items:center}
 .event-invite-link-record__heading .event-invite-link-revoke .button{width:auto;min-width:0;white-space:nowrap;margin:0;color:var(--danger,#b63b31)}
 .event-invite-link-record [data-invite-copy-status]:empty{display:none}
+
+/* Privacy-projected invitation peer, shared by account and event history. */
+.invitation-peer{display:flex;align-items:center;gap:10px;min-width:0}
+.invitation-peer__avatar{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
+.invitation-peer__avatar img{width:100%;height:100%;object-fit:cover}
+.invitation-peer__avatar svg{width:22px;height:22px}
+.invitation-peer__info{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.invitation-peer__info a{color:var(--accent);font-weight:600}
+.participation-management__record{scroll-margin-top:calc(var(--app-sticky-offset,100px) + 16px)}
+.participation-management__record.is-invitation-highlighted{background:color-mix(in srgb,var(--accent) 10%,var(--surface));outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--radius-control,12px)}
+.participation-management__record>.invitation-peer{flex:1 1 200px;flex-wrap:nowrap}
+.app-event-invitation-picker .predictive-search__item[data-selection-blocked="1"]{color:var(--text);background:color-mix(in srgb,var(--accent) 10%,var(--surface));text-decoration:none}
+.app-event-invitation-picker a.predictive-search__item[data-selection-blocked="1"] .predictive-search__meta{color:var(--accent);text-decoration:underline}
