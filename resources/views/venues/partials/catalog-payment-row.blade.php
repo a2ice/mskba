@@ -85,4 +85,10 @@
             @endforeach
         </div>
     @endforeach
+    @if(isset($personalNoteVenue))
+        @auth
+            <span class="venue-catalog-card-icons__separator" aria-hidden="true">|</span>
+            @include('theme::components.personal-note-mount', ['noteType' => 'venue', 'noteId' => $personalNoteVenue->id, 'noteTitle' => $personalNoteVenue->name, 'noteGroup' => true])
+        @endauth
+    @endif
 </div>

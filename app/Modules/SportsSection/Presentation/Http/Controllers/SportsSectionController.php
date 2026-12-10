@@ -84,6 +84,8 @@ final class SportsSectionController extends Controller
             $query->where('is_recruiting', true);
         }
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalTagFilter->apply($query, 'sports_section', 'sports_sections.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($query->count());
         }
@@ -104,7 +106,8 @@ final class SportsSectionController extends Controller
             ->orderBy('name')
             ->get(['teams.id', 'teams.name']);
 
-        return ThemeResolver::page('sports-sections.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('sports-sections.index', [
+            'personalTagFilter' => $personalTagFilter,
             'sections' => $sections,
             'trainingModes' => TrainingModeEnum::cases(),
             'formats' => SportsSectionFormatEnum::cases(),
@@ -121,7 +124,7 @@ final class SportsSectionController extends Controller
                 'accepts_requests' => $acceptsRequests,
                 'recruiting' => $recruiting,
             ],
-        ]);
+        ]));
     }
 
     public function show(

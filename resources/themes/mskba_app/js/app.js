@@ -186,3 +186,7 @@ if (duplicateDialog && typeof duplicateDialog.showModal === 'function') {
         window.location.assign(duplicateDialog.querySelector('a').href);
     });
 }
+
+if (document.querySelector('[data-personal-note-mount], [data-personal-tag-filter]')) {
+    void import('./personal-notes/mount.js').then(({initPersonalNotes}) => initPersonalNotes());
+}

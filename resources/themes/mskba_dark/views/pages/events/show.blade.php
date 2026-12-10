@@ -988,4 +988,5 @@
             ></div>
         @endcomponent
     @endif
+    @include('components.personal-note-legacy-mount', ['noteType' => 'event', 'noteId' => $event->id, 'noteTitle' => $event->title, 'noteMode' => 'section'])
 @endsection

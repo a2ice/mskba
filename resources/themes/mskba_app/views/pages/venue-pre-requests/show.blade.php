@@ -85,5 +85,6 @@
             @endif
         </section>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'venue_pre_request', 'noteId' => $pre->id, 'noteTitle' => $title, 'noteMode' => 'section'])
 </section>
 @endsection

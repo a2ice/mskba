@@ -170,3 +170,7 @@
     .app-category__sidebar .app-catalog-filter-footer .app-category__filter-actions,.app-shop__sidebar .app-catalog-filter-footer .app-shop__filter-actions{position:static;border-top:0;padding:0}
 }
 .app-mobile-primary__filter-scroll .app-catalog-filter-footer{display:none}
+
+.personal-tag-filter .app-catalog-advanced__fields{max-height:240px;overflow:auto;gap:8px}.personal-tag-filter label{overflow-wrap:anywhere;min-width:0}
+
+.personal-note-list-filter{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:16px;margin-block:16px}.personal-note-list-filter .personal-tag-filter{flex:1;min-width:160px}.personal-note-related-row{display:flex;align-items:center;gap:8px}.personal-note-related-row>a{flex:1;min-width:0}

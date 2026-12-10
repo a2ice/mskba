@@ -55,6 +55,8 @@ final class LeagueController extends Controller
             ])
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->orderBy('name');
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalTagFilter->apply($leagues, 'league', 'leagues.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($leagues->count());
         }
@@ -69,13 +71,14 @@ final class LeagueController extends Controller
             ->orderBy('name')
             ->get(['id', 'league_id', 'name']);
 
-        return ThemeResolver::page('leagues.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('leagues.index', [
+            'personalTagFilter' => $personalTagFilter,
             'leagues' => $leagues,
             'seasons' => $seasons,
             'filters' => ['q' => $search, 'status' => $status, 'season' => $seasonId],
             'canCreateLeague' => $request->user()?->isConfirmed()
                 && app(UserOperationalPermissionChecker::class)->allows($request->user(), Permission::CREATE_LEAGUE),
-        ]);
+        ]));
     }
 
     public function show(string $league): Response

@@ -300,3 +300,5 @@ planned / deferred / needs-verification`. Ничего не закрываем �
 - [ ] 1351 - Единый интервал самостоятельных панелей общих настроек ([описание](tasks/1351/description.md); DEV First)
 
 - [ ] 1353 - Filament: модерация подтверждённых данных профиля и игрока ([описание](tasks/1353/description.md); DEV First)
+
+- [ ] 1348 - Личные теги и заметки для сущностей портала ([описание](tasks/1348/description.md); DEV First)
