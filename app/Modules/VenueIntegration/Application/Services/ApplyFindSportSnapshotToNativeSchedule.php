@@ -161,7 +161,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 || (int) $previous->venue_integration_source_id !== (int) $source->id)) {
                 throw new RuntimeException('Активный источник расписания изменился.');
             }
-            if ($previous !== null && ($provider === 'Campus' || $previous->snapshot?->provider === 'Campus')
+            if ($previous !== null && ($integration->preserve_manual_schedule || $previous->snapshot?->provider !== $provider)
                 && $snapshot->observed_at->lt($previous->snapshot->observed_at)) {
                 throw new RuntimeException('Новый снимок старше действующего расписания.');
             }
@@ -190,7 +190,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 throw new RuntimeException('FindSport: source minimum exceeds the configured maximum rental duration.');
             }
 
-            if ($provider === 'Campus' || $previous?->snapshot?->provider === 'Campus') {
+            if ($integration->preserve_manual_schedule) {
                 $this->assertNoManualConflict($venue, $court, $previous, $dates, $nativeStep, $onlyCourt);
             }
 
@@ -329,7 +329,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
     }
 
     /**
-     * Full import is intentionally conservative when Campus is involved:
+     * Optional venue-level protection applies to every schedule provider:
      * legacy calendar rows have no owner flag. Compare against exact previous
      * source projection, or refuse to overwrite manually populated dates.
      */
@@ -349,7 +349,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
         $prices = $court->calendarSlotPrices()->whereIn('date', $affected)->get()
             ->groupBy(fn ($row) => $row->date->toDateString());
         if ($onlyCourt && $venue->schedule()->first()?->exceptions()->whereIn('date', $affected)->exists()) {
-            throw new RuntimeException('Ручные исключения площадки требуют сверки перед импортом Campus.');
+            throw new RuntimeException('Ручные исключения площадки требуют сверки перед импортом.');
         }
         foreach ($affected as $date) {
             $slots = $old->get($date, collect());

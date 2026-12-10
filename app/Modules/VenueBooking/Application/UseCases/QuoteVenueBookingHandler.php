@@ -82,31 +82,7 @@ final readonly class QuoteVenueBookingHandler
         $courtBase = $court->{$priceColumn};
         $fallbackPricePerStep = ! $effective['requires_payment'] ? 0
             : (int) ($courtBase ?? ((int) $policy->{$priceColumn} * intdiv($courtStep, $venueStep)));
-        $commissionContext = $this->commissions->prepare($venue, $court);
-        $campusDirect = $commissionContext['campus_direct'] ?? false;
-        if ($campusDirect) {
-            // Imported Campus prices must never be replaced by a local venue
-            // minimum, a discount or a manually configured tariff.
-            $import = app(\App\Modules\VenueIntegration\Application\Services\AppliedImportedCourtAvailability::class)->activeFor($court);
-            $snapshot = $import?->snapshot;
-            if ($scope !== VenueBookingScopeEnum::WHOLE || $snapshot?->provider !== 'Campus' || $policy->currency !== 'RUB') {
-                throw new VenueBookingPolicyException('Для Campus недоступен выбранный формат аренды.');
-            }
-            $rows = $snapshot->slots()->where('starts_at', '<', $endsAt->utc()->toIso8601String())
-                ->where('ends_at', '>', $localStart->utc()->toIso8601String())->orderBy('starts_at')->get();
-            $prices = [];
-            for ($offset = 0; $offset < $durationMinutes; $offset += $courtStep) {
-                $start = $localStart->addMinutes($offset);
-                $cell = \App\Modules\VenueIntegration\Application\Services\FindSportGrid::project($rows, $start, $start->addMinutes($courtStep));
-                if ($cell['status'] !== 'available' || $cell['price_minor'] === null || $cell['price_minor'] <= 0) {
-                    throw new VenueBookingPolicyException('Нет подтверждённой стоимости аренды Campus.');
-                }
-                $prices[] = $cell['price_minor'];
-            }
-            $price = ['amount_minor' => array_sum($prices), 'prices_per_step_minor' => $prices, 'uses_custom_prices' => true];
-        } else {
-            $price = $this->pricing->calculate($venue, $policy, $localStart, $durationMinutes, $scope, $court, $effective);
-        }
+        $price = $this->pricing->calculate($venue, $policy, $localStart, $durationMinutes, $scope, $court, $effective);
         if ($effective['requires_payment'] && in_array(0, $price['prices_per_step_minor'], true)) {
             throw new VenueBookingPolicyException('Для каждого платного интервала аренды должна быть задана положительная цена.');
         }
@@ -114,18 +90,18 @@ final readonly class QuoteVenueBookingHandler
             ? ((int) ($policy->payment_window_minutes ?: 15))
             : null;
         $steps = count($price['prices_per_step_minor']);
-        $rulePricing = $campusDirect ? ['total_minor' => $price['amount_minor'], 'adjustments' => []] : $this->rules->evaluate(
+        $rulePricing = $this->rules->evaluate(
             $venue, $court, $localStart, $durationMinutes, $courtStep, $scope,
             $price['amount_minor'],
         );
         $commissionBreakdown = $this->commissions->calculate(
-            $venue, $court, $rulePricing['total_minor'], $policy->currency, $commissionContext,
+            $venue, $court, $rulePricing['total_minor'], $policy->currency,
         );
         $amountMinor = $commissionBreakdown['total_minor'];
         if ($effective['requires_payment'] && $amountMinor <= 0) {
             throw new VenueBookingPolicyException('Тарифное условие не может обнулить обязательную оплату.');
         }
-        $personalDiscount = $campusDirect ? null : $this->personalPricing->evaluate(
+        $personalDiscount = $this->personalPricing->evaluate(
             $venue, $court, $user, $localStart, $durationMinutes, $scope,
             $amountMinor, $policy->currency, $couponCode,
         );

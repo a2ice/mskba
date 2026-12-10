@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'venue_id', 'name', 'description', 'timezone', 'freshness_ttl_seconds',
-    'horizon_days', 'refresh_on_visit', 'scheduled_refresh', 'mode', 'enabled',
+    'horizon_days', 'refresh_on_visit', 'scheduled_refresh', 'preserve_manual_schedule', 'mode', 'enabled',
     'version', 'created_by_user_id', 'updated_by_user_id',
 ])]
 final class VenueIntegration extends Model
@@ -37,6 +37,7 @@ final class VenueIntegration extends Model
             'horizon_days' => 'integer',
             'refresh_on_visit' => 'boolean',
             'scheduled_refresh' => 'boolean',
+            'preserve_manual_schedule' => 'boolean',
             'enabled' => 'boolean',
             'version' => 'integer',
         ];

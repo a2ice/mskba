@@ -57,6 +57,7 @@ final readonly class VenueIntegrationManager
             'horizon_days' => ['required', 'integer', 'min:1', 'max:90'],
             'refresh_on_visit' => ['sometimes', 'boolean'],
             'scheduled_refresh' => ['sometimes', 'boolean'],
+            'preserve_manual_schedule' => ['sometimes', 'boolean'],
             'mode' => ['required', Rule::in(['test', 'production'])],
             'enabled' => ['sometimes', 'boolean'],
         ])->validate();
@@ -92,6 +93,7 @@ final readonly class VenueIntegrationManager
                 'horizon_days' => $data['horizon_days'],
                 'refresh_on_visit' => (bool) ($data['refresh_on_visit'] ?? false),
                 'scheduled_refresh' => (bool) ($data['scheduled_refresh'] ?? false),
+                'preserve_manual_schedule' => (bool) ($data['preserve_manual_schedule'] ?? $config->preserve_manual_schedule ?? true),
                 'mode' => $mode,
                 'enabled' => $enabled,
                 'updated_by_user_id' => $actor->id,
@@ -193,7 +195,7 @@ final readonly class VenueIntegrationManager
             $before = $created ? [] : $this->safeSourceState($record);
             // An applied source keeps its identity; switching providers must
             // use a separate source and an explicitly validated new import.
-            if (! $created && ($record->adapter_key === 'campus' || $data['adapter_key'] === 'campus')
+            if (! $created && ($record->adapter_key !== $data['adapter_key'] || $record->adapter_key === 'campus')
                 && VenueCourtExternalScheduleImport::query()->where('venue_integration_source_id', $record->id)->exists()
                 && ($record->adapter_key !== $data['adapter_key']
                     || (string) $record->external_id !== (string) ($data['external_id'] ?? '')
@@ -323,7 +325,7 @@ final readonly class VenueIntegrationManager
     {
         return $record->only([
             'name', 'timezone', 'freshness_ttl_seconds', 'horizon_days',
-            'refresh_on_visit', 'scheduled_refresh', 'mode', 'enabled', 'version',
+            'refresh_on_visit', 'scheduled_refresh', 'preserve_manual_schedule', 'mode', 'enabled', 'version',
         ]);
     }
 
