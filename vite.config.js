@@ -8,6 +8,7 @@ export default defineConfig({
         vue(),
         laravel({
             input: [
+                'resources/themes/mskba_app/js/personal-notes/studio-fixture.js',
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/js/backoffice-support-chat.js',
