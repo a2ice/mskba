@@ -35,9 +35,26 @@ final class PersonalDataDistributionConsentController extends Controller
             $request->session()->put('privacy.distribution.return_to', route('account.settings'));
         }
 
+        // Default only the initial form, never the persisted permissions or
+        // the evidence of consent. After a failed submission preserve all choices.
+        $roleFields = [
+            'player' => ['role_player', 'player_characteristics', 'player_teams', 'player_sections', 'player_games', 'player_tournaments'],
+            'coach' => ['role_coach', 'coach_sections'],
+            'referee' => ['role_referee', 'referee_events'],
+            'statistician' => ['role_statistician', 'statistician_events'],
+            'media' => ['role_media', 'media_materials'],
+            'venue_related' => ['role_venue_related', 'venue_venues'],
+            'organizer' => ['role_organizer'],
+        ];
+        $roleFields = array_filter($roleFields, fn (string $role): bool => $user->hasActiveRole($role), ARRAY_FILTER_USE_KEY);
+        $appTheme = app(ThemeResolver::class)->active() === 'mskba_app';
+        $defaultTypes = $appTheme
+            ? ['profile', 'avatar', 'contacts', 'profile_gender', 'profile_age', ...array_merge(...array_values($roleFields))]
+            : $consents->selectedForForm($user);
         $oldPublic = old('public');
-        $selectedTypeValues = $oldPublic === null
-            ? $consents->selectedForForm($user)
+        $hasOldSelection = old('action') !== null || $oldPublic !== null;
+        $selectedTypeValues = ! $hasOldSelection
+            ? $defaultTypes
             : collect(is_array($oldPublic) ? $oldPublic : [])
                 ->filter(fn (mixed $value): bool => in_array($value, [1, '1', true, 'on'], true))
                 ->keys()
@@ -63,7 +80,10 @@ final class PersonalDataDistributionConsentController extends Controller
             'selectedTypeValues' => $selectedTypeValues,
             'isFirstSetup' => $consents->requiresSetup($user),
             'hasPlayerRole' => $user->hasActiveRole('player'),
-            'privacyOptions' => $request->session()->getOldInput('privacy_options') ?? [],
+            'onboardingRoleFields' => $roleFields,
+            'privacyOptions' => $hasOldSelection
+                ? ($request->session()->getOldInput('privacy_options') ?? [])
+                : ($appTheme ? array_fill_keys(['discoverability', 'messages', 'group_invitations'], 'everyone') : []),
             'hasActiveConsent' => $user->consents()
                 ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
                 ->whereNull('revoked_at')

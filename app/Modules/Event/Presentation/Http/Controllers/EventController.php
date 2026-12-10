@@ -872,7 +872,8 @@ final class EventController extends Controller
             'user_id' => $participantUser->id,
             'name' => $name,
             'username' => $participantUser->username,
-            'avatar_url' => $profile?->avatarUrl(),
+            'avatar_url' => app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)
+                ->avatarProjection($participantUser, request()->user())['avatar_url'],
             'initials' => mb_strtoupper(mb_substr($name, 0, 2)),
             'status' => $participant->status->value,
             'status_url' => route('events.participants.manage.status', [$event->routeIdentifier(), $participant->id]),

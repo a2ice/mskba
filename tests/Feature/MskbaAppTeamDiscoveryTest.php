@@ -196,6 +196,43 @@ final class MskbaAppTeamDiscoveryTest extends TestCase
             ->assertDontSee('View for page');
     }
 
+    public function test_team_member_message_access_is_independent_of_closed_profile(): void
+    {
+        $owner = $this->participant();
+        $team = $this->team($owner, 'Privacy Team');
+        $member = $this->participant();
+        $viewer = $this->participant();
+        $contract = Contract::query()->create([
+            'family' => ContractFamilyEnum::MEMBERSHIP,
+            'status' => ContractStatusEnum::ACTIVE,
+            'assigner' => UserParticipationRoleAssignerEnum::USER,
+        ]);
+        $membership = $contract->membership()->create([
+            'scope_type' => ContractMembershipScopeTypeEnum::TEAM,
+            'scope_id' => $team->id,
+            'user_id' => $member->id,
+            'access_level' => TeamMembershipAccessLevelEnum::PLAYER,
+            'invitation_status' => TeamInvitationStatusEnum::ACCEPTED,
+        ]);
+        foreach (['profile' => 'nobody', 'discoverability' => 'nobody', 'messages' => 'everyone'] as $type => $visibility) {
+            $member->privacySettings()->updateOrCreate(['type' => $type], ['visibility' => $visibility]);
+        }
+        $url = route('teams.show', $team->routeIdentifier());
+        $this->actingAs($viewer)->get($url)->assertOk()
+            ->assertViewHas('publicMembers', function ($members) use ($membership, $member): bool {
+                $person = $members->get($membership->id);
+                return $person['name'] === 'Участник' && $person['url'] === null
+                    && $person['recipient_id'] === $member->id;
+            });
+        $member->privacySettings()->where('type', 'messages')->update(['visibility' => 'nobody']);
+        $this->get($url)->assertOk()->assertViewHas('publicMembers',
+            fn ($members) => $members->get($membership->id)['recipient_id'] === null);
+        $member->privacySettings()->where('type', 'messages')->update(['visibility' => 'everyone']);
+        app(\App\Modules\Notification\Application\Services\DirectMessageBlockService::class)->update($member, $viewer, true);
+        $this->get($url)->assertOk()->assertViewHas('publicMembers',
+            fn ($members) => $members->get($membership->id)['recipient_id'] === null);
+    }
+
     public function test_existing_join_request_handler_is_used_and_pending_state_prevents_duplicate_cta(): void
     {
         $owner = $this->participant();

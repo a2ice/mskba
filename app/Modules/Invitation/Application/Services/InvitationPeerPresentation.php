@@ -23,11 +23,19 @@ final class InvitationPeerPresentation
         $pair = $this->trust->inspect($viewer, $peer);
         if (!$pair || $pair->hasBlock) return $fallback;
 
-        return $this->profiles->catalogEntry($peer, $viewer) ?? (
-            $peer->isConfirmed() && !$peer->isBlocked()
-                && $this->privacy->allows($peer, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)
-                ? array_replace($fallback, ['name' => $peer->nickname ?: $peer->username ?: 'Пользователь'])
-                : $fallback
-        );
+        $entry = $this->profiles->catalogEntry($peer, $viewer);
+        if ($entry !== null) {
+            return $entry;
+        }
+        if (!$peer->isConfirmed() || $peer->isBlocked()) {
+            return $fallback;
+        }
+
+        // The already accessible invitation is a distinct context. Search
+        // controls the handle, while AVATAR independently controls the photo.
+        if ($this->privacy->allows($peer, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)) {
+            $fallback['name'] = $peer->nickname ?: $peer->username ?: 'Пользователь';
+        }
+        return array_replace($fallback, $this->profiles->avatarProjection($peer, $viewer));
     }
 }

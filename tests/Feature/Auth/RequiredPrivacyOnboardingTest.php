@@ -116,7 +116,7 @@ final class RequiredPrivacyOnboardingTest extends TestCase
         $this->actingAs($completed)->get(route('account'))->assertOk();
     }
 
-    public function test_new_account_has_no_prechecked_distribution_types(): void
+    public function test_new_account_has_no_recorded_distribution_consent_before_setup(): void
     {
         $user = $this->pendingUser();
 
@@ -124,8 +124,8 @@ final class RequiredPrivacyOnboardingTest extends TestCase
         $response = $this->actingAs($user)->get(route('account.privacy.distribution'));
 
         $response->assertOk()
-            ->assertSee('name="public[profile]"', false)
-            ->assertDontSee('name="public[profile]" value="1" checked', false);
+            ->assertSee('name="public[profile]"', false);
+        $this->assertNull($user->fresh()->personal_data_distribution_setup_completed_at);
     }
 
     public function test_public_profile_requires_explicit_separate_consent_and_closed_profile_does_not(): void

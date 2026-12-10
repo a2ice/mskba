@@ -48,6 +48,19 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         ]);
     }
 
+    public function test_initial_form_proposes_open_choices_without_recording_consent(): void
+    {
+        $user = $this->pendingUser();
+
+        $this->actingAs($user)->get(route('account.privacy.distribution'))
+            ->assertOk()
+            ->assertViewHas('selectedTypeValues', fn ($types) => in_array('profile', $types, true) && in_array('avatar', $types, true) && in_array('contacts', $types, true))
+            ->assertViewHas('privacyOptions', ['discoverability' => 'everyone', 'messages' => 'everyone', 'group_invitations' => 'everyone']);
+
+        $this->assertNull($user->fresh()->personal_data_distribution_setup_completed_at);
+        $this->assertDatabaseMissing('user_consents', ['user_id' => $user->id, 'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION]);
+    }
+
     public function test_onboarding_has_no_account_sidebar_but_shows_shaking_avatar_notice_and_toast(): void
     {
         $user = $this->pendingUser();
@@ -67,7 +80,7 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         $this->get(route('homepage.original'))->assertSee('app-header-account--setup-pending');
     }
 
-    public function test_hierarchy_prevents_public_children_when_profile_parent_is_closed(): void
+    public function test_closed_profile_does_not_discard_independent_public_choices(): void
     {
         $user = $this->pendingUser();
 
@@ -81,6 +94,7 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
                     'profile_gender' => '1',
                     'profile_age' => '1',
                 ],
+                'distribution_consent' => '1',
             ])
             ->assertRedirect(route('account'))
             ->assertSessionHasNoErrors();
@@ -88,19 +102,24 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         $this->assertDatabaseHas('user_privacy_settings', [
             'user_id' => $user->id,
             'type' => 'avatar',
-            'visibility' => 'nobody',
+            'visibility' => 'everyone',
         ]);
         $this->assertDatabaseHas('user_privacy_settings', [
             'user_id' => $user->id,
             'type' => 'profile_gender',
-            'visibility' => 'nobody',
+            'visibility' => 'everyone',
         ]);
         $this->assertDatabaseHas('user_privacy_settings', [
             'user_id' => $user->id,
             'type' => 'profile_age',
+            'visibility' => 'everyone',
+        ]);
+        $this->assertDatabaseHas('user_privacy_settings', [
+            'user_id' => $user->id,
+            'type' => 'profile',
             'visibility' => 'nobody',
         ]);
-        $this->assertDatabaseMissing('user_consents', [
+        $this->assertDatabaseHas('user_consents', [
             'user_id' => $user->id,
             'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION,
         ]);
@@ -184,7 +203,7 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         ]);
     }
 
-    public function test_closed_profile_forces_search_and_invitations_closed_even_if_post_is_forged(): void
+    public function test_closed_profile_preserves_search_and_interaction_permissions(): void
     {
         $user = $this->pendingUser();
 
@@ -202,12 +221,12 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
             $this->assertDatabaseHas('user_privacy_settings', [
                 'user_id' => $user->id,
                 'type' => $type,
-                'visibility' => 'nobody',
+                'visibility' => 'everyone',
             ]);
         }
     }
 
-    public function test_closed_player_page_cannot_publish_characteristics_even_if_post_is_forged(): void
+    public function test_closed_player_page_preserves_independent_field_choices(): void
     {
         $user = $this->pendingUser();
 
@@ -226,12 +245,12 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
             $this->assertDatabaseHas('user_privacy_settings', [
                 'user_id' => $user->id,
                 'type' => $type,
-                'visibility' => 'nobody',
+                'visibility' => 'everyone',
             ]);
         }
     }
 
-    public function test_disabled_search_disables_nested_access_even_if_client_posts_everyone(): void
+    public function test_disabled_search_preserves_interaction_permissions(): void
     {
         $user = $this->pendingUser();
 
@@ -251,7 +270,7 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
             $this->assertDatabaseHas('user_privacy_settings', [
                 'user_id' => $user->id,
                 'type' => $type,
-                'visibility' => 'nobody',
+                'visibility' => $type === 'discoverability' ? 'nobody' : 'everyone',
             ]);
         }
     }

@@ -283,11 +283,36 @@ final class PublicUserProfileService
     public function page(User $subject, ?User $viewer, ?string $role): array
     {
         $subject = $subject->canonical();
-        $data = $this->preview($subject, $viewer);
         $profileAllowed = $this->privacy->allows($subject, $viewer, Privacy::PROFILE);
+        $roleOnly = $role !== null && ! $profileAllowed
+            && ! ($role === 'coach' && $this->canPreview($subject, $viewer));
+        if ($roleOnly) {
+            $candidate = UserParticipationRoleEnum::tryFrom($role);
+            abort_unless($candidate !== null && $subject->isConfirmed() && ! $subject->isBlocked()
+                && ! $subject->trashed() && ! $subject->isAnonymized()
+                && $subject->hasActiveRole($role)
+                && $this->privacy->allows($subject, $viewer, Privacy::from('role_'.$role)), 404);
+            // A role grant does not authorize the general identity projection.
+            // Use a neutral name and a role-only numeric URL; no hidden handle,
+            // private name, overview, or unrelated roles are disclosed.
+            $sections = $role === 'coach' && $this->privacy->allows($subject, $viewer, Privacy::COACH_SECTIONS)
+                ? $this->sections($subject) : collect();
+            $data = [
+                'name' => $candidate->label(),
+                ...$this->avatarProjection($subject, $viewer),
+                'url' => null,
+                'public_coach' => false,
+                'role_label' => $candidate->label(),
+                'sections' => $sections->map(fn (SportsSection $section) => ['name' => $section->name, 'url' => route('sports-sections.show', $section)])->all(),
+            ];
+        } else {
+            $data = $this->preview($subject, $viewer);
+        }
+        $data['role_only'] = $roleOnly;
         $subject->loadMissing('playerProfile');
-        $roles = collect(UserParticipationRoleEnum::cases())->filter(function ($candidate) use ($subject, $viewer, $data, $profileAllowed) {
+        $roles = collect(UserParticipationRoleEnum::cases())->filter(function ($candidate) use ($subject, $viewer, $data, $profileAllowed, $roleOnly, $role) {
             return $subject->hasActiveRole($candidate->value) && (
+                ($roleOnly && $candidate->value === $role) ||
                 ($candidate === UserParticipationRoleEnum::COACH && $data['public_coach']) ||
                 ($profileAllowed && $this->privacy->allows($subject, $viewer, Privacy::from('role_'.$candidate->value)))
             );
@@ -308,7 +333,9 @@ final class PublicUserProfileService
             'value' => $candidate->value,
             'name' => $candidate->label(),
             'description' => $this->roleDescription($subject, $candidate),
-            'url' => $this->url($subject, $candidate->value),
+            'url' => $roleOnly
+                ? route('users.id.role', ['user' => $subject->id, 'role' => $candidate->value])
+                : $this->url($subject, $candidate->value),
         ])->values()->all();
         $data['role'] = $role;
         $data['blocks'] = [];

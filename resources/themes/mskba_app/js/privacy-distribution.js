@@ -4,47 +4,14 @@ export function initPrivacyDistribution(form) {
     form.dataset.privacyBound = '1';
     const profile = form.querySelector('[data-privacy-profile]');
     const search = form.querySelector('[data-privacy-search]');
-    const profileChildren = [...form.querySelectorAll('[data-privacy-profile-child]')];
-    const searchChildren = [...form.querySelectorAll('[data-privacy-search-child]')];
-    const avatar = form.querySelector('[name="public[avatar]"]');
-    const playerRoot = form.querySelector('[data-privacy-player-root]');
-    const playerChildren = [...form.querySelectorAll('[data-privacy-player-child]')];
-    const playerPanel = form.querySelector('[data-privacy-player-children]');
-    const searchGroup = form.querySelector('[data-privacy-search-group]');
-    const publishing = [profile, ...profileChildren];
+    const publishing = [...form.querySelectorAll('input[type="checkbox"][name^="public["]')];
     const consent = form.querySelector('[data-privacy-consent]');
     const count = form.querySelector('[data-privacy-count]');
 
     function updateState() {
-        const profileOpen = profile.checked;
-        // A private profile must not be discoverable, even when old values
-        // or a browser-restored form would otherwise tick the search switch.
-        if (!profileOpen) search.checked = false;
-        const searchOpen = profileOpen && search.checked;
-        search.disabled = !profileOpen;
-        searchGroup.classList.toggle('privacy-onboarding__group--inactive', !profileOpen);
-        searchGroup.setAttribute('aria-disabled', String(!profileOpen));
-        form.querySelector('[data-privacy-search-closed-text]').textContent = profileOpen
-            ? 'Вы не появляетесь в поиске, новые сообщения и приглашения отключены.'
-            : 'Сначала откройте профиль, чтобы настроить видимость в поиске.';
-
-        form.querySelector('[data-privacy-profile-children]').hidden = !profileOpen;
-        form.querySelector('[data-privacy-profile-closed]').hidden = profileOpen;
-        for (const option of profileChildren) {
-            option.disabled = !profileOpen;
-        }
-        if (playerPanel) {
-            const playerOpen = profileOpen && playerRoot.checked;
-            playerPanel.hidden = !playerOpen;
-            playerRoot.setAttribute('aria-expanded', String(playerOpen));
-            for (const option of playerChildren) option.disabled = !playerOpen;
-        }
-
-        form.querySelector('[data-privacy-search-children]').hidden = !searchOpen;
-        form.querySelector('[data-privacy-search-closed]').hidden = searchOpen;
-        for (const option of searchChildren) {
-            option.disabled = !searchOpen;
-        }
+        // These are independent choices, not a cascading visibility tree.
+        form.querySelector('[data-privacy-profile-closed]').hidden = profile.checked;
+        form.querySelector('[data-privacy-search-closed]').hidden = search.checked;
 
         const selected = publishing.filter(option => !option.disabled && option.checked).length;
         count.textContent = selected === 0
@@ -61,28 +28,7 @@ export function initPrivacyDistribution(form) {
     }
 
     form.addEventListener('change', event => {
-        if (event.target === profile) {
-            if (profile.checked) {
-                // Convenient initial proposal, never a forced permission:
-                // both switches can be changed independently afterwards.
-                if (avatar) avatar.checked = true;
-                search.checked = true;
-            } else {
-                // Discard latent approvals on closure, rather than silently
-                // restoring them if the user opens the profile again.
-                for (const input of profileChildren) input.checked = false;
-                search.checked = false;
-                for (const select of searchChildren) select.value = 'nobody';
-            }
-        }
-        if (event.target === search && !search.checked) {
-            for (const select of searchChildren) select.value = 'nobody';
-        }
-        if (event.target === playerRoot && !playerRoot.checked) {
-            for (const input of playerChildren) input.checked = false;
-        }
-        if (event.target === profile || event.target === search
-            || event.target.matches('[data-privacy-option]')) {
+        if (event.target === search || publishing.includes(event.target)) {
             updateState();
         }
     });
