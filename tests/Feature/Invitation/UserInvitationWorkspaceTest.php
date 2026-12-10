@@ -69,7 +69,7 @@ final class UserInvitationWorkspaceTest extends TestCase
     public function test_invitation_peer_avatar_is_independent_of_closed_profile(): void
     {
         [, $owner, $recipient, $record] = $this->fixture();
-        $recipient->forceFill(['personal_data_distribution_required_at' => null])->save();
+        $recipient->forceFill(['personal_data_distribution_required_at' => null, 'username' => 'invitation_avatar_peer'])->save();
         $profile = $recipient->createProfile(['first_name' => 'Private', 'last_name' => 'Name']);
         $profile->media()->create(['collection' => 'avatar', 'disk' => 'public', 'path' => 'avatars/invitation-peer.webp', 'is_featured' => true]);
         foreach (['profile' => 'nobody', 'discoverability' => 'everyone', 'avatar' => 'everyone'] as $type => $visibility) {
@@ -80,6 +80,13 @@ final class UserInvitationWorkspaceTest extends TestCase
         $this->assertSame('/storage/avatars/invitation-peer.webp', $data['avatar_url']);
         $this->assertNull($data['url']);
         $this->assertSame($recipient->nickname ?: $recipient->username, $data['name']);
+
+        // The existing invitation grants its own context, not search access.
+        $recipient->privacySettings()->where('type', 'discoverability')->update(['visibility' => 'nobody']);
+        $hiddenFromSearch = $presentation->describe($record, $owner, false);
+        $this->assertSame('/storage/avatars/invitation-peer.webp', $hiddenFromSearch['avatar_url']);
+        $this->assertNull($hiddenFromSearch['url']);
+        $this->assertSame('Пользователь недоступен', $hiddenFromSearch['name']);
 
         $recipient->privacySettings()->where('type', 'avatar')->update(['visibility' => 'nobody']);
         $this->assertNull($presentation->describe($record, $owner, false)['avatar_url']);
