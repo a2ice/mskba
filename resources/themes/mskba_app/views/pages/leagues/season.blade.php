@@ -57,5 +57,6 @@
             @endforelse
         </section>
     </div>
+    @include('theme::components.personal-note-mount', ['noteType' => 'season', 'noteId' => $season->id, 'noteTitle' => $season->name, 'noteMode' => 'section'])
 </section>
 @endsection

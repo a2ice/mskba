@@ -62,7 +62,8 @@ final class SetUserPasswordHandler
                 ->lockForUpdate()
                 ->get();
 
-            if ((int) $requested->refresh()->canonical()->id !== $canonicalId) {
+            $requested->refresh();
+            if ($requested->isIdentityAuthenticationRevoked() || (int) $requested->canonical()->id !== $canonicalId) {
                 throw ValidationException::withMessages([
                     'current_password' => 'Аккаунты были объединены параллельно. Повторите смену пароля.',
                 ]);
@@ -83,7 +84,7 @@ final class SetUserPasswordHandler
             if (! $overrideCurrent && $canonical->password !== null) {
                 $currentPasswordMatches = $currentPassword !== null
                     && $identityUsers->contains(
-                        fn (User $identityUser): bool => $identityUser->password !== null
+                        fn (User $identityUser): bool => ! $identityUser->isIdentityAuthenticationRevoked() && $identityUser->password !== null
                             && Hash::check($currentPassword, $identityUser->password),
                     );
 

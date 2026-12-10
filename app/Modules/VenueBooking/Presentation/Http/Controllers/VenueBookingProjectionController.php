@@ -56,10 +56,11 @@ final class VenueBookingProjectionController extends Controller
     public function requester(Request $request, CurrentActorResolver $actors, ListRequesterBookings $query): JsonResponse|Response
     {
         $actor = $actors->resolveForRequest($request);
-        $projection = $query->handle($actor, (int) $request->integer('page', 1), (int) $request->integer('per_page', 20));
-        $projection['external_claims'] = app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->ownedPage($actor, (int) $request->integer('external_page', 1));
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $projection = $query->handle($actor, (int) $request->integer('page', 1), (int) $request->integer('per_page', 20), $personalTagFilter->entityIds('venue_booking'));
+        if (! $personalTagFilter->active()) $projection['external_claims'] = app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalClaims::class)->ownedPage($actor, (int) $request->integer('external_page', 1));
 
-        return ($request->expectsJson() ? response()->json($projection) : ThemeResolver::page('venue-bookings.index', ['projection' => $projection, 'ownerInbox' => false]))->header('Cache-Control', 'private, no-store');
+        return $this->bookingCatalogResponse($request, $projection, false, $personalTagFilter);
     }
 
     public function owner(Request $request, CurrentActorResolver $actors, ListOwnerBookingInbox $query): JsonResponse|Response
@@ -71,13 +72,26 @@ final class VenueBookingProjectionController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $projection = $query->handle(
             $actors->resolveForRequest($request), $validated['status'] ?? [],
             isset($validated['venue_id']) ? (int) $validated['venue_id'] : null,
             (int) ($validated['page'] ?? 1), (int) ($validated['per_page'] ?? 20),
+            $personalTagFilter->entityIds('venue_booking'),
         );
 
-        return $request->expectsJson() ? response()->json($projection) : ThemeResolver::page('venue-bookings.index', ['projection' => $projection, 'ownerInbox' => true]);
+        return $this->bookingCatalogResponse($request, $projection, true, $personalTagFilter);
+    }
+
+    private function bookingCatalogResponse(Request $request, array $projection, bool $ownerInbox, \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter $personalTagFilter): JsonResponse|Response
+    {
+        if ($request->expectsJson()) {
+            return $personalTagFilter->protect(response()->json($projection));
+        }
+        // The authorized projection still uses opaque public IDs. Resolve note keys only for the HTML cards.
+        $noteIds = VenueBooking::query()->whereIn('public_id', array_column($projection['data'], 'booking_id'))
+            ->pluck('id', 'public_id');
+        return $personalTagFilter->protect(ThemeResolver::page('venue-bookings.index', compact('projection', 'ownerInbox', 'personalTagFilter', 'noteIds')));
     }
 
     public function timeline(Request $request, VenueBooking $venueBooking, CurrentActorResolver $actors, GetBookingTimeline $query): JsonResponse

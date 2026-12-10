@@ -62,6 +62,7 @@
             @if($section->teams->isNotEmpty())<a href="#section-teams">Команды</a>@endif
             @if($section->media->isNotEmpty())<a href="#section-photos">Фото</a>@endif
             @if($canContact)<a href="#section-contacts">Контакты</a>@endif
+            @auth <a href="#personal-notes">Мои заметки</a> @endauth
         </nav>
     </div>
 
@@ -104,6 +105,7 @@
         @if($section->primaryVenue)<a href="#section-venue">Площадка</a>@endif
         <a href="#section-pricing">Стоимость</a>
         @if($canContact)<a href="#section-contacts">Контакты</a>@endif
+            @auth <a href="#personal-notes">Мои заметки</a> @endauth
     </nav>
 @endsection
 
@@ -322,4 +324,5 @@
         </section>
     @endif
 </div>
+    @include('components.personal-note-legacy-mount', ['noteType' => 'sports_section', 'noteId' => $section->id, 'noteTitle' => $section->name, 'noteMode' => 'section'])
 @endsection

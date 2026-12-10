@@ -16,6 +16,7 @@
     $categoryActiveFilters = new \App\Presentation\Http\CatalogFilterChips($categoryBaseUrl, request()->query());
     $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ');
     if ($presetRole === null) $categoryActiveFilters->choice('role', $filters['role'] ?? null, $roleOptions, fn ($role) => $role->value, fn ($role) => $role->label());
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -60,6 +61,9 @@
                 @if(!empty($item['details']))<p>{{ implode(' · ', $item['details']) }}</p>@endif
                 @if(! $item['url'])<p>Профиль закрыт</p>@endif
                 </div>
+                @if($item['url'])
+                    @include('theme::components.personal-note-mount', ['noteType' => 'user', 'noteId' => $item['id'], 'noteTitle' => $item['name'], 'noteMode' => 'card'])
+                @endif
                 @if(!empty($item['message_recipient_id']))
                     <button class="icon-button" type="button" title="Написать сообщение" aria-label="Написать сообщение" data-direct-message-open data-recipient-id="{{ $item['message_recipient_id'] }}" data-recipient-name="{{ $item['name'] }}"><svg aria-hidden="true"><use href="#message"/></svg></button>
                 @endif

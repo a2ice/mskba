@@ -21,7 +21,7 @@ final class TelegramPollVoterIdentity
         }
 
         $source = $account->user;
-        if ($source === null || $source->trashed() || $source->isAnonymized() || $source->isBlocked()) {
+        if ($source === null || $source->trashed() || $source->isAnonymized() || $source->isBlocked() || $source->isIdentityAuthenticationRevoked()) {
             return ['state' => 'excluded', 'user' => null];
         }
 

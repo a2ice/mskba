@@ -49,6 +49,7 @@
         ->text('color', $filters['color'] ?? null, 'Цвет: ')
         ->text('size', $filters['size'] ?? null, 'Размер: ')
         ->choice('tag', $filters['tag'] ?? null, $tags, fn ($tag) => $tag->slug, fn ($tag) => $tag->name);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 

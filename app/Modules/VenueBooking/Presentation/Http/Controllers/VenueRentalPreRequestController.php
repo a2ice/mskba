@@ -138,10 +138,12 @@ final class VenueRentalPreRequestController extends Controller
             $query->where('requester_user_id', $user->id);
         }
         if ($request->filled('venue_id')) { $query->where('venue_id', $request->integer('venue_id')); }
-        $preRequests = $query->paginate(20);
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalTagFilter->apply($query, 'venue_pre_request', 'venue_rental_pre_requests.id');
+        $preRequests = $query->paginate(20)->withQueryString();
         // Blocked/unconfirmed accounts cannot inspect historical venue records.
         abort_unless(app(\App\Modules\VenueBooking\Application\Services\RentalInquiryCustomerAccess::class)->allows($user), 403);
-        return ThemeResolver::page('venue-pre-requests.index', compact('preRequests'));
+        return $personalTagFilter->protect(ThemeResolver::page('venue-pre-requests.index', compact('preRequests', 'personalTagFilter')));
     }
 
     public function show(Request $request, VenueRentalPreRequest $preRequest): Response

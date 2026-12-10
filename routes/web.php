@@ -1414,6 +1414,12 @@ Route::middleware('auth')->group(function () use ($themeResolver) {
             ->middleware('throttle:20,1')->name('account.notifications.threads.team.messages');
         Route::patch('/notifications/threads/team/{joinRequest}/read', [AccountConversationsController::class, 'readTeam'])
             ->name('account.notifications.threads.team.read');
+        $duplicateChat = \App\Modules\Identity\Presentation\Http\Controllers\UserDuplicateVerificationController::class;
+        Route::get('/notifications/threads/duplicate-verification/{thread}', [$duplicateChat, 'show'])->whereNumber('thread')->name('account.notifications.threads.duplicate-verification');
+        Route::get('/notifications/threads/duplicate-verification/{thread}/state', [$duplicateChat, 'state'])->whereNumber('thread')->middleware('throttle:90,1')->name('account.notifications.threads.duplicate-verification.state');
+        Route::post('/notifications/threads/duplicate-verification/{thread}/messages', [$duplicateChat, 'message'])->whereNumber('thread')->middleware('throttle:20,1')->name('account.notifications.threads.duplicate-verification.messages');
+        Route::post('/notifications/threads/duplicate-verification/{thread}/confirm', [$duplicateChat, 'confirm'])->whereNumber('thread')->middleware('throttle:10,1')->name('account.notifications.threads.duplicate-verification.confirm');
+        Route::patch('/notifications/threads/duplicate-verification/{thread}/read', [$duplicateChat, 'read'])->whereNumber('thread')->middleware('throttle:60,1')->name('account.notifications.threads.duplicate-verification.read');
         Route::get('/notifications/support/start', [SupportTicketsController::class, 'start'])->name('account.notifications.support.start');
         Route::post('/notifications/support', [SupportTicketsController::class, 'store'])->middleware('throttle:5,1')->name('account.notifications.support.store');
         Route::get('/notifications/threads/support/{ticket}', [SupportTicketsController::class, 'show'])->name('account.notifications.threads.support')->defaults('breadcrumb', 'Техподдержка');
@@ -1668,6 +1674,18 @@ Route::get('/account/subscriptions', function (ThemeResolver $themes) {
 Route::get('/account/play-interests', fn () => redirect()->route('play-intents.mine', [], 301))
     ->middleware('auth:web')->name('play-intents.mine.legacy');
 
+// Private, owner-scoped notes. Never share these responses in public caches.
+Route::prefix('account/personal-notes')->name('personal-notes.')
+    ->middleware('auth:web')->controller(\App\Modules\PersonalNotes\Presentation\Http\Controllers\PersonalNotesController::class)
+    ->group(function (): void {
+        Route::get('/note', 'show')->middleware('throttle:60,1')->name('show');
+        Route::put('/note', 'update')->middleware('throttle:30,1')->name('update');
+        Route::get('/tags', 'tags')->middleware('throttle:60,1')->name('tags');
+        Route::get('/tag-options', 'tagOptions')->middleware('throttle:60,1')->name('tag-options');
+        Route::post('/statuses', 'statuses')->middleware('throttle:60,1')->name('statuses');
+        Route::get('/search', 'search')->middleware('throttle:60,1')->name('search');
+    });
+
 // Polymorphic favorites: guest cookie plus authenticated account, with reversible trash.
 Route::get('/favorites/status',
     [FavoritesController::class, 'status'])
@@ -1846,3 +1864,6 @@ Route::post('/backoffice/social-integrations/vk/complete', [\App\Http\Controller
 // UI Studio: short-lived Filament access tickets, never anonymous.
 Route::post('/backoffice/ui-studio/ticket', \App\Presentation\UiStudio\UiStudioTicketController::class)
     ->middleware(['auth', 'throttle:10,1'])->name('backoffice.ui-studio.ticket');
+
+Route::post('/backoffice/user-duplicates/{candidate}/privileged-merge', \App\Http\Controllers\Backoffice\PrivilegedDuplicateMergeController::class)
+    ->middleware(['auth:web', 'throttle:5,1'])->whereNumber('candidate')->name('backoffice.user-duplicates.privileged-merge');

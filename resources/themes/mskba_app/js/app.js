@@ -81,6 +81,7 @@ import './venue-play-funnel.js';
 import './event-invitation-landing.js';
 import '../../../js/event-invitation-links.js';
 import '../../../js/event-invitation-history.js';
+import '../../../js/invitation-workspace-controls.js';
 import './event-share.js';
 import './event-quick-create.js';
 import './event-planned-games.js';
@@ -184,4 +185,8 @@ if (duplicateDialog && typeof duplicateDialog.showModal === 'function') {
         event.preventDefault();
         window.location.assign(duplicateDialog.querySelector('a').href);
     });
+}
+
+if (document.querySelector('[data-personal-note-mount], [data-personal-tag-filter]')) {
+    void import('./personal-notes/mount.js').then(({initPersonalNotes}) => initPersonalNotes());
 }

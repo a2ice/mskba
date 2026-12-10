@@ -44,6 +44,7 @@ final class PublicUserProfileController
 
         return ThemeResolver::page('users.show', [
             'publicProfile' => $data,
+            'publicProfileNoteId' => (int) $canonical->id,
             'isOwnProfile' => $isOwnProfile,
             'publicProfileMessageRecipientId' => app(DirectMessageRecipientAccess::class)
                 ->canSend($canonical, $viewer, app(DirectMessageBlockService::class)) ? $canonical->id : null,

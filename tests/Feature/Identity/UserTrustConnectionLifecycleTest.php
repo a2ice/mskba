@@ -54,6 +54,7 @@ final class UserTrustConnectionLifecycleTest extends TestCase
     public function test_real_identity_merge_preserves_old_block_and_removal_evidence(): void
     {
         [$root, $alias, $other] = User::factory()->count(3)->create()->all();
+        $root->forceFill(['username' => 'canonical_fixture', 'password' => 'Fixture#Pass123'])->save();
         $this->edge($root, $other);
         $this->edge($alias, $other, true);
         $this->block($other, $alias);

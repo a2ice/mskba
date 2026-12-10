@@ -46,7 +46,7 @@ final class UserInvitationWorkspaceTest extends TestCase
         $this->get(route('event-invitations.show', $token))->assertRedirect(route('event-invitations.continue'))
             ->assertHeader('Referrer-Policy', 'no-referrer');
         $this->actingAs($owner)->get(route('account.invitations', ['direction' => 'outgoing']))
-            ->assertOk()->assertSee($detail)->assertDontSee($token);
+            ->assertOk()->assertSee($detail)->assertSee('Получатель')->assertSee($recipient->nickname ?: $recipient->username)->assertDontSee($token);
         $this->get(route('account.invitations'))->assertOk()->assertDontSee($detail);
         $this->post($response, ['decision' => 'accept'])->assertForbidden();
         $outsider = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
@@ -54,8 +54,8 @@ final class UserInvitationWorkspaceTest extends TestCase
         $this->post($response, ['decision' => 'accept'])->assertNotFound();
         $this->get(route('account.invitations'))->assertOk()->assertDontSee($detail);
 
-        $this->actingAs($recipient)->get(route('account.invitations'))->assertOk()->assertSee($detail);
-        $this->get($detail)->assertOk()->assertDontSee($token);
+        $this->actingAs($recipient)->get(route('account.invitations'))->assertOk()->assertSee($detail)->assertSee('Отправитель')->assertSee($owner->nickname ?: $owner->username);
+        $this->get($detail)->assertOk()->assertSee('Отправитель')->assertDontSee($token);
         $this->assertNull($record->fresh()->accepted_user_id);
         $this->post($response, ['decision' => 'revoke'])->assertForbidden();
         $this->post($response, ['decision' => 'interested'])->assertRedirect($detail);

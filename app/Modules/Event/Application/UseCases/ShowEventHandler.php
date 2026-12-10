@@ -3,12 +3,12 @@
 namespace App\Modules\Event\Application\UseCases;
 
 use App\Modules\Event\Application\Services\EventManagementAccess;
-use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
-use App\Modules\Invitation\Domain\Models\AccountInvitation;
+use App\Modules\Event\Domain\Enums\EventStatusEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Domain\Models\Actor;
+use App\Modules\Invitation\Domain\Models\AccountInvitation;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 final class ShowEventHandler
@@ -75,12 +75,23 @@ final class ShowEventHandler
             ])
             ->firstOrFail();
 
+        if (! $this->canView($event, $actor)) {
+            throw (new ModelNotFoundException)->setModel(Event::class, [$identifier]);
+        }
+
+        return $event;
+    }
+
+    public function canView(Event $event, ?Actor $actor): bool
+    {
         $isPublic = in_array($event->status, [
             EventStatusEnum::PUBLISHED,
             EventStatusEnum::COMPLETED,
             EventStatusEnum::CANCELLED,
         ], true) && $event->visibility === EventVisibilityEnum::PUBLIC;
-        $canManage = $actor !== null && $this->access->canManage($event, $actor);
+        if ($isPublic || ($actor !== null && $this->access->canManage($event, $actor))) {
+            return true;
+        }
 
         $isInvited = $event->proposed_time_options !== null
             && $event->status === EventStatusEnum::PUBLISHED
@@ -90,19 +101,13 @@ final class ShowEventHandler
             && $event->participants->contains(fn ($participant) => in_array((int) $participant->user_id, $actor->user->canonical()->identityIds(), true));
 
         $user = $actor?->user?->canonical();
-        $hasAcceptedPrivateInvitation = ! $isPublic && ! $canManage
-            && $event->status === EventStatusEnum::PUBLISHED
+        $hasAcceptedPrivateInvitation = $event->status === EventStatusEnum::PUBLISHED
             && $user !== null && $user->isConfirmed() && ! $user->trashed() && ! $user->isBlocked()
-            && $event->participants->contains(fn ($participant) =>
-                in_array((int) $participant->user_id, $user->identityIds(), true)
+            && $event->participants->contains(fn ($participant) => in_array((int) $participant->user_id, $user->identityIds(), true)
                 && $participant->status === EventParticipantStatusEnum::CONFIRMED)
             && AccountInvitation::query()->eventParticipation()->where('scope_id', $event->id)
                 ->whereIn('accepted_user_id', $user->identityIds())->where('status', 'completed')->exists();
 
-        if (! $isPublic && ! $canManage && ! $isInvited && ! $hasAcceptedPrivateInvitation) {
-            throw (new ModelNotFoundException)->setModel(Event::class, [$identifier]);
-        }
-
-        return $event;
+        return $isInvited || $hasAcceptedPrivateInvitation;
     }
 }

@@ -18,11 +18,19 @@
             </div>
 
             @include('theme::pages.faq.search')
+            @auth
+                <form method="GET" action="{{ route('faq.index') }}" class="personal-note-legacy-filter mb-4">
+                    @include('components.personal-tag-filter')
+                    <button class="btn btn--primary btn--sm" type="submit">Применить</button>
+                    <a class="btn btn--secondary btn--sm" href="{{ route('faq.index') }}">Сбросить</a>
+                </form>
+            @endauth
 
             <div class="section-content faq-list">
                 @if($faqItems->isNotEmpty())
                     @foreach($faqItems as $contentItem)
                         <article class="card mb-4"><div class="card-body">
+                            @include('components.personal-note-legacy-mount', ['noteType' => 'content', 'noteId' => $contentItem->id, 'noteTitle' => $contentItem->title, 'noteMode' => 'card'])
                             <h2 class="h4 mb-3">{{ $contentItem->title }}</h2>
                             <p>{{ $contentItem->short_description }}</p>
                             @if($contentItem->tags->isNotEmpty())
@@ -35,6 +43,8 @@
                             <a href="{{ $contentItem->publicUrl() }}" class="btn btn--primary btn--sm">Открыть</a>
                         </div></article>
                     @endforeach
+                @elseif($personalTagFilter->active())
+                    <p>Нет материалов с выбранными тегами.</p>
                 @else
                     @foreach(config('creation-guides') as $topic => $guide)
                         <div class="card mb-4"><div class="card-body">

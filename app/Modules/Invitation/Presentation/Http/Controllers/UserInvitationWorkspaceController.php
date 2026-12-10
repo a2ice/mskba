@@ -165,6 +165,7 @@ final class UserInvitationWorkspaceController
         return ThemeResolver::page('account.invitations', [
             'friendEnabled' => $this->friends->enabled(), 'friendQuery' => $friendQuery,
             'friendCandidates' => $friendCandidates, 'peerLabels' => $peerLabels,
+            'invitationPeers' => $records->getCollection()->mapWithKeys(fn ($row) => [$row->id => app(\App\Modules\Invitation\Application\Services\InvitationPeerPresentation::class)->describe($row, $user, $direction === 'incoming')]),
             'records' => $records, 'groupRecords' => $groupRecords, 'groupTeams' => $groupTeams, 'types' => $types, 'events' => $events, 'sections' => $sections,
             'direction' => $direction, 'filters' => $filters, 'selected' => null,
             'statuses' => InvitationDecisionStatusEnum::cases(),
@@ -176,6 +177,9 @@ final class UserInvitationWorkspaceController
         $user = $this->user($request);
         $record = $this->visible($user)->where('public_id', $invitation)->firstOrFail();
         $incoming = $this->isIncoming($record, $user);
+        if ($request->boolean('detail_fragment')) {
+            abort_unless(!$incoming && $record->isEventParticipation(), 404);
+        }
         if ($incoming && ($record->isEventParticipation() || $record->isSectionTrainee() || $record->isPersonalFriend() || $record->isExternalRentalEventLink()) && $record->canManageLink()) {
             $this->lifecycle->seen($record);
             $record->refresh();
@@ -198,7 +202,7 @@ final class UserInvitationWorkspaceController
             $telegramLink = 'https://t.me/'.$bot.'?startapp=invitation_'.$record->public_id;
         }
 
-        return ThemeResolver::page('account.invitations', [
+        $detail = [
             'selected' => $record, 'incoming' => $incoming, 'event' => $event, 'section' => $section,
             'eventInvitationLanding' => $incoming && $record->isEventParticipation() && $preview !== null,
             'showInvitationSuccess' => $request->session()->get('event_invitation_success') === $record->public_id,
@@ -211,6 +215,7 @@ final class UserInvitationWorkspaceController
             'gameParticipationResult' => $this->participation->gameResult($record, $user),
             'standaloneAdmission' => $preview !== null && $this->participation->standaloneGame($preview) !== null,
             'peerLabel' => $record->isPersonalFriend() ? $this->friends->peerLabel($record, $user) : null,
+            'invitationPeer' => app(\App\Modules\Invitation\Application\Services\InvitationPeerPresentation::class)->describe($record, $user, $incoming),
             'types' => $this->types(),
             'rentalLinkContext' => $record->isExternalRentalEventLink() ? $this->rentalLinks->context($record, $user) : null,
             'trustRecording' => ! $record->isExternalRentalEventLink() && ! $record->isSectionTrainee() && ! $record->isPersonalFriend() && (bool) config('features.invitations.event_trust_recording'),
@@ -219,7 +224,12 @@ final class UserInvitationWorkspaceController
             'dialogWritable' => $this->conversation->canSend($record, $user),
             'dialogMessages' => $this->conversation->messages($record, $user),
             'dialogViewerIds' => $user->identityIds(),
-        ])->withHeaders(self::HEADERS);
+        ];
+        if ($request->boolean('detail_fragment')) {
+            return response()->view('account.partials.invitation-detail', $detail)->withHeaders(self::HEADERS);
+        }
+
+        return ThemeResolver::page('account.invitations', $detail)->withHeaders(self::HEADERS);
     }
 
     public function sendMessage(Request $request, string $invitation): RedirectResponse
@@ -318,6 +328,10 @@ final class UserInvitationWorkspaceController
             return response()->json(['data' => $this->apiData($record->refresh(), $user)])->withHeaders(self::HEADERS);
         }
 
+        if ($request->expectsJson() && $decision === 'revoke' && $record->isEventParticipation()) {
+            return response()->json(['status' => $record->refresh()->status])->withHeaders(self::HEADERS);
+        }
+
         if ($decision === 'accept' && $record->isEventParticipation() && $record->refresh()->status === 'completed') {
             $request->session()->flash('event_invitation_success', $record->public_id);
         }
@@ -329,7 +343,7 @@ final class UserInvitationWorkspaceController
                 'decline_reconfirmation' => 'Отказ от участия сохранён.',
                 'decline' => 'Приглашение отклонено.',
                 'interested' => 'Ваш интерес отмечен.',
-                'revoke' => 'Приглашение аннулировано.',
+                'revoke' => 'Приглашение отозвано.',
             })->withHeaders(self::HEADERS);
     }
 

@@ -21,6 +21,7 @@
     <label><span>Дата по</span><input type="date" name="date_to" value="{{ $dateTo ?? '' }}"></label>
         </div>
     </details>
+    @include('theme::components.personal-tag-filter')
     @isset($categoryResultTotal)
     <div class="app-catalog-filter-footer">
         @include('theme::components.catalog-preview-count', ['total' => $categoryResultTotal])

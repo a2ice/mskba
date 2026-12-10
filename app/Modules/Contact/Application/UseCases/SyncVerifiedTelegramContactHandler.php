@@ -31,8 +31,10 @@ final class SyncVerifiedTelegramContactHandler
                 $lockedUser->identityContactsQuery()->where('is_primary', true)
                     ->update(['is_primary' => false]);
             }
-            $contact = $lockedUser->contacts()
+            $contact = $lockedUser->identityContactsQuery()
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
                 ->withTrashed()
+                ->where(fn ($query) => $query->whereNull('deleted_at')->orWhere('contactable_id', $lockedUser->id))
                 ->where('type', ContactTypeEnum::TELEGRAM->value)
                 ->where('value', (string) $telegramUserId)
                 ->lockForUpdate()
