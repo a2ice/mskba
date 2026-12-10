@@ -58,8 +58,7 @@ final readonly class CampusReadOnlyAdapter
 
         $url = (string) $source->endpoint_url;
         $expectedId = (string) $source->external_id;
-        if (! preg_match('~^https://sportcampus\.ru/[a-zA-Z0-9_-]+_booking/?$~D', $url)
-            || ! preg_match('~^[1-9][0-9]{0,8}$~D', $expectedId)) {
+        if (! ScheduleProvider::campusIdentity($url, $expectedId)) {
             throw new RuntimeException('Campus: укажите страницу бронирования и проверенный ID зала.');
         }
 

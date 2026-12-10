@@ -13,7 +13,7 @@ final class ScheduleProvider
 {
     public static function campusIdentity(string $url, string $id): bool
     {
-        return (bool) preg_match('~^https://sportcampus\.ru/[a-zA-Z0-9_-]+_booking/?$~D', $url)
+        return (bool) preg_match('~^https://sportcampus\.ru/[a-zA-Z0-9_-]+_booking(?:_[a-zA-Z0-9-]+)?/?$~D', $url)
             && (bool) preg_match('~^[1-9][0-9]{0,8}$~D', $id);
     }
 

@@ -92,17 +92,21 @@ final class CampusScheduleParser
 
             $available = $entry['is_available'] ?? null;
             $amount = $entry['amount'] ?? null;
-            if (! is_bool($available) || (! is_int($amount) && ! is_float($amount))
-                || ! is_finite((float) $amount) || $amount < 0 || $amount > 100_000_000) {
+            if (! is_bool($available) || ! array_key_exists('amount', $entry)
+                || ($amount === null && $available)
+                || ($amount !== null && ((! is_int($amount) && ! is_float($amount))
+                    || ! is_finite((float) $amount) || $amount < 0 || $amount > 100_000_000))) {
                 throw new RuntimeException('Campus: invalid availability or interval price.');
             }
-            $minor = round($amount * 100);
-            if (abs($amount * 100 - $minor) > 0.00001) {
+            // Some halls return null for blocked/unpriced intervals. That is
+            // confirmed unavailability, not a free tariff or a missing row.
+            $minor = $amount === null ? null : round($amount * 100);
+            if ($amount !== null && abs($amount * 100 - $minor) > 0.00001) {
                 throw new RuntimeException('Campus: interval price is not representable in kopecks.');
             }
             $indexed[$dt] = [
                 'status' => $available ? 'available' : 'unavailable',
-                'price_minor' => (int) $minor,
+                'price_minor' => $minor === null ? null : (int) $minor,
             ];
         }
 

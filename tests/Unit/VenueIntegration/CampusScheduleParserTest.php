@@ -84,6 +84,23 @@ HTML;
         $this->assertSame('2026-12-16', $result['days'][6]['date']);
     }
 
+    public function test_unavailable_null_amount_is_known_unavailability_not_free_price(): void
+    {
+        $rows = $this->week();
+        $rows[38]['amount'] = null;
+        $result = (new CampusScheduleParser)->parse(json_encode($rows, JSON_THROW_ON_ERROR), 69, $this->start(), 60);
+        $day = $result['days'][0];
+        $this->assertTrue($day['complete']);
+        $this->assertSame('unavailable', $day['slots'][38]['status']);
+        $this->assertNull($day['slots'][38]['price_minor']);
+        $this->assertSame(1, $day['counts']['unavailable']);
+        $this->assertSame(0, $day['counts']['unknown']);
+
+        $rows[38]['is_available'] = true;
+        $this->expectException(RuntimeException::class);
+        (new CampusScheduleParser)->parse(json_encode($rows, JSON_THROW_ON_ERROR), 69, $this->start(), 60);
+    }
+
     public function test_incomplete_days_do_not_confirm_availability(): void
     {
         $rows = $this->week();
