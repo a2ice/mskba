@@ -56,7 +56,7 @@ final class VenueCommercialMembershipController extends Controller
             ->filter(fn (User $user): bool => $user->status === UserStatusEnum::CONFIRMED)
             ->map(fn (User $user): array => [
                 'id' => $user->id,
-                'name' => trim(($user->profile?->first_name ?? '').' '.($user->profile?->last_name ?? '')) ?: $user->username,
+                'name' => $users->displayName($user, $request->user()),
                 'meta' => $user->username ? '@'.$user->username : null,
             ])->values();
 

@@ -32,8 +32,8 @@ final class AccountConnectionsController
         $owner = $this->owner($request);
         $peers = $this->directory->peers($owner)->orderBy('id')->paginate(20);
         $peers->through(function (User $peer) use ($owner): array {
-            // A trust record does not override discoverability or profile
-            // consent. A hidden label is still removable by its owner.
+            // A trust record does not override internal discoverability.
+            // A hidden label is still removable by its owner.
             $visible = $this->privacy->allows($peer, $owner, UserPrivacySettingTypeEnum::DISCOVERABILITY);
             $facts = $this->trust->inspect($owner, $peer);
             $reverse = $this->trust->inspect($peer, $owner);

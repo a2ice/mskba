@@ -891,6 +891,24 @@ final class EventParticipationInvitationTest extends TestCase
         $this->assertNull($record->fresh()->accepted_user_id);
     }
 
+    public function test_discoverable_closed_profile_can_receive_personal_invitation_without_public_consent(): void
+    {
+        [$event, $owner] = $this->fixture();
+        $recipient = $this->user();
+        $recipient->forceFill(['username' => 'apelsin_picker_test', 'personal_data_distribution_required_at' => now(), 'personal_data_distribution_setup_completed_at' => now()])->save();
+        $recipient->profile()->update(['first_name' => 'SecretGiven', 'last_name' => 'SecretFamily']);
+        foreach (['discoverability' => 'everyone', 'group_invitations' => 'everyone', 'profile' => 'nobody', 'avatar' => 'nobody'] as $type => $visibility) {
+            $recipient->privacySettings()->updateOrCreate(['type' => $type], ['visibility' => $visibility]);
+        }
+        $index = route('events.participation-invitations.index', $event->routeIdentifier());
+        $this->actingAs($owner)->getJson($index.'?query=apelsin_picker')->assertOk()
+            ->assertJsonFragment(['id' => $recipient->id])->assertJsonMissing(['name' => 'SecretGiven SecretFamily']);
+        $this->getJson($index.'?query=SecretFamily')->assertOk()->assertJsonCount(0, 'candidates');
+        $this->assertNull(app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->catalogEntry($recipient, $owner));
+        $this->post(route('events.participation-invitations.store', $event->routeIdentifier()), ['user_id' => $recipient->id, 'expiry_unit' => 'days', 'days' => 3])->assertRedirect();
+        $this->assertDatabaseHas('account_invitations', ['recipient_user_id' => $recipient->id, 'scope_id' => $event->id]);
+    }
+
     public function test_workspace_composer_uses_shared_expiry_and_sender_can_revoke_from_detail_fragment(): void
     {
         [$event, $owner] = $this->fixture();

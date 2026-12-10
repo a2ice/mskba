@@ -47,7 +47,7 @@ final class PublicUserProfileService
     /**
      * Public catalog projection for participant listings.
      *
-     * Catalog membership is controlled by account status + DISCOVERABILITY.
+     * Public catalog membership additionally requires effective PROFILE access.
      * Detailed profile/role-page privacy is still respected for the target URL
      * and for personal fields such as avatar/full profile name.
      *
@@ -65,6 +65,7 @@ final class PublicUserProfileService
             || $subject->isBlocked()
             || $subject->trashed()
             || ! $this->privacy->allows($subject, $viewer, Privacy::DISCOVERABILITY)
+            || ! $this->privacy->allows($subject, $viewer, Privacy::PROFILE)
         ) {
             return null;
         }

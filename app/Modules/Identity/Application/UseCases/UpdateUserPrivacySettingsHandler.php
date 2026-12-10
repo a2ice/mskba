@@ -52,10 +52,14 @@ final class UpdateUserPrivacySettingsHandler
                 $data = $settings[$type->value];
                 $visibility = UserPrivacyVisibilityEnum::from($data['visibility']);
 
-                $setting = UserPrivacySetting::query()->updateOrCreate(
+                $setting = UserPrivacySetting::query()->firstOrNew(
                     ['user_id' => $lockedUser->getKey(), 'type' => $type->value],
-                    ['visibility' => $visibility->value],
                 );
+                if ($setting->visibility !== $visibility) {
+                    $setting->admin_public_access = false;
+                }
+                $setting->visibility = $visibility;
+                $setting->save();
 
                 $allowedUserIds = $visibility === UserPrivacyVisibilityEnum::SELECTED_USERS
                     ? array_values(array_unique($data['allowed_user_ids'] ?? []))
@@ -98,10 +102,12 @@ final class UpdateUserPrivacySettingsHandler
             ->keyBy(fn (UserPrivacySetting $setting): string => $setting->type->value);
 
         $selectedValues = collect(UserPrivacySettingTypeEnum::distributionTypes())
-            ->filter(function (UserPrivacySettingTypeEnum $type) use ($settings): bool {
+            ->filter(function (UserPrivacySettingTypeEnum $type) use ($settings, $user): bool {
                 $visibility = $settings->get($type->value)?->visibility ?? $type->defaultVisibility();
 
-                return $visibility === UserPrivacyVisibilityEnum::EVERYONE;
+                return $visibility === UserPrivacyVisibilityEnum::EVERYONE
+                    && (! $settings->get($type->value)?->admin_public_access
+                        || in_array($type->value, $this->distributionConsents->allowedTypeValues($user), true));
             })
             ->map(fn (UserPrivacySettingTypeEnum $type): string => $type->value)
             ->values()

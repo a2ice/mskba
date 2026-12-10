@@ -26,8 +26,8 @@
             $linkTab = old('external') || $link || session('shared_invitation_issued');
         @endphp
         <div class="invitation-composer-tabs" role="tablist" aria-label="Способ приглашения" hidden>
-            <button type="button" class="button secondary" role="tab" id="invite-user-tab" aria-controls="invite-user-panel" aria-selected="{{ $linkTab ? 'false' : 'true' }}" data-invite-tab="user">Пригласить пользователя</button>
-            <button type="button" class="button secondary" role="tab" id="invite-link-tab" aria-controls="create-invite-link" aria-selected="{{ $linkTab ? 'true' : 'false' }}" data-invite-tab="link">Пригласить по ссылке</button>
+            <button type="button" class="invitation-composer-tab" role="tab" id="invite-user-tab" aria-controls="invite-user-panel" aria-selected="{{ $linkTab ? 'false' : 'true' }}" data-invite-tab="user">Пригласить пользователя</button>
+            <button type="button" class="invitation-composer-tab" role="tab" id="invite-link-tab" aria-controls="create-invite-link" aria-selected="{{ $linkTab ? 'true' : 'false' }}" data-invite-tab="link">Пригласить по ссылке</button>
         </div>
         <div id="invite-user-panel" role="tabpanel" aria-labelledby="invite-user-tab" data-invite-panel="user">
             <form class="participation-management__user-form app-event-invitation-picker" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
