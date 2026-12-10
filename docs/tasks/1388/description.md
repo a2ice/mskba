@@ -1,0 +1,15 @@
+# #1388 — Preliminary account from Telegram poll
+
+Owner decision: restore automatic account creation and RSVP for an unlinked voter. Distribution permission controls display of avatar, login/nickname, name, age and gender, not the underlying participation count. Internal processing needs a separate lawful basis and retention review.
+
+## Increment 1 — private identity provisioning
+
+Default-off feature, not invoked by the worker yet. Valid current explicit vote in the supported free training MVP is rechecked under identity/event/poll locks. Existing linked account is reused; blocked links and historical contacts are not claimed. New account is UNCONFIRMED, Telegram-chat origin, generated opaque username, empty profile, private-by-default via existing distribution setup requirement. No contact verification, authentication, user consent, avatar lookup, profile import or notification. First authenticated resolver reuses the TelegramAccount. Same-event vote marker prevents reprovisioning from those receipts after unlink/delete. Marker is deleted with the receipt projection; this is not a permanent global identity tombstone.
+
+## Remaining before activation
+
+- Complete scoped RSVP writer without granting general contextual privileges. Validate event and vote evidence under locks, keep capacity, ownership and existing policy.
+- Check every participant/timeline/card/API/search presentation: no username, avatar, age/gender, raw IDs or link to a private profile; use generic participant label and aggregate count. Check authenticated onboarding/claim, including existing deletion/contact rules.
+- Resolve deletion across different polls/events and retention/deletion policy; same-event marker alone is insufficient to prevent all resurrection. Check concurrency/lock order in real PostgreSQL, profile claim and revocation.
+- Document advance notice, applicable processing basis and distribution consent; production remains disabled pending review. Feature remains inert until next increment wires it to queue, never enable on a live group merely because CI passes.
+- Run tests and live DEV with explicit approved testers after #1385. No DEV or PROD runtime change in this increment.

@@ -8,6 +8,10 @@ $devEpicAcceptance = env('APP_ENV') === 'staging'
     && (bool) env('FEATURE_DEV_EPIC_ACCEPTANCE', true);
 
 return [
+    'telegram' => [
+        // Inert until the scoped RSVP and presentation privacy review is complete.
+        'poll_provisional_identity' => (bool) env('FEATURE_TELEGRAM_POLL_PROVISIONAL_IDENTITY', false),
+    ],
     // Enabled in all environments by default; publication is per active landing.
     // An explicit false remains an emergency kill switch; this does not authorize indexing.
     'venue_catalog_landings' => [
