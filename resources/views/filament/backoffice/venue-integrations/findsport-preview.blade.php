@@ -5,7 +5,7 @@
         </div>
     @elseif ($report)
         <div class="space-y-1 text-sm">
-            <p><strong>FindSport #{{ $report['external_id'] }}</strong> · зал #{{ $report['external_court_id'] }} · {{ $report['timezone'] }}</p>
+            <p><strong>{{ $report['provider'] }} #{{ $report['external_id'] }}</strong> · зал #{{ $report['external_court_id'] }} · {{ $report['timezone'] }}</p>
             <p>Данные получены: {{ $report['observed_at'] }} · шаг {{ $report['step_minutes'] }} мин · минимум {{ $report['minimum_minutes'] }} мин</p>
             <p class="text-gray-500 dark:text-gray-400">{{ $report['notice'] }}</p>
         </div>
@@ -37,7 +37,7 @@
             </table>
         </div>
 
-        <p class="text-xs text-gray-500 dark:text-gray-400">«Не занято» означает только отсутствие признака брони в ответе FindSport на момент запроса. Не является гарантией доступности. Цены приведены за {{ $report['step_minutes'] }} мин, в рублях.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400">«Не занято» означает доступность по данным источника на момент запроса, а не гарантию бронирования. Цены приведены за {{ $report['step_minutes'] }} мин, в рублях.</p>
 
         @foreach ($report['days'] as $day)
             <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">

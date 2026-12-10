@@ -10,8 +10,11 @@ use App\Modules\Identity\Domain\Enums\UserDuplicateEvidenceTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserRegistrationChannelEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum as Role;
+use App\Modules\Identity\Domain\Events\UserFirstLogin;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Identity\Presentation\Mail\TemporaryPasswordMail;
+use App\Modules\Notification\Domain\Models\UserNotification;
+use App\Modules\Notification\Infrastructure\Listeners\CreateWelcomeNotification;
 use App\Modules\Telegram\Application\DTO\TelegramUserIdentityDTO;
 use App\Modules\Telegram\Application\Services\TelegramPollVoterIdentity;
 use App\Modules\Telegram\Application\UseCases\ResolveTelegramUserHandler;
@@ -145,5 +148,36 @@ final class UserIdentityMergeAccessRevocationTest extends TestCase
         );
         $this->assertSame($primary->id, $result['user']->id);
         $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
+    }
+
+    public function test_merge_archives_source_welcome_and_creates_relevant_notification(): void
+    {
+        $primary = User::factory()->create(['username' => 'primary_fixture', 'password' => 'Fixture#Pass123']);
+        $source = User::factory()->create(['username' => 'source_fixture']);
+        $staff = User::factory()->create(['system_role' => Role::SUPERADMIN, 'status' => UserStatusEnum::CONFIRMED]);
+        $welcome = UserNotification::query()->create([
+            'user_id' => $source->id, 'type' => 'system', 'status' => 'new',
+            'title' => 'Welcome', 'body' => 'Registration', 'payload' => ['source' => 'identity.registration'],
+        ]);
+        $other = UserNotification::query()->create([
+            'user_id' => $source->id, 'type' => 'system', 'status' => 'new',
+            'title' => 'Other notice', 'body' => 'Keep unread',
+        ]);
+        $candidate = app(UserDuplicateDetector::class)->observeEvidence($primary, $source, UserDuplicateEvidenceTypeEnum::MANUAL, 'fixture');
+        app(ResolveUserDuplicateHandler::class)->merge($candidate, $primary->id, $staff);
+
+        $this->assertSame('read', $welcome->fresh()->status->value);
+        $this->assertNotNull($welcome->fresh()->read_at);
+        $this->assertSame('new', $other->fresh()->status->value);
+        $notice = UserNotification::query()->where('user_id', $primary->id)
+            ->where('payload->source', 'identity.merged')->sole();
+        $this->assertSame('new', $notice->status->value);
+        $this->assertSame($source->id, $notice->payload['source_user_id']);
+        $this->assertSame($candidate->id, $notice->payload['candidate_id']);
+
+        app(CreateWelcomeNotification::class)
+            ->handle(new UserFirstLogin($source->id));
+        $this->assertSame(1, UserNotification::query()
+            ->whereIn('user_id', [$primary->id, $source->id])->where('payload->source', 'identity.registration')->count());
     }
 }

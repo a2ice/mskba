@@ -733,6 +733,11 @@ final readonly class PublicVenueDaySchedule
             'booking_enabled' => $rentalEnabled,
             'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
+            'occupancy_summary' => $snapshot === null ? null : [
+                'kind' => VenueScheduleDayOccupancy::metricKind($snapshot->provider),
+                'percent' => app(VenueScheduleDayOccupancy::class)->sourcePercentage($sourceSlots, $bookings,
+                    VenueScheduleDayOccupancy::metricKind($snapshot->provider)),
+            ],
             'occupancy_evidence_required' => $evidenceRequired,
             'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
@@ -740,7 +745,7 @@ final readonly class PublicVenueDaySchedule
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,
-            'freshness_mode' => $snapshot?->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER ? 'interval' : 'snapshot',
+            'freshness_mode' => $snapshot?->isScoped() ? 'interval' : 'snapshot',
             'slots' => $slots,
         ];
     }

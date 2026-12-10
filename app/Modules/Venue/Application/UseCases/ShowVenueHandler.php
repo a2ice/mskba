@@ -199,14 +199,15 @@ final class ShowVenueHandler
             ->all();
         $scheduleContextCourt = $courtIdentifier === null ? null : $selectedCourt;
         $scheduleDays = $this->scheduleDays($venue, $scheduleContextCourt, $importedExceptionDates[$scheduleContextCourt?->id] ?? []);
-        $percentages = $this->scheduleOccupancy->forDays(
+        $occupancySummary = $this->scheduleOccupancy->summaryForDays(
             $venue,
             $scheduleContextCourt,
             $scheduleDays,
             (string) (config('app.timezone')),
         );
         foreach ($scheduleDays as &$day) {
-            $day['occupancyPercent'] = $percentages[$day['date']] ?? null;
+            $day['occupancyPercent'] = $occupancySummary['percentages'][$day['date']] ?? null;
+            $day['occupancyKind'] = $occupancySummary['kind'];
             $day['occupancyRequiresConfirmation'] = (bool) $venue->occupancy_requires_confirmation;
         }
         unset($day);
@@ -222,12 +223,13 @@ final class ShowVenueHandler
                 ? array_slice($scheduleDays, 0, 9)
                 : array_slice($this->scheduleDays($venue, $court, $importedExceptionDates[$court->id] ?? []), 0, 9);
             if ($courtIdentifier === null && $courtDays !== []) {
-                $courtPercentages = $this->scheduleOccupancy->forDays(
+                $courtSummary = $this->scheduleOccupancy->summaryForDays(
                     $venue, $court, $courtDays,
                     (string) (config('app.timezone')),
                 );
                 foreach ($courtDays as &$courtDay) {
-                    $courtDay['occupancyPercent'] = $courtPercentages[$courtDay['date']] ?? null;
+                    $courtDay['occupancyPercent'] = $courtSummary['percentages'][$courtDay['date']] ?? null;
+                    $courtDay['occupancyKind'] = $courtSummary['kind'];
                     $courtDay['occupancyRequiresConfirmation'] = (bool) $venue->occupancy_requires_confirmation;
                 }
                 unset($courtDay);
