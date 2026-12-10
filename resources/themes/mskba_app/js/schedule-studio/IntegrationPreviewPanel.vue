@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,shallowRef,onBeforeUnmount} from 'vue';
 import {projectIntegrationPreview} from './integration-preview.js';
-const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,timezone:String,csrf:String,showProvider:Boolean});
+const props=defineProps({endpoint:String,applyEndpoint:String,venueId:String,courtId:String,date:String,start:Number,step:Number,timezone:String,csrf:String,provider:String,showProvider:Boolean});
 const emit=defineEmits(['changed','lock']);
 const scope=ref('cell'),result=shallowRef(null),loading=ref(false),applying=ref(false),confirming=ref(false),error=ref(''),changedOnly=ref(true);
 let controller=null;
@@ -13,7 +13,7 @@ const changes=computed(()=>result.value?.rows.filter(row=>row.changed||row.refre
 function reset(){if(applying.value)return;controller?.abort();result.value=null;loading.value=false;confirming.value=false;error.value='';}
 async function preview(){
     reset();const read=new AbortController();controller=read;loading.value=true;
-    const expected={venueId:props.venueId,courtId:props.courtId,date:props.date,start:props.start,step:props.step,scope:scope.value};
+    const expected={venueId:props.venueId,courtId:props.courtId,date:props.date,start:props.start,step:props.step,scope:scope.value,provider:props.provider};
     try{
         const url=new URL(props.endpoint,location.href);
         if(url.origin!==location.origin)throw new Error('Некорректный адрес источника');
@@ -50,7 +50,7 @@ onBeforeUnmount(()=>{controller?.abort();emit('lock',false);});
 </script>
 <template>
     <section class="integration-preview">
-        <strong>{{ showProvider?'Данные FindSport':'Данные расписания' }}</strong>
+        <strong>{{ showProvider&&provider?'Данные '+provider:'Данные расписания' }}</strong>
         <label class="management-studio__field">Что проверить<select v-model="scope" :disabled="loading||applying" @change="reset">
             <option value="cell">Выбранная ячейка · {{ clock(start) }}</option><option value="day">День · {{ date }}</option>
             <option value="coverage">Весь доступный период</option>

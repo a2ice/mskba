@@ -37,20 +37,43 @@ final class PersonalNotesStoreTest extends TestCase
         $this->assertSame([], $store->candidatesForTag($bob, 'удобный зал'));
     }
 
-    public function test_independent_edits_and_clear_leave_the_dictionary_reusable(): void
+    public function test_tags_are_deleted_only_after_their_last_association_is_removed(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $store = app(PersonalNotesStore::class);
+        $store->replace($owner, 'team', 10, ['Тег', 'Удаляемый'], 'Заметка');
+        $store->replace($owner, 'venue', 20, ['тег'], null);
+        $store->replace($other, 'team', 10, ['Удаляемый'], null);
+        $this->assertSame(['tags' => [], 'comment' => 'Заметка', 'has_data' => true],
+            $store->replace($owner, 'team', 10, [], 'Заметка'));
+        $this->assertSame(['Тег'], $store->suggest($owner));
+        $this->assertSame(['Тег'], array_column($store->catalogTagOptions($owner), 'name'));
+        $this->assertDatabaseMissing('personal_tags', ['user_id' => $owner->id, 'name' => 'Удаляемый']);
+        $this->assertSame(['Удаляемый'], $store->suggest($other));
+        $this->assertSame(['tags' => [], 'comment' => null, 'has_data' => false],
+            $store->replace($owner, 'venue', 20, [], '   '));
+        $this->assertSame([], $store->suggest($owner));
+        $this->assertSame([], $store->catalogTagOptions($owner));
+        $this->assertDatabaseMissing('personal_tags', ['user_id' => $owner->id]);
+        $this->assertSame('Заметка', $store->read($owner, 'team', 10)['comment']);
+        $this->assertSame(['Удаляемый'], $store->read($other, 'team', 10)['tags']);
+    }
+
+    public function test_cleanup_migration_removes_only_existing_unlinked_tags(): void
     {
         $owner = User::factory()->create();
         $store = app(PersonalNotesStore::class);
-        $store->replace($owner, 'team', 10, ['Тег'], 'Заметка');
-        $this->assertSame(['tags' => [], 'comment' => 'Заметка', 'has_data' => true],
-            $store->replace($owner, 'team', 10, [], 'Заметка'));
-        $this->assertSame(['tags' => ['Тег'], 'comment' => null, 'has_data' => true],
-            $store->replace($owner, 'team', 10, ['тег'], null));
-        $this->assertSame(['tags' => [], 'comment' => null, 'has_data' => false],
-            $store->replace($owner, 'team', 10, [], '   '));
-        $this->assertDatabaseCount('personal_notes', 0);
-        $this->assertDatabaseCount('personal_note_tag', 0);
-        $this->assertSame(['Тег'], $store->suggest($owner));
+        $store->replace($owner, 'team', 10, ['Сохранить'], 'Заметка');
+        DB::table('personal_tags')->insert([
+            'user_id' => $owner->id, 'name' => 'Старый', 'normalized_name' => 'старый',
+        ]);
+
+        $migration = require database_path('migrations/2026_12_10_180000_prune_unused_personal_tags.php');
+        $migration->up();
+        $this->assertSame(['Сохранить'], $store->suggest($owner));
+        $this->assertSame('Заметка', $store->read($owner, 'team', 10)['comment']);
+        $this->assertDatabaseMissing('personal_tags', ['user_id' => $owner->id, 'name' => 'Старый']);
     }
 
     public function test_normalization_and_literal_prefix_search(): void
@@ -62,6 +85,10 @@ final class PersonalNotesStoreTest extends TestCase
         $this->assertDatabaseCount('personal_tags', 3);
         $this->assertSame(['Café'], $store->suggest($owner, 'CAFÉ'));
         $this->assertSame(['100%'], $store->suggest($owner, '100%'));
+        $this->assertSame([1], $store->catalogEntityIdsBySearch($owner, 'venue', 'AFÉ')->pluck('personal_notes.entity_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([1], $store->catalogEntityIdsBySearch($owner, 'venue', '100%')->pluck('personal_notes.entity_id')->map(fn ($id) => (int) $id)->all());
+        $this->assertSame([], $store->catalogEntityIdsBySearch($owner, 'venue', '%_')->pluck('personal_notes.entity_id')->all());
+
 
         $this->expectException(ValidationException::class);
         $store->replace($owner, 'venue', 1, ['   '], null);

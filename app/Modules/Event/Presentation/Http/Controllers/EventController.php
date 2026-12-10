@@ -140,6 +140,7 @@ final class EventController extends Controller
                 $hasMiniGames,
                 $search,
                 $personalTagFilter->entityIds('event'),
+                $personalTagFilter->searchEntityIds('event', $search),
             );
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
@@ -445,18 +446,11 @@ final class EventController extends Controller
         }
 
         return response()->json([
-            'users' => $users->map(function ($user): array {
-                $name = trim(implode(' ', array_filter([
-                    $user->profile?->first_name,
-                    $user->profile?->last_name,
-                ])));
-
-                return [
-                    'id' => $user->getKey(),
-                    'name' => $name !== '' ? $name : ($user->username ?: "Пользователь #{$user->getKey()}"),
-                    'username' => $user->username,
-                ];
-            })->values(),
+            'users' => $users->map(fn ($user): array => [
+                'id' => $user->getKey(),
+                'name' => app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class)->displayName($user, $actor->user),
+                'username' => $user->username,
+            ])->values(),
         ]);
     }
 

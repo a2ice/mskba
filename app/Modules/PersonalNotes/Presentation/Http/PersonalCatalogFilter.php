@@ -17,6 +17,8 @@ final class PersonalCatalogFilter
 
     private ?array $options = null;
 
+    private bool $searchUsed = false;
+
     private function __construct(private readonly ?User $viewer, private readonly PersonalNotesStore $store, array $ids)
     {
         $this->ids = array_values(array_unique(array_map('intval', $ids)));
@@ -58,6 +60,16 @@ final class PersonalCatalogFilter
         return $this->active() ? $this->store->catalogEntityIdsByTagIds($this->viewer, $type, $this->ids) : null;
     }
 
+    public function searchEntityIds(string $type, string $search): ?Builder
+    {
+        if (! $this->available() || trim($search) === '') {
+            return null;
+        }
+        $this->searchUsed = true;
+
+        return $this->store->catalogEntityIdsBySearch($this->viewer, $type, $search);
+    }
+
     public function apply($query, string $type, string $column): void
     {
         if ($this->active()) {
@@ -79,7 +91,7 @@ final class PersonalCatalogFilter
         if ($this->viewer !== null) {
             $response->headers->set('Cache-Control', 'private, no-store');
         }
-        if ($this->active()) {
+        if ($this->active() || $this->searchUsed) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
         }
 

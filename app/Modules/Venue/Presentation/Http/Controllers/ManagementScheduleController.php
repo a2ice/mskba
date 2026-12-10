@@ -57,7 +57,7 @@ final class ManagementScheduleController extends Controller
         $data['external_records_allowed'] = config('features.venue_rental.rental_flow', false) && $court !== null
             && app(\App\Modules\VenueBooking\Application\Services\VenueExternalRentalRecords::class)->canView($user, $court, $backoffice);
         $data['integration_preview_allowed'] = $court !== null && $data['integration'] !== null
-            && config('venue_integrations.findsport_preview_enabled', false)
+            && \App\Modules\VenueIntegration\Application\Services\ScheduleProvider::anyPreviewEnabled()
             && app(\App\Modules\VenueIntegration\Application\Services\ScheduleStudioIntegrationPreview::class)->can($user, $court, $actor, $backoffice);
         $data['requests_allowed'] = $actor !== null && app(\App\Modules\VenueBooking\Application\Queries\GetScheduleStudioRequests::class)->canDiscover($venue, $court, $actor);
         $counts = $actor === null ? null : app(\App\Modules\VenueBooking\Application\Queries\GetScheduleStudioRequests::class)

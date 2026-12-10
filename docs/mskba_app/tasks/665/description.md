@@ -25,3 +25,13 @@
 - Локально 61 PHP-тест / 775 assertions, 6 JS-тестов, Vite PASS; Chromium fixture 390/1440 с mock API проверяет вкладки, срок, открытие обоими действиями, ошибку и успешный AJAX-отзыв. Реальная визуальная приёмка DEV/iOS ожидается.
 
 Code review: инициализаторы вкладок, срока и predictive picker подключены также в blank и mskba_streetball. До инициализации JS обе формы доступны, вкладки скрыты; при успешной загрузке остаётся выбранная панель. Визуальная приёмка legacy и опубликованных Filament-палитр отдельно не выполнена.
+
+DEV acceptance: composer tabs use the UI Kit underline pattern (participant profile navigation), no secondary button class. The light appearance secondary selector formerly overrode active background/color. Active tab has accent text and underline, 44px touch target and focus ring; mobile labels wrap if required. Scope: mskba_app only.
+
+## DEV-приёмка: независимый поиск и приватность (PR #1372)
+
+- Авторизованный предиктивный поиск использует DISCOVERABILITY независимо от PROFILE. При закрытом профиле совпадения и подписи ограничены логином/никнеймом; публичный каталог и профиль остаются закрытыми. Сценарий apelsin1 воспроизведён на тестовом аккаунте, без изменения реальных настроек.
+- В форме приватности mskba_app сохранены существующие fieldset, select, muted helper text и predictive picker. Для административного основания добавлено пояснение рядом с соответствующим правилом; отдельное согласие не подменяется и не запрашивается из-за неизменённого административного значения.
+- В Filament сохраняются стандартные action modal, checkbox, обязательное основание изменения и аудит. Самостоятельное основание публичного доступа подтверждается явно, не является согласием пользователя. По умолчанию отсутствует; онбординг, ограничения и возможность закрыть доступ пользователем сохранены.
+- Каноническая семантика: [Identity Privacy](../../../specification/identity-privacy.md) и [Public User Profile](../../../specification/public-user-profile.md). UI-паттерны: [UI Design System](../../../specification/ui-design-system.md).
+- Локально Vite PASS, 158 PHP-тестов / 1377 assertions PASS. Реальная визуальная приёмка mskba_app и проверка apelsin1 на DEV после деплоя ещё не выполнены.

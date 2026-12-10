@@ -59,7 +59,9 @@
                                     @php
                                         $occupancy = $day['occupancyPercent'] ?? null;
                                         $requestOnly = $day['occupancyRequiresConfirmation'] ?? false;
-                                        $occupancyLabel = $requestOnly ? ($occupancy === null ? 'Занятость уточняется' : 'Занято '.$occupancy.'% (остальная занятость уточняется)') : ($occupancy === null ? 'Нет данных о занятости' : 'Занято '.$occupancy.'%');
+                                        $occupancyLabel = ($day['occupancyKind'] ?? 'booked') === 'unavailable'
+                                            ? ($occupancy === null ? 'Нет данных о доступности' : 'Недоступно '.$occupancy.'% интервалов с известным тарифом'.($requestOnly ? ' (остальная занятость уточняется)' : ''))
+                                            : ($requestOnly ? ($occupancy === null ? 'Занятость уточняется' : 'Занято '.$occupancy.'% (остальная занятость уточняется)') : ($occupancy === null ? 'Нет данных о занятости' : 'Занято '.$occupancy.'%'));
                                         $isWeekend = in_array($day['weekday'] ?? '', ['Сб', 'Вс'], true);
                                     @endphp
                                     <div class="app-venue-schedule__entry" data-venue-day-entry data-day-date="{{ $day['date'] }}">

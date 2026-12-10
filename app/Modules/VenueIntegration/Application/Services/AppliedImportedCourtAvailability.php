@@ -18,11 +18,10 @@ final class AppliedImportedCourtAvailability
 {
     public function activeFor(VenueCourt $court): ?VenueCourtExternalScheduleImport
     {
-        if (! config('venue_integrations.apply_findsport_native_enabled', false)) {
-            return null;
-        }
-
+        // Disabling Campus network/import must not erase already imported occupancy.
         return VenueCourtExternalScheduleImport::query()
+            ->when(! config('venue_integrations.apply_findsport_native_enabled', false),
+                fn ($query) => $query->whereHas('snapshot', fn ($snapshot) => $snapshot->where('provider', 'Campus')))
             ->where('venue_court_id', $court->id)
             ->where('venue_id', $court->venue_id)
             ->with('snapshot')
@@ -127,7 +126,7 @@ final class AppliedImportedCourtAvailability
 
         throw new InvalidArgumentException($booked
             ? ($allBooked ? 'Выбранное время уже занято.' : 'Выбранное время уже занято частично.')
-            : 'Выбранное время недоступно по расписанию FindSport.');
+            : "Выбранное время недоступно по расписанию {$import->snapshot->provider}.");
     }
 
     /** Missing, incomplete or stale coverage is not proof of freedom.
@@ -191,10 +190,10 @@ final class AppliedImportedCourtAvailability
             $until = $slot->ends_at->utc();
 
             if ($from->greaterThan($cursor)) {
-                throw new InvalidArgumentException('Для выбранного времени нет полного расписания FindSport.');
+                throw new InvalidArgumentException("Для выбранного времени нет полного расписания {$import->snapshot->provider}.");
             }
             if ($slot->status !== 'available' || ! $slot->day_complete) {
-                throw new InvalidArgumentException('Выбранное время занято или недоступно по расписанию FindSport.');
+                throw new InvalidArgumentException("Выбранное время занято или недоступно по расписанию {$import->snapshot->provider}.");
             }
             if ($until->greaterThan($cursor)) {
                 $cursor = $until;
@@ -204,6 +203,6 @@ final class AppliedImportedCourtAvailability
             }
         }
 
-        throw new InvalidArgumentException('Для выбранного времени нет полного расписания FindSport.');
+        throw new InvalidArgumentException("Для выбранного времени нет полного расписания {$import->snapshot->provider}.");
     }
 }

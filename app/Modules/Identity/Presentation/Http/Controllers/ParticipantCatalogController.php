@@ -42,17 +42,20 @@ final class ParticipantCatalogController
             ->get();
 
         $viewer = $request->user()?->canonical();
+        $personalSearchIds = $personalTagFilter->searchEntityIds('user', $search);
+        $personalMatches = $personalSearchIds === null ? [] : array_fill_keys($personalSearchIds->pluck('personal_notes.entity_id')->all(), true);
         $items = $candidates
             ->map(fn (User $user) => $profiles->catalogEntry($user, $viewer, $role))
             ->filter()
             ->when($personalTagFilter->active(), fn ($items) => $items->filter(fn ($item) => filled($item['url'])))
-            ->when($search !== '', function ($items) use ($search) {
+            ->when($search !== '', function ($items) use ($search, $personalMatches) {
                 $needle = mb_strtolower($search);
 
-                return $items->filter(function (array $item) use ($needle): bool {
+                return $items->filter(function (array $item) use ($needle, $personalMatches): bool {
                     $haystack = mb_strtolower(trim($item['name'].' '.($item['nickname'] ?? '')));
 
-                    return str_contains($haystack, $needle);
+                    return str_contains($haystack, $needle)
+                        || (filled($item['url']) && isset($personalMatches[$item['id']]));
                 });
             })
             ->map(function (array $item) use ($viewer): array {

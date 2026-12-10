@@ -24,14 +24,14 @@ final class VisitScheduleRefresh
     {
         return config('venue_integrations.visit_schedule_refresh_enabled', false)
             && config('venue_integrations.public_schedule_refresh_enabled', false)
-            && config('venue_integrations.apply_findsport_native_enabled', false)
-            && config('venue_integrations.findsport_preview_enabled', false);
+            && ScheduleProvider::anyRefreshEnabled();
     }
 
     public static function eligibleSource(VenueIntegrationSource $source): bool
     {
         return self::enabled()
-            && FindSportSourceIdentity::matches($source)
+            && ScheduleProvider::nativeEnabled($source)
+            && ScheduleProvider::previewEnabled($source)
             && $source->integration?->mode === 'test'
             && in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             && (! app()->isProduction() || $source->permission_status === 'mskba_allowed')
@@ -96,7 +96,7 @@ final class VisitScheduleRefresh
             try {
                 if ($this->fresh($import)) {
                     $state = $import->snapshot->isStale() ? 'stale' : 'cached';
-                } elseif (Cache::has("venue-integration:findsport:refresh-error:{$sourceId}")) {
+                } elseif (Cache::has(ScheduleProvider::refreshKey($import->source, 'error'))) {
                     $state = 'failed';
                 } elseif (Cache::has($key)) {
                     $state = 'updating';

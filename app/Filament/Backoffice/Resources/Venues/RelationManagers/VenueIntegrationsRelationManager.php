@@ -65,7 +65,9 @@ final class VenueIntegrationsRelationManager extends RelationManager
                 ->options(['test' => 'Тестирование', 'production' => 'Production'])
                 ->default('test'),
             Toggle::make('refresh_on_visit')->label('Обновлять при посещении')->default(false)
-                ->helperText('FindSport: после ручного применения и активации проверенного источника и конфигурации. Не чаще одного обновления в 5 минут; при открытии страницы запрос уходит в очередь.'),
+                ->helperText('После ручного применения и активации проверенного источника и конфигурации. Не чаще одного обновления в 5 минут; при открытии страницы запрос уходит в очередь.'),
+            Toggle::make('preserve_manual_schedule')->label('Защищать ручные изменения при импорте')->default(true)
+                ->helperText('Для всех источников площадки: не заменять изменённые вручную старые календарные цены и исключения без сверки. Отдельные ручные правила Schedule Studio сохраняются всегда.'),
             Toggle::make('scheduled_refresh')->label('Обновлять по расписанию')->default(false)
                 ->helperText('Периодический опрос пока не выполняется.'),
             Toggle::make('enabled')->label('Включить конфигурацию')->default(false)
@@ -78,7 +80,7 @@ final class VenueIntegrationsRelationManager extends RelationManager
     {
         return $record->only([
             'name', 'description', 'timezone', 'freshness_ttl_seconds',
-            'horizon_days', 'mode', 'refresh_on_visit', 'scheduled_refresh', 'enabled',
+            'horizon_days', 'mode', 'refresh_on_visit', 'scheduled_refresh', 'preserve_manual_schedule', 'enabled',
         ]);
     }
 

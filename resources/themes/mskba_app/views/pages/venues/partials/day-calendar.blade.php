@@ -10,6 +10,7 @@
                     fn ($hours) => $hours['startsAt'].'–'.(in_array($hours['endsAt'], ['23:59', '24:00'], true) ? '00:00' : $hours['endsAt'])
                 )->implode(', '),
                 'occupancy' => $listed['occupancyPercent'] ?? null,
+                'occupancyKind' => $listed['occupancyKind'] ?? 'booked',
                 'requestOnly' => $listed['occupancyRequiresConfirmation'] ?? false,
             ];
         }
@@ -48,9 +49,10 @@
             ];
         }
         $occupation = app(\App\Modules\Venue\Application\Services\VenueScheduleDayOccupancy::class)
-            ->forDays($calendarVenue, $calendarCourt, $occupationRows, config('app.timezone'));
-        foreach ($occupation as $date => $percentage) {
+            ->summaryForDays($calendarVenue, $calendarCourt, $occupationRows, config('app.timezone'));
+        foreach ($occupation['percentages'] as $date => $percentage) {
             $dayCalendarInfo[$date]['occupancy'] = $percentage;
+            $dayCalendarInfo[$date]['occupancyKind'] = $occupation['kind'];
         }
     }
 @endphp
@@ -65,7 +67,9 @@
                 $dayDetail = $dayCalendarInfo[$dayOption->toDateString()] ?? ['hours' => '', 'occupancy' => null];
                 $dayOccupancy = $dayDetail['occupancy'];
                 $requestOnly = $dayDetail['requestOnly'] ?? false;
-                $occupancyLabel = $requestOnly ? ($dayOccupancy === null ? 'Занятость уточняется' : 'Занято '.$dayOccupancy.'% (остальная занятость уточняется)') : ($dayOccupancy === null ? 'Нет данных о занятости' : 'Занято '.$dayOccupancy.'%');
+                $occupancyLabel = ($dayDetail['occupancyKind'] ?? 'booked') === 'unavailable'
+                    ? ($dayOccupancy === null ? 'Нет данных о доступности' : 'Недоступно '.$dayOccupancy.'% интервалов с известным тарифом'.($requestOnly ? ' (остальная занятость уточняется)' : ''))
+                    : ($requestOnly ? ($dayOccupancy === null ? 'Занятость уточняется' : 'Занято '.$dayOccupancy.'% (остальная занятость уточняется)') : ($dayOccupancy === null ? 'Нет данных о занятости' : 'Занято '.$dayOccupancy.'%'));
             @endphp
             <div class="app-venue-day-dialog__date-item" data-day-date="{{ $dayOption->toDateString() }}">
                 <button type="button" class="app-venue-day-dialog__date app-venue-schedule__day app-venue-schedule__day--interactive"

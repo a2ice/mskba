@@ -656,7 +656,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
     }
 
     // Update the clicked card after its on-demand five-minute refresh.
-    function updateDayOccupancy(date, slots, requestOnly = false) {
+    function updateDayOccupancy(date, slots, requestOnly = false, occupancySummary = null) {
         const cards = [
             document.querySelector('[data-venue-schedule-court="' + dayBookingDialog.dataset.courtId
                 + '"] [data-venue-day-entry][data-day-date="' + date + '"]'),
@@ -664,17 +664,20 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         ];
         const known = slots.filter(slot =>
             slot.status === 'available' || slot.status === 'booked' || slot.status === 'requestable');
-        const percentage = known.length
+        const binaryAvailability = occupancySummary?.kind === 'unavailable';
+        const percentage = binaryAvailability ? occupancySummary.percent : (known.length
             ? Math.round(100 * known.filter(slot => slot.status === 'booked').length / known.length)
-            : null;
+            : null);
         for (const card of cards) {
             const track = card?.querySelector('[data-day-occupancy]');
             const booked = card?.querySelector('[data-day-occupancy-booked]');
             if (!track || !booked) continue;
             track.classList.toggle('is-unknown', percentage === null);
             track.classList.toggle('is-request-only', requestOnly);
-            const label = requestOnly ? (percentage === null ? 'Занятость уточняется' : 'Занято ' + percentage + '% (остальная занятость уточняется)') : percentage === null
-                ? 'Нет данных о занятости' : 'Занято ' + percentage + '%';
+            const label = binaryAvailability
+                ? (percentage === null ? 'Нет данных о доступности' : 'Недоступно ' + percentage + '% интервалов с известным тарифом' + (requestOnly ? ' (остальная занятость уточняется)' : ''))
+                : (requestOnly ? (percentage === null ? 'Занятость уточняется' : 'Занято ' + percentage + '% (остальная занятость уточняется)') : percentage === null
+                ? 'Нет данных о занятости' : 'Занято ' + percentage + '%');
             track.setAttribute('aria-label', label);
             track.title = label;
             booked.style.width = (percentage ?? 0) + '%';
@@ -1064,7 +1067,7 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
                 ? 'На этот день пока нет подтверждённого расписания. Выбери другой день или зал.'
                 : previewOnly ? 'Нет интервалов с доступным расчётом. Можно посмотреть расписание и известные цены.' : 'На этот день подходящих интервалов нет. Выбери другой день или зал либо вернись к условиям.');
         }
-        if (!rentalSearch) updateDayOccupancy(data.date, data.slots, !!data.occupancy_requires_confirmation);
+        if (!rentalSearch) updateDayOccupancy(data.date, data.slots, !!data.occupancy_requires_confirmation, data.occupancy_summary);
         const selectedDateButton = dateButtons.find(button => button.dataset.venueDayDate === data.date);
         const hours = selectedDateButton?.querySelector('.app-venue-day-dialog__date-hours');
         if (!rentalSearch && hours && data.slots.length) {

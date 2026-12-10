@@ -56,13 +56,34 @@ final class SearchDiscoverableUsers
             ->orderBy('username')
             ->limit($limit * 4)
             ->get()
-            ->filter(fn (User $candidate): bool => $this->privacy->allows(
-                $candidate,
-                $viewer,
-                UserPrivacySettingTypeEnum::DISCOVERABILITY,
-            ))
+            ->filter(function (User $candidate) use ($viewer, $normalizedQuery): bool {
+                if (! $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)) {
+                    return false;
+                }
+                // Do not allow guessing a private first or last name via picker matches.
+                foreach ([$candidate->username, $candidate->nickname] as $handle) {
+                    if ($handle !== null && str_contains(mb_strtolower($handle), $normalizedQuery)) {
+                        return true;
+                    }
+                }
+                return $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::PROFILE)
+                    && collect([$candidate->profile?->first_name, $candidate->profile?->last_name])
+                        ->contains(fn ($name) => $name !== null && str_contains(mb_strtolower($name), $normalizedQuery));
+            })
             ->take($limit)
             ->values();
+    }
+
+    public function displayName(User $candidate, User $viewer): string
+    {
+        if ($this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::PROFILE)) {
+            $name = trim(($candidate->profile?->first_name ?? '').' '.($candidate->profile?->last_name ?? ''));
+            if ($name !== '') {
+                return $name;
+            }
+        }
+
+        return $candidate->nickname ?: $candidate->username ?: 'Пользователь #'.$candidate->id;
     }
 
     public function findVisibleById(
@@ -135,11 +156,6 @@ final class SearchDiscoverableUsers
                 $privacyQuery,
                 $viewer,
                 UserPrivacySettingTypeEnum::DISCOVERABILITY,
-            ))
-            ->where(fn (Builder $privacyQuery) => $this->applyPrivacyFilter(
-                $privacyQuery,
-                $viewer,
-                UserPrivacySettingTypeEnum::PROFILE,
             ))
             ->when($requiredAccess !== null, fn (Builder $userQuery) => $userQuery
                 ->where(function (Builder $accessQuery) use ($viewer, $requiredAccess, $alternateRequiredAccess): void {

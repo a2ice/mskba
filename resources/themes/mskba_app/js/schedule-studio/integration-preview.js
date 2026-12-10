@@ -7,7 +7,7 @@ const projectValue=value=>{
 };
 export function projectIntegrationPreview(data,expected){
     if(String(data?.venue_id)!==String(expected.venueId)||String(data?.court_id)!==String(expected.courtId)||
-        data.scope!==expected.scope||data.step!==expected.step||data.provider!=='FindSport'||data.currency!=='RUB'||
+        data.scope!==expected.scope||data.step!==expected.step||typeof data.provider!=='string'||!data.provider.trim()||data.provider.length>64||(expected.provider&&data.provider!==expected.provider)||data.currency!=='RUB'||
         typeof data.apply_supported!=='boolean'||!Array.isArray(data.rows)||!Number.isFinite(Date.parse(data.observed_at)))throw new Error('Некорректный ответ интеграции');
     const dates=scheduleDates({from:data.from,to:data.to},7);
     const start=expected.scope==='cell'?expected.start:0,end=expected.scope==='cell'?expected.start+expected.step:1440;
@@ -27,7 +27,7 @@ export function projectIntegrationPreview(data,expected){
         || data.apply_supported!==(eligible.length>0)
         || (data.eligible_count??0)!==eligible.length
         || (data.apply_supported&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(data.preview_token??'')))throw new Error('Некорректный план применения');
-    return {rows,eligibleCount:eligible.length,previewToken:data.apply_supported?data.preview_token:null,
+    return {provider:data.provider,rows,eligibleCount:eligible.length,previewToken:data.apply_supported?data.preview_token:null,
         observedAt:data.observed_at,previousObservedAt:data.previous_observed_at,complete:data.complete===true,
         from:data.coverage_from,to:data.coverage_to,currentCurrency:data.current_currency};
 }

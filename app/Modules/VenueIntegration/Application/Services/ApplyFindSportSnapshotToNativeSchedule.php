@@ -44,8 +44,8 @@ final class ApplyFindSportSnapshotToNativeSchedule
         ExternalAvailabilitySnapshot $snapshot,
     ): VenueCourtExternalScheduleImport {
         if (! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! FindSportSourceIdentity::matches($source)) {
-            throw new RuntimeException('Автоматическое применение FindSport отключено.');
+            || ! ScheduleProvider::nativeEnabled($source)) {
+            throw new RuntimeException("Автоматическое применение ".(ScheduleProvider::name($source) ?? "источника")." отключено.");
         }
 
         return $this->applySnapshot($source, $snapshot, null);
@@ -56,11 +56,15 @@ final class ApplyFindSportSnapshotToNativeSchedule
         ExternalAvailabilitySnapshot $snapshot,
         ?User $actor,
     ): VenueCourtExternalScheduleImport {
-        if (! config('venue_integrations.apply_findsport_native_enabled', false)) {
-            throw new RuntimeException('Применение снимка FindSport отключено конфигурацией сервера.');
+        $provider = ScheduleProvider::name($source) ?? 'FindSport';
+        if ($snapshot->isScoped()) {
+            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
+        }
+        if (! ScheduleProvider::nativeEnabled($source)) {
+            throw new RuntimeException("Применение снимка {$provider} отключено конфигурацией сервера.");
         }
 
-        if (! FindSportSourceIdentity::matches($source)
+        if (! ScheduleProvider::matches($source)
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')
@@ -68,7 +72,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
             || $source->courtMappings()->count() !== 1
             || ! in_array('availability', $source->capabilities ?? [], true)
             || ! in_array('pricing', $source->capabilities ?? [], true)) {
-            throw new RuntimeException('Нужен проверенный тестовый API-источник FindSport с совпадающими ID/URL, ценами, занятостью и ровно одним залом.');
+            throw new RuntimeException("Нужен проверенный тестовый API-источник {$provider} с совпадающими ID/URL, ценами, занятостью и ровно одним залом.");
         }
 
         $mapping = $source->courtMappings()->firstOrFail();
@@ -77,19 +81,20 @@ final class ApplyFindSportSnapshotToNativeSchedule
             || (int) $snapshot->venue_court_id !== (int) $mapping->venue_court_id
             || ($mapping->external_court_id !== null
                 && (string) $mapping->external_court_id !== (string) $snapshot->external_court_id)
-            || $snapshot->provider !== 'FindSport'
+            || $snapshot->provider !== $provider
+            || ($provider === 'Campus' && ($snapshot->step_minutes !== 15
+                || $snapshot->parser_version !== 'campus-readonly-v1'
+                || (string) $snapshot->external_court_id !== (string) $source->external_id
+                || $snapshot->isStale() || $snapshot->observed_at->isFuture()))
             || $snapshot->timezone !== 'Europe/Moscow'
             || $snapshot->timezone !== config('app.timezone')
             || $snapshot->currency !== 'RUB'
             || ! $snapshot->complete
             || ! FindSportGrid::supportsStep($snapshot->step_minutes)
             || $snapshot->minimum_minutes < 1 || $snapshot->minimum_minutes > 1440) {
-            throw new RuntimeException('Снимок неполный либо не соответствует источнику, залу или формату FindSport.');
+            throw new RuntimeException("Снимок неполный либо не соответствует источнику, залу или формату {$provider}.");
         }
 
-        if ($snapshot->parser_version === ScopedFindSportReconciliation::PARSER) {
-            throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
-        }
         $days = $this->validatedDays($snapshot);
         $dates = array_keys($days);
         $firstDate = $dates[0];
@@ -102,7 +107,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
         return DB::transaction(function () use (
             $source, $snapshot, $actor, $mapping, $days, $dates, $firstDate, $lastDate,
-            $openTime, $closeTime,
+            $openTime, $closeTime, $provider,
         ): VenueCourtExternalScheduleImport {
             $venue = Venue::query()->whereKey($source->integration->venue_id)
                 ->lockForUpdate()->firstOrFail();
@@ -111,6 +116,25 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
             if ((int) $court->venue_id !== (int) $venue->id || $court->trashed()) {
                 throw new RuntimeException('Зал больше не принадлежит выбранной площадке.');
+            }
+            $integration = $source->integration()->lockForUpdate()->firstOrFail();
+            $lockedSource = VenueIntegrationSource::query()->lockForUpdate()->findOrFail($source->id);
+            if ($lockedSource->version !== $source->version
+                || $integration->version !== $source->integration->version
+                || $integration->mode !== 'test'
+                || ($actor === null && (! config('venue_integrations.public_schedule_refresh_enabled', false)
+                    || ! ScheduleProvider::previewEnabled($lockedSource)
+                    || ($provider === 'Campus' && (! $lockedSource->enabled || ! $integration->enabled))))
+                || (int) $integration->venue_id !== (int) $venue->id
+                || ! ScheduleProvider::nativeEnabled($lockedSource)
+                || ! in_array($lockedSource->permission_status, ['testing_only', 'mskba_allowed'], true)
+                || (app()->isProduction() && $lockedSource->permission_status !== 'mskba_allowed')
+                || ! $lockedSource->access_reviewed_at || blank($lockedSource->permission_reference)
+                || ! in_array('availability', $lockedSource->capabilities ?? [], true)
+                || ! in_array('pricing', $lockedSource->capabilities ?? [], true)
+                || $lockedSource->courtMappings()->count() !== 1
+                || (int) $lockedSource->courtMappings()->value('venue_court_id') !== (int) $court->id) {
+                throw new RuntimeException('Источник изменился. Получите свежий снимок.');
             }
             $onlyCourt = $venue->courts()->count() === 1;
             if (! $onlyCourt) {
@@ -133,7 +157,15 @@ final class ApplyFindSportSnapshotToNativeSchedule
 
             $previous = VenueCourtExternalScheduleImport::query()
                 ->where('venue_court_id', $court->id)->lockForUpdate()->first();
-            if ($previous?->snapshot?->parser_version === ScopedFindSportReconciliation::PARSER
+            if ($actor === null && ($previous === null
+                || (int) $previous->venue_integration_source_id !== (int) $source->id)) {
+                throw new RuntimeException('Активный источник расписания изменился.');
+            }
+            if ($previous !== null && ($integration->preserve_manual_schedule || $previous->snapshot?->provider !== $provider)
+                && $snapshot->observed_at->lt($previous->snapshot->observed_at)) {
+                throw new RuntimeException('Новый снимок старше действующего расписания.');
+            }
+            if ($previous?->snapshot?->isScoped()
                 && $snapshot->observed_at->lt(CarbonImmutable::parse(data_get($previous->snapshot->diagnostic, 'latest_observed_at')))) {
                 throw new RuntimeException('Полный снимок старше точечного обновления.');
             }
@@ -147,14 +179,19 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 ->where('active_marker', true)->first();
             $nativeStep = (int) ($court->time_step_minutes ?? $policy?->time_step_minutes ?? 30);
             if (! FindSportGrid::supportsStep($nativeStep)
+                || ($provider === 'Campus' && $nativeStep % 15 !== 0)
                 || ($policy !== null && ($policy->time_step_minutes < 1
                     || $nativeStep % $policy->time_step_minutes !== 0 || $policy->currency !== 'RUB'))) {
-                throw new RuntimeException("FindSport: incompatible native rental step {$nativeStep} min or currency.");
+                throw new RuntimeException("{$provider}: incompatible native rental step {$nativeStep} min or currency.");
             }
             $configuredMinimum = (int) ($court->minimum_duration_minutes ?? $policy?->minimum_duration_minutes ?? 0);
             $minimum = (int) ceil(max(15, $configuredMinimum, $snapshot->minimum_minutes) / $nativeStep) * $nativeStep;
             if ($policy !== null && $minimum > (int) ($court->maximum_duration_minutes ?? $policy->maximum_duration_minutes)) {
-                throw new RuntimeException('FindSport: source minimum exceeds the configured maximum rental duration.');
+                throw new RuntimeException("{$provider}: source minimum exceeds the configured maximum rental duration.");
+            }
+
+            if ($integration->preserve_manual_schedule) {
+                $this->assertNoManualConflict($venue, $court, $previous, $dates, $nativeStep, $onlyCourt);
             }
 
             // For single-court venues also update the parent working hours;
@@ -268,6 +305,24 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 ],
             );
 
+            $previousSourceId = $previous?->venue_integration_source_id;
+            $previousSourceDisabled = false;
+            if ($previousSourceId !== null && (int) $previousSourceId !== (int) $source->id
+                && ! VenueCourtExternalScheduleImport::query()->where('venue_integration_source_id', $previousSourceId)->exists()) {
+                // Source.enabled controls automatic schedule refresh, not its
+                // historical identity. Keep the alternative source available
+                // for a later explicit switch, but stop polling it.
+                $previousSource = VenueIntegrationSource::query()->lockForUpdate()->find($previousSourceId);
+                if ($previousSource?->enabled && (int) $previousSource->venue_integration_id === (int) $integration->id) {
+                    $previousSource->forceFill([
+                        'enabled' => false,
+                        'version' => $previousSource->version + 1,
+                        'updated_by_user_id' => $actor?->id,
+                    ])->save();
+                    $previousSourceDisabled = true;
+                }
+            }
+
             DB::table('venue_integration_audit_events')->insert([
                 'venue_integration_id' => $source->venue_integration_id,
                 'venue_integration_source_id' => $source->id,
@@ -276,6 +331,8 @@ final class ApplyFindSportSnapshotToNativeSchedule
                 'changes' => json_encode([
                     'snapshot_id' => $snapshot->id,
                     'replaced_snapshot_id' => $previous?->external_availability_snapshot_id,
+                    'previous_source_id' => $previousSourceId,
+                    'previous_source_auto_refresh_disabled' => $previousSourceDisabled,
                     'venue_court_id' => $court->id,
                     'first_date' => $firstDate,
                     'last_date' => $lastDate,
@@ -289,6 +346,61 @@ final class ApplyFindSportSnapshotToNativeSchedule
             app(\App\Modules\VenueBooking\Application\Services\ExternalClaimSourceReconciliation::class)->applied($snapshot);
             return $import;
         }, 3);
+    }
+
+    /**
+     * Optional venue-level protection applies to every schedule provider:
+     * legacy calendar rows have no owner flag. Compare against exact previous
+     * source projection, or refuse to overwrite manually populated dates.
+     */
+    private function assertNoManualConflict(
+        Venue $venue,
+        VenueCourt $court,
+        ?VenueCourtExternalScheduleImport $previous,
+        array $dates,
+        int $step,
+        bool $onlyCourt,
+    ): void {
+        $old = $previous?->snapshot?->slots()->orderBy('starts_at')->get()
+            ->groupBy(fn ($row) => $row->local_date->toDateString()) ?? collect();
+        $affected = array_values(array_unique([...$dates, ...$old->keys()->all()]));
+        $schedule = $court->schedule()->first();
+        $exceptions = collect($schedule?->exceptions ?? [])->groupBy('date');
+        $prices = $court->calendarSlotPrices()->whereIn('date', $affected)->get()
+            ->groupBy(fn ($row) => $row->date->toDateString());
+        if ($onlyCourt && $venue->schedule()->first()?->exceptions()->whereIn('date', $affected)->exists()) {
+            throw new RuntimeException('Ручные исключения площадки требуют сверки перед импортом.');
+        }
+        foreach ($affected as $date) {
+            $slots = $old->get($date, collect());
+            $expectedExceptions = $slots->isEmpty() ? [] : ScopedFindSportReconciliation::importedExceptions($date, $slots);
+            if ($exceptions->get($date, collect())->values()->all() != $expectedExceptions) {
+                throw new RuntimeException("Ручные исключения зала на {$date} требуют сверки.");
+            }
+            $expected = [];
+            $day = CarbonImmutable::parse($date, 'Europe/Moscow')->startOfDay();
+            if ($slots->isNotEmpty()) {
+                for ($minute = 0; $minute + $step <= 1440; $minute += $step) {
+                    $start = $day->addMinutes($minute);
+                    $price = FindSportGrid::project($slots, $start, $start->addMinutes($step))['price_minor'];
+                    if ($price !== null) {
+                        $expected[$start->format('H:i')] = $price;
+                    }
+                }
+            }
+            $actual = [];
+            foreach ($prices->get($date, collect()) as $row) {
+                if ($row->half_price_per_step_minor !== null || $row->whole_price_per_step_minor === null) {
+                    throw new RuntimeException("Ручные цены зала на {$date} требуют сверки.");
+                }
+                $actual[substr($row->starts_at, 0, 5)] = (int) $row->whole_price_per_step_minor;
+            }
+            ksort($expected);
+            ksort($actual);
+            if ($expected !== $actual) {
+                throw new RuntimeException("Ручные цены зала на {$date} требуют сверки.");
+            }
+        }
     }
 
     /**
@@ -317,7 +429,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
         foreach ($dates as $i => $date) {
             if ($date !== CarbonImmutable::parse($dates[0], 'Europe/Moscow')->addDays($i)->toDateString()
                 || $days[$date]->count() !== $slotsPerDay) {
-                throw new RuntimeException('Обнаружен разрыв в недельной сетке FindSport.');
+                throw new RuntimeException("Обнаружен разрыв в недельной сетке {$snapshot->provider}.");
             }
             foreach ($days[$date]->values() as $j => $slot) {
                 $expected = CarbonImmutable::parse($date.' '.$gridStart, 'Europe/Moscow')->addMinutes($j * $snapshot->step_minutes);
@@ -332,7 +444,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
                     || ! $slot->day_complete
                     || ! in_array($slot->status, ['available', 'booked', 'unavailable'], true)
                     || ($slot->status === 'available' && ($slot->price_minor === null || $slot->price_minor <= 0))) {
-                    throw new RuntimeException("Невалидный или неполный интервал FindSport за {$date}.");
+                    throw new RuntimeException("Невалидный или неполный интервал {$snapshot->provider} за {$date}.");
                 }
             }
         }

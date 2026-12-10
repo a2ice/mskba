@@ -51,22 +51,47 @@ final class BackofficeUserPrivacyUpdateTest extends TestCase
         $handler->handle($actor, $target, Type::MESSAGES, Visibility::NOBODY, [], 'Попытка устаревшего сохранения', $snapshot['version']);
     }
 
-    public function test_admin_cannot_expand_public_distribution_without_current_consent(): void
+    public function test_admin_saves_privacy_without_consent_but_public_access_requires_a_separate_basis(): void
     {
         $actor = $this->person(UserSystemRoleEnum::SUPERADMIN);
         $target = $this->person();
+        $target->forceFill(['personal_data_distribution_required_at' => now(), 'personal_data_distribution_setup_completed_at' => now()])->save();
         $handler = app(AdminUpdateUserPrivacySettingHandler::class);
+        $privacy = app(UserPrivacyAccessService::class);
         $snapshot = $handler->snapshot($actor, $target, Type::CONTACTS);
 
-        try {
-            $handler->handle($actor, $target, Type::CONTACTS, Visibility::EVERYONE, [], 'Запрос на открытие контактов', $snapshot['version']);
-            $this->fail('Public disclosure must require consent.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('visibility', $exception->errors());
-        }
+        $this->assertTrue($handler->handle($actor, $target, Type::CONTACTS, Visibility::EVERYONE, [], 'Сохранение настройки доступа', $snapshot['version']));
+        $this->assertFalse($privacy->allows($target, null, Type::CONTACTS));
+        $snapshot = $handler->snapshot($actor, $target, Type::CONTACTS);
+        $this->assertTrue($handler->handle($actor, $target, Type::CONTACTS, Visibility::EVERYONE, [], 'Проверено самостоятельное основание тестового доступа', $snapshot['version'], true));
+        $this->assertTrue($privacy->allows($target, null, Type::CONTACTS));
+        $this->assertFalse(app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->allows($target, Type::CONTACTS));
+        $this->assertDatabaseMissing('user_consents', ['user_id' => $target->id, 'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION]);
+        $this->assertDatabaseHas('audit_logs', ['auditable_id' => $target->id, 'event' => 'admin_user_privacy_changed']);
+        $this->assertTrue($handler->snapshot($actor, $target, Type::CONTACTS)['admin_public_access']);
 
-        $this->assertSame($snapshot, $handler->snapshot($actor, $target, Type::CONTACTS));
-        $this->assertDatabaseMissing('audit_logs', ['auditable_id' => $target->id, 'event' => 'admin_user_privacy_changed']);
+        $handler->handle($actor, $target, Type::CONTACTS, Visibility::EVERYONE, [], 'Отзыв административного основания', $handler->snapshot($actor, $target, Type::CONTACTS)['version']);
+        $this->assertFalse($privacy->allows($target, null, Type::CONTACTS));
+    }
+
+    public function test_user_can_close_administrative_public_access_without_fabricating_consent(): void
+    {
+        $actor = $this->person(UserSystemRoleEnum::SUPERADMIN);
+        $target = $this->person();
+        $target->forceFill(['personal_data_distribution_required_at' => now(), 'personal_data_distribution_setup_completed_at' => now()])->save();
+        foreach (Type::distributionTypes() as $type) {
+            $target->privacySettings()->updateOrCreate(['type' => $type->value], ['visibility' => Visibility::NOBODY]);
+        }
+        $handler = app(AdminUpdateUserPrivacySettingHandler::class);
+        $handler->handle($actor, $target, Type::CONTACTS, Visibility::EVERYONE, [], 'Проверено самостоятельное основание тестового доступа', $handler->snapshot($actor, $target, Type::CONTACTS)['version'], true);
+        $self = app(\App\Modules\Identity\Application\UseCases\UpdateUserPrivacySettingsHandler::class);
+        $self->handle($target, ['messages' => ['visibility' => 'everyone'], 'contacts' => ['visibility' => 'everyone']], null, null);
+        $this->assertTrue($handler->snapshot($actor, $target, Type::CONTACTS)['admin_public_access']);
+        $this->assertDatabaseMissing('user_consents', ['user_id' => $target->id, 'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION]);
+        $self->handle($target, ['contacts' => ['visibility' => 'nobody']], null, null);
+        $this->assertFalse($handler->snapshot($actor, $target, Type::CONTACTS)['admin_public_access']);
+        $this->assertFalse(app(UserPrivacyAccessService::class)->allows($target, null, Type::CONTACTS));
+        $this->assertDatabaseMissing('user_consents', ['user_id' => $target->id, 'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION]);
     }
 
     public function test_current_user_consent_permits_public_setting_without_replacing_consent(): void

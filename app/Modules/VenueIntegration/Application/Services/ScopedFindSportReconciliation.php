@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 final class ScopedFindSportReconciliation
 {
     public const PARSER = 'findsport-scoped-v1';
+    public const CAMPUS_PARSER = 'campus-scoped-v1';
 
     private function key($row): string
     {
@@ -50,7 +51,8 @@ final class ScopedFindSportReconciliation
         $observed = CarbonImmutable::parse($candidate['observed_at']);
         $lastObserved = CarbonImmutable::parse(data_get($base->diagnostic, 'latest_observed_at', $base->observed_at));
         $freshness = min($base->freshness_ttl_seconds, config('venue_integrations.public_schedule_refresh_enabled', false) ? FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS : PHP_INT_MAX);
-        if (! $base->complete || ! $candidate['complete']
+        if (! in_array($base->provider, ['FindSport', 'Campus'], true)
+            || ! $base->complete || ! $candidate['complete']
             || $observed->addSeconds($freshness)->lt(now()) || $observed->lt($lastObserved)
             || $candidate['step_minutes'] !== $base->step_minutes || $candidate['minimum_minutes'] !== $base->minimum_minutes
             || $model['step'] % $base->step_minutes !== 0 || $model['currency'] !== 'RUB') {
@@ -157,7 +159,7 @@ final class ScopedFindSportReconciliation
         $snapshot = ExternalAvailabilitySnapshot::query()->create([
             ...$base->only(['venue_integration_source_id','venue_id','venue_court_id','external_court_id','provider','timezone','currency',
                 'step_minutes','minimum_minutes','freshness_ttl_seconds','complete','observed_at','coverage_start_at','coverage_end_at']),
-            'created_by_user_id' => $user->id, 'parser_version' => self::PARSER, 'checksum' => $checksum, 'snapshot_key' => $key,
+            'created_by_user_id' => $user->id, 'parser_version' => $base->provider === 'Campus' ? self::CAMPUS_PARSER : self::PARSER, 'checksum' => $checksum, 'snapshot_key' => $key,
             'diagnostic' => ['kind' => 'scoped_reconciliation', 'base_snapshot_id' => $base->id,
                 'latest_observed_at' => $observed, 'scoped_observations' => $provenance, 'days' => $diagnostics],
         ]);
