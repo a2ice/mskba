@@ -134,6 +134,75 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         ];
     }
 
+    public function test_campus_switch_aggregates_raw_prices_without_commission_and_blocks_old_refresh(): void
+    {
+        config()->set('venue_integrations.apply_findsport_native_enabled', true);
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        config()->set('venue_integrations.apply_campus_native_enabled', true);
+        config()->set('venue_integrations.campus_preview_enabled', true);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', false);
+        config()->set('features.venue_rental.rental_flow', false);
+        \Illuminate\Support\Facades\Http::preventStrayRequests();
+        $actor = $this->actor();
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $court = $venue->courts()->firstOrFail();
+        $oldSource = $this->source($actor, $venue);
+        $recorder = app(ExternalAvailabilitySnapshotRecorder::class);
+        $importer = app(ApplyFindSportSnapshotToNativeSchedule::class);
+        $old = $recorder->record($oldSource, $actor, $this->report($oldSource));
+        $importer->apply($oldSource, $old, $actor);
+        $source = app(VenueIntegrationManager::class)->saveSource($oldSource->integration, $actor, [
+            'name' => 'Campus', 'adapter_key' => 'campus', 'external_id' => '69',
+            'endpoint_url' => 'https://sportcampus.ru/molnia_1_booking',
+            'priority' => 100, 'capabilities' => ['availability', 'pricing'],
+            'permission_status' => 'testing_only', 'permission_reference' => 'Offline fixture',
+            'court_ids' => [$court->id], 'enabled' => false,
+        ]);
+        $report = $this->report($source, '00:00', 96, '69', 15);
+        $report['provider'] = 'Campus';
+        foreach ($report['days'] as &$day) {
+            foreach ($day['slots'] as $i => &$slot) {
+                $slot['price_minor'] = $i % 2 === 0 ? 100000 : 137500;
+                $slot['status'] = $slot['status'] === 'booked' ? 'unavailable' : 'available';
+            }
+            unset($slot);
+        }
+        unset($day);
+        $snapshot = $recorder->record($source, $actor, $report);
+        $importer->apply($source, $snapshot, $actor);
+        $this->assertSame(672, $snapshot->slots()->count());
+        $this->assertSame('Campus', app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->provider);
+        $this->assertSame(336, $court->calendarSlotPrices()->count());
+        $this->assertSame(237500, $court->calendarSlotPrices()->whereDate('date', '2026-11-13')
+            ->where('starts_at', '00:00:00')->value('whole_price_per_step_minor'));
+        \App\Modules\Venue\Domain\Models\VenueCommissionPolicy::query()->create([
+            'venue_id' => $venue->id, 'mode_override' => 'fixed', 'value_override' => 50000,
+            'currency' => 'RUB', 'disable_all_commissions' => false, 'version' => 1,
+        ]);
+        $breakdown = app(\App\Modules\VenueBooking\Application\Services\VenueCommissionCalculator::class)
+            ->calculate($venue, $court, 237500, 'RUB');
+        $this->assertSame(237500, $breakdown['total_minor']);
+        $this->assertSame(0, $breakdown['portal_fee_minor']);
+        $this->assertSame(0, $breakdown['agent_fee_minor']);
+        $this->getJson(route('venues.schedule.day', [
+            'venue' => $venue->id, 'date' => '2026-11-13', 'venue_court_id' => $court->id,
+        ]))->assertOk()->assertJsonPath('step_minutes', 30)->assertJsonCount(48, 'slots')
+            ->assertJsonPath('slots.0.price_minor', 237500)
+            ->assertJsonPath('slots.1.status', 'unavailable')
+            ->assertJsonPath('slots.1.selectable', false)
+            ->assertJsonPath('slots.47.ends_at', '24:00');
+
+        config()->set('venue_integrations.public_schedule_refresh_enabled', true);
+        try {
+            $importer->applyFromPublicSchedule($oldSource, $old);
+            $this->fail('A delayed refresh must not switch the active source.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('Активный источник', $exception->getMessage());
+        }
+        $this->assertSame($snapshot->id, app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->id);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     public function test_confirmed_external_claim_survives_source_changes_and_flags_discrepancies(): void
     {
         config()->set('venue_integrations.apply_findsport_native_enabled', true);
@@ -1464,6 +1533,11 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $source = $this->source($actor, $venue);
 
+        // A public refresh may replace an existing source, never activate a new one.
+        config()->set('venue_integrations.findsport_preview_enabled', true);
+        $initial = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
+        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $initial, $actor);
+        $this->travel(6)->minutes();
         $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)
             ->recordFromPublicSchedule($source, $this->report($source));
 

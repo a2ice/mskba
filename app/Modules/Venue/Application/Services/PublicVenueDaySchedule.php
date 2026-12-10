@@ -146,6 +146,7 @@ final readonly class PublicVenueDaySchedule
         $refresh = $refreshContext ?? $this->refreshForCourt($venue, $court);
         $import = $this->imports->activeFor($court);
         $snapshot = $import?->snapshot;
+        $campusDirect = $snapshot?->provider === 'Campus';
         if ($snapshot !== null && $snapshot->timezone !== config('app.timezone')) {
             throw new InvalidArgumentException('Часовой пояс источника не совпадает с настройкой портала. Требуется сверка импорта.');
         }
@@ -257,7 +258,7 @@ final readonly class PublicVenueDaySchedule
         // Fetch the whole native day in a single pricing resolution. This
         // includes inherited weekly and calendar tariff overrides exactly as
         // the authoritative booking quote does, without N queries per slot.
-        $nativePrices = $policy !== null && $supportedStep
+        $nativePrices = ! $campusDirect && $policy !== null && $supportedStep
             && (int) $policy->time_step_minutes > 0 && $step % (int) $policy->time_step_minutes === 0
             ? $this->slotPricing->calculate(
                 $venue, $policy, $day, 1440, $scope, $court, $effective,
@@ -329,7 +330,9 @@ final readonly class PublicVenueDaySchedule
                     // The native court calendar is authoritative after an import.
                     // It includes later manual edits and the venue minimum price,
                     // matching the booking quote instead of stale source prices.
-                    $priceMinor = $nativePrices[$index] ?? ($scope === VenueBookingScopeEnum::WHOLE ? $projected['price_minor'] : null);
+                    $priceMinor = $campusDirect
+                        ? ($scope === VenueBookingScopeEnum::WHOLE ? $projected['price_minor'] : null)
+                        : ($nativePrices[$index] ?? ($scope === VenueBookingScopeEnum::WHOLE ? $projected['price_minor'] : null));
                 } else {
                     $priceMinor = null;
                 }
@@ -420,7 +423,7 @@ final readonly class PublicVenueDaySchedule
             $priceBreakdown = null;
             if ($basePriceMinor !== null) {
                 $basePriceMinor = $effective['requires_payment'] ? (int) $basePriceMinor : 0;
-                $adjusted = $this->pricingRules->evaluate(
+                $adjusted = $campusDirect ? ['total_minor' => $basePriceMinor] : $this->pricingRules->evaluate(
                     $venue, $court, $start, $step, $step,
                     $scope, $basePriceMinor, $ruleContext ??= $this->pricingRules->prepare($venue, $court),
                 );
@@ -690,7 +693,7 @@ final readonly class PublicVenueDaySchedule
             }
 
             $baseAmount = array_sum(array_column($selected, 'base_price_minor'));
-            $priceAfterRules = $this->pricingRules->evaluate(
+            $priceAfterRules = $campusDirect ? ['total_minor' => $baseAmount] : $this->pricingRules->evaluate(
                 $venue, $court, $day->setTimeFromTimeString($previewStart),
                 $previewDurationMinutes, $step, $scope, $baseAmount,
             );
