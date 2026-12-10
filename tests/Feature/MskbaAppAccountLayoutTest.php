@@ -55,9 +55,10 @@ final class MskbaAppAccountLayoutTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), '<main '));
     }
 
-    public function test_account_heading_is_full_width_above_sidebar_and_profile_panels_share_one_row_wrapper(): void
+    public function test_account_heading_is_full_width_above_sidebar_and_profile_media_share_one_panel(): void
     {
         $user = User::factory()->create();
+        $user->createProfile(['first_name' => 'Fixture']);
         $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
 
         $document = new \DOMDocument;
@@ -74,11 +75,16 @@ final class MskbaAppAccountLayoutTest extends TestCase
         $this->assertLessThan($sidebarPos, $headingPos);
         $this->assertLessThan($contentPos, $sidebarPos);
 
-        $panels = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " app-profile__primary-grid ")]/section');
-        $this->assertSame(2, $panels->length);
-        $this->assertSame('app-profile-photo-heading', $panels->item(0)->getAttribute('aria-labelledby'));
-        $this->assertSame('app-profile-address-heading', $panels->item(1)->getAttribute('aria-labelledby'));
+        $this->assertSame(1, $xpath->query('//section[@aria-labelledby="app-profile-photo-heading"]')->length);
+        $this->assertSame(1, $xpath->query('//section[@aria-labelledby="app-profile-photo-heading"]//details[contains(@class,"app-profile__banner") and not(@open)]//*[@data-entity-banner-editor]')->length);
+        $this->assertSame(0, $xpath->query('//section[@aria-labelledby="app-profile-address-heading"]')->length);
         $this->assertSame(1, $xpath->query('//section[@aria-labelledby="app-profile-personal-heading"]')->length);
+
+        $settings = new \DOMDocument;
+        @$settings->loadHTML($this->get(route('account.settings'))->assertOk()->getContent());
+        $settingsXpath = new \DOMXPath($settings);
+        $this->assertSame(1, $settingsXpath->query('//section[@aria-labelledby="app-profile-address-heading"]')->length);
+        $this->assertSame(1, $settingsXpath->query('//section[@aria-labelledby="app-profile-address-heading" and following::section[@aria-labelledby="basic-settings-heading"]]')->length);
     }
 
     public function test_all_standard_account_headings_are_outside_sidebar_grid(): void
@@ -114,12 +120,18 @@ final class MskbaAppAccountLayoutTest extends TestCase
         }
     }
 
-    public function test_profile_intro_uses_avatar_and_nickname_not_photograph_description(): void
+    public function test_profile_intro_links_nickname_to_general_settings_in_new_tab(): void
     {
         $user = User::factory()->create();
         $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
-        $this->assertStringContainsString('Управляй аватаром, никнеймом и личными данными.', $html);
-        $this->assertStringNotContainsString('Управляй фотографией, публичным никнеймом', $html);
+        $document = new \DOMDocument;
+        @$document->loadHTML($html);
+        $xpath = new \DOMXPath($document);
+        $link = $xpath->query('//section[contains(@class,"app-account-intro")]/p/a')->item(0);
+        $this->assertNotNull($link);
+        $this->assertSame(route('account.settings').'#app-profile-address-heading', $link->getAttribute('href'));
+        $this->assertSame('_blank', $link->getAttribute('target'));
+        $this->assertStringContainsString('noopener', $link->getAttribute('rel'));
     }
 
     public function test_other_pages_keep_section_level_container_without_main_container(): void

@@ -1,17 +1,11 @@
         @php
             $canEditPersonalProfile = isset($user) && ! $user->isBlocked() && (! $profileConfirmed || app(\App\Modules\Identity\Application\Services\UserOperationalPermissionChecker::class)
-                    ->allows($user, \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::EDIT_OWN_PROFILE)
-            );
+                ->allows($user, \App\Modules\Identity\Domain\Enums\UserOperationalPermissionEnum::EDIT_OWN_PROFILE));
+            $canRequestPersonalProfile = isset($user) && ! $user->isBlocked() && $profileConfirmed
+                && ! $canEditPersonalProfile && $activeProfileChangeRequest === null;
         @endphp
         <section class="panel app-profile__panel" aria-labelledby="app-profile-personal-heading">
             <h2 id="app-profile-personal-heading">Личные данные</h2>
-            @if ($profileConfirmed)
-                @if ($canEditPersonalProfile)
-                    <p class="app-profile__support-copy">Данные подтверждены. У тебя есть право изменять собственный профиль напрямую — изменения сохраняются сразу и записываются в историю.</p>
-                @else
-                    <p class="app-profile__support-copy">Твои подтверждённые личные данные меняются только после одобрения заявки.</p>
-                @endif
-            @endif
             @php
                 $personalFields = [
                     ['name' => 'first_name', 'id' => 'app-profile-first-name', 'label' => 'Имя', 'type' => 'text',
@@ -29,23 +23,23 @@
             <form method="POST" action="{{ route('account.profile.update') }}"
                   id="{{ ($profilePersonalInDialog ?? false) ? 'app-player-personal-form' : 'app-profile-personal-form' }}"
                   class="app-profile__personal-form" data-profile-personal-form
-                  data-save-url="{{ route('account.profile.update') }}">
+                  data-save-url="{{ route('account.profile.update') }}" @if($canRequestPersonalProfile) data-profile-review-form @endif>
                 @csrf
                 @method('PATCH')
                 <div class="app-profile__field-grid">
                     @foreach ($personalFields as $field)
-                        @php($locked = ! $canEditPersonalProfile)
+                        @php($locked = ! $canEditPersonalProfile && ! $canRequestPersonalProfile)
                         <div class="field-group" @unless($locked)
                              data-inline-profile-field data-field-name="{{ $field['name'] }}"
-                             data-saved-value="{{ $field['value'] }}"
+                             data-saved-value="{{ $field['value'] }}" data-field-label="{{ $field['label'] }}"
                              @endunless>
                             <label for="{{ $field['id'] }}">{{ $field['label'] }}</label>
                             <div class="app-confirmation__input-row">
-                                <span class="app-confirmation__input-wrap {{ $field['type'] === 'select' ? 'select-control' : '' }} {{ $field['type'] === 'date' ? 'app-confirmation__input-wrap--date' : '' }} {{ $locked ? 'app-profile__locked-wrap' : '' }}">
+                                <span class="app-confirmation__input-wrap {{ $field['type'] === 'select' ? 'select-control' : '' }} {{ $field['type'] === 'date' ? 'app-confirmation__input-wrap--date' : '' }} {{ ! $canEditPersonalProfile ? 'app-profile__locked-wrap' : '' }}">
                                     @if ($field['type'] === 'select')
                                         <select id="{{ $field['id'] }}" autocomplete="{{ $field['auto'] }}"
                                                 @unless($locked) name="{{ $field['name'] }}" data-inline-profile-input @endunless
-                                                @disabled($locked)>
+                                                @disabled($locked) @required($canRequestPersonalProfile)>
                                             <option value="">Не указан</option>
                                             @foreach ($genders as $gender)
                                                 <option value="{{ $gender->value }}" @selected(old($field['name'], $field['value']) === $gender->value)>{{ $gender->label() }}</option>
@@ -59,9 +53,9 @@
                                                @if ($field['type'] === 'date') max="{{ now()->subDay()->toDateString() }}" @endif
                                                @unless($locked) name="{{ $field['name'] }}" data-inline-profile-input @endunless
                                                value="{{ $locked ? $field['value'] : old($field['name'], $field['value']) }}"
-                                               @readonly($locked)>
+                                               @readonly($locked) @required($canRequestPersonalProfile && $field['name'] !== 'middle_name')>
                                     @endif
-                                    @unless($locked)
+                                    @if($canEditPersonalProfile)
                                         <button type="button" class="app-confirmation__save-field"
                                                 data-inline-profile-save
                                                 aria-label="Сохранить {{ mb_strtolower($field['label']) }}"
@@ -71,7 +65,7 @@
                                             <span class="app-confirmation__save-loader" data-inline-profile-loading aria-hidden="true" hidden></span>
                                             <span class="app-confirmation__save-cooldown" data-inline-profile-cooldown aria-hidden="true" hidden></span>
                                         </button>
-                                    @endunless
+                                    @endif
                                 </span>
                             </div>
                             @unless($locked)
@@ -95,29 +89,30 @@
     @if ($profileConfirmed && $latestProfileChangeRequest)
         <section class="panel app-profile__panel" aria-labelledby="profile-request-status">
             <h2 id="profile-request-status">Заявка на изменение данных №{{ $latestProfileChangeRequest->id }}</h2>
-            <p class="app-profile__support-copy">
-                Статус: <strong>{{ [
+            <div class="app-profile__request-status-row">
+                <span>Статус: <strong>{{ [
                     'pending' => 'На рассмотрении',
                     'approved' => 'Одобрена',
                     'rejected' => 'Отклонена',
                     'cancelled' => 'Отменена',
                     'blocked' => 'Заблокирована',
-                ][$latestProfileChangeRequest->status] ?? $latestProfileChangeRequest->status }}</strong>.
-                @if ($latestProfileChangeRequest->review_reason)
-                    Причина решения: {{ $latestProfileChangeRequest->review_reason }}
+                ][$latestProfileChangeRequest->status] ?? $latestProfileChangeRequest->status }}</strong></span>
+                <a class="icon-button" href="{{ route('account.notifications.threads.profile', $latestProfileChangeRequest) }}"
+                   title="Открыть обсуждение" aria-label="Открыть обсуждение"><svg aria-hidden="true"><use href="#message"/></svg></a>
+                @if ($latestProfileChangeRequest->status === 'pending')
+                    <form method="POST" action="{{ route('account.profile-change-requests.cancel', $latestProfileChangeRequest) }}">
+                        @csrf
+                        <button type="submit" class="icon-button app-profile__request-cancel" title="Отменить заявку" aria-label="Отменить заявку"><svg aria-hidden="true"><use href="#close"/></svg></button>
+                    </form>
                 @endif
-                @if ($latestProfileChangeRequest->status === 'blocked')
-                    Повторная подача недоступна до разблокировки администратором.
-                @elseif ($latestProfileChangeRequest->status === 'rejected')
-                    Ты можешь отправить новую заявку.
-                @endif
-            </p>
-            <a class="button secondary" href="{{ route('account.notifications.threads.profile', $latestProfileChangeRequest) }}">Открыть обсуждение</a>
-            @if ($latestProfileChangeRequest->status === 'pending')
-                <form method="POST" action="{{ route('account.profile-change-requests.cancel', $latestProfileChangeRequest) }}">
-                    @csrf
-                    <button type="submit" class="button secondary">Отменить заявку</button>
-                </form>
+            </div>
+            @if ($latestProfileChangeRequest->review_reason)
+                <p class="app-profile__support-copy">Причина решения: {{ $latestProfileChangeRequest->review_reason }}</p>
+            @endif
+            @if ($latestProfileChangeRequest->status === 'blocked')
+                <p class="app-profile__support-copy">Повторная подача недоступна до разблокировки администратором.</p>
+            @elseif ($latestProfileChangeRequest->status === 'rejected')
+                <p class="app-profile__support-copy">Ты можешь отправить новую заявку.</p>
             @endif
         </section>
     @endif

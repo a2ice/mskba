@@ -24,6 +24,7 @@ final class ProfileChangeRequestController
         ] : [
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
+            'middle_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'birth_date' => ['required', 'date_format:Y-m-d', 'before:today'],
             'gender' => ['required', Rule::enum(UserGenderEnum::class)],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
@@ -40,6 +41,9 @@ final class ProfileChangeRequestController
                 'birth_date' => $data['birth_date'],
                 'gender' => $data['gender'],
             ];
+        if ($scope === ProfileChangeRequest::SCOPE_ACCOUNT && array_key_exists('middle_name', $data)) {
+            $proposed['middle_name'] = filled(trim((string) $data['middle_name'])) ? trim($data['middle_name']) : null;
+        }
         if ($scope === ProfileChangeRequest::SCOPE_ACCOUNT
             && ($proposed['first_name'] === '' || $proposed['last_name'] === '')) {
             return back()->withErrors(['reason' => 'Имя и фамилия не могут быть пустыми.'])->withInput();

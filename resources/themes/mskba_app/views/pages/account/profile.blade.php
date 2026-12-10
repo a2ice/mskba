@@ -3,7 +3,9 @@
 @section('account-heading')
     @include('theme::pages.account.partials.section-heading', [
         'heading' => 'Общие данные',
-        'intro' => 'Управляй аватаром, никнеймом и личными данными.',
+        'intro' => 'Управляй аватаром, баннером, ',
+        'introLink' => ['label' => 'никнеймом', 'url' => route('account.settings').'#app-profile-address-heading', 'newTab' => true],
+        'introSuffix' => ' и личными данными.',
         'introConfirmation' => [
             'confirmed' => $profileConfirmed,
             'formId' => 'profile-confirmation-form',
@@ -59,7 +61,6 @@
             </div>
         @endif
 
-        <div class="app-profile__primary-grid">
             <section class="panel app-profile__panel" aria-labelledby="app-profile-photo-heading">
                 <h2 id="app-profile-photo-heading">Аватар</h2>
                 <div class="app-profile__avatar-row">
@@ -133,38 +134,13 @@
                             </div>
                         @endforeach
                     </div>
+                @if($profile && ! $user->isBlocked())
+                    <details class="app-profile__banner">
+                        <summary><span>Баннер</span><svg aria-hidden="true"><use href="#chevron-down"/></svg></summary>
+                        @include('components.entity-banner-editor', ['model' => $profile, 'context' => 'account', 'embedded' => true])
+                    </details>
+                @endif
             </section>
-
-            <section class="panel app-profile__panel" aria-labelledby="app-profile-address-heading">
-                <h2 id="app-profile-address-heading">Никнейм и ссылка на профиль</h2>
-                <form method="POST" action="{{ route('account.nickname.update') }}"
-                      class="app-profile__nickname-form field-group" data-profile-nickname-form>
-                    @csrf
-                    @method('PATCH')
-                    <label for="app-profile-nickname">Публичный никнейм</label>
-                    <div class="app-profile__nickname-line">
-                        <input id="app-profile-nickname" name="nickname" type="text"
-                               value="{{ $user->nickname }}" maxlength="30" minlength="3"
-                               pattern="[a-zA-Z][a-zA-Z0-9_]{2,29}" autocomplete="off"
-                               spellcheck="false" placeholder="{{ $nicknameSuggestion }}"
-                               aria-describedby="app-profile-nickname-help app-profile-nickname-feedback">
-                        <button type="submit" class="button secondary">Сохранить</button>
-                    </div>
-                    <small id="app-profile-nickname-help">Никнейм может использоваться в ссылке на твою публичную страницу. От 3 до 30 символов: первая — латинская буква, далее буквы, цифры и _. Никнейм должен быть свободен.</small>
-                    <span id="app-profile-nickname-feedback" role="status" aria-live="polite"
-                          data-profile-nickname-feedback></span>
-                </form>
-                <div class="app-profile__public-url">
-                    <span>Ссылка на профиль</span>
-                    <a href="{{ $publicProfileUrl }}" data-profile-public-url>{{ $publicProfileUrl }}</a>
-                </div>
-            </section>
-
-        </div>
-
-        @if($profile && ! $user->isBlocked())
-            @include('components.entity-banner-editor', ['model' => $profile, 'context' => 'account'])
-        @endif
 
         @include('theme::pages.account.partials.profile-personal-editor')
     </div>

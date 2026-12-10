@@ -12,7 +12,7 @@
     $deleteUrl = route('entity-banners.destroy', compact('context', 'type', 'id'));
     $controlId = 'banner-zoom-'.$context.'-'.$type.'-'.$id;
 @endphp
-<section class="entity-banner-editor panel"
+<section class="entity-banner-editor{{ ($embedded ?? false) ? ' entity-banner-editor--embedded' : ' panel' }}"
     data-entity-banner-editor
     data-upload-url="{{ $updateUrl }}"
     data-delete-url="{{ $deleteUrl }}"
@@ -20,7 +20,7 @@
     data-initial-crop='@json($banner?->crop_applied)'
     aria-label="Оформление страницы">
     <header class="entity-banner-editor__heading">
-        <h2>Баннер</h2>
+        @unless($embedded ?? false)<h2>Баннер</h2>@endunless
         <p>Добавьте широкое изображение в верхнюю часть страницы.</p>
     </header>
 
