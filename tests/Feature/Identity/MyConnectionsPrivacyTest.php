@@ -76,7 +76,7 @@ final class MyConnectionsPrivacyTest extends TestCase
         }
     }
 
-    public function test_onboarding_cannot_enable_my_connections_when_search_is_closed(): void
+    public function test_onboarding_preserves_my_connections_when_search_is_closed(): void
     {
         $user = User::factory()->create([
             'personal_data_distribution_required_at' => now(),
@@ -98,7 +98,7 @@ final class MyConnectionsPrivacyTest extends TestCase
             $this->assertDatabaseHas('user_privacy_settings', [
                 'user_id' => $user->id,
                 'type' => $type,
-                'visibility' => 'nobody',
+                'visibility' => 'my_connections',
             ]);
         }
     }

@@ -170,3 +170,11 @@
     .app-category__sidebar .app-catalog-filter-footer .app-category__filter-actions,.app-shop__sidebar .app-catalog-filter-footer .app-shop__filter-actions{position:static;border-top:0;padding:0}
 }
 .app-mobile-primary__filter-scroll .app-catalog-filter-footer{display:none}
+
+/* Personal tag choices use a compact, independently scrollable list. */
+.personal-tag-filter .app-catalog-advanced__fields{box-sizing:border-box;max-height:150px;overflow-y:auto;overflow-x:hidden;gap:8px;align-content:start;scrollbar-gutter:stable}
+.personal-tag-filter .app-catalog-advanced__fields label.check-label{display:flex;flex-direction:row;align-items:center;gap:8px;min-width:0;min-height:28px;margin:0;font-size:14px;line-height:20px;font-weight:400;cursor:pointer}
+.personal-tag-filter .app-catalog-advanced__fields label.check-label input[type=checkbox]{flex:0 0 20px;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--accent)}
+.personal-tag-filter .app-catalog-advanced__fields label.check-label span{min-width:0;overflow-wrap:anywhere;line-height:22px}
+
+.personal-note-list-filter{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:16px;margin-block:16px}.personal-note-list-filter .personal-tag-filter{flex:1;min-width:160px}.personal-note-related-row{display:flex;align-items:center;gap:8px}.personal-note-related-row>a{flex:1;min-width:0}

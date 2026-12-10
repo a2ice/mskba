@@ -186,6 +186,7 @@ final readonly class PublicVenueDaySchedule
                 'event.organizerActor.user.profile',
                 'event.participants',
                 'requester',
+                'eventIntent',
                 'transitions' => fn ($query) => $query
                     ->where('to_status', VenueBookingStatusEnum::CONFIRMED->value)
                     ->with('actor'),
@@ -293,6 +294,13 @@ final readonly class PublicVenueDaySchedule
         $viewer = $viewer?->canonical();
         $viewerIdentityIds = $viewer?->identityIds() ?? [];
         $isSuperadmin = $viewer?->hasSystemRole(UserSystemRoleEnum::SUPERADMIN) ?? false;
+        $canAttachOwned = !$pricePreviewOnly && config('features.venue_rental.booking_events') && $viewer !== null
+            && $viewer->isConfirmed() && !$viewer->isBlocked() && !$viewer->trashed() && !$viewer->isAnonymized();
+        $ownedExternalIds = $canAttachOwned && $bookings->isNotEmpty()
+            ? \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalRecord::query()->whereIn('venue_booking_id',$bookings->pluck('id'))
+                ->where('renter_kind','user')->whereIn('renter_user_id',$viewerIdentityIds)->pluck('venue_booking_id')->map(fn ($id) => (int) $id)->all()
+            : [];
+
 
         for ($index = $startIndex; $index < $endIndex; $index++) {
             $start = $day->addMinutes($index * $step);
@@ -623,7 +631,13 @@ final readonly class PublicVenueDaySchedule
                 }
             }
 
+            $ownedRentalAllowed = $canAttachOwned && $booking !== null && $event === null && $booking->event_id === null
+                && $booking->status === VenueBookingStatusEnum::CONFIRMED && $booking->starts_at->isFuture()
+                && (int) $booking->venue_court_id === $court->id && $booking->scope === $scope
+                && (($booking->flow === 'rental' && in_array((int) $booking->requester_user_id,$viewerIdentityIds,true) && $booking->eventIntent === null)
+                    || ($booking->flow === 'external' && in_array((int) $booking->id,$ownedExternalIds,true)));
             $slots[] = [
+                'owned_rental_allowed' => $ownedRentalAllowed,
                 'external_claim_allowed' => $externalClaimAllowed,
                 'booking_group' => $booking === null ? null : [
                     'key' => substr(hash_hmac('sha256', $date.'|'.$booking->id, (string) config('app.key')), 0, 24),
@@ -719,6 +733,11 @@ final readonly class PublicVenueDaySchedule
             'booking_enabled' => $rentalEnabled,
             'price_preview_enabled' => $pricePreviewEnabled,
             'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation,
+            'occupancy_summary' => $snapshot === null ? null : [
+                'kind' => VenueScheduleDayOccupancy::metricKind($snapshot->provider),
+                'percent' => app(VenueScheduleDayOccupancy::class)->sourcePercentage($sourceSlots, $bookings,
+                    VenueScheduleDayOccupancy::metricKind($snapshot->provider)),
+            ],
             'occupancy_evidence_required' => $evidenceRequired,
             'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
@@ -726,7 +745,7 @@ final readonly class PublicVenueDaySchedule
             'refresh_state' => $refresh['state'],
             'refresh_message' => $refresh['message'],
             'stale' => $stale,
-            'freshness_mode' => $snapshot?->parser_version === \App\Modules\VenueIntegration\Application\Services\ScopedFindSportReconciliation::PARSER ? 'interval' : 'snapshot',
+            'freshness_mode' => $snapshot?->isScoped() ? 'interval' : 'snapshot',
             'slots' => $slots,
         ];
     }

@@ -27,6 +27,8 @@ final class ListEventsHandler
         ?int $venueId = null,
         bool $hasMiniGames = false,
         string $search = '',
+        ?\Illuminate\Database\Query\Builder $personalEventIds = null,
+        ?\Illuminate\Database\Query\Builder $personalSearchIds = null,
     ): LengthAwarePaginator {
         $timezone = (string) config('app.timezone', 'Europe/Moscow');
         $startsFrom = $dateFrom === null
@@ -45,6 +47,7 @@ final class ListEventsHandler
         }
 
         return Event::query()
+            ->when($personalEventIds !== null, fn ($query) => $query->whereIn('events.id', $personalEventIds))
             ->with([
                 'venue.schedule',
                 'venue.location.address',
@@ -92,14 +95,15 @@ final class ListEventsHandler
             ->when($hasMiniGames, fn ($query) => $query
                 ->where('type', '!=', EventTypeEnum::GAME->value)
                 ->whereHas('games'))
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search, $personalSearchIds): void {
                 $query->whereLike('title', "%{$search}%")
                     ->orWhereLike('description', "%{$search}%")
                     ->orWhereHas('venue', fn ($venue) => $venue
                         ->whereLike('name', "%{$search}%")
                         ->orWhereLike('raw_address', "%{$search}%")
                         ->orWhereHas('location.address', fn ($address) => $address
-                            ->whereLike('full_address', "%{$search}%")));
+                            ->whereLike('full_address', "%{$search}%")))
+                    ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('events.id', $personalSearchIds));
             }))
             ->when($period !== 'upcoming' && $outcome !== null, function ($query) use ($outcome): void {
                 match ($outcome) {

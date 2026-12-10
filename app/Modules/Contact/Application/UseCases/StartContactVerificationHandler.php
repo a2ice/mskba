@@ -2,13 +2,13 @@
 
 namespace App\Modules\Contact\Application\UseCases;
 
-use App\Modules\Contact\Application\Services\ContactVerificationStrategyResolver;
 use App\Modules\Contact\Application\Services\ContactOwnership;
-use App\Modules\Identity\Domain\Models\User;
-use InvalidArgumentException;
+use App\Modules\Contact\Application\Services\ContactVerificationStrategyResolver;
 use App\Modules\Contact\Domain\Models\Contact;
 use App\Modules\Contact\Domain\Models\ContactVerification;
+use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use LogicException;
 
 class StartContactVerificationHandler
@@ -29,7 +29,8 @@ class StartContactVerificationHandler
                 throw new LogicException('Контакт больше недоступен. Добавьте новый контакт.');
             }
             if ($locked->contactable_type === 'user') {
-                $user = User::query()->findOrFail($locked->contactable_id)->canonical();
+                $physical = User::query()->whereKey($locked->contactable_id)->lockForUpdate()->firstOrFail();
+                $user = $physical->canonical();
                 try {
                     $ownership->assertAvailable($locked->type, $locked->value, $user->identityIds());
                 } catch (InvalidArgumentException $exception) {

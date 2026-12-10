@@ -134,7 +134,7 @@ final readonly class VenueExternalRentalClaims
         ];
     }
 
-    public function create(Actor $actor, Venue $reference, array $input): Claim
+    public function create(Actor $actor, Venue $reference, array $input, ?\App\Modules\Event\Domain\Models\Event $plannedEvent = null, ?int $eventVersion = null, bool $adoptSchedule = false): Claim
     {
         $this->enabled();
         $user = $this->user($actor);
@@ -159,7 +159,7 @@ final readonly class VenueExternalRentalClaims
         $file = $data['attachment'] ?? null;
         $hash = hash_hmac('sha256', json_encode([$reference->id, (int) $data['venue_court_id'],
             $start->utc()->toIso8601String(), $minutes, $scope->value, $channel, $comment,
-            $file ? hash_file('sha256', $file->getRealPath()) : null], JSON_THROW_ON_ERROR), (string) config('app.key'));
+            $file ? hash_file('sha256', $file->getRealPath()) : null, ...($plannedEvent === null ? [] : [$plannedEvent->id, $eventVersion, $adoptSchedule])], JSON_THROW_ON_ERROR), (string) config('app.key'));
         $path = null;
         $key = strtolower($data['idempotency_key']);
         // Check a retry before refreshing external sources. Re-check under lock.
@@ -172,7 +172,7 @@ final readonly class VenueExternalRentalClaims
         $court = $reference->courts()->published()->findOrFail($data['venue_court_id']);
         $refresh = $this->schedule->refreshForCourt($reference, $court);
         try {
-            $claim = DB::transaction(function () use ($actor, $reference, $court, $user, $data, $start, $end, $from, $minutes, $scope, $channel, $comment, $file, $hash, $key, $refresh, &$path): Claim {
+            $claim = DB::transaction(function () use ($actor, $reference, $court, $user, $data, $start, $end, $from, $minutes, $scope, $channel, $comment, $file, $hash, $key, $refresh, $plannedEvent, $eventVersion, $adoptSchedule, &$path): Claim {
                 $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                 abort_unless($user->canonical_user_id === null && $user->isConfirmed() && ! $user->isBlocked()
                     && ! $user->isAnonymized(), 403);
@@ -201,7 +201,14 @@ final readonly class VenueExternalRentalClaims
                     ->whereIn('scope', $scope->conflictingValues())
                     ->whereIn('status', [Status::PENDING->value, Status::CONFIRMED->value, Status::BLOCKED->value])->exists();
                 abort_if($duplicate, 409, 'На этот интервал уже есть ваша заявка.');
+                $eventContext = null;
+                if ($plannedEvent !== null) {
+                    $lockedEvent = \App\Modules\Event\Domain\Models\Event::query()->lockForUpdate()->findOrFail($plannedEvent->id);
+                    $eventContext = app(ExternalRentalClaimEvents::class)->contextForEvent($lockedEvent, $actor, $venue->id,
+                        (int) $eventVersion, $court->id, $start, $end, $scope, $adoptSchedule);
+                }
                 $claim = Claim::query()->create([
+                    'planned_event_id' => $plannedEvent?->id, 'planned_event_context' => $eventContext,
                     'public_id' => (string) Str::uuid(), 'venue_id' => $venue->id, 'venue_court_id' => $court->id,
                     'requester_user_id' => $user->id, 'created_by_actor_id' => $actor->id,
                     'idempotency_key' => $key, 'payload_hash' => $hash, 'scope' => $scope,
@@ -295,6 +302,7 @@ final readonly class VenueExternalRentalClaims
                     }
                 }
                 $preliminaryEvent = $claim->planned_event_id;
+                $directEventContext = $claim->planned_event_context !== null;
                 $linkedPreliminaryEvent = false;
                 if (! empty($data['decision'])) {
                     if ($data['decision'] === 'confirm') {
@@ -306,6 +314,7 @@ final readonly class VenueExternalRentalClaims
                     } else {
                         $claim->status = $data['decision'] === 'block' ? Status::BLOCKED : Status::REJECTED;
                         $claim->planned_event_id = null;
+                        $claim->planned_event_context = null;
                     }
                     $claim->review_reason = trim($data['reason']);
                     abort_if($claim->review_reason === '', 422, 'Укажите причину.');
@@ -323,8 +332,10 @@ final readonly class VenueExternalRentalClaims
                 if (! empty($data['decision'])) {
                     $message = $claim->status->label();
                     if ($preliminaryEvent !== null) {
-                        $message .= $linkedPreliminaryEvent ? '. Черновик связан с подтверждённой арендой.'
-                            : '. Предварительная связь снята. Проверьте черновик и условия аренды.';
+                        $message .= $directEventContext
+                            ? ($linkedPreliminaryEvent ? '. Мероприятие связано с подтверждённой арендой.' : '. Предварительная связь снята. Проверьте мероприятие и условия аренды.')
+                            : ($linkedPreliminaryEvent ? '. Черновик связан с подтверждённой арендой.'
+                                : '. Предварительная связь снята. Проверьте черновик и условия аренды.');
                     }
                     $this->notify($claim, 'from', 'Решение по внешней аренде', $message);
                 }

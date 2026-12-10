@@ -1,4 +1,5 @@
 import { readCatalogCount, renderCatalogCount } from './catalog-count-value.js';
+import { createKeyboardTracker, isKeyboardEditable, syncKeyboardHiddenActions } from './mobile-keyboard.js';
 
 // Shared mobile dock: one overlay and one focus trap for Play, Menu and contextual filters.
 const dock = document.querySelector('[data-app-mobile-primary]');
@@ -443,21 +444,39 @@ if (dock) {
         window.location.assign(url);
     });
 
-    // VisualViewport reports the area left above Safari's software keyboard.
-    // Keep the dock and its fixed action row visible without scrolling the page.
+    // Global navigation is not a keyboard accessory. Keep an already-open
+    // context panel and its inputs alive; only navigation and opted-in bars become inert.
+    const keyboardState = createKeyboardTracker();
+    const navigationRow = dock.querySelector('.app-mobile-primary__bar');
+    const root = document.documentElement;
     const placeAboveKeyboard = () => {
         const viewport = window.visualViewport;
-        if (!viewport || !mobile.matches) {
-            dock.style.removeProperty('--app-mobile-keyboard-offset');
+        const state = keyboardState({
+            mobile: mobile.matches,
+            layoutHeight: window.innerHeight,
+            layoutWidth: root.clientWidth,
+            visualHeight: viewport?.height,
+            visualTop: viewport?.offsetTop,
+            scale: viewport?.scale,
+            editable: isKeyboardEditable(document.activeElement),
+        });
+        root.toggleAttribute('data-app-keyboard-open', state.open);
+        if (navigationRow) navigationRow.inert = state.open;
+        syncKeyboardHiddenActions(document, state.open);
+        root.style.setProperty('--app-mobile-keyboard-offset', state.offset + 'px');
+        if (viewport && mobile.matches) {
+            dock.style.setProperty('--app-mobile-visual-height', Math.round(viewport.height) + 'px');
+        } else {
             dock.style.removeProperty('--app-mobile-visual-height');
-            return;
         }
-        const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
-        dock.style.setProperty('--app-mobile-keyboard-offset', Math.round(keyboard) + 'px');
-        dock.style.setProperty('--app-mobile-visual-height', Math.round(viewport.height) + 'px');
     };
-    window.visualViewport?.addEventListener('resize', placeAboveKeyboard);
-    window.visualViewport?.addEventListener('scroll', placeAboveKeyboard);
+    window.visualViewport?.addEventListener('resize', placeAboveKeyboard, { passive: true });
+    window.visualViewport?.addEventListener('scroll', placeAboveKeyboard, { passive: true });
+    window.addEventListener('resize', placeAboveKeyboard, { passive: true });
+    window.addEventListener('pageshow', placeAboveKeyboard);
+    window.addEventListener('mskba:viewport-change', placeAboveKeyboard);
+    document.addEventListener('focusin', placeAboveKeyboard);
+    document.addEventListener('focusout', () => queueMicrotask(placeAboveKeyboard));
     placeAboveKeyboard();
 
     // AJAX lists update their visible result counter without page navigation.

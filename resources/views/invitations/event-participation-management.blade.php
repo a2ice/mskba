@@ -21,30 +21,36 @@
     <p class="muted" data-invitation-workspace-status role="status"></p>
     <p class="muted" data-invitation-readonly @if($canCreate) hidden @endif>Создание приглашений сейчас недоступно. История сохранена.</p>
     @if($canCreate)
-    <div class="participation-management__grid" data-invitation-workspace-composer>
-        <section class="panel participation-management__card">
-            <h2>Пригласить пользователя</h2>
-            <p class="muted">Найдите участника MSKBA по имени или логину.</p>
-            <form class="participation-management__form" method="GET" action="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}">
-                <label class="field-group"><span>Найти пользователя</span><input type="search" name="query" placeholder="Имя или логин" value="{{ $query }}" minlength="2" maxlength="100" required></label>
-                <button class="button secondary" type="submit">Найти</button>
+    <section class="panel participation-management__card" data-invitation-workspace-composer data-invitation-composer-tabs>
+        @php
+            $linkTab = old('external') || $link || session('shared_invitation_issued');
+        @endphp
+        <div class="invitation-composer-tabs" role="tablist" aria-label="Способ приглашения" hidden>
+            <button type="button" class="invitation-composer-tab" role="tab" id="invite-user-tab" aria-controls="invite-user-panel" aria-selected="{{ $linkTab ? 'false' : 'true' }}" data-invite-tab="user">Пригласить пользователя</button>
+            <button type="button" class="invitation-composer-tab" role="tab" id="invite-link-tab" aria-controls="create-invite-link" aria-selected="{{ $linkTab ? 'true' : 'false' }}" data-invite-tab="link">Пригласить по ссылке</button>
+        </div>
+        <div id="invite-user-panel" role="tabpanel" aria-labelledby="invite-user-tab" data-invite-panel="user">
+            <form class="participation-management__user-form app-event-invitation-picker" data-personal-event-invite method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
+                @csrf
+                <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
+                    data-search-url="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}"
+                    data-search-param="query" data-results-key="candidates">
+                    <label for="participation-invite-user-search">Найти пользователя</label>
+                    <div class="predictive-search__input-wrap">
+                        <input id="participation-invite-user-search" class="form-control predictive-search__input" type="text" inputmode="search" placeholder="Имя, никнейм или логин" autocomplete="off" maxlength="100" data-entity-predictive-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="participation-invite-user-results">
+                        <button class="predictive-search__control" type="button" data-entity-predictive-clear hidden aria-label="Очистить"></button>
+                        <div class="predictive-search__list d-none mskba-scroll" role="listbox" id="participation-invite-user-results" data-entity-predictive-results></div>
+                    </div>
+                    <input type="hidden" name="user_id" data-entity-predictive-value>
+                    <p class="predictive-search__message muted participation-management__search-message" data-entity-predictive-message role="status"></p>
+                </div>
+                <div class="event-invite-link-fields" data-invite-link-fields>
+                    @include('components.event-invitation-expiry-fields')
+                </div>
+                <button class="button primary" type="submit" data-entity-predictive-submit disabled>Пригласить пользователя</button>
             </form>
-            @if(mb_strlen($query) >= 2)
-                @forelse($candidates as $candidate)
-                    <form class="participation-management__candidate" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
-                        @csrf
-                        <input type="hidden" name="user_id" value="{{ $candidate->id }}">
-                        <strong>{{ $candidate->nickname ?: $candidate->username ?: 'Пользователь №'.$candidate->id }}</strong>
-                        <label class="field-group participation-management__days"><span>Срок, дней</span><input type="number" name="days" value="7" min="1" max="30" required></label>
-                        <button class="button primary" type="submit">Отправить приглашение</button>
-                    </form>
-                @empty
-                    <p class="muted" role="status">Подходящие пользователи не найдены.</p>
-                @endforelse
-            @endif
-        </section>
-        <section class="panel participation-management__card" id="create-invite-link">
-            <h2>Пригласить по ссылке</h2>
+        </div>
+        <div id="create-invite-link" role="tabpanel" aria-labelledby="invite-link-tab" data-invite-panel="link">
             <form class="event-invite-link-fields" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
                 @csrf
                 <input type="hidden" name="external" value="1">
@@ -55,10 +61,14 @@
             @if($link || ($freshShared && $freshShared->isActive()))
                 @include('components.event-invitation-link-result', ['resultUrl'=>$link ?: route('event-shared-invitations.show',$freshShared->token_ciphertext), 'resultType'=>$link ? 'individual' : 'shared'])
             @endif
-        </section>
-    </div>
+        </div>
+    </section>
     @endif
     <div data-invitation-workspace-lists>@include('invitations.partials.event-invitation-workspace-lists')</div>
+    <dialog class="mskba-modal invitation-details-dialog" data-invitation-details-dialog aria-labelledby="invitation-details-title">
+        <header class="mskba-modal__header"><h2 id="invitation-details-title">Приглашение</h2><button class="icon-button" type="button" data-invitation-details-close aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></header>
+        <div class="mskba-modal__body mskba-scroll invitation-workspace" data-invitation-details-body></div>
+    </dialog>
 </section>
 
 @endsection

@@ -20,18 +20,11 @@ final class SearchPrivacyUsersController extends Controller
         }
 
         $results = $users->handle($viewer, $query)
-            ->map(function (User $user): array {
-                $name = trim(implode(' ', array_filter([
-                    $user->profile?->first_name,
-                    $user->profile?->last_name,
-                ])));
-
-                return [
-                    'id' => $user->getKey(),
-                    'name' => $name !== '' ? $name : ($user->username ?: "Пользователь #{$user->getKey()}"),
-                    'username' => $user->username,
-                ];
-            });
+            ->map(fn (User $user): array => [
+                'id' => $user->getKey(),
+                'name' => $users->displayName($user, $viewer),
+                'username' => $user->username,
+            ]);
 
         return response()->json(['users' => $results]);
     }

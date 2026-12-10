@@ -3,7 +3,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import PriceChangeInfo from './PriceChangeInfo.vue';
 import SlotInfo from './SlotInfo.vue';
 import {claimable} from './external-claim-selection.js';
-import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow } from './calendar.js';
+import { scheduleDates, scheduleRows, weekColumns, shiftStudioWindow, studioRowWindow, isScheduleDate } from './calendar.js';
 import { cellAt, cellCategory, isJoinable, matchesVisibility } from './public-projection.js';
 
 const props = defineProps({
@@ -28,6 +28,7 @@ const props = defineProps({
     showDayHeaders: {type: Boolean, default: true},
     navigation: {type:Object,default:null},
     rentalToolbar: {type:Boolean,default:false},
+    singleDay: {type:Boolean,default:false},
     courtOptions: {type:Array,default:()=>[]},
     selectedCourt: {type:String,default:''},
     initialTime: {type:String,default:''},
@@ -51,14 +52,16 @@ watch(() => props.showVisibilityFilter, shown => {if (!shown) filter.value = 'al
 watch(filters, values=>{if(!values.some(item=>item.id===filter.value))filter.value='all';});
 const dates = computed(() => scheduleDates(props.dateRange,31));
 const weeks = computed(() => weekColumns(dates.value));
-const previousDate=computed(()=>props.navigation?shiftStudioWindow(props.navigation,props.dateRange,-1):null);
-const nextDate=computed(()=>props.navigation?shiftStudioWindow(props.navigation,props.dateRange,1):null);
+const previousDate=computed(()=>props.navigation?shiftStudioWindow(props.navigation,props.dateRange,-1,props.singleDay?1:31):null);
+const nextDate=computed(()=>props.navigation?shiftStudioWindow(props.navigation,props.dateRange,1,props.singleDay?1:31):null);
 function navigate(date,window=false){if(date&&!props.loading)emit('navigate',date,{window});}
 const rows = computed(() => scheduleRows(props.step, props.timeRange));
 const clock = value => String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
 const formatter = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
 const weekdays = new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'});
+const selectedDateFormatter = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dayDate = date => new Date(date+'T00:00:00Z');
+const selectedDateLabel = date => isScheduleDate(date) ? selectedDateFormatter.format(dayDate(date)).replace(/\s*г\.$/u,'') : (typeof date==='string'?date:'');
 const dateLabels=computed(()=>new Map(dates.value.map(date=>[date,formatter.format(dayDate(date))])));
 const labelDate = date => dateLabels.value.get(date)??formatter.format(dayDate(date));
 const money = computed(()=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:props.currency,minimumFractionDigits:0,maximumFractionDigits:props.currencyExponent}));
@@ -90,7 +93,7 @@ const empty = computed(() => !props.loading && cells.value.every(row=>row.cells.
 function activate(cell,event) {
     if(cell.hidden || props.loading || !cell.slot)return;
     if(props.mode==='edit'){emit('select-slot',cell.slot,{extend:event?.shiftKey===true});return;}
-    if(props.allowExternalClaim&&cell.slot.ownClaim?.url){if(selectedKeys.value.size&&!selectedKeys.value.has(cell.date+'|'+cell.row.start))return;emit('open-claim-conversation',cell.slot);return;}
+    if(props.allowExternalClaim&&!cell.slot.ownedRentalAllowed&&cell.slot.ownClaim?.url){if(selectedKeys.value.size&&!selectedKeys.value.has(cell.date+'|'+cell.row.start))return;emit('open-claim-conversation',cell.slot);return;}
     if(props.allowExternalClaim&&claimable(cell.slot)){emit('select-external-claim',cell.slot);return;}
     if(cell.slot.event || (props.openOccupied && cell.category==='busy'))emit('open-event',cell.slot);
     else if(cell.slot.selectable||(props.openInquiry&&cell.slot.inquiryAllowed))emit('select-slot',cell.slot);
@@ -171,14 +174,14 @@ async function keyboardTraversal(event){
 </script>
 
 <template>
-    <section class="schedule-studio" :class="['schedule-studio--'+layout,'schedule-studio--'+mode,{'is-virtualized':virtualized,'has-rental-toolbar':rentalToolbar}]" :aria-busy="loading">
+    <section class="schedule-studio" :class="['schedule-studio--'+layout,'schedule-studio--'+mode,{'is-virtualized':virtualized,'has-rental-toolbar':rentalToolbar,'is-single-day':singleDay}]" :aria-busy="loading">
         <header v-if="showHeader" class="schedule-studio__header">
             <div><h2>Расписание</h2><p v-if="venueName || courtName" class="muted">{{ [venueName,courtName].filter(Boolean).join(' · ') }}</p></div>
             <span class="muted">{{ step }} мин</span>
         </header>
         <nav v-if="navigation" class="schedule-studio__navigation" aria-label="Период расписания">
             <button type="button" class="button secondary schedule-studio__period-control" aria-label="Предыдущий период" :disabled="loading||!previousDate" @click="navigate(previousDate,true)">‹</button>
-            <strong class="schedule-studio__period-control">{{ labelDate(dateRange.from) }} — {{ labelDate(dateRange.to) }}</strong>
+            <strong class="schedule-studio__period-control">{{ singleDay ? labelDate(dateRange.from) : labelDate(dateRange.from)+' — '+labelDate(dateRange.to) }}</strong>
             <button type="button" class="button secondary schedule-studio__period-control" aria-label="Следующий период" :disabled="loading||!nextDate" @click="navigate(nextDate,true)">›</button>
             <button type="button" class="button secondary schedule-studio__period-control" :disabled="loading" @click="navigate(navigation.from,true)">Сегодня</button>
             <label v-if="rentalToolbar&&courtOptions.length>1" class="field-group schedule-studio__court-picker" aria-label="Зал">
@@ -187,7 +190,7 @@ async function keyboardTraversal(event){
                 </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
             </label>
             <label class="schedule-studio__date-jump">Дата <input type="date" lang="ru" :min="navigation.from" :max="navigation.to" :value="activeDate||dateRange.from" :disabled="loading" @change="navigate($event.target.value,true)"></label>
-            <button v-if="rentalToolbar" type="button" class="button secondary schedule-studio__refresh" aria-label="Обновить расписание" title="Обновить расписание" :disabled="loading" @click="emit('refresh')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 8a7.5 7.5 0 0 1 13-2l1.5 6M4 12l1.5 6a7.5 7.5 0 0 0 13-2"/></svg></button>
+            <button v-if="rentalToolbar" type="button" class="button secondary schedule-studio__refresh" aria-label="Обновить расписание" title="Обновить расписание" :disabled="loading" @click="emit('refresh')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0 -2.35 5.65M20 4v7h-7"/></svg></button>
         </nav>
         <div v-if="showVisibilityFilter && mode==='view'" class="schedule-studio__filters" role="group" aria-label="Видимость ячеек">
             <span class="muted schedule-studio__filter-label">Показать</span>
@@ -222,9 +225,10 @@ async function keyboardTraversal(event){
         </div>
         <aside v-if="selectionInfo" class="schedule-studio__selection-info" aria-label="Информация о выбранном интервале">
             <div class="schedule-studio__selection-heading">
-                <div><small class="muted">Выбранный интервал</small><h3>{{ selectionInfo.date }}</h3></div>
-                <button type="button" class="button secondary" aria-label="Снять выделение" @click="emit('clear-selection')">×</button>
+                <small class="muted">Выбрано</small>
+                <button type="button" class="button secondary schedule-studio__selection-close" aria-label="Снять выделение" @click="emit('clear-selection')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </div>
+            <h3 class="schedule-studio__selection-date">{{ selectedDateLabel(selectionInfo.date) }}</h3>
             <div class="schedule-studio__selection-facts">
                 <strong>{{ selectionInfo.time }}</strong>
                 <span>{{ selectionInfo.duration }} мин</span>
@@ -269,6 +273,9 @@ async function keyboardTraversal(event){
 .schedule-studio__axis{position:sticky;left:0;z-index:3;min-width:var(--ss-axis);width:var(--ss-axis);color:var(--muted)}
 .schedule-studio__table thead .schedule-studio__axis{z-index:6;min-width:var(--ss-axis)}
 .schedule-studio__table td{width:var(--ss-day);min-width:var(--ss-day);height:var(--ss-row);background:var(--surface-raised,var(--ss-bg));color:var(--text)}
+.schedule-studio.is-single-day .schedule-studio__table{width:100%;min-width:100%}
+.schedule-studio.is-single-day .schedule-studio__table td{width:auto}
+.schedule-studio.is-single-day .schedule-studio__cell{max-width:none}
 .schedule-studio [data-category=free]{background:var(--ss-free)}
 .schedule-studio [data-category=busy]{background:var(--ss-busy)}
 .schedule-studio [data-category=request]{background:var(--ss-request)}
@@ -348,13 +355,13 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 .schedule-studio--dialog>.schedule-studio__body{flex:1;min-height:0}
 .schedule-studio__selection-info{position:absolute;inset:0 auto 0 0;width:min(320px,80%);box-sizing:border-box;z-index:8;background:var(--ss-bg);border-right:1px solid var(--line);overflow:auto;padding:16px;box-shadow:8px 0 20px #0001;animation:studio-drawer-enter .18s ease-out}
 .schedule-studio__pending-caption{margin-inline-start:auto;color:var(--muted);font-size:11px}
-.schedule-studio__selection-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-.schedule-studio__selection-heading h3{margin:4px 0 14px;font-size:16px}
-.schedule-studio__selection-heading .button{width:36px;height:36px;min-width:36px;padding:0}
+.schedule-studio__selection-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.schedule-studio__selection-date{margin:4px 0 14px;font-size:16px;white-space:nowrap}
+.schedule-studio__selection-heading .schedule-studio__selection-close{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;max-width:44px;max-height:44px;box-sizing:border-box;padding:0;margin:0}
 .schedule-studio__selection-facts{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-raised,var(--ss-bg));font-size:13px}
 .schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:min(320px,80%)}
 @keyframes studio-drawer-enter{from{transform:translateX(-100%)}to{transform:translateX(0)}}
-@media(max-width:640px){.schedule-studio__selection-info{width:clamp(150px,44%,220px);padding:10px}.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:clamp(150px,44%,220px)}.schedule-studio__selection-heading h3{font-size:13px}.schedule-studio__selection-facts{padding:8px;font-size:12px}}
+@media(max-width:640px){.schedule-studio__selection-info{width:clamp(150px,44%,220px);padding:10px}.schedule-studio__body.has-selection-info>.schedule-studio__scroll{margin-inline-start:clamp(150px,44%,220px)}.schedule-studio__selection-date{font-size:13px}.schedule-studio__selection-facts{padding:8px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.schedule-studio__selection-info{animation:none}}
 
 .schedule-studio__selection-total{display:grid;gap:4px;margin-top:12px;padding:12px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -370,20 +377,20 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
 .schedule-studio__mobile-legend{display:none}
 .schedule-studio__court-picker{min-width:0;width:auto;max-width:260px;flex:0 1 240px;margin-inline-start:auto}
 .schedule-studio__court-picker .select-control{display:block;width:100%}
-.schedule-studio__court-picker select{width:100%;min-width:0;min-height:44px;padding-block:6px;padding-inline-start:10px;font-size:14px;line-height:20px;text-overflow:ellipsis}
+.schedule-studio__court-picker select{width:100%;min-width:0;height:44px;min-height:44px;box-sizing:border-box;padding-block:6px;padding-inline-start:10px;font-size:16px;line-height:24px;text-overflow:ellipsis;white-space:nowrap}
 .has-rental-toolbar .schedule-studio__date-jump{margin-inline-start:auto}
 .has-rental-toolbar .schedule-studio__court-picker+.schedule-studio__date-jump{margin-inline-start:0}
-.has-rental-toolbar .schedule-studio__date-jump input{min-height:44px;box-sizing:border-box}
-.has-rental-toolbar .schedule-studio__refresh{flex:none;min-height:44px}
+.has-rental-toolbar .schedule-studio__date-jump input{height:44px;min-height:44px;box-sizing:border-box;width:164px;max-width:none;min-width:0;font-size:16px;line-height:24px;white-space:nowrap;padding-inline:8px}
+.has-rental-toolbar .schedule-studio__date-jump input::-webkit-date-and-time-value{white-space:nowrap;text-align:start;min-width:0}
+.has-rental-toolbar .schedule-studio__refresh{display:inline-flex;justify-content:center;align-items:center;flex:0 0 44px;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
 @media(max-width:640px){
     .has-rental-toolbar .schedule-studio__period-control,.has-rental-toolbar .schedule-studio__filter-label,.has-rental-toolbar .schedule-studio__legend{display:none}
     .has-rental-toolbar .schedule-studio__navigation{display:flex;flex-wrap:nowrap;gap:6px;padding:6px 8px}
     .has-rental-toolbar .schedule-studio__court-picker{flex:1 1 0;max-width:none;margin-inline-start:0}
-    .has-rental-toolbar .schedule-studio__court-picker select{font-size:12px;padding-inline-start:8px;padding-inline-end:30px}
+    .has-rental-toolbar .schedule-studio__court-picker select{font-size:16px;padding-inline-start:8px;padding-inline-end:28px}
     .has-rental-toolbar .schedule-studio__court-picker .select-control>svg{inset-inline-end:8px;width:16px;height:16px}
     .has-rental-toolbar .schedule-studio__date-jump{margin:0;gap:0;flex:none;font-size:0}
-    .has-rental-toolbar .schedule-studio__date-jump input{width:116px;font-size:12px;box-sizing:border-box}
-    .has-rental-toolbar .schedule-studio__refresh{min-width:36px;padding:6px}
+    .has-rental-toolbar .schedule-studio__date-jump input{width:164px;font-size:16px;box-sizing:border-box}
     .has-rental-toolbar .schedule-studio__filters{gap:4px;padding:4px 8px;position:relative;flex-wrap:nowrap}
     .has-rental-toolbar .schedule-studio__filter-segments{flex-wrap:nowrap;overflow-x:auto;min-width:0;flex:1}
     .has-rental-toolbar .schedule-studio__filter-segments button{white-space:nowrap;flex:none}
@@ -395,7 +402,7 @@ button.schedule-studio__cell:hover .schedule-studio__unknown-mark,button.schedul
     .schedule-studio__legend-popover span{display:flex;gap:6px;align-items:center;font-size:12px}
     .schedule-studio__legend-popover i{width:12px;height:12px;border:1px solid var(--line);border-radius:3px}
 }
-.schedule-studio__claim-action{width:100%;white-space:normal;min-height:44px}
+.schedule-studio__claim-action{width:100%;white-space:normal;min-height:44px;margin-block-start:12px}
 .schedule-studio td.has-slot-info .schedule-studio__cell{padding-inline-end:25px}
 .schedule-studio td.has-slot-info>.schedule-slot-info{position:absolute;inset-inline-end:2px;top:50%;transform:translateY(-50%)}
 </style>

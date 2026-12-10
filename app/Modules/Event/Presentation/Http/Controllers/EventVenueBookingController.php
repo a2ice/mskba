@@ -188,7 +188,7 @@ final class EventVenueBookingController extends Controller
                 }
                 $explicitSelection = ($validated['rental_action'] ?? null) === 'select';
                 $this->assertCanRequest($event, $actor, $access, (int) $validated['expected_version'], $explicitSelection);
-                $syncTime = filter_var($validated['sync_event_time'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $syncTime = $explicitSelection || filter_var($validated['sync_event_time'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $selection = null;
                 if ($explicitSelection) {
                     if (isset($validated['interest_id']) || isset($validated['proposal_id'])) {
@@ -266,7 +266,7 @@ final class EventVenueBookingController extends Controller
                     ]);
                     if ($syncTime) {
                         app(\App\Modules\Event\Application\Services\EventTimeComment::class)
-                            ->confirmFromRental($event, $rentalStart, $rentalEnd, $actor);
+                            ->confirmFromRental($event, $rentalStart, $rentalEnd, $actor, $rentalCourt?->id, $rentalScope);
                     }
                     $event->forceFill(['booking_deferred' => $event->starts_at === null])->save();
                     $interests->markBookingRequested($event);
@@ -410,7 +410,7 @@ final class EventVenueBookingController extends Controller
         } catch (InvalidArgumentException $exception) {
             $message = $exception->getMessage();
             $occupied = str_contains($message, 'уже занято');
-            if (str_contains($message, 'занято или недоступно по расписанию FindSport')) {
+            if (str_contains($message, 'занято или недоступно по расписанию ')) {
                 $imports = app(AppliedImportedCourtAvailability::class);
                 $import = $imports->activeFor($court);
                 $occupied = $import !== null && $imports->blockingSlots($import, $event->starts_at, $event->ends_at)
@@ -432,6 +432,11 @@ final class EventVenueBookingController extends Controller
         if (! $event->booking_deferred || $event->booking_id !== null || $event->booking()->exists()) {
             throw new InvalidArgumentException('Для этого мероприятия уже создана бронь или заявка.');
         }
+        if (\App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()->where('planned_event_id', $event->id)
+            ->whereNotNull('planned_event_context')->exists()) {
+            throw new InvalidArgumentException('У мероприятия уже есть заявка на внешнюю аренду.');
+        }
+
         $undated = $allowUndated && ! $event->isPreparationDraft() && $event->status === EventStatusEnum::DRAFT
             && $event->starts_at === null && $event->ends_at === null
             && $event->organizerActor?->user?->canonical()?->id === $actor->user?->canonical()?->id;

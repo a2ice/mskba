@@ -42,6 +42,7 @@ async function mount({responses = [{available: true}, {available: false, reason:
     scope.querySelectorAll = () => scopeOptions;
     const calculate = element();
     const choose = element();
+    const refresh = element();
     const formItems = {
         '[data-rental-court]': court, '[data-rental-starts]': start,
         '[data-rental-duration]': duration, '[data-rental-scope]': scope,
@@ -66,6 +67,7 @@ async function mount({responses = [{available: true}, {available: false, reason:
 
     root.querySelector = key => ({
         '[data-venue-rental-form]': form,
+        '[data-rental-refresh-calendar]': refresh,
         '[data-rental-quote-monitor]': monitor,
     })[key] || null;
 
@@ -112,7 +114,7 @@ async function mount({responses = [{available: true}, {available: false, reason:
     class CustomEvent {constructor(type, options) {this.type = type;this.detail = options.detail;}}
     runInNewContext(script, {document, window, fetch, URL, Date, CustomEvent, subscribePublic});
     await new Promise(resolve => setImmediate(resolve));
-    return {root, form, court, choose, monitor, send, sendForm, message, calendar, conflict, conflictText,
+    return {root, form, court, choose, refresh, monitor, send, sendForm, message, calendar, conflict, conflictText,
         conflictChoose, socketHandler, requests, window};
 }
 
@@ -153,4 +155,17 @@ test('Quote status requests contain a capability ID, not an applicant or payment
     assert.equal(page.requests[0].searchParams.get('quote_id'),
         '88888888-8888-4888-8888-888888888888');
     assert.equal(page.send.textContent, 'Отправить заявку');
+});
+
+
+test('Schedule recovery uses the current hall and never sends an old quote', async () => {
+    const page = await mount({responses: [{available: true}]});
+    page.court.value = '99';
+    page.court.listeners.change();
+    page.refresh.listeners.click();
+    assert.equal(page.calendar.lastSelection.courtId, 99);
+    assert.equal(page.monitor.hidden, true);
+    const event = {preventDefaultCalled: false, preventDefault() {this.preventDefaultCalled = true;}};
+    page.sendForm.listeners.submit(event);
+    assert.equal(event.preventDefaultCalled, true);
 });

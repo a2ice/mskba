@@ -77,6 +77,11 @@ final class PersonalDataDistributionConsentService
         }
 
         $selectedTypeValues = $this->normalizeAllowedTypeValues($selectedTypeValues);
+        // The separate administrative basis is not a request for user consent.
+        $administrative = $user->privacySettings()->where('admin_public_access', true)
+            ->where('visibility', 'everyone')->get()->map(fn ($setting) => $setting->type->value)->all();
+        $selectedTypeValues = array_values(array_diff($selectedTypeValues, array_diff($administrative, $this->allowedTypeValues($user))));
+
 
         if ($selectedTypeValues === []) {
             return false;
@@ -107,8 +112,8 @@ final class PersonalDataDistributionConsentService
     {
         $user = $user->canonical();
 
-        // Public disclosure must be an affirmative choice during onboarding,
-        // not a set of prechecked checkboxes for newly created accounts.
+        // This method returns recorded choices only. The guided registration
+        // form may separately propose defaults; consent remains an explicit action.
         if ($user->personal_data_distribution_setup_completed_at === null) {
             return [];
         }

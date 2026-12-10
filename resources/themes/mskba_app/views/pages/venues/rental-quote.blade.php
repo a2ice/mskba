@@ -1,6 +1,15 @@
 @php
     $title = 'Аренда · '.$venue->name;
     $requestOnly = ($inquiryOnly ?? false) || $venue->occupancy_requires_confirmation;
+    $inquiryFeature = \App\Support\Features\VenueRentalFeature::RENTAL_FLOW;
+    $inquiryUser = auth()->user()?->canonical();
+    $rentalWriteAvailable = app(\App\Support\Features\FeatureFlags::class)->enabled($inquiryFeature)
+        && app(\App\Support\Features\VenueRentalRollout::class)->allows(
+            $inquiryFeature, $inquiryUser, (int) $venue->id, null, (string) ($inquiryUser?->id ?? $venue->id), true
+        )
+        && ! ($inquiryUser && ($inquiryUser->isBlocked() || $inquiryUser->trashed() || $inquiryUser->isAnonymized()));
+    $inquiryAvailable = $rentalWriteAvailable;
+    $inquiryReady = $inquiryUser && app(\App\Modules\VenueBooking\Presentation\Http\Support\RentalInquiryIntentSession::class)->ready($inquiryUser);
     $formatter = app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class);
     $timezone = config('app.timezone');
     $publicCalendar = app(\App\Modules\Venue\Application\Services\PublicVenueDaySchedule::class);
@@ -47,13 +56,16 @@
             <p>Интервал не зарезервирован. Продолжите обычный расчёт и подтвердите актуальные условия перед арендой.</p>
         </section>
     @endif
-    @if(isset($error))
-        <p class="app-rental-pricing__error" role="alert">{{ $error['message'] }}</p>
-    @endif
-    @if($errors->any())<p class="app-rental-pricing__error" role="alert">{{ $errors->first() }}</p>@endif
-    @if(session('error'))<p class="app-rental-pricing__error" role="alert">{{ session('error') }}</p>@endif
+    @foreach(array_filter([$error['message'] ?? null, $errors->first(), session('error')]) as $rentalError)
+        <p class="app-rental-pricing__error" role="alert">{{ $rentalError }}</p>
+        @if(in_array(trim((string) $rentalError), ['Требуется обновление расписания', 'Необходимо обновить расписание'], true))
+            <div class="app-rental-pricing__actions">
+                <button class="button secondary" type="button" data-rental-refresh-calendar>Обновить расписание</button>
+            </div>
+        @endif
+    @endforeach
 
-    @if(($inquiryOnly ?? false) && !auth()->check())
+    @if(($inquiryOnly ?? false) && !auth()->check() && $inquiryAvailable)
         @include('partials.venues.rental-inquiry-guest')
     @else
     <section class="panel app-rental-pricing__panel" aria-labelledby="rental-quote-form-heading">
@@ -109,7 +121,7 @@
                     </span>
                 </label>
             </div>
-            <div data-rental-inline-calendar hidden
+            <div data-rental-inline-calendar data-inquiry-available="{{ $inquiryAvailable ? 1 : 0 }}" hidden
                 data-day-url="{{ route('venues.schedule.day', $venue->id) }}"
                 data-timezone="{{ $timezone }}"
                 data-from="{{ \Carbon\CarbonImmutable::now(config('app.timezone'))->toDateString() }}"
@@ -122,7 +134,7 @@
                 <div data-quote-calendar-host></div>
                 <p data-quote-calendar-status role="status" aria-live="polite"></p>
                 <div class="app-rental-pricing__actions">
-                    <button class="button secondary" type="button" data-quote-calendar-retry hidden>Повторить загрузку</button>
+                    <button class="button secondary" type="button" data-quote-calendar-retry>Обновить расписание</button>
                     <button class="button primary" type="button" data-quote-calendar-apply disabled>Применить выбранное время</button>
                 </div>
             </div>
@@ -131,22 +143,28 @@
                 <label class="field-group">Промокод <input name="coupon_code" maxlength="32" value="{{ old('coupon_code', $submitted['coupon_code'] ?? '') }}"></label>
             @endif
             <div class="app-rental-pricing__actions">
-                @if(!$requestOnly || !auth()->check())
-                    <button class="button primary" type="submit" data-rental-submit>{{ $requestOnly ? 'Уточнить аренду' : 'Рассчитать' }}</button>
+                @if(!$requestOnly && $rentalWriteAvailable)
+                    <button class="button primary" type="submit" data-rental-submit>Рассчитать</button>
                 @endif
-                @auth
-                    <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
-                    <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif formaction="{{ route('venues.pre-requests.store', $venue) }}">Уточнить аренду</button>
-                @else
-                    <a class="button secondary" data-rental-guest-inquiry data-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}" href="{{ route('login') }}">Уточнить аренду</a>
-                @endauth
+                @if($inquiryAvailable)
+                    @auth
+                        <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
+                        <button class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" type="submit" data-rental-inquiry @if($requestOnly) data-rental-submit @endif name="{{ $inquiryReady ? 'inline_inquiry' : 'viewer' }}" value="{{ $inquiryReady ? '1' : 'verify' }}" formaction="{{ route($inquiryReady ? 'venues.pre-requests.store' : 'venues.pre-requests.stage', $venue->id) }}">Уточнить аренду</button>
+                    @else
+                        <a class="{{ $requestOnly ? 'button primary' : 'button secondary' }}" data-rental-guest-inquiry data-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}" href="{{ route('login') }}">Уточнить аренду</a>
+                    @endauth
+                @endif
                 <button class="button secondary" type="button" data-rental-open-calendar>Выбрать время</button>
                 <a class="button secondary" href="{{ route('venues.show', $venue->routeIdentifier()) }}">К площадке</a>
             </div>
-            @auth
-                <label class="field-group">Комментарий к уточнению аренды (необязательно)<textarea name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
-                <p>Уточнение аренды открывает переписку по выбранному времени. Время не резервируется, оплата не требуется.</p>
-            @endauth
+            @if($inquiryAvailable)
+                @auth
+                    <label class="field-group">Комментарий к уточнению аренды (необязательно)<textarea name="note" maxlength="4000" rows="2">{{ old('note') }}</textarea></label>
+                    <p>Уточнение аренды открывает переписку по выбранному времени. Время не резервируется, оплата не требуется.</p>
+                @endauth
+            @else
+                <p class="muted">Уточнение аренды через портал сейчас недоступно. Проверьте контакты площадки.</p>
+            @endif
         </form>
     </section>
 
@@ -212,9 +230,11 @@
     <div class="app-venue-day-dialog__grid" data-venue-day-slots data-schedule-studio="1" aria-label="Интервалы бронирования"></div>
     <form method="POST" action="{{ route('venues.rental.quote', $venue->id) }}"
         class="app-venue-day-dialog__footer" data-venue-day-booking-form
-        data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
-        data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
-            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}">
+        @if($inquiryAvailable)
+            data-pre-request-url="{{ route('venues.pre-requests.store', $venue->id) }}"
+            data-pre-request-prepare-url="{{ route('venues.pre-requests.prepare', $venue->id) }}"
+            data-pre-request-stage-url="{{ route('venues.pre-requests.stage', $venue->id) }}"
+        @endif>
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
         <input type="hidden" name="venue_court_id" data-venue-day-court>

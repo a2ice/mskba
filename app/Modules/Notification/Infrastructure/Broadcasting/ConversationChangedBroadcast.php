@@ -22,6 +22,7 @@ final class ConversationChangedBroadcast implements ShouldBroadcastNow
             'profile' => 'request-threads.',
             'support' => 'support-tickets.',
             'operator' => 'operator-conversations.',
+            'duplicate' => 'duplicate-verification-threads.',
             'game_invitation' => 'game-invitation-threads.',
             default => 'direct-conversations.',
         }.$this->id);

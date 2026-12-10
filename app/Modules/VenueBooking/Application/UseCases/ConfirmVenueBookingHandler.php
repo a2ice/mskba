@@ -39,7 +39,7 @@ final readonly class ConfirmVenueBookingHandler
                     ->whereKey($booking->event_id)->where('booking_id', $booking->id)->lockForUpdate()->first();
                 if ($event !== null && $event->participation_confirmation_version === $booking->event_time_sync_version) {
                     app(\App\Modules\Event\Application\Services\EventTimeComment::class)
-                        ->confirmFromRental($event, $booking->starts_at, $booking->ends_at, $actor);
+                        ->confirmFromRental($event, $booking->starts_at, $booking->ends_at, $actor, $booking->venue_court_id, $booking->scope);
                 }
             }
             $this->outbox->record($booking->id, VenueBookingConfirmed::class);

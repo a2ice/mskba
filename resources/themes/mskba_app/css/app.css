@@ -75,3 +75,16 @@
     outline:1px solid var(--control-line)!important;outline-offset:2px!important;
     box-shadow:none!important
 }
+
+/* Mobile editing is a design-system invariant, not a component option.
+   Safari zooms focused controls below 16 CSS px. Keep this above ordinary
+   late Blade/theme declarations without disabling user-controlled zoom. */
+@media (max-width: 1023px), (pointer: coarse) {
+    body[data-mskba-app-layout] :is(
+        textarea, select,
+        input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit],[type=reset],[type=image],[type=color]),
+        [contenteditable="true"], [contenteditable="plaintext-only"], [contenteditable=""]
+    ) {
+        font-size: max(16px, 1rem) !important;
+    }
+}

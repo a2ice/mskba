@@ -115,10 +115,11 @@ export function studioWindow(from,to,wanted,previous=null,size=31){
     const end=addDays(anchor,size-1);
     return {from:anchor,to:end<to?end:to};
 }
-export function shiftStudioWindow(bounds,range,offset){
-    scheduleDates(range,31);
+export function shiftStudioWindow(bounds,range,offset,size=31){
+    if(!Number.isInteger(size)||size<1||size>31)throw new RangeError('Invalid window size');
+    scheduleDates(range,size);
     if(![-1,1].includes(offset))throw new RangeError('Invalid window direction');
-    const wanted=offset<0?addDays(range.from,-31):addDays(range.to,1);
+    const wanted=offset<0?addDays(range.from,-size):addDays(range.to,1);
     return wanted<bounds.from?(range.from>bounds.from?bounds.from:null):wanted>bounds.to?null:wanted;
 }
 
@@ -130,4 +131,13 @@ export function studioRowWindow(total,scrollTop,height,rowHeight,overscan=10){
     const from=Math.max(0,first-overscan);
     const to=Math.min(total,Math.max(from,first+Math.ceil(Math.max(0,height)/rowHeight)+overscan));
     return {from,to,top:from*rowHeight,bottom:(total-to)*rowHeight};
+}
+
+// Prime a small group of visible days around the selected date, not the entire month.
+export function initialCalendarWindow(range,wanted,size=4){
+    const dates=scheduleDates(range,31);
+    const index=dates.indexOf(wanted);
+    if(index<0||!Number.isInteger(size)||size<1||size>9)throw new RangeError('Invalid initial calendar window');
+    const start=Math.max(0,Math.min(index,dates.length-size));
+    return {from:dates[start],to:dates[Math.min(start+size-1,dates.length-1)]};
 }

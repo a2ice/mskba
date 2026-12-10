@@ -9,8 +9,8 @@ const clock = minute => String(Math.floor(minute / 60)).padStart(2, '0') + ':' +
 
 // The existing controller owns the authoritative quote, selection, auth resume
 // and booking/event actions. This presentation bridge does not submit commands.
-export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, onClearSelection, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null, compact=false, rentalToolbar=false, courtOptions=[], selectedCourt="", initialTime="", onChangeCourt=null, onRefresh=null, allowExternalClaim=false, onClaimChange=null, onOpenClaim=null, onClaimError=null,onOpenClaimConversation=null }) {
-    const day = projectDayDialog(payload, {readOnly,allowInquiry,showOccupiedDetails});
+export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onError, onClearSelection, readOnly=false, allowInquiry=true, showOccupiedDetails=true, showKnownUnknownPrices=false, range=null, navigation=null, loadDay=null, loadDays=null, onNavigate=null, onOtherDate=null, signal=null, scroll=null, compact=false, singleDay=false, rentalToolbar=false, courtOptions=[], selectedCourt="", initialTime="", onChangeCourt=null, onRefresh=null, allowExternalClaim=false, allowOwnedRental=false, onClaimChange=null, onOpenClaim=null, onClaimError=null,onOpenClaimConversation=null }) {
+    const day = projectDayDialog(payload, {readOnly,allowInquiry,showOccupiedDetails,allowOwnedRental});
     const dates=scheduleDates(range??{from:day.date,to:day.date},31);
     if(!dates.includes(day.date))throw new Error('Invalid active calendar date');
     const starts = [...day.slots.keys()].sort((a,b) => a-b);
@@ -24,7 +24,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         const payload=externalClaimPayload(projected,claim);
         if(!payload)claim=null;
         state.selectedStarts=claim?externalClaimKeys(claim,projected.step):[];
-        state.selectionInfo=claim?{externalClaim:true,date:claim.date,time:clock(claim.start)+'–'+clock(claim.end),duration:claim.end-claim.start,court:projected.courtName,status:'Занятые интервалы'}:null;
+        state.selectionInfo=claim?{externalClaim:true,date:claim.date,time:clock(claim.start)+'–'+clock(claim.end),duration:claim.end-claim.start,court:projected.courtName,status:claim.owned?'Ваша аренда':'Занятые интервалы'}:null;
         onClaimChange?.(payload);
     }
     function activateDate(date){
@@ -41,7 +41,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         dateRange:{from:dates[0],to:dates.at(-1)},timeRange:state.timeRange,
         days:state.days,errors:state.errors,pendingDates:state.pendingDates,step:day.step,layout:'dialog',navigation,activeDate:state.activeDate,selectionInfo:state.selectionInfo,
         showHeader:false,showDayHeaders:true,showLegend:true, openOccupied:showOccupiedDetails&&!readOnly&&!rentalToolbar, openInquiry:allowInquiry&&!readOnly,
-        showKnownUnknownPrices,rentalToolbar,courtOptions,selectedCourt,initialTime:scroll?"":initialTime,
+        showKnownUnknownPrices,rentalToolbar,singleDay,courtOptions,selectedCourt,initialTime:scroll?"":initialTime,
         onChangeCourt,onRefresh,
         selectedStarts:state.selectedStarts,
         onNavigate,onRetry:loadNeighbors,onClearSelection:()=>{if(claim)setClaim(null);onClearSelection?.();},
@@ -81,12 +81,13 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         const generation=++loadGeneration;
         const pending=dates.filter(date=>date!==day.date&&!state.days.has(date));
         state.pendingDates=pending;
+        if(!pending.length)return;
         const active=()=>!disposed&&!signal?.aborted&&generation===loadGeneration;
         function accept(date,raw){
             if(!active())return;
             if(raw.date!==date||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.step_minutes!==day.step||raw.scope!==payload.scope||raw.timezone!==payload.timezone)throw new Error('Calendar context changed');
             if(rawDays.has(date)){state.pendingDates=state.pendingDates.filter(value=>value!==date);return;}
-            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
+            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails,allowOwnedRental});
             rawDays.set(date,raw);
             state.days=new Map([...state.days,[date,projected]]);
             const previousMin=minStart,previousMax=maxEnd;
@@ -148,7 +149,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
             if(!allowExternalClaim||readOnly)return false;
             const projected=state.days.get(payload.date);
             const start=Number(payload.starts_at?.slice(11,13))*60+Number(payload.starts_at?.slice(14,16));
-            const next={date:payload.date,courtId:String(payload.venue_court_id),scope:payload.scope,start,end:start+Number(payload.duration_minutes)};
+            const next={date:payload.date,courtId:String(payload.venue_court_id),scope:payload.scope,start,end:start+Number(payload.duration_minutes),...(payload.own_booking?{owned:true,groupKey:projected?.slots.get(start)?.groupKey}:{})};
             if(!externalClaimPayload(projected,next))return false;
             setClaim(next);return true;
         },
@@ -157,7 +158,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
         hasDay(date){return rawDays.has(date);},
         replaceDay(raw){
             if(!dates.includes(raw.date)||String(raw.venue_court_id)!==String(payload.venue_court_id)||raw.scope!==payload.scope||raw.timezone!==payload.timezone||raw.step_minutes!==day.step)throw new Error('Calendar context changed');
-            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails});
+            const projected=projectDayDialog(raw,{readOnly,allowInquiry,showOccupiedDetails,allowOwnedRental});
             rawDays.set(raw.date,raw);detailDate=raw.date;
             state.days=new Map([...state.days,[raw.date,projected]]);
             state.pendingDates=state.pendingDates.filter(value=>value!==raw.date);
@@ -190,7 +191,7 @@ export function mountDayDialogGrid(grid, payload, { onSelect, onOccupied, onErro
                 requestAnimationFrame(()=>{if(!disposed&&!state.selectedStarts.length&&scroller){scroller.scrollLeft=restore.left;scroller.scrollTop=restore.top;}});
             }
             state.selectionInfo=first&&last?{
-                date:new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(state.activeDate+'T00:00:00Z')),
+                date:state.activeDate,
                 time:first.starts_at+'–'+last.ends_at,duration:indexes.length*day.step,court:activePayload.venue_court_name||'',
                 totalMinor,priceState,
                 status:activePayload.occupancy_requires_confirmation||indexes.some(index=>{const raw=activePayload.slots[index];const slot=state.days.get(state.activeDate)?.slots.get(Number(raw.starts_at.slice(0,2))*60+Number(raw.starts_at.slice(3,5)));return slot?.status!=='available'||slot.stale||!slot.selectable;})?'Занятость требует уточнения':'Свободные интервалы по расписанию',

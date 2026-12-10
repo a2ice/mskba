@@ -62,7 +62,7 @@ final class MskbaAppAccountProfileTest extends TestCase
         return $user;
     }
 
-    public function test_profile_page_shows_public_nickname_embedded_avatar_upload_and_personal_fields(): void
+    public function test_profile_page_links_to_nickname_settings_and_shows_avatar_and_personal_fields(): void
     {
         $user = $this->account();
         $user->forceFill(['nickname' => 'mariq'])->save();
@@ -70,11 +70,8 @@ final class MskbaAppAccountProfileTest extends TestCase
         $this->actingAs($user)->get(route('account.profile'))->assertOk()
             ->assertDontSee('Логин для входа')
             ->assertDontSee('id="app-profile-username"', false)
-            ->assertSee('Публичный никнейм')
-            ->assertSee('Никнейм может использоваться в ссылке на твою публичную страницу.')
-            ->assertSee('value="mariq"', false)
-            ->assertSee(route('users.show', ['user' => 'mariq']), false)
-            ->assertSee(route('account.nickname.update'), false)
+            ->assertSee(route('account.settings').'#app-profile-address-heading', false)
+            ->assertDontSee('data-profile-nickname-form', false)
             ->assertSee(route('account.avatar.store'), false)
             ->assertSee('title="Загрузить аватар"', false)
             ->assertSee('for="app-profile-avatar-file"', false)
@@ -102,6 +99,18 @@ final class MskbaAppAccountProfileTest extends TestCase
             ->assertDontSee('Рассчитывается автоматически по дате рождения.')
             ->assertDontSee('Возраст:')
             ->assertDontSee('data-profile-change-request-open', false);
+    }
+
+    public function test_general_settings_contains_public_nickname_editor(): void
+    {
+        $user = $this->account();
+        $user->forceFill(['nickname' => 'mariq'])->save();
+
+        $this->actingAs($user)->get(route('account.settings'))->assertOk()
+            ->assertSee('Публичный никнейм')
+            ->assertSee('value="mariq"', false)
+            ->assertSee(route('users.show', ['user' => 'mariq']), false)
+            ->assertSee(route('account.nickname.update'), false);
     }
 
     public function test_confirmation_uses_dynamic_contact_wizard_with_identity_providers(): void
@@ -509,10 +518,10 @@ final class MskbaAppAccountProfileTest extends TestCase
         $user = $this->account(UserStatusEnum::CONFIRMED);
 
         $this->actingAs($user)->get(route('account.profile'))->assertOk()
-            ->assertSee('Запросить изменение подтверждённых данных')
+            ->assertSee('data-profile-review-form', false)
             ->assertSee('data-profile-change-request-dialog', false)
             ->assertDontSee('data-account-confirmation-guide-open', false)
-            ->assertDontSee('name="middle_name"', false)
+            ->assertSee('name="middle_name"', false)
             ->assertSee('action="'.route('account.profile-change-requests.store').'"', false)
             ->assertSee('name="first_name"', false)
             ->assertSee('name="birth_date"', false)
@@ -612,7 +621,7 @@ final class MskbaAppAccountProfileTest extends TestCase
     public function test_public_link_falls_back_to_login_when_nickname_is_empty(): void
     {
         $user = User::factory()->create(['username' => 'legacy_login_26']);
-        $this->actingAs($user)->get(route('account.profile'))->assertOk()
+        $this->actingAs($user)->get(route('account.settings'))->assertOk()
             ->assertSee(route('users.show', ['user' => 'legacy_login_26']), false)
             ->assertDontSee('id="app-profile-username"', false);
     }

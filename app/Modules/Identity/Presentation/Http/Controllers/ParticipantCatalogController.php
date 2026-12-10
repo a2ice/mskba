@@ -24,7 +24,9 @@ final class ParticipantCatalogController
         $role = $requestedRoleValue !== '' ? UserParticipationRoleEnum::tryFrom($requestedRoleValue) : null;
         $search = trim((string) $request->query('q', ''));
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $candidates = User::query()
+            ->when($personalTagFilter->active(), fn ($query) => $query->whereIn('users.id', $personalTagFilter->entityIds('user')))
             ->whereNull('canonical_user_id')
             ->where('status', UserStatusEnum::CONFIRMED->value)
             ->when($role !== null, fn ($query) => $query->whereHas(
@@ -40,16 +42,20 @@ final class ParticipantCatalogController
             ->get();
 
         $viewer = $request->user()?->canonical();
+        $personalSearchIds = $personalTagFilter->searchEntityIds('user', $search);
+        $personalMatches = $personalSearchIds === null ? [] : array_fill_keys($personalSearchIds->pluck('personal_notes.entity_id')->all(), true);
         $items = $candidates
             ->map(fn (User $user) => $profiles->catalogEntry($user, $viewer, $role))
             ->filter()
-            ->when($search !== '', function ($items) use ($search) {
+            ->when($personalTagFilter->active(), fn ($items) => $items->filter(fn ($item) => filled($item['url'])))
+            ->when($search !== '', function ($items) use ($search, $personalMatches) {
                 $needle = mb_strtolower($search);
 
-                return $items->filter(function (array $item) use ($needle): bool {
+                return $items->filter(function (array $item) use ($needle, $personalMatches): bool {
                     $haystack = mb_strtolower(trim($item['name'].' '.($item['nickname'] ?? '')));
 
-                    return str_contains($haystack, $needle);
+                    return str_contains($haystack, $needle)
+                        || (filled($item['url']) && isset($personalMatches[$item['id']]));
                 });
             })
             ->map(function (array $item) use ($viewer): array {
@@ -93,7 +99,8 @@ final class ParticipantCatalogController
             ],
         );
 
-        return ThemeResolver::page('participants.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('participants.index', [
+            'personalTagFilter' => $personalTagFilter,
             'participants' => $participants,
             'filters' => [
                 'q' => $search,
@@ -101,6 +108,6 @@ final class ParticipantCatalogController
             ],
             'roleOptions' => UserParticipationRoleEnum::cases(),
             'presetRole' => $presetRole,
-        ])->header('Cache-Control', 'private, no-store');
+        ])->header('Cache-Control', 'private, no-store'));
     }
 }

@@ -54,7 +54,8 @@
 .account-privacy__consent .check-label { align-items:flex-start; font-weight:400; }
 .account-privacy__consent .privacy-consent__text { min-width:0; overflow-wrap:anywhere; }
 @media(max-width:768px) {
-    .account-privacy__form { --privacy-save-offset:calc(var(--app-mobile-primary-height,72px) + 23px + env(safe-area-inset-bottom,0px) + var(--app-mobile-keyboard-offset,0px)); }
+    .account-privacy__form { --privacy-save-offset:calc(var(--app-mobile-primary-height,72px) + 23px + var(--app-safe-area-inset-bottom,env(safe-area-inset-bottom,0px))); }
+    html[data-app-keyboard-open] .account-privacy__form :is(input,select,textarea) { scroll-margin-bottom:24px; }
 }
 @media(max-width:639px) {
     .account-privacy__consent { padding:16px; }

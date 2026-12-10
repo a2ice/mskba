@@ -16,7 +16,7 @@ final readonly class ListOwnerBookingInbox
     /** @param list<string> $statuses
      * @return array<string, mixed>
      */
-    public function handle(Actor $actor, array $statuses = [], ?int $venueId = null, int $page = 1, int $perPage = 20): array
+    public function handle(Actor $actor, array $statuses = [], ?int $venueId = null, int $page = 1, int $perPage = 20, ?\Illuminate\Database\Query\Builder $personalIds = null): array
     {
         abort_if($actor->user === null, 403);
         $user = $actor->user->canonical();
@@ -34,6 +34,7 @@ final readonly class ListOwnerBookingInbox
                 fn ($query) => $query->whereIn('venue_id', $venueIds)
                     ->orWhereIn('venue_court_id', $courtIds)
             ))
+            ->when($personalIds !== null, fn ($query) => $query->whereIn('venue_bookings.id', $personalIds))
             ->when($venueId !== null, fn ($query) => $query->where('venue_id', $venueId))
             ->when($statuses !== [], fn ($query) => $query->whereIn('status', $statuses))
             ->latest('updated_at')->paginate(min(50, max(1, $perPage)), ['*'], 'page', max(1, $page));

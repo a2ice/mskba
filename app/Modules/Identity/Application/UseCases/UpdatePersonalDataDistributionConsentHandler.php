@@ -63,6 +63,7 @@ final class UpdatePersonalDataDistributionConsentHandler
                         'type' => $type->value,
                     ],
                     [
+                        'admin_public_access' => false,
                         'visibility' => in_array($type->value, $selectedValues, true)
                             ? UserPrivacyVisibilityEnum::EVERYONE->value
                             : UserPrivacyVisibilityEnum::NOBODY->value,

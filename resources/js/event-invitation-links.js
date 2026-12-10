@@ -6,7 +6,7 @@ function syncFields(fields) {
     const wrap = fields.querySelector('[data-invite-expiry-amount]');
     const input = wrap.querySelector('input');
     const desc = fields.querySelector('[data-invite-link-description]');
-    desc.textContent = kind.value === 'shared'
+    if (desc && kind) desc.textContent = kind.value === 'shared'
         ? 'Для нескольких человек. Каждый открывает собственное персональное приглашение.'
         : 'Для одного человека. После подтверждённого ответа ссылка закрепляется за одним аккаунтом.';
     const unlimited = unit.value === 'until_closed';

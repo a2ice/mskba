@@ -137,6 +137,36 @@ final class AccountConfirmationAndProfileRequestsTest extends TestCase
         $this->assertDatabaseHas('profile_change_request_events', ['profile_change_request_id' => $pending->id, 'action' => 'approve']);
     }
 
+    public function test_patronymic_review_is_moderated_and_legacy_requests_preserve_it(): void
+    {
+        $admin = $this->account(UserStatusEnum::CONFIRMED, UserSystemRoleEnum::SUPERADMIN);
+        $user = $this->account(UserStatusEnum::CONFIRMED);
+        $user->profile->update(['middle_name' => 'Сергеевна']);
+        $data = array_replace($this->proposed(), [
+            'first_name' => 'Мария',
+            'middle_name' => 'Сергеевна',
+        ]);
+        $this->actingAs($user)->post(route('account.profile-change-requests.store'), $data)
+            ->assertSessionHasErrors('reason');
+        $this->post(route('account.profile-change-requests.store'), array_replace($data, ['middle_name' => '']))
+            ->assertRedirect(route('account.profile'));
+        $request = ProfileChangeRequest::query()->sole();
+        $this->assertSame('Сергеевна', $request->original_data['middle_name']);
+        $this->assertNull($request->proposed_data['middle_name']);
+        $this->assertSame('Сергеевна', $user->profile->fresh()->middle_name);
+        $this->actingAs($admin)->post(route('admin.profile-change-requests.review', $request), ['action' => 'approve'])
+            ->assertRedirect(route('admin.profile-change-requests'));
+        $this->assertNull($user->profile->fresh()->middle_name);
+        $user->profile->update(['middle_name' => 'Ивановна']);
+        $this->actingAs($user)->post(route('account.profile-change-requests.store'), $this->proposed())
+            ->assertRedirect(route('account.profile'));
+        $legacy = ProfileChangeRequest::query()->latest('id')->firstOrFail();
+        $this->assertArrayNotHasKey('middle_name', $legacy->original_data);
+        $this->actingAs($admin)->post(route('admin.profile-change-requests.review', $legacy), ['action' => 'approve'])
+            ->assertRedirect(route('admin.profile-change-requests'));
+        $this->assertSame('Ивановна', $user->profile->fresh()->middle_name);
+    }
+
     public function test_pending_profile_change_request_card_keeps_shared_profile_stack_spacing(): void
     {
         $user = $this->account(UserStatusEnum::CONFIRMED);

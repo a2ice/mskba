@@ -40,11 +40,14 @@ final class LeagueController extends Controller
         $status = $filters['status'] ?? '';
         $seasonId = $filters['season'] ?? null;
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalSearchIds = $personalTagFilter->searchEntityIds('league', $search);
         $leagues = League::query()
             ->whereIn('status', self::PUBLIC_STATUSES)
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search, $personalSearchIds): void {
                 $query->whereLike('name', '%'.$search.'%')
-                    ->orWhereLike('description', '%'.$search.'%');
+                    ->orWhereLike('description', '%'.$search.'%')
+                        ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('leagues.id', $personalSearchIds));
             }))
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($seasonId !== null, fn ($query) => $query->whereHas('seasons',
@@ -55,6 +58,7 @@ final class LeagueController extends Controller
             ])
             ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
             ->orderBy('name');
+        $personalTagFilter->apply($leagues, 'league', 'leagues.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($leagues->count());
         }
@@ -69,13 +73,14 @@ final class LeagueController extends Controller
             ->orderBy('name')
             ->get(['id', 'league_id', 'name']);
 
-        return ThemeResolver::page('leagues.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('leagues.index', [
+            'personalTagFilter' => $personalTagFilter,
             'leagues' => $leagues,
             'seasons' => $seasons,
             'filters' => ['q' => $search, 'status' => $status, 'season' => $seasonId],
             'canCreateLeague' => $request->user()?->isConfirmed()
                 && app(UserOperationalPermissionChecker::class)->allows($request->user(), Permission::CREATE_LEAGUE),
-        ]);
+        ]));
     }
 
     public function show(string $league): Response

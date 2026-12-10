@@ -14,6 +14,12 @@
 .participation-management__candidate{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--line)}
 .participation-management__candidate strong{flex:1 1 100%;overflow-wrap:anywhere}
 .participation-management__days{max-width:112px}
+/* Shared predictive picker; keep normal search announcements accessible without visual clutter. */
+.participation-management__user-form{display:grid;gap:12px;min-width:0}
+.participation-management__search-message:not(.text-danger){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.participation-management__invite-actions{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.participation-management__invite-actions:has([data-entity-predictive-submit]:disabled){display:none}
+.participation-management__invite-actions .button{min-height:48px}
 .participation-management__issued{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-control,12px);background:var(--surface-raised)}
 .participation-management__record{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
 .participation-management__record>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -29,9 +35,12 @@
 .invitation-workspace .account-contracts-workspace__card-head h2,.invitation-workspace .account-contracts-workspace__text-link{color:var(--text)}
 .invitation-workspace .account-contracts-workspace__eyebrow,.invitation-workspace .account-contracts-workspace__count{color:var(--muted)}
 .invitation-workspace .account-contracts-workspace__text-link{color:var(--accent);justify-self:start}
-.invitation-workspace .account-contracts-workspace__card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
+.invitation-workspace .account-contracts-workspace__card form:not([data-chat-composer]){display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
 .invitation-workspace .account-contracts-workspace__card form>p,.invitation-workspace__conversation form>.field-group{flex:1 1 100%;min-width:0}
 .invitation-workspace__conversation form textarea{width:100%;min-width:0}
+.invitation-workspace__conversation .invitation-workspace__composer{border:0;padding:0;min-width:0}
+.invitation-workspace__composer [data-chat-composer]{width:100%;max-width:100%}
+.invitation-workspace__composer [data-chat-composer] textarea{font-size:16px}
 .invitation-workspace__message{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-block:12px}
 .invitation-workspace .account-contracts-workspace__primary,.invitation-workspace .account-contracts-workspace__secondary{border-radius:var(--radius-control,12px);min-height:44px}
 .invitation-workspace .account-contracts-workspace__primary{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
@@ -60,8 +69,12 @@
 @media(max-width:599px){.invoice-management__totals{grid-template-columns:1fr;gap:8px}.invoice-management__totals>div{padding:12px;gap:4px;grid-template-columns:1fr auto;align-items:center}.invoice-management__totals dd{font-size:20px}}
 /* Link composer is shared by the event dialog and invitation workspace. */
 .event-invite-link-fields{display:grid;gap:12px;min-width:0}
-.event-invite-link-fields select{width:100%;min-width:0}
+.event-invite-link-fields .select-control{display:block;width:100%;min-width:0}
+.event-invite-link-fields :is(select,input[type=number]){display:block;width:100%;min-width:0;box-sizing:border-box;height:48px;min-height:48px;font-size:16px;line-height:24px}
+/* Legacy retains its native arrow. */
+body:not([data-mskba-app-layout]) .event-invite-link-fields .select-control>svg{display:none}
 .event-invite-link-expiry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,132px);gap:12px;align-items:end}
+.event-invite-link-expiry:has([data-invite-expiry-amount][hidden]){grid-template-columns:1fr}
 .event-invite-link-fields p{margin:0}
 .event-invite-link-result canvas,.event-invite-record-qr canvas{display:block;width:min(256px,100%);height:auto;margin-inline:auto;border-radius:8px;background:#fff}
 .event-invite-link-result input,.event-invite-record-qr input{width:100%;min-width:0}
@@ -86,3 +99,49 @@
 .event-invite-history [data-history-stage=declined]{color:#c85151}
 [data-invite-history][hidden],[data-invitation-readonly][hidden],[data-invitation-workspace-composer][hidden]{display:none!important}
 [data-invitation-workspace-lists]{display:grid;gap:16px;min-width:0}
+
+/* Invitation history: compact, aligned action in the title row. */
+.event-invite-link-record__heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.event-invite-link-record__title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.event-invite-link-record__heading .event-invite-link-revoke{display:flex;flex:0 0 auto;width:auto;margin:0;padding:0;align-items:center}
+.event-invite-link-record__heading .event-invite-link-revoke .button{width:auto;min-width:0;white-space:nowrap;margin:0;color:var(--danger,#b63b31)}
+.event-invite-link-record [data-invite-copy-status]:empty{display:none}
+
+/* Privacy-projected invitation peer, shared by account and event history. */
+.invitation-peer{display:flex;align-items:center;gap:10px;min-width:0}
+.invitation-peer__avatar{flex:0 0 40px;width:40px;height:40px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
+.invitation-peer__avatar img{width:100%;height:100%;object-fit:cover}
+.invitation-peer__avatar svg{width:22px;height:22px}
+.invitation-peer__info{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.invitation-peer__info a{color:var(--accent);font-weight:600}
+.participation-management__record{scroll-margin-top:calc(var(--app-sticky-offset,100px) + 16px)}
+.participation-management__record.is-invitation-highlighted{background:color-mix(in srgb,var(--accent) 10%,var(--surface));outline:2px solid var(--accent);outline-offset:3px;border-radius:var(--radius-control,12px)}
+.participation-management__record>.invitation-peer{flex:1 1 200px;flex-wrap:nowrap}
+.app-event-invitation-picker .predictive-search__item[data-selection-blocked="1"]{color:var(--text);background:color-mix(in srgb,var(--accent) 10%,var(--surface));text-decoration:none}
+.app-event-invitation-picker a.predictive-search__item[data-selection-blocked="1"] .predictive-search__meta{color:var(--accent);text-decoration:underline}
+
+/* Fixed insets prevent both a cramped highlight and layout shift. */
+.participation-management__record{padding:12px}
+.participation-management__record-title{font-weight:600;color:var(--text);text-decoration:none}
+.participation-management__record-title:hover{text-decoration:underline;color:var(--accent)}
+.invitation-peer__info{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+.invitation-peer__info a{font-weight:700}
+/* Underline tabs follow the participant profile navigation pattern. */
+.invitation-composer-tabs{display:flex;align-items:stretch;gap:16px;min-width:0;border-bottom:1px solid var(--line)}
+.invitation-composer-tabs .invitation-composer-tab{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:8px 0;margin:0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--text);font:inherit;font-weight:600;line-height:1.3;text-align:center;cursor:pointer}
+.invitation-composer-tabs .invitation-composer-tab:hover:not([aria-selected=true]){color:var(--accent)}
+.invitation-composer-tabs .invitation-composer-tab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.invitation-composer-tabs .invitation-composer-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:480px){.invitation-composer-tabs{gap:12px}.invitation-composer-tabs .invitation-composer-tab{flex:1 1 0;font-size:14px}}
+[data-invite-panel][hidden]{display:none!important}
+[data-invite-panel]>form{display:grid;gap:12px}
+.invitation-details-dialog{width:min(720px,calc(100% - 24px))}
+.invitation-details-dialog>.mskba-modal__header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 24px;border-bottom:1px solid var(--line)}
+.invitation-details-dialog>.mskba-modal__header h2{margin:0;font-size:20px}
+.invitation-details-dialog>.mskba-modal__body{padding:20px 24px}
+@media(max-width:480px){.invitation-details-dialog>.mskba-modal__header,.invitation-details-dialog>.mskba-modal__body{padding:16px}}
+.invitation-detail-content{display:grid;gap:16px;min-width:0}
+.invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card{padding:0;border:0;box-shadow:none}
+.invitation-details-dialog .invitation-detail-content>.account-contracts-workspace__card+.account-contracts-workspace__card{border-top:1px solid var(--line);padding-top:16px}
+
+.invitation-composer-tabs[hidden]{display:none!important}

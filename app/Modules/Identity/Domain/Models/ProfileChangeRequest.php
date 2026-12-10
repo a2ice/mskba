@@ -30,9 +30,16 @@ final class ProfileChangeRequest extends Model
     /** @return array<string, string> */
     public function fieldLabels(): array
     {
-        return $this->scope === self::SCOPE_PLAYER
-            ? ['height_cm' => 'Рост, см', 'experience_started_year' => 'Играю с']
-            : ['first_name' => 'Имя', 'last_name' => 'Фамилия', 'birth_date' => 'Дата рождения', 'gender' => 'Пол'];
+        if ($this->scope === self::SCOPE_PLAYER) {
+            return ['height_cm' => 'Рост, см', 'experience_started_year' => 'Играю с'];
+        }
+
+        $fields = ['first_name' => 'Имя', 'last_name' => 'Фамилия', 'birth_date' => 'Дата рождения', 'gender' => 'Пол'];
+        if (array_key_exists('middle_name', $this->proposed_data ?? [])) {
+            $fields['middle_name'] = 'Отчество';
+        }
+
+        return $fields;
     }
 
     public function scopeLabel(): string

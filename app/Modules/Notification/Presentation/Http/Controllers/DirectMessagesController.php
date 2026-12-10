@@ -78,7 +78,7 @@ final class DirectMessagesController extends Controller
             ->reject(fn (User $candidate) => $blocks->blockedBetween($viewer, $candidate))
             ->take(10)->map(fn (User $candidate) => [
                 'id' => $candidate->id,
-                'name' => $candidate->username ?: (trim(($candidate->profile?->first_name ?? '').' '.($candidate->profile?->last_name ?? '')) ?: 'Участник'),
+                'name' => $candidate->username ?: $candidate->nickname ?: 'Участник',
             ])->values()]);
     }
 

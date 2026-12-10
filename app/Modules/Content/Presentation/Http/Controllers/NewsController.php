@@ -36,15 +36,19 @@ final class NewsController extends Controller
             static fn (ContentTypeEnum $type): bool => $type !== ContentTypeEnum::SYSTEM_UPDATE,
         ));
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest(request());
+        $personalSearchIds = $personalTagFilter->searchEntityIds('content', $filters['q']);
         $contentItems = ContentItem::query()
             ->publishedInFeed()
             ->with('cover')
             ->when($filters['q'] !== '', fn ($query) => $query->where(fn ($search) => $search
                 ->whereLike('title', '%'.$filters['q'].'%')
-                ->orWhereLike('short_description', '%'.$filters['q'].'%')))
+                ->orWhereLike('short_description', '%'.$filters['q'].'%')
+                ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('content_items.id', $personalSearchIds))))
             ->when($filters['type'] === '', fn ($query) => $query->where('type', '!=', ContentTypeEnum::SYSTEM_UPDATE->value))
             ->when($filters['type'] !== '', fn ($query) => $query->where('type', $filters['type']))
             ->orderByDesc('feed_published_at');
+        $personalTagFilter->apply($contentItems, 'content', 'content_items.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested(request())) {
             return \App\Presentation\Http\CatalogPreviewCount::response($contentItems->count());
         }
@@ -59,7 +63,7 @@ final class NewsController extends Controller
 
         $engagementSummaries = $engagement->summaries($contentItems->getCollection(), request());
 
-        return ThemeResolver::page('news.index', compact('contentItems', 'reactionSummaries', 'filters', 'types', 'filterTypes', 'engagementSummaries'));
+        return $personalTagFilter->protect(ThemeResolver::page('news.index', compact('contentItems', 'reactionSummaries', 'filters', 'types', 'filterTypes', 'engagementSummaries', 'personalTagFilter')));
     }
 
     public function show(ContentItem $contentItem, ReactionReadService $reactions, ContentEngagement $engagement): Response|RedirectResponse

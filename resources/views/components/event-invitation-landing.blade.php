@@ -41,6 +41,8 @@
         : null;
     $publicQuestion = $wall->canAskQuestion($event);
     $owner = $viewer && $event->organizerActor?->user?->canonical()?->id === $viewer->canonical()->id;
+    $eventPageAccessible = app(\App\Modules\Event\Application\UseCases\ShowEventHandler::class)->canView($event, app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request()))
+        && (!$event->isPreparationDraft() || $owner);
 @endphp
 <div class="event-invitation-landing" data-event-invitation-landing data-native-event-page>
     <section @class(['event-invitation-landing__hero', 'event-invitation-landing__hero--with-actions' => isset($actions)]) aria-labelledby="invitation-heading">
@@ -52,7 +54,7 @@
         </div>
         <div class="container event-invitation-landing__hero-content">
             <span class="event-invitation-landing__eyebrow"><svg aria-hidden="true"><use href="#contact-mail"/></svg>{{ $invitationLabel }}</span>
-            <h1 id="invitation-heading" @class(['event-invitation-landing__title--long' => mb_strlen($event->title ?? '') > 24])>{{ $event->title ?: $event->type->label() }}</h1>
+            <h1 id="invitation-heading" @class(['event-invitation-landing__title--long' => mb_strlen($event->title ?? '') > 24])>@if($eventPageAccessible)<a href="{{ route('events.show', $event->routeIdentifier()) }}">{{ $event->title ?: $event->type->label() }}</a>@else{{ $event->title ?: $event->type->label() }}@endif</h1>
             @if(filled($event->description))<p class="event-invitation-landing__description">{{ $event->description }}</p>@endif
             <div class="event-invitation-landing__facts">
                 <div class="event-invitation-landing__date-fact"><span class="event-invitation-landing__fact-icon"><svg aria-hidden="true"><use href="#calendar"/></svg></span><div><div class="event-invitation-landing__date-line"><strong @if($fullDateLabel) title="{{ $fullDateLabel }}" @endif>{{ $dateLabel }}</strong>@include('components.event-comment-tooltip', ['commentText' => $dateHint, 'commentLabel' => 'Предварительная дата и время мероприятия'])</div><small>{{ $timeLabel ?: 'Время уточняется' }}</small></div></div>
@@ -61,7 +63,7 @@
             </div>
             @if($finished)
                 <p class="event-invitation-landing__finished" data-invitation-ended>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}
-                    <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a>
+                    @if($eventPageAccessible)<a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a>@endif
                 </p>
             @endif
         </div>

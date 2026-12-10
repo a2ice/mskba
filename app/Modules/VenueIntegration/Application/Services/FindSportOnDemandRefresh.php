@@ -3,7 +3,6 @@
 namespace App\Modules\VenueIntegration\Application\Services;
 
 use App\Modules\Venue\Domain\Models\VenueCourt;
-use App\Modules\VenueIntegration\Infrastructure\Adapters\FindSportReadOnlyAdapter;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -19,7 +18,7 @@ final class FindSportOnDemandRefresh
 
     public function __construct(
         private readonly AppliedImportedCourtAvailability $applied,
-        private readonly FindSportReadOnlyAdapter $adapter,
+        private readonly ScheduleProvider $adapter,
         private readonly ExternalAvailabilitySnapshotRecorder $recorder,
         private readonly ApplyFindSportSnapshotToNativeSchedule $importer,
     ) {}
@@ -31,7 +30,7 @@ final class FindSportOnDemandRefresh
         $result = static fn (string $state, ?string $message = null): array => compact('state', 'message');
 
         if (! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! config('venue_integrations.findsport_preview_enabled', false)) {
+            || ! ScheduleProvider::anyRefreshEnabled()) {
             return $result('disabled');
         }
 
@@ -45,8 +44,9 @@ final class FindSportOnDemandRefresh
                 || ! app(VisitScheduleRefresh::class)->eligible($current))) {
             return $result('disabled');
         }
-        if ($source === null || ! FindSportSourceIdentity::matches($source)
-            || $source->adapter_key !== 'api'
+        if ($source === null || ! ScheduleProvider::nativeEnabled($source)
+            || ! ScheduleProvider::previewEnabled($source)
+            || (ScheduleProvider::name($source) === 'Campus' && (! $source->enabled || ! $source->integration?->enabled))
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')
@@ -64,13 +64,14 @@ final class FindSportOnDemandRefresh
         }
 
         $sourceId = $source->id;
-        $retryKey = "venue-integration:findsport:refresh-error:{$sourceId}";
+        $provider = ScheduleProvider::name($source);
+        $retryKey = ScheduleProvider::refreshKey($source, 'error');
         if (Cache::has($retryKey)) {
             return $result('failed', 'Обновление пока недоступно, показаны последние сохранённые данные.');
         }
 
         // Atomic lock prevents concurrent visitors from flooding FindSport.
-        $lock = Cache::lock("venue-integration:findsport:refresh-lock:{$sourceId}", 45);
+        $lock = Cache::lock(ScheduleProvider::refreshKey($source, 'lock'), 45);
         if (! $lock->get()) {
             return $result('updating', 'Расписание уже обновляется другим посетителем.');
         }
@@ -85,28 +86,28 @@ final class FindSportOnDemandRefresh
                 return $result('cached');
             }
 
-            if ($visitSourceId !== null && ($fresh === null
-                    || (int) $fresh->venue_integration_source_id !== $visitSourceId
-                    || ! app(VisitScheduleRefresh::class)->eligible($fresh))) {
+            if ($fresh === null || (int) $fresh->venue_integration_source_id !== (int) $sourceId
+                || $fresh->source?->version !== $source->version
+                || $fresh->source?->integration?->version !== $source->integration?->version
+                || ($visitSourceId !== null && ! app(VisitScheduleRefresh::class)->eligible($fresh))) {
                 return $result('disabled');
             }
 
             $report = $this->adapter->readFromPublicSchedule($source);
-            if ($visitSourceId !== null) {
-                // Admin may revoke or remap the source during a slow network read.
-                $latest = $this->applied->activeFor($court);
-                if ($latest === null || (int) $latest->venue_integration_source_id !== $visitSourceId
-                    || ! app(VisitScheduleRefresh::class)->eligible($latest)
-                    || ! $latest->court?->venue?->isPubliclyVisible()
-                    || $latest->source->version !== $source->version) {
-                    return $result('disabled');
-                }
-                $source = $latest->source;
+            // Always recheck, including explicit day-modal refreshes.
+            $latest = $this->applied->activeFor($court);
+            if ($latest === null || (int) $latest->venue_integration_source_id !== (int) $sourceId
+                || $latest->source?->version !== $source->version
+                || $latest->source?->integration?->version !== $source->integration?->version
+                || ($visitSourceId !== null && (! app(VisitScheduleRefresh::class)->eligible($latest)
+                    || ! $latest->court?->venue?->isPubliclyVisible()))) {
+                return $result('disabled');
             }
+            $source = $latest->source;
             $snapshot = $this->recorder->recordFromPublicSchedule($source, $report);
             if (! $snapshot->complete) {
                 Cache::put($retryKey, true, now()->addSeconds(self::REFRESH_AFTER_SECONDS));
-                return $result('failed', 'FindSport вернул неполное расписание. Бронирование непроверенных слотов недоступно.');
+                return $result('failed', "{$provider} вернул неполное расписание. Бронирование непроверенных слотов недоступно.");
             }
 
             $this->importer->applyFromPublicSchedule($source, $snapshot);
@@ -114,7 +115,7 @@ final class FindSportOnDemandRefresh
         } catch (Throwable $exception) {
             report($exception);
             Cache::put($retryKey, true, now()->addSeconds(self::REFRESH_AFTER_SECONDS));
-            return $result('failed', 'Не удалось обновить FindSport. Показаны последние сохранённые данные.');
+            return $result('failed', "Не удалось обновить {$provider}. Показаны последние сохранённые данные.");
         } finally {
             $lock->release();
         }

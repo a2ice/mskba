@@ -62,11 +62,33 @@ export function initEntityPredictiveSearch(root) {
         updateSelection();
         showMessage(`Выбрано: ${label}`);
     };
-    const bindOption = (option) => option.addEventListener('click', () => select(option.dataset.id || '', option.dataset.label || ''));
+    const bindOption = (option) => option.addEventListener('click', () => {
+        if (option.dataset.selectionBlocked === '1') {
+            resetSelection();
+            showMessage(option.dataset.blockedMessage || 'Этот вариант недоступен.', true);
+            return;
+        }
+        select(option.dataset.id || '', option.dataset.label || '');
+    });
     const renderRemote = (candidates) => {
         const options = candidates.map((candidate, index) => {
-            const option = document.createElement('button');
-            option.type = 'button';
+            let href = null;
+            if (candidate.disabled === true && typeof candidate.href === 'string') {
+                try {
+                    const target = new URL(candidate.href, window.location.origin);
+                    if (target.origin === window.location.origin && /^#sent-invitation-\d+$/.test(target.hash)) {
+                        href = document.getElementById?.(target.hash.slice(1)) ? target.hash : target.href;
+                    }
+                } catch {}
+            }
+            const option = document.createElement(href ? 'a' : 'button');
+            if (href) option.href = href;
+            else option.type = 'button';
+            if (candidate.disabled === true) {
+                option.dataset.selectionBlocked = '1';
+                option.dataset.blockedMessage = candidate.meta || 'Этот вариант недоступен.';
+                if (!href) option.setAttribute('aria-disabled', 'true');
+            }
             option.className = 'predictive-search__item';
             option.dataset.entityPredictiveOption = '';
             option.setAttribute('role', 'option');
@@ -79,7 +101,7 @@ export function initEntityPredictiveSearch(root) {
             label.textContent = candidate.name;
             const meta = document.createElement('span');
             meta.className = 'predictive-search__meta';
-            meta.textContent = candidate.meta || '';
+            meta.textContent = (candidate.meta || '') + (href ? ' · Перейти к приглашению' : '');
             option.append(label, meta);
             bindOption(option);
             return option;

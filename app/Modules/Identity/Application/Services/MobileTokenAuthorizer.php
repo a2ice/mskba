@@ -4,8 +4,8 @@ namespace App\Modules\Identity\Application\Services;
 
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -24,7 +24,8 @@ final class MobileTokenAuthorizer
         }
 
         $canonical = $user->canonical();
-        if ((int) $canonical->id !== (int) $user->id
+        if (! User::query()->whereKey($user->id)->whereNull('identity_authentication_revoked_at')->exists()
+            || (int) $canonical->id !== (int) $user->id
             || User::query()->whereIn('id', $canonical->identityIds())
                 ->where('status', UserStatusEnum::BLOCKED->value)->exists()) {
             throw new AuthorizationException('Доступ к аккаунту заблокирован.');

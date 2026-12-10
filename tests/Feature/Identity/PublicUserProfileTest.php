@@ -56,6 +56,36 @@ final class PublicUserProfileTest extends TestCase
         $this->actingAs($user)->get('/users/'.$user->username.'/player')->assertOk();
     }
 
+    public function test_role_page_is_independent_of_closed_overview_without_exposing_identity(): void
+    {
+        $this->switchTheme('mskba_app');
+        $user = $this->user('player');
+        $user->createProfile(['first_name' => 'PrivateName1375', 'last_name' => 'PrivateSurname1375']);
+        $user->playerProfile()->create(['height_cm' => 198, 'extra' => ['secret' => 'PRIVATE EXTRA']]);
+        foreach (['profile', 'discoverability', 'avatar'] as $type) {
+            $this->privacy($user, $type, 'nobody');
+        }
+        $setting = $this->privacy($user, 'role_player', 'everyone');
+        $this->privacy($user, 'player_characteristics', 'everyone');
+        $roleUrl = route('users.id.role', ['user' => $user->id, 'role' => 'player']);
+        $this->get($roleUrl)->assertOk()->assertViewHas('publicProfile', fn ($data) =>
+            $data['name'] === 'Игрок' && $data['url'] === null && $data['avatar_url'] === null
+            && $data['nickname'] === null && $data['role_only'] === true
+            && count($data['roles']) === 1 && count($data['blocks']) === 1
+        )->assertDontSee('PrivateName1375')->assertDontSee('PrivateSurname1375');
+        $this->get('/users/'.$user->username.'/player')->assertRedirect($roleUrl);
+        $this->get('/users/'.$user->username)->assertNotFound();
+        $this->getJson('/users/'.$user->username.'/preview')->assertNotFound();
+        $this->privacy($user, 'player_characteristics', 'nobody');
+        $this->get($roleUrl)->assertOk()->assertViewHas('publicProfile', fn ($data) => $data['blocks'] === []);
+        $setting->update(['visibility' => 'selected_users']);
+        $viewer = User::factory()->create();
+        $setting->allowedUsers()->attach($viewer);
+        $this->get($roleUrl)->assertNotFound();
+        $this->actingAs($viewer)->get($roleUrl)->assertOk();
+        $this->actingAs(User::factory()->create())->get($roleUrl)->assertNotFound();
+    }
+
     public function test_player_blocks_are_independent_and_api_only_returns_basic_information(): void
     {
         $user = $this->user('player');

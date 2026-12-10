@@ -11,12 +11,18 @@
                     <p>Сообщений пока нет.</p>
                 @endforelse
                 @if($dialogWritable)
-                    <form method="POST" action="{{ route('account.invitations.messages.store', $selected->public_id) }}">
-                        @csrf
-                        <label class="field-group">Сообщение<textarea data-message-submit-shortcut name="body" required maxlength="2000" rows="3">{{ old('body') }}</textarea>
-    @include('components.message-submit-hint')</label>
-                        <button class="account-contracts-workspace__primary" type="submit">Отправить</button>
-                    </form>
+                    <div class="venue-play-dialog__wall invitation-workspace__composer">
+                        @include('components.chat-composer', [
+                            'chatComposerId' => 'invitation-message-'.$selected->public_id,
+                            'chatComposerActionUrl' => route('account.invitations.messages.store', $selected->public_id),
+                            'chatComposerMaxLength' => 2000,
+                            'chatComposerBody' => old('body', ''),
+                            'chatComposerLabel' => 'Написать сообщение',
+                            'primaryButton' => 'button primary',
+                            'chatActions' => [],
+                        ])
+                    </div>
+                    @include('components.event-discussion-styles')
                 @else
                     <p>Отправка сообщений недоступна с учётом статуса приглашения и настроек приватности.</p>
                 @endif

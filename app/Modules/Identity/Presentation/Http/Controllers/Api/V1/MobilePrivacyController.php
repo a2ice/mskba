@@ -23,7 +23,7 @@ final class MobilePrivacyController extends Controller
     {
         $user = $request->user()->canonical()->refresh();
         $settings = $user->privacySettings()->with('allowedUsers.profile')->get()->keyBy(fn ($setting) => $setting->type->value);
-        $privacy = collect(Type::cases())->mapWithKeys(function (Type $type) use ($settings): array {
+        $privacy = collect(Type::cases())->mapWithKeys(function (Type $type) use ($settings, $user): array {
             $setting = $settings->get($type->value);
             $options = collect(Visibility::cases())->filter(fn (Visibility $option): bool =>
                 $option !== Visibility::MY_CONNECTIONS || in_array($type, [Type::MESSAGES, Type::GROUP_INVITATIONS], true));
@@ -38,7 +38,7 @@ final class MobilePrivacyController extends Controller
                 'options' => $options->map(fn (Visibility $option): array => ['value' => $option->value, 'label' => $option->label()])->values()->all(),
                 'allowed_user_ids' => $visibility === Visibility::SELECTED_USERS ? ($setting?->allowedUsers->modelKeys() ?? []) : [],
                 'allowed_users' => $visibility === Visibility::SELECTED_USERS
-                    ? ($setting?->allowedUsers->map(fn (User $candidate): array => $this->userData($candidate))->values()->all() ?? [])
+                    ? ($setting?->allowedUsers->map(fn (User $candidate): array => $this->userData($candidate, $user))->values()->all() ?? [])
                     : [],
             ]];
         });
@@ -100,12 +100,12 @@ final class MobilePrivacyController extends Controller
         $query = trim($input['query'] ?? '');
 
         return response()->json(['data' => $search->handle($request->user(), $query)
-            ->map(fn (User $candidate): array => $this->userData($candidate))->values()]);
+            ->map(fn (User $candidate): array => $this->userData($candidate, $request->user()))->values()]);
     }
 
-    private function userData(User $user): array
+    private function userData(User $user, User $viewer): array
     {
-        $name = trim(implode(' ', array_filter([$user->profile?->first_name, $user->profile?->last_name])));
+        $name = app(SearchDiscoverableUsers::class)->displayName($user, $viewer);
 
         return [
             'id' => (int) $user->id,

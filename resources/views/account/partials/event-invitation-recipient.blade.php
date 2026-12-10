@@ -25,6 +25,9 @@
     @endif
     <x-flash-banner />
     @if($errors->any())<div class="panel event-invitation-landing__panel" role="alert">{{ $errors->first() }}</div>@endif
+    @if($pendingResponse && isset($invitationPeer))
+        <div class="panel event-invitation-landing__panel"><x-invitation-peer :peer="$invitationPeer" :incoming="true" /></div>
+    @endif
     @if($pendingResponse)
         <form id="invitation-maybe" method="POST" action="{{ route('account.invitations.respond', $selected->public_id) }}" hidden>@csrf</form>
         @if($preliminary)
@@ -43,10 +46,13 @@
                         <p>Стоимость участия: {{ number_format($participationCostTerms['amount_minor'] / 100, 2, ',', ' ') }} ₽.</p>
                         @if($participationCostTerms['comment'])<p>{{ $participationCostTerms['comment'] }}</p>@endif
                         <input type="hidden" name="cost_terms_version" value="{{ $participationCostTerms['version'] }}">
-                        <label class="check-label"><input type="checkbox" name="cost_acknowledged" value="1" required><span>Согласен со стоимостью. Принятие приглашения не является оплатой; расчёт производится отдельно.</span></label>
+                        <input type="hidden" name="cost_acknowledged" value="1">
+                        @if($participationCostTerms['amount_minor'] > 0)
+                            <p class="muted">Об оплате мероприятия вас позже уведомит организатор.</p>
+                        @endif
                     @endif
                     @if(($standaloneAdmission ?? false) && !$event->hasEnded())<p>Принятие добавляет вас в пул игроков. Составы и участие утверждаются отдельно.</p>@endif
-                    @if($trustRecording)<label class="check-label"><input type="checkbox" name="trust_acknowledged" value="1" required><span>Согласен на взаимную доверенную связь, если она разрешена.</span></label>@endif
+                    @if($trustRecording)<input type="hidden" name="trust_acknowledged" value="1">@endif
                 </div>
                 <footer class="mskba-modal__footer"><button type="button" class="button secondary" data-invitation-close>Отмена</button><button type="submit" class="button primary" name="decision" value="accept">{{ $event->hasEnded() ? 'Подтвердить участие' : 'Принять участие' }}</button></footer>
             </form>

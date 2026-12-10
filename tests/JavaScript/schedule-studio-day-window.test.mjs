@@ -11,14 +11,14 @@ const source=readFileSync(new URL('../../resources/themes/mskba_app/js/schedule-
 const from='2026-12-08',to='2026-12-10',next='2026-12-09';
 const makeDay=(date,overrides={})=>({date,venue_court_id:42,scope:'whole',timezone:'Europe/Moscow',step_minutes:30,minimum_minutes:60,maximum_minutes:180,booking_enabled:true,
     slots:[{starts_at:'10:00',ends_at:'10:30',status:'available',selectable:true,price_minor:100000}],...overrides});
-function mount(loadDay,{initial=makeDay(from),compact=false}={}){
+function mount(loadDay,{initial=makeDay(from),compact=false,singleDay=false}={}){
     const raw=initial,legacy={hidden:false},children=[legacy],host={querySelector:()=>null,remove(){children.splice(children.indexOf(this),1);}}, classes=new Set();
     const grid={children,append(node){children.push(node);},classList:{add:key=>classes.add(key),remove:key=>classes.delete(key)}};
     const selected=[],other=[],occupied=[];let render;
     const context={document:{createElement:()=>host},scheduleDates,projectDayDialog,groupDayBookingSlots,ScheduleStudio:{},shallowReactive:x=>x,h:(_component,props)=>props,
         createApp(component){render=component.setup();return {config:{},mount(){},unmount(){}};},queueMicrotask,requestAnimationFrame:()=>{},
-        grid,raw,loadDay,compact,onOccupied:(time,date)=>occupied.push({time,date}),onSelect:index=>selected.push(index),onOtherDate:(slot,intent)=>other.push({date:slot.date,intent})};
-    const api=runInNewContext(source+'\nmountDayDialogGrid(grid,raw,{range:{from:"2026-12-08",to:"2026-12-10"},navigation:{from:"2026-12-08",to:"2026-12-30"},loadDay,compact,onOccupied,onSelect,onOtherDate})',context);
+        grid,raw,loadDay,compact,singleDay,onOccupied:(time,date)=>occupied.push({time,date}),onSelect:index=>selected.push(index),onOtherDate:(slot,intent)=>other.push({date:slot.date,intent})};
+    const api=runInNewContext(source+'\nmountDayDialogGrid(grid,raw,{range:{from:"2026-12-08",to:singleDay?"2026-12-08":"2026-12-10"},navigation:{from:"2026-12-08",to:"2026-12-30"},loadDay,compact,singleDay,onOccupied,onSelect,onOtherDate})',context);
     return {api,render:()=>render(),selected,other,occupied,legacy,classes};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -35,6 +35,7 @@ test('public dialog keeps weekday headers and routes another day to the authorit
     assert.deepEqual(page.selected,[0]);
     assert.deepEqual(page.other,[{date:next,intent:'select'}]);
     page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],from+'|600');
+    assert.equal(page.render().selectionInfo.date,from);
     assert.equal(page.api.activateDate(next).date,next);
     page.api.updateSelection([0]);assert.equal(page.render().selectedStarts[0],next+'|600');
     assert.equal(page.render().activeDate,next);assert.equal(page.render().selectionInfo.time,'10:00–10:30');
@@ -86,4 +87,20 @@ test('drawer displays immediate sum, authoritative total and failed verification
     page.api.updateSelection([0],{free:true});assert.equal(page.render().selectionInfo.totalMinor,0);
     page.api.updateSelection([]);page.api.updatePrice({totalMinor:100000,priceState:'confirmed'});
     assert.equal(page.render().selectionInfo,null);page.api.dispose();
+});
+
+test('single-day dialog does not load neighboring dates and preserves slot actions',async()=>{
+    const requests=[];
+    const page=mount(async date=>{requests.push(date);return makeDay(date);},{singleDay:true});
+    await tick();
+    const props=page.render();
+    assert.equal(props.singleDay,true);
+    assert.equal(props.dateRange.from,from);
+    assert.equal(props.dateRange.to,from);
+    assert.equal(props.days.size,1);
+    assert.equal(props.pendingDates.length,0);
+    assert.deepEqual(requests,[]);
+    props.onSelectSlot(props.days.get(from).slots.get(600));
+    assert.deepEqual(page.selected,[0]);
+    page.api.dispose();
 });

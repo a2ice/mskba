@@ -118,7 +118,12 @@ class VenueController extends Controller
                 $request->query->remove($key);
             }
         }
-        $landing = $isLandingPreview ? $requestedLanding : $navigation->match($request, $filters);
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        if ($personalTagFilter->active()) {
+            $filters['personal_tag_ids'] = $personalTagFilter->ids;
+        }
+        $personalSearchIds = $isLandingPreview ? null : $personalTagFilter->searchEntityIds('venue', (string) ($filters['search'] ?? ''));
+        $landing = $isLandingPreview ? $requestedLanding : (($personalTagFilter->active() || $personalSearchIds !== null) ? null : $navigation->match($request, $filters));
         $isFragment = in_array($filters['fragment'] ?? null, ['items', 'count'], true);
         if (! $isLandingPreview && ! $isFragment && ! $request->expectsJson()) {
             if ($landing !== null && ! $landing->is($requestedLanding)) {
@@ -160,6 +165,8 @@ class VenueController extends Controller
             $filters, $matchingInterests,
             configuredRentalOnly: $request->boolean('rental_configured'),
             distanceOrigin: $distanceOrigin,
+            personalVenueIds: $personalTagFilter->entityIds('venue'),
+            personalSearchIds: $personalSearchIds,
         );
         if (($filters['fragment'] ?? null) === 'count') {
             return response()->json(['total' => count($venues)])
@@ -209,11 +216,12 @@ class VenueController extends Controller
                 'types' => VenueTypeEnum::cases(),
                 'operationalStatuses' => VenueOperationalStatusEnum::cases(),
                 'myInterests' => $myInterests,
+                'personalTagFilter' => $personalTagFilter,
                 'geographyCities' => City::query()->with(['districts' => fn ($query) => $query->orderBy('name')])->orderBy('name')->get(),
                 'catalogMetros' => app(ListMetrostationsHandler::class)->handle(),
             ]);
 
-            return $isLandingPreview ? $this->privateLandingPreview($response) : $response;
+            return $isLandingPreview ? $this->privateLandingPreview($response) : $personalTagFilter->protect($response);
         }
 
         $total = count($venues);
@@ -258,8 +266,8 @@ class VenueController extends Controller
                 'total' => $total,
             ])->header('Cache-Control', 'private, no-store');
 
-            return $landing !== null || isset($landingData['metaRobots'])
-                ? $response->header('X-Robots-Tag', 'noindex, nofollow, noarchive') : $response;
+            return $personalTagFilter->protect($landing !== null || isset($landingData['metaRobots'])
+                ? $response->header('X-Robots-Tag', 'noindex, nofollow, noarchive') : $response);
         }
 
         $response = ThemeResolver::page('venues.index', $landingData + compact(
@@ -269,6 +277,7 @@ class VenueController extends Controller
             'types' => VenueTypeEnum::cases(),
             'operationalStatuses' => VenueOperationalStatusEnum::cases(),
             'myInterests' => $myInterests,
+                'personalTagFilter' => $personalTagFilter,
             'geographyCities' => City::query()->with(['districts' => fn ($query) => $query->orderBy('name')])->orderBy('name')->get(),
             'catalogMetros' => app(ListMetrostationsHandler::class)->handle(),
         ]);
@@ -277,7 +286,7 @@ class VenueController extends Controller
             $response->header('Cache-Control', 'private, no-store');
         }
 
-        return $isLandingPreview ? $this->privateLandingPreview($response) : $response;
+        return $isLandingPreview ? $this->privateLandingPreview($response) : $personalTagFilter->protect($response);
     }
 
     private function privateLandingPreview(Response $response): Response

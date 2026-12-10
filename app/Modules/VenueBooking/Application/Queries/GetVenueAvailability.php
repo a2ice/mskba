@@ -64,7 +64,7 @@ final class GetVenueAvailability
                 'starts_at' => $blocked->starts_at->utc()->toIso8601String(),
                 'ends_at' => $blocked->ends_at->utc()->toIso8601String(),
                 'version' => $applied->external_availability_snapshot_id,
-                'source' => 'findsport',
+                'source' => strtolower($applied->snapshot->provider),
                 'status' => $blocked->status,
             ];
         }

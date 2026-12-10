@@ -68,6 +68,8 @@ final class TeamController extends Controller
             ->where('invitation_status', TeamInvitationStatusEnum::ACCEPTED->value)
             ->whereHas('contract', fn ($contract) => $contract->where('status', ContractStatusEnum::ACTIVE));
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
+        $personalSearchIds = $personalTagFilter->searchEntityIds('team', $search);
         $teams = Team::query()
                 ->whereNull('temporary_for_event_id')
                 ->where('status', TeamStatusEnum::ACTIVE)
@@ -76,9 +78,10 @@ final class TeamController extends Controller
                     fn ($profiles) => $profiles->where('sport_type', $sportType),
                 ))
                 ->when($hiring, fn ($query) => $query->whereHas('hiringPositions', fn ($positions) => $positions->available()))
-                ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search, $personalSearchIds): void {
                     $query->whereLike('name', "%{$search}%")
-                        ->orWhereLike('description', "%{$search}%");
+                        ->orWhereLike('description', "%{$search}%")
+                        ->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('teams.id', $personalSearchIds));
                 }))
                 ->when($memberCount === 'small', fn ($query) => $query->whereHas('memberships', $activeMemberships, '<=', 5))
                 ->when($memberCount === 'medium', fn ($query) => $query
@@ -97,14 +100,16 @@ final class TeamController extends Controller
                 ->withCount(['memberships as active_memberships_count' => $activeMemberships])
                 ->withCount(['hiringPositions as active_hiring_positions_count' => fn ($positions) => $positions->available()])
                 ->orderBy('name');
+        $personalTagFilter->apply($teams, 'team', 'teams.id');
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($teams->count());
         }
 
-        return ThemeResolver::page('teams.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('teams.index', [
+            'personalTagFilter' => $personalTagFilter,
             'teams' => $teams->paginate(20)->withQueryString(),
             'filters' => ['q' => $search, 'member_count' => $memberCount, 'sport_type' => $sportType, 'hiring' => $hiring],
-        ]);
+        ]));
     }
 
     public function create(TeamLogoPresets $presets): Response
@@ -284,7 +289,11 @@ final class TeamController extends Controller
                 $avatar = $subject === null
                     ? ['avatar_url' => null, 'avatar_restricted' => true]
                     : $profiles->avatarProjection($subject, $viewer);
-                return [$membership->id => ['name' => 'Участник', 'url' => null, ...$avatar, 'recipient_id' => null]];
+                // The team membership is already public in this context. It
+                // does not grant profile access, but messaging has its own ACL.
+                $recipientId = $subject !== null && !$subject->isAnonymized()
+                    && $messages->canSend($subject, $viewer, $blocks) ? $subject->id : null;
+                return [$membership->id => ['name' => 'Участник', 'url' => null, ...$avatar, 'recipient_id' => $recipientId]];
             }
 
             $person = $profiles->preview($subject, $viewer);

@@ -21,6 +21,7 @@
     $categoryActiveFilters->text('q', $filters['q'] ?? null, 'Поиск: ')
         ->one('status', $filters['status'] ?? null, ['active'=>'Действующие', 'archived'=>'Архивные'][$filters['status'] ?? ''] ?? null)
         ->choice('season', $filters['season'] ?? null, $seasons, fn ($season) => $season->id, fn ($season) => $season->league->name.' — '.$season->name);
+    if (isset($personalTagFilter)) $personalTagFilter->chips($categoryActiveFilters);
 @endphp
 @extends('theme::layouts.category')
 
@@ -71,6 +72,7 @@
             </a>
             <div class="app-category__card-body">
                 <div class="app-category__badges">
+                    @include('theme::components.personal-note-mount', ['noteType' => 'league', 'noteId' => $league->id, 'noteTitle' => $league->name, 'noteMode' => 'card'])
                     <span>{{ $league->status === 'active' ? 'Действующая' : 'В архиве' }}</span>
                 </div>
                 <h2><a href="{{ $url }}">{{ $league->name }}</a></h2>

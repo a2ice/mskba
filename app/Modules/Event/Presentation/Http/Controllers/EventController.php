@@ -127,6 +127,7 @@ final class EventController extends Controller
         $hasMiniGames = false;
         $search = trim((string) ($validated['q'] ?? ''));
 
+        $personalTagFilter = \App\Modules\PersonalNotes\Presentation\Http\PersonalCatalogFilter::fromRequest($request);
         $eventItems = $events->handle(
                 $actors->resolveForRequest($request),
                 $eventTypes,
@@ -138,6 +139,8 @@ final class EventController extends Controller
                 $venueId,
                 $hasMiniGames,
                 $search,
+                $personalTagFilter->entityIds('event'),
+                $personalTagFilter->searchEntityIds('event', $search),
             );
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
@@ -154,7 +157,8 @@ final class EventController extends Controller
             'page' => $eventItems->currentPage() > 1 ? $eventItems->currentPage() : null,
         ]);
 
-        return ThemeResolver::page('events.index', [
+        return $personalTagFilter->protect(ThemeResolver::page('events.index', [
+            'personalTagFilter' => $personalTagFilter,
             'events' => $eventItems,
             'catalogTitle' => $catalogTitle,
             'catalogDescription' => $catalogDescription,
@@ -177,7 +181,7 @@ final class EventController extends Controller
                 ->whereHas('events')
                 ->orderBy('name')
                 ->get(['id', 'name']),
-        ]);
+        ]));
     }
 
     public function create(
@@ -442,18 +446,11 @@ final class EventController extends Controller
         }
 
         return response()->json([
-            'users' => $users->map(function ($user): array {
-                $name = trim(implode(' ', array_filter([
-                    $user->profile?->first_name,
-                    $user->profile?->last_name,
-                ])));
-
-                return [
-                    'id' => $user->getKey(),
-                    'name' => $name !== '' ? $name : ($user->username ?: "Пользователь #{$user->getKey()}"),
-                    'username' => $user->username,
-                ];
-            })->values(),
+            'users' => $users->map(fn ($user): array => [
+                'id' => $user->getKey(),
+                'name' => app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class)->displayName($user, $actor->user),
+                'username' => $user->username,
+            ])->values(),
         ]);
     }
 
@@ -875,7 +872,8 @@ final class EventController extends Controller
             'user_id' => $participantUser->id,
             'name' => $name,
             'username' => $participantUser->username,
-            'avatar_url' => $profile?->avatarUrl(),
+            'avatar_url' => app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)
+                ->avatarProjection($participantUser, request()->user())['avatar_url'],
             'initials' => mb_strtoupper(mb_substr($name, 0, 2)),
             'status' => $participant->status->value,
             'status_url' => route('events.participants.manage.status', [$event->routeIdentifier(), $participant->id]),

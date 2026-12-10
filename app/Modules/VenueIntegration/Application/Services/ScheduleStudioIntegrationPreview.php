@@ -14,7 +14,6 @@ use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueIntegration\Domain\Models\VenueCourtExternalScheduleImport;
 use App\Modules\VenueIntegration\Domain\Models\VenueIntegration;
 use App\Modules\VenueIntegration\Domain\Models\VenueIntegrationSource;
-use App\Modules\VenueIntegration\Infrastructure\Adapters\FindSportReadOnlyAdapter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +25,7 @@ final readonly class ScheduleStudioIntegrationPreview
 {
     public function __construct(
         private AppliedImportedCourtAvailability $applied,
-        private FindSportReadOnlyAdapter $adapter,
+        private ScheduleProvider $adapter,
         private ExternalAvailabilitySnapshotRecorder $recorder,
         private ManagementScheduleProjection $projection,
         private VenueAccessResolver $access,
@@ -48,9 +47,8 @@ final readonly class ScheduleStudioIntegrationPreview
     {
         $current = $this->applied->activeFor($court);
         $source = $current?->source;
-        abort_unless(config('venue_integrations.findsport_preview_enabled', false)
-            && $source !== null && FindSportSourceIdentity::matches($source)
-            && $source->adapter_key === 'api' && $source->integration?->mode === 'test'
+        abort_unless($source !== null && ScheduleProvider::previewEnabled($source)
+            && ScheduleProvider::nativeEnabled($source) && $source->integration?->mode === 'test'
             && in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             && (! app()->isProduction() || $source->permission_status === 'mskba_allowed')
             && filled($source->permission_reference) && $source->access_reviewed_at
@@ -69,7 +67,7 @@ final readonly class ScheduleStudioIntegrationPreview
         $version = $source->version;
         $configurationVersion = $source->integration->version;
         $snapshotId = $current->external_availability_snapshot_id;
-        $lock = Cache::lock("venue-integration:findsport:refresh-lock:{$source->id}", 45);
+        $lock = Cache::lock(ScheduleProvider::refreshKey($source, 'lock'), 45);
         abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос позже.');
         try {
             try {
@@ -141,6 +139,7 @@ final readonly class ScheduleStudioIntegrationPreview
                 Cache::put('schedule-studio:integration-preview:'.$token, [
                     'backoffice' => $backoffice, 'user_id' => $user->id, 'venue_id' => $venue->id, 'court_id' => $court->id,
                     'source_id' => $source->id, 'source_version' => $version, 'snapshot_id' => $snapshotId,
+                    'provider' => $latest->snapshot->provider,
                     'integration_id' => $source->venue_integration_id, 'integration_version' => $configurationVersion,
                     'from' => $from, 'to' => $to, 'version' => $model['version'], 'candidate' => $candidate,
                     'rows' => $rows, 'plan' => $plan,
@@ -149,7 +148,7 @@ final readonly class ScheduleStudioIntegrationPreview
             return ['venue_id' => $venue->id, 'court_id' => $court->id, 'scope' => $scope,
                 'from' => $from, 'to' => $to, 'start' => $start, 'end' => $end, 'step' => $step,
                 'currency' => 'RUB', 'current_currency' => $model['currency'],
-                'provider' => 'FindSport', 'previous_observed_at' => $latest->snapshot->observed_at->toIso8601String(),
+                'provider' => $latest->snapshot->provider, 'previous_observed_at' => $latest->snapshot->observed_at->toIso8601String(),
                 'observed_at' => CarbonImmutable::parse($candidate['observed_at'])->toIso8601String(), 'complete' => $candidate['complete'],
                 'coverage_from' => $candidate['first_date'], 'coverage_to' => $candidate['last_date'],
                 'rows' => $rows, 'apply_supported' => $token !== null, 'preview_token' => $token, 'eligible_count' => count($plan)];
@@ -166,7 +165,9 @@ final readonly class ScheduleStudioIntegrationPreview
         abort_unless(is_array($preview), 409, 'Предпросмотр истёк. Запросите данные заново.');
         abort_unless((int) $preview['user_id'] === (int) $user->id && (int) $preview['venue_id'] === (int) $venue->id
             && (int) $preview['court_id'] === (int) $court->id && ($preview['backoffice'] ?? false) === $backoffice, 403);
-        $lock = Cache::lock('venue-integration:findsport:refresh-lock:'.$preview['source_id'], 45);
+        $source = VenueIntegrationSource::query()->find($preview['source_id']);
+        abort_unless($source !== null && ScheduleProvider::name($source) === ($preview['provider'] ?? 'FindSport'), 409, 'Источник изменился.');
+        $lock = Cache::lock(ScheduleProvider::refreshKey($source, 'lock'), 45);
         abort_unless($lock->get(), 409, 'Источник уже обновляется. Повторите запрос.');
         try {
             $result = DB::transaction(function () use ($venue, $court, $user, $actor, $preview, $key, $backoffice) {

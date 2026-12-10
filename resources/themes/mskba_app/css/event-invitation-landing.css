@@ -9,6 +9,8 @@
 .event-invitation-landing__hero-content{display:grid;gap:20px;align-content:start;position:relative}
 .event-invitation-landing__eyebrow{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;border:1px solid #ffffffdd;border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px}
 .event-invitation-landing__hero h1{font-size:clamp(36px,5.1vw,76px);line-height:1.08;letter-spacing:-.035em;font-weight:900;font-style:italic;max-width:62%;margin:0;overflow-wrap:anywhere}
+.event-invitation-landing__hero h1 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.12em}
+.event-invitation-landing__hero h1 a:hover,.event-invitation-landing__hero h1 a:focus-visible{text-decoration-thickness:2px}
 .event-invitation-landing__description{max-width:53%;white-space:pre-line;font-size:clamp(16px,1.65vw,23px);line-height:1.4;overflow-wrap:anywhere}
 .event-invitation-landing__facts{display:flex;flex-wrap:wrap;gap:16px 24px;max-width:74%}
 .event-invitation-landing__facts>div{display:flex;align-items:center;gap:10px;min-width:0}
@@ -164,3 +166,38 @@
 .event-invitation-landing .app-event-report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px}
 .event-invitation-landing .app-event-video-play{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);color:#fff;background:#18212bcc;padding:12px;border-radius:50%}
 @media(max-width:600px){.event-invitation-landing .app-event-report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* #1376: native invitation dialogs use the shared top-layer shell and
+   the same header/body/footer spacing as the app context dialogs. */
+.event-invitation-landing .app-event-dialog > .mskba-modal__header {
+    display:flex;align-items:center;gap:12px;padding:18px 24px;
+    border-bottom:1px solid var(--line);
+}
+.event-invitation-landing .app-event-dialog > .mskba-modal__header h2 {
+    flex:1;min-width:0;font-size:22px;line-height:1.25;margin:0;
+}
+.event-invitation-landing .app-event-dialog > .mskba-modal__header .icon-button {
+    flex:none;
+}
+.event-invitation-landing .app-event-dialog > form {
+    display:flex;flex-direction:column;flex:1 1 auto;min-height:0;
+    margin:0;width:100%;overflow:hidden;
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__body {
+    display:flex;flex-direction:column;gap:12px;padding:20px 24px;
+    overflow-wrap:anywhere;
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__body p {margin:0}
+.event-invitation-landing .app-event-dialog .mskba-modal__footer {
+    display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+    gap:12px;padding:16px 24px;border-top:1px solid var(--line);
+}
+.event-invitation-landing .app-event-dialog .mskba-modal__footer .button {margin:0;max-width:100%}
+@media(max-width:639px) {
+    .event-invitation-landing .app-event-dialog > .mskba-modal__header {padding:14px 16px}
+    .event-invitation-landing .app-event-dialog > .mskba-modal__header h2 {font-size:20px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__body {padding:16px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__footer {padding:12px 16px;gap:8px}
+    .event-invitation-landing .app-event-dialog .mskba-modal__footer .button {flex:1 1 auto}
+}

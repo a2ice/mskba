@@ -159,4 +159,82 @@ final class UserDuplicateResourceTest extends TestCase
         $this->assertStringContainsString('Кандидатов на проверке: 1', $html);
         $this->assertStringContainsString('/backoffice/user-duplicates', $html);
     }
+
+    public function test_protected_merge_page_is_available_only_to_primary_superadmin(): void
+    {
+        $other = $this->actor();
+        [$primary, $source, $candidate] = $this->pair(Role::SUPERADMIN);
+        $primary->forceFill(['is_temporary_password' => false])->save();
+        $url = UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate]);
+        $this->assertNull(UserDuplicateResource::privilegedPrimaryId($candidate));
+        $this->get($url)->assertForbidden();
+
+        // Switch to a new login session, not the previous reviewer's password hash.
+        $this->app['session']->flush();
+        $this->actingAs($primary);
+        $this->assertSame($primary->id, UserDuplicateResource::privilegedPrimaryId($candidate));
+        $this->get($url)->assertOk()->assertSee('primary_fixture')->assertSee('alias_fixture')
+            ->assertDontSee($primary->password);
+        $this->assertSame(Status::PENDING, $candidate->fresh()->status);
+    }
+
+    public function test_protected_merge_requires_current_credential_and_cannot_reverse_direction(): void
+    {
+        $this->actor();
+        [$primary, $source, $candidate] = $this->pair(Role::SUPERADMIN);
+        $primary->forceFill(['is_temporary_password' => false])->save();
+        foreach ([$source->id, $primary->id] as $direction) {
+            try {
+                app(ResolveUserDuplicateHandler::class)->merge(
+                    candidate: $candidate, canonicalUserId: $direction, resolvedBy: $primary,
+                    privilegedConfirmed: true,
+                );
+                $this->fail('Protected merge must reject an incomplete confirmation.');
+            } catch (\InvalidArgumentException) {
+                $this->assertNull($source->fresh()->canonical_user_id);
+                $this->assertNull($primary->fresh()->canonical_user_id);
+                $this->assertSame(Status::PENDING, $candidate->fresh()->status);
+            }
+        }
+    }
+
+    public function test_confirmed_superadmin_can_complete_own_protected_merge(): void
+    {
+        [$primary, $source, $candidate] = $this->pair(Role::SUPERADMIN);
+        $primary->forceFill(['is_temporary_password' => false])->save();
+        $contact = $source->contacts()->create([
+            'type' => 'email', 'value' => 'candidate@example.test', 'verified_at' => now(),
+        ]);
+        $this->actingAs($primary);
+        Filament::setCurrentPanel(null);
+        $this->post(route('backoffice.user-duplicates.privileged-merge', $candidate), [
+            'confirm_merge' => '1',
+            'current_password' => 'FixtureSecret#123',
+        ])->assertRedirect(UserDuplicateResource::getUrl('index', panel: 'backoffice'));
+        $this->assertSame(Status::MERGED, $candidate->fresh()->status);
+        $this->assertSame($primary->id, $source->fresh()->canonical_user_id);
+        $this->assertTrue($source->fresh()->isIdentityAuthenticationRevoked());
+        $this->assertSame(Role::SUPERADMIN, $primary->fresh()->system_role);
+        $this->assertTrue($primary->fresh()->ownsIdentityContact($contact->fresh()));
+        $this->assertTrue($contact->fresh()->hasBeenVerified());
+        $this->assertAuthenticatedAs($primary);
+    }
+
+    public function test_protected_merge_validation_redirects_without_a_current_panel(): void
+    {
+        [$primary, $source, $candidate] = $this->pair(Role::SUPERADMIN);
+        $primary->forceFill(['is_temporary_password' => false])->save();
+        $this->actingAs($primary);
+        Filament::setCurrentPanel(null);
+
+        $url = route('backoffice.user-duplicates.privileged-merge', $candidate);
+        $returnUrl = UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate], panel: 'backoffice');
+
+        $this->post($url, ['confirm_merge' => '0'])
+            ->assertRedirect($returnUrl)->assertSessionHas('privileged_merge_error');
+        $this->post($url, ['confirm_merge' => '1', 'current_password' => 'invalid-fixture'])
+            ->assertRedirect($returnUrl)->assertSessionHas('privileged_merge_error');
+        $this->assertSame(Status::PENDING, $candidate->fresh()->status);
+        $this->assertNull($source->fresh()->canonical_user_id);
+    }
 }

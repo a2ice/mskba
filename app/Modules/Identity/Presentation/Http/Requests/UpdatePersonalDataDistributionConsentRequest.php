@@ -55,28 +55,11 @@ final class UpdatePersonalDataDistributionConsentRequest extends FormRequest
 
         $public = $this->input('public', []);
 
-        $hierarchy = $this->boolean('privacy_hierarchy');
-        $profileOpen = $this->boolean('public.profile');
-
+        // Each checkbox is its own permission. A closed page never discards
+        // a separately selected field; the rendering context enforces its ACL.
         return collect(UserPrivacySettingTypeEnum::distributionTypes())
-            ->filter(function (UserPrivacySettingTypeEnum $type) use ($public, $hierarchy, $profileOpen): bool {
-                if (! is_array($public) || ! $this->boolean('public.'.$type->value)) {
-                    return false;
-                }
-
-                // Root controls are authoritative even if the browser posts hidden children.
-                if ($hierarchy && ! $profileOpen && $type !== UserPrivacySettingTypeEnum::PROFILE) {
-                    return false;
-                }
-
-                // Player details depend on opening the player page first.
-                if ($hierarchy && str_starts_with($type->value, 'player_')
-                    && ! $this->boolean('public.role_player')) {
-                    return false;
-                }
-
-                return true;
-            })
+            ->filter(fn (UserPrivacySettingTypeEnum $type): bool =>
+                is_array($public) && $this->boolean('public.'.$type->value))
             ->values()
             ->all();
     }
@@ -97,21 +80,8 @@ final class UpdatePersonalDataDistributionConsentRequest extends FormRequest
             return [];
         }
 
-        // The profile is the parent of discoverability; disabled search cannot
-        // leave group invitations or conversations enabled via a forged POST.
-        if (
-            ($this->boolean('privacy_hierarchy') && ! $this->boolean('public.profile'))
-            || ($options['discoverability'] ?? 'nobody') !== 'everyone'
-        ) {
-            return [
-                'discoverability' => 'nobody',
-                'messages' => 'nobody',
-                'group_invitations' => 'nobody',
-            ];
-        }
-
         return [
-            'discoverability' => 'everyone',
+            'discoverability' => $options['discoverability'] ?? 'nobody',
             'messages' => $options['messages'] ?? 'nobody',
             'group_invitations' => $options['group_invitations'] ?? 'nobody',
         ];

@@ -936,6 +936,41 @@ final class VenueRentalPreRequestTest extends TestCase
         $this->assertDatabaseCount('venue_booking_quotes', 0);
     }
 
+    public function test_full_page_inquiry_stages_unverified_customer_without_creating_booking(): void
+    {
+        [, , $venue] = $this->venue();
+        $user = User::factory()->create(['status' => UserStatusEnum::UNCONFIRMED]);
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'note' => 'Вопрос со страницы аренды',
+            'idempotency_key' => (string) Str::uuid(), 'viewer' => 'verify'];
+        $this->actingAs($user)->post(route('venues.pre-requests.stage', $venue->id), $params)->assertRedirect();
+        $draft = session('rental.inquiry_intent');
+        $this->assertSame($user->id, $draft['user_id']);
+        $this->assertSame($params['note'], $draft['payload']['note']);
+        $this->get(route('venues.pre-requests.resume', [$venue->id, $draft['token']]))->assertOk();
+        $this->post(route('venues.pre-requests.complete', [$venue->id, $draft['token']]))->assertForbidden();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 0);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
+    public function test_venue_allowlist_covers_redirect_to_own_inquiry_without_exposing_other_customers(): void
+    {
+        [, , $venue] = $this->venue();
+        [$customer] = $this->person();
+        [$other] = $this->person();
+        config()->set('features.venue_rental_rollout.mode', 'allowlist');
+        config()->set('features.venue_rental_rollout.venue_ids', [$venue->id]);
+        $params = ['venue_court_id' => $venue->primaryCourt()->firstOrFail()->id, 'starts_at' => '2026-11-18T12:00:00+03:00',
+            'duration_minutes' => 60, 'scope' => 'whole', 'note' => 'Вопрос из разрешённой площадки',
+            'idempotency_key' => (string) Str::uuid(), 'inline_inquiry' => '1'];
+        $response = $this->actingAs($customer)->postJson(route('venues.pre-requests.store', $venue->id), $params)->assertCreated();
+        $url = $response->json('url');
+        $this->get($url)->assertOk();
+        $this->actingAs($other)->get($url)->assertForbidden();
+        $this->assertDatabaseCount('venue_rental_pre_requests', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
+    }
+
     public function test_schedule_studio_guest_question_survives_auth_and_requires_verified_post(): void
     {
         [, , $venue] = $this->venue();

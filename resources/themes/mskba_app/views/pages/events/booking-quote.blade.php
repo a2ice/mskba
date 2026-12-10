@@ -44,11 +44,16 @@
                 @endif
                 @if($interestId)<input type="hidden" name="interest_id" value="{{ $interestId }}">@endif
                 @if($proposalId)<input type="hidden" name="proposal_id" value="{{ $proposalId }}">@endif
+                @if($selectedRental)
+                    <input type="hidden" name="sync_event_time" value="1">
+                    <p class="muted">После подтверждения аренды дата, время и зал мероприятия будут приведены в соответствие с выбранным интервалом.</p>
+                @else
                 <input type="hidden" name="sync_event_time" value="0">
                 <label style="display:flex;align-items:flex-start;gap:8px;margin:12px 0">
                     <input type="checkbox" name="sync_event_time" value="1" @checked((bool) old('sync_event_time', true))>
                     Обновить и подтвердить дату и время мероприятия при подтверждении аренды
                 </label>
+                @endif
                 <div class="app-rental-pricing__actions">
                     <button class="button primary" type="submit">{{ $quote === null ? 'Подтвердить бесплатную аренду' : ($proposalId ? 'Принять предложение и отправить заявку' : 'Отправить заявку на аренду') }}</button>
                     @if($selectedRental)

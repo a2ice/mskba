@@ -37,7 +37,7 @@ final class ListVenuesHandler
 
     /** @param array{search?: string|null, city_id?: int|string|null, district_id?: int|string|null, metro_station_ids?: list<int|string>, type?: string|array|null, operational_status?: string|null, access?: string|null, sort?: string|null, has_upcoming_events?: bool|int|string|null, event_days?: int|string|null, latitude?: float|string|null, longitude?: float|string|null, radius_km?: int|string|null} $filters */
     /** @param Collection<int, PlayIntent>|null $matchingInterests */
-    public function handle(?User $user, ?Actor $actor = null, array $filters = [], ?Collection $matchingInterests = null, ?array $onlyVenueIds = null, bool $configuredRentalOnly = false, ?array $distanceOrigin = null): array
+    public function handle(?User $user, ?Actor $actor = null, array $filters = [], ?Collection $matchingInterests = null, ?array $onlyVenueIds = null, bool $configuredRentalOnly = false, ?array $distanceOrigin = null, ?\Illuminate\Database\Query\Builder $personalVenueIds = null, ?\Illuminate\Database\Query\Builder $personalSearchIds = null): array
     {
         $contractViewableVenueIds = $this->accessResolver->contractViewableVenueIdsFor($user);
         $contractEditableVenueIds = $this->accessResolver->contractEditableVenueIdsFor($user);
@@ -47,10 +47,11 @@ final class ListVenuesHandler
 
         $filters = VenueCatalogGeography::normalize($filters);
         $types = VenueTypeFilter::values($filters['type'] ?? null);
-        $venues = $this->listVenuesBuilder->build(function ($query) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $filters, $onlyVenueIds, $types): void {
+        $venues = $this->listVenuesBuilder->build(function ($query) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds, $filters, $onlyVenueIds, $types, $personalVenueIds, $personalSearchIds): void {
             // Hidden venues are managed through Filament/account rather than
             // published in cards, map pins or search, even for their owners.
             $query->when($onlyVenueIds !== null, fn ($subset) => $subset->whereIn('id', $onlyVenueIds))
+                ->when($personalVenueIds !== null, fn ($subset) => $subset->whereIn('venues.id', $personalVenueIds))
                 ->where('is_published', true)->whereHas('courts', fn ($courts) => $courts->published())->where(function ($visible) use ($contractViewableVenueIds, $bootstrapOwnedVenueIds, $actorOwnedVenueIds): void {
                 $visible->where('status', VenueStatusEnum::CONFIRMED->value)
                     ->orWhereIn('id', $contractViewableVenueIds)
@@ -59,16 +60,20 @@ final class ListVenuesHandler
             });
 
             $query
-                ->when($filters['search'] ?? null, function ($filtered, string $search): void {
+                ->when(filled($filters['search'] ?? null), function ($filtered) use ($filters, $personalSearchIds): void {
+                    $search = (string) $filters['search'];
                     $terms = preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-                    foreach ($terms as $term) {
-                        $needle = '%'.addcslashes($term, '%_\\').'%';
-                        $filtered->where(fn ($match) => $match
-                            ->whereLike('name', $needle)
-                            ->orWhereLike('raw_address', $needle)
-                            ->orWhereLike('short_description', $needle));
-                    }
+                    $filtered->where(function ($match) use ($terms, $personalSearchIds): void {
+                        $match->where(function ($text) use ($terms): void {
+                            foreach ($terms as $term) {
+                                $needle = '%'.addcslashes($term, '%_\\\\').'%';
+                                $text->where(fn ($termMatch) => $termMatch
+                                    ->whereLike('name', $needle)
+                                    ->orWhereLike('raw_address', $needle)
+                                    ->orWhereLike('short_description', $needle));
+                            }
+                        })->when($personalSearchIds !== null, fn ($match) => $match->orWhereIn('venues.id', $personalSearchIds));
+                    });
                 })
                 ->when(isset($filters['city_id']) || isset($filters['district_id']), function ($filtered) use ($filters): void {
                     $filtered->whereHas('location.address', function ($address) use ($filters): void {

@@ -72,7 +72,7 @@ final class RecoverUserPasswordHandler
                 return;
             }
         } else {
-            $telegramAccount = $this->telegramRecipients->resolve($user);
+            $telegramAccount = $this->telegramRecipients->resolve($user, (int) $contact->value);
 
             if ($telegramAccount === null
                 || (string) $telegramAccount->telegram_user_id !== (string) $contact->value
@@ -84,10 +84,11 @@ final class RecoverUserPasswordHandler
         // Cryptographically random, always meeting the shared PasswordVO rules.
         $password = bin2hex(random_bytes(14)).'Aa1!';
 
-        $this->passwords->handleRecovery($user, $password, function () use ($contact, $email, $password, $telegramAccount): void {
+        $this->passwords->handleRecovery($user, $password, function () use ($user, $contact, $email, $password, $telegramAccount): void {
             // Revalidate the exact selected contact inside the credential
             // transaction, not merely the account's primary contact.
-            if (! Contact::query()->whereKey($contact->id)->whereNotNull('verified_at')->exists()) {
+            if (! Contact::query()->whereKey($contact->id)->whereNotNull('verified_at')
+                ->whereIn('contactable_id', $user->identityIds())->exists()) {
                 throw new RuntimeException('Recovery contact is no longer verified.');
             }
 
