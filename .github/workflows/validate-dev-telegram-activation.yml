@@ -1,0 +1,29 @@
+name: Validate DEV Telegram activation script (no server access)
+on:
+  push:
+    branches: [diagnostic/1320-dev-telegram-pinned-route-20261210]
+    paths:
+      - 'scripts/staging/activate-dev-telegram.sh'
+      - '.github/workflows/validate-dev-telegram-activation.yml'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/staging/activate-dev-telegram.sh
+      - name: Validate embedded Python and PHP syntax without executing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, subprocess, tempfile
+          source=Path('scripts/staging/activate-dev-telegram.sh').read_text()
+          python_blocks=re.findall(r"<<'PY'\n(.*?)\nPY\n",source,re.S)
+          php_blocks=re.findall(r"<<'PHP'\n(.*?)\nPHP\n",source,re.S)
+          assert len(python_blocks)==2 and len(php_blocks)==1
+          for i, block in enumerate(python_blocks): compile(block,f"embedded-python-{i}","exec")
+          for block in php_blocks:
+              subprocess.run(["php","-l"],input=block.encode(),check=True)
+          print("Syntax checks passed; no runtime activation")
+          PY
