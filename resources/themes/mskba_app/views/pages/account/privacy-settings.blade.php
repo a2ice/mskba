@@ -148,7 +148,7 @@
                     </section>
                 @endif
 
-                <footer class="panel account-privacy__save-bar" data-privacy-save-bar>
+                <footer class="panel account-privacy__save-bar" data-privacy-save-bar data-app-keyboard-hide>
                     @if($distributionConsentEnforced ?? false)
                         <a class="account-privacy__consent-hint" href="#privacy-distribution-consent" data-distribution-consent-hint hidden>Необходимо подтвердить согласие</a>
                     @endif

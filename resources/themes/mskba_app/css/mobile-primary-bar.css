@@ -317,3 +317,22 @@
     .app-mobile-primary__bar,
     .app-mobile-primary::before { transition: none; }
 }
+
+/* Opt-in viewport action bars follow the same keyboard transition as the dock.
+   Keep the sticky element in normal flow; do not move the focused field. */
+@media (max-width: 768px) {
+    [data-app-keyboard-hide] {
+        transition: transform 240ms cubic-bezier(.22,.61,.36,1), opacity 240ms ease, visibility 0s;
+    }
+    html[data-app-keyboard-open] [data-app-keyboard-hide] {
+        transform: translateY(calc(100% + var(--app-mobile-primary-height, 72px) + 32px + var(--app-safe-area-inset-bottom, 0px)));
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform 240ms cubic-bezier(.22,.61,.36,1), opacity 240ms ease, visibility 0s 240ms;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-app-keyboard-hide],
+    html[data-app-keyboard-open] [data-app-keyboard-hide] { transition: none; }
+}

@@ -1,5 +1,5 @@
 import { readCatalogCount, renderCatalogCount } from './catalog-count-value.js';
-import { createKeyboardTracker, isKeyboardEditable } from './mobile-keyboard.js';
+import { createKeyboardTracker, isKeyboardEditable, syncKeyboardHiddenActions } from './mobile-keyboard.js';
 
 // Shared mobile dock: one overlay and one focus trap for Play, Menu and contextual filters.
 const dock = document.querySelector('[data-app-mobile-primary]');
@@ -445,7 +445,7 @@ if (dock) {
     });
 
     // Global navigation is not a keyboard accessory. Keep an already-open
-    // context panel and its inputs alive; only the navigation row becomes inert.
+    // context panel and its inputs alive; only navigation and opted-in bars become inert.
     const keyboardState = createKeyboardTracker();
     const navigationRow = dock.querySelector('.app-mobile-primary__bar');
     const root = document.documentElement;
@@ -462,6 +462,7 @@ if (dock) {
         });
         root.toggleAttribute('data-app-keyboard-open', state.open);
         if (navigationRow) navigationRow.inert = state.open;
+        syncKeyboardHiddenActions(document, state.open);
         root.style.setProperty('--app-mobile-keyboard-offset', state.offset + 'px');
         if (viewport && mobile.matches) {
             dock.style.setProperty('--app-mobile-visual-height', Math.round(viewport.height) + 'px');
