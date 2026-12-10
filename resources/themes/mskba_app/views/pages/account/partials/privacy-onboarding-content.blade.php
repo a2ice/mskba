@@ -3,9 +3,9 @@
     $selected = collect($selectedTypeValues ?? []);
     $privacyOptions = $privacyOptions ?? [];
     $profileOn = $selected->contains('profile');
-    $searchOn = $profileOn && ($privacyOptions['discoverability'] ?? 'nobody') === 'everyone';
+    $searchOn = ($privacyOptions['discoverability'] ?? 'nobody') === 'everyone';
     $profileFields = [
-        ['avatar', 'Аватар', 'Показывать фотографию рядом с профилем'],
+        ['avatar', 'Аватар', 'Показывать фотографию в доступных разделах портала'],
         ['contacts', 'Контакты', 'Открыть опубликованные контактные данные'],
         ['profile_gender', 'Пол', 'Показывать пол в публичной анкете'],
         ['profile_age', 'Возраст', 'Показывать возраст без даты рождения'],
@@ -25,7 +25,7 @@
             <h1 id="privacy-title">{{ $title }}</h1>
             <p class="privacy-onboarding__lead">
                 Решите, какую информацию о вас смогут видеть другие участники.
-                Всё можно изменить позже. По умолчанию данные закрыты.
+                По умолчанию предложены открытые настройки. Можно изменить любой пункт сейчас или позже. Данные не публикуются до отдельного подтверждения.
             </p>
         </header>
 
@@ -71,8 +71,8 @@
                     </div>
 
                     <div class="privacy-onboarding__children" id="privacy-profile-children"
-                         data-privacy-profile-children @if (! $profileOn) hidden @endif>
-                        <p class="privacy-onboarding__children-heading">Что показывать в профиле</p>
+                         data-privacy-profile-children>
+                        <p class="privacy-onboarding__children-heading">Отдельные разрешения</p>
                         @foreach ($profileFields as [$key, $label, $description])
                             <label class="check-label switch-label privacy-onboarding__option" for="privacy-{{ $key }}">
                                 <span class="privacy-onboarding__option-copy">
@@ -82,12 +82,12 @@
                                 <input type="checkbox" id="privacy-{{ $key }}"
                                        name="public[{{ $key }}]" value="1"
                                        data-privacy-option data-privacy-profile-child
-                                       @checked($profileOn && $selected->contains($key))>
+                                       @checked($selected->contains($key))>
                             </label>
                         @endforeach
 
                         @if ($hasPlayerRole ?? false)
-                            @php $playerOn = $profileOn && $selected->contains('role_player'); @endphp
+                            @php $playerOn = $selected->contains('role_player'); @endphp
                             <div class="privacy-onboarding__role-details" data-privacy-player-details>
                                 <label class="check-label switch-label privacy-onboarding__option privacy-onboarding__player-toggle"
                                        for="privacy-role_player">
@@ -98,11 +98,11 @@
                                     <input type="checkbox" id="privacy-role_player" name="public[role_player]"
                                            value="1" data-privacy-option data-privacy-profile-child
                                            data-privacy-player-root aria-controls="privacy-player-children"
-                                           aria-expanded="{{ $playerOn ? 'true' : 'false' }}"
+                                           aria-expanded="true"
                                            @checked($playerOn)>
                                 </label>
                                 <div class="privacy-onboarding__role-fields" id="privacy-player-children"
-                                     data-privacy-player-children @if (! $playerOn) hidden @endif>
+                                     data-privacy-player-children>
                                     @foreach ($playerFields as [$key, $label, $description])
                                         <label class="check-label switch-label privacy-onboarding__option"
                                                for="privacy-{{ $key }}">
@@ -112,21 +112,32 @@
                                             <input type="checkbox" id="privacy-{{ $key }}" name="public[{{ $key }}]"
                                                    value="1" data-privacy-option data-privacy-profile-child
                                                    data-privacy-player-child
-                                                   @checked($playerOn && $selected->contains($key))>
+                                                   @checked($selected->contains($key))>
                                         </label>
                                     @endforeach
                                 </div>
                             </div>
                         @endif
+                        @foreach (($onboardingRoleFields ?? []) as $role => $fields)
+                            @continue($role === 'player')
+                            @foreach ($fields as $key)
+                                @php $type = \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::from($key); @endphp
+                                <label class="check-label switch-label privacy-onboarding__option" for="privacy-{{ $key }}">
+                                    <span class="privacy-onboarding__option-copy"><strong>{{ $type->label() }}</strong></span>
+                                    <input type="checkbox" id="privacy-{{ $key }}" name="public[{{ $key }}]" value="1"
+                                           data-privacy-option @checked($selected->contains($key))>
+                                </label>
+                            @endforeach
+                        @endforeach
                     </div>
                     <p class="privacy-onboarding__closed-hint" data-privacy-profile-closed @if ($profileOn) hidden @endif>
-                        Профиль закрыт. Никакие вложенные данные не публикуются.
+                        Страница профиля закрыта. Остальные разрешения действуют отдельно в доступных разделах.
                     </p>
                 </section>
 
-                <section @class(['panel', 'privacy-onboarding__card', 'privacy-onboarding__group', 'privacy-onboarding__group--inactive' => ! $profileOn])
+                <section class="panel privacy-onboarding__card privacy-onboarding__group"
                          aria-labelledby="privacy-discovery-heading"
-                         data-privacy-search-group aria-disabled="{{ $profileOn ? 'false' : 'true' }}">
+                         data-privacy-search-group>
                     <div class="privacy-onboarding__group-heading">
                         <div>
                             <p class="eyebrow accent">02 / ПОИСК И ВЗАИМОДЕЙСТВИЯ</p>
@@ -138,11 +149,11 @@
                         <label class="check-label switch-label privacy-onboarding__root-toggle">
                             <input type="checkbox" name="privacy_options[discoverability]" value="everyone"
                                    aria-label="Показывать меня в поиске" aria-controls="privacy-discovery-children"
-                                   data-privacy-search @checked($searchOn) @disabled(! $profileOn)>
+                                   data-privacy-search @checked($searchOn)>
                         </label>
                     </div>
                     <div class="privacy-onboarding__children" id="privacy-discovery-children"
-                         data-privacy-search-children @if (! $searchOn) hidden @endif>
+                         data-privacy-search-children>
                         <p class="privacy-onboarding__children-heading">Кто может взаимодействовать со мной</p>
                         <div class="privacy-onboarding__selector-field">
                             <label for="privacy-messages">Кто может писать мне сообщения</label>
@@ -172,9 +183,7 @@
                     </div>
                     <p class="privacy-onboarding__closed-hint" data-privacy-search-closed @if ($searchOn) hidden @endif>
                         <span data-privacy-search-closed-text>
-                            {{ $profileOn
-                                ? 'Вы не появляетесь в поиске, новые сообщения и приглашения отключены.'
-                                : 'Сначала откройте профиль, чтобы настроить видимость в поиске.' }}
+                            Вы не появляетесь в поиске. Разрешения на сообщения и приглашения сохраняются отдельно.
                         </span>
                     </p>
                 </section>
@@ -191,7 +200,7 @@
                         <p class="eyebrow accent">ОТДЕЛЬНОЕ СОГЛАСИЕ</p>
                         <h2 id="distribution-consent-title">Публикация персональных данных</h2>
                         <p class="privacy-onboarding__card-description">
-                            Если ты разрешаешь публиковать сведения в профиле,
+                            Если ты разрешаешь публиковать выбранные персональные данные,
                             необходимо отдельное добровольное согласие.
                         </p>
                     </div>
@@ -226,6 +235,7 @@
                     <span>Изменить эти настройки можно будет в аккаунте.</span>
                 </div>
                 <div class="privacy-onboarding__actions">
+                    <button class="button secondary" type="submit" name="action" value="private" formnovalidate>Закрыть всё и завершить</button>
                     <button class="button primary" type="submit" name="action" value="save">Завершить регистрацию</button>
                 </div>
             </div>

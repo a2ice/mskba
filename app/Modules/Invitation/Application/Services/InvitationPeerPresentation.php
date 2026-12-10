@@ -26,7 +26,7 @@ final class InvitationPeerPresentation
         return $this->profiles->catalogEntry($peer, $viewer) ?? (
             $peer->isConfirmed() && !$peer->isBlocked()
                 && $this->privacy->allows($peer, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)
-                ? array_replace($fallback, ['name' => $peer->nickname ?: $peer->username ?: 'Пользователь'])
+                ? array_replace($fallback, ['name' => $peer->nickname ?: $peer->username ?: 'Пользователь'], $this->profiles->avatarProjection($peer, $viewer))
                 : $fallback
         );
     }
