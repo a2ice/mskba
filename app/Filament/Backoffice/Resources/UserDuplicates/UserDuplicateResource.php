@@ -4,6 +4,8 @@ namespace App\Filament\Backoffice\Resources\UserDuplicates;
 
 use App\Filament\Backoffice\Resources\BackofficeUsers\BackofficeUserResource;
 use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ListUserDuplicates;
+use App\Filament\Backoffice\Resources\UserDuplicates\Pages\ManageDuplicateVerification;
+use App\Modules\Identity\Domain\Models\UserDuplicateVerification;
 use App\Modules\Identity\Application\Services\UserAccountCompleteness;
 use App\Modules\Identity\Application\Services\UserDuplicateResolutionAttemptLogger;
 use App\Modules\Identity\Application\UseCases\ResolveUserDuplicateHandler;
@@ -122,7 +124,7 @@ final class UserDuplicateResource extends Resource
 
     public static function getPages(): array
     {
-        return ['index' => ListUserDuplicates::route('/')];
+        return ['index' => ListUserDuplicates::route('/'), 'verification' => ManageDuplicateVerification::route('/{record}/verification')];
     }
 
     public static function table(Table $table): Table
@@ -169,6 +171,12 @@ final class UserDuplicateResource extends Resource
             ])
             ->defaultSort('id', 'desc')
             ->recordActions([
+                Action::make('verification')->label(fn (UserDuplicate $record): string => UserDuplicateVerification::query()
+                    ->where('user_duplicate_id', $record->id)->exists() ? 'Обсуждения' : 'Запросить подтверждение')
+                    ->icon('heroicon-o-chat-bubble-left-right')
+                    ->visible(fn (UserDuplicate $record): bool => self::canView($record) && (self::mergeAvailable($record)
+                        || UserDuplicateVerification::query()->where('user_duplicate_id', $record->id)->exists()))
+                    ->url(fn (UserDuplicate $record): string => self::getUrl('verification', ['record' => $record])),
                 Action::make('compare')->label('Сравнить')->icon('heroicon-o-eye')
                     ->visible(fn (UserDuplicate $record): bool => self::canView($record))
                     ->modalHeading(fn (UserDuplicate $record): string => 'Проверка пары #'.$record->id)
