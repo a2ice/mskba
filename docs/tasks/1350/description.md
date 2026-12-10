@@ -30,7 +30,7 @@
 
 Статически обнаружены: 537 файлов PHPUnit, 3148 методов; 98 JS-файлов, 487 объявлений; 2 Python-файла, 13 методов; 5 отдельных PostgreSQL integration scripts. Всего 3653 записи. Это **не** количество исполнений PHPUnit/Node: data providers, циклы, динамические вызовы, helper-ы и standalone сценарии нужно сверить с runtime discovery. В основную PHP-сборку входят Unit/Feature. PostgreSQL-скрипты исполняются отдельным workflow с disposable PostgreSQL; SQLite не заменяет эти проверки.
 
-После седьмого пакета: 505 записей (KEEP 200, REWRITE 267, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3148 PENDING, из них 438 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
+После восьмого пакета: 558 записей (KEEP 237, REWRITE 283, MERGE 15, REMOVE 1, MOVE_TO_UI_REVIEW 22). Остальные 3095 PENDING, из них 436 имеют предварительные сигналы для ранней проверки исходников/разметки. Не применять предложенные решения массовой заменой.
 
 ## Подтверждённые проблемы CI
 
@@ -119,10 +119,20 @@ PHP suite на базовом SHA ещё не запускался в отдел
 - Special terms: сохранить integer rounding, commissions order, exact amounts, context validation, no stacking, limits, immutable quotes, idempotency, cross-user/court/venue protection, grant expiry and no-store/privacy. Public code test не включает guest/unconfirmed; pause test не сравнивает snapshot; expired offer name ошибочно говорит before quote вместо before redemption. Sequential last-use tests не подтверждают настоящий parallel lock. Blanket assertTrue(true) заменить конкретным reason/no writes, если причина доступна. Preview-only HTML assertions заменить actual functional action/no mutation, сохранить numeric price and XSS sentinel. Не считать перечисленные пробелы дефектами продукта без проверки.
 - Только аудит по исходному baseline: тесты, CI и продуктовый код не изменены, новый прогон не выполнялся. Дальше VenueTariffGridTest, VenuePricingRulesTest, VenueCommissionPricingTest, billing/extension, затем приоритетные source/DOM checks.
 
+## Восьмой пакет: тарифные сетки, правила цен и комиссии
+
+- Полностью разобраны VenueTariffGridTest (29), VenuePricingRulesTest (10), VenueCommissionPricingTest (14). Новые решения: 53 (KEEP 37, REWRITE 16); всего 558/3653. Не удалять точные денежные суммы, шаги времени, идентификаторы, API reasons и проверку immutable snapshots как якобы косметические assertions.
+- Тарифная сетка: сохранить наследование и override/reset, atomic replace/validation, weekly/date and native/imported prices, exact half/whole independent fields, manual hours/occupancy, protected booking, external record without commerce, finance scope, backoffice permission revocation and direct vs confirmation mode. Exact title/order/placeholder/attribute sequence убрать из редакторных smoke; проверить правильную форму, данные и redirect.
+- Snapshot test заявляет imported source immutability, но не создаёт imported records. Соседний date-specific test реально проверяет imported price, manual override, source update and clear; weekly snapshot remains separate branch. Тест weekly exception последним assert обращается к Monday, не Tuesday; проверить соседний Tuesday step. Schedule-only access fixture не содержит реальной цены; по возможности проверить redaction sensitive fixture без нарушения domain rules. Тест Filament drawer обращается к API, не рендерит drawer; переименовать либо проверить UI отдельно.
+- Relative query count test one day vs 31 days (budget +2) полезен: защищает от N+1, а не от изменения верстки. Оставить, добавить populated hours/occupancy/tariff fixtures to detect data-dependent regressions; не превращать в нестабильный benchmark по wall-clock.
+- Pricing rule conditions test не изолирует дату: +1 day остаётся внутри date range, но не проходит weekday. Добавить matching weekday outside bounds и отдельные boundary tests. Rounding/clamping test не проверяет clamping, только rounding/fixed_total; добавить branch или уточнить название. HTTP constructor обещает no booking, но проверяет лишь zero quotes. Validation catch assertTrue(true) заменить error-field assertion, не удалять негативные cases.
+- Комиссии: сохранить explicit zero vs inherit vs all fees disabled, scoped vs venue/court, only one selected agent, discount before fees, half-up, fixed fee once, immutable snapshots, midnight vs native 23:59. Privacy test HTML currently detects only absence of localized fee labels; verify actual sensitive values/payload under ordinary viewer. Booking event action test has future-confirmed admin requester only; add past/held and ordinary requester (other status/feature branches cross-check separately). Private event grouping: actual title fixture, strengthen description/count privacy fixtures. Use stable wire states rather than localized visibility/status copy.
+- Только аудит по baseline: тесты, CI и продуктовый код не изменены, новый прогон не выполнялся. Следующий пакет — billing/payment/extension и PostgreSQL integration checks, затем приоритетные source/DOM checks. Перед внедрением сверить актуальную dev.
+
 ## Порядок продолжения
 
 1. PHPUnit runtime список и data providers сверены; сверить Node и Python; отдельные integration scripts разбить на контрактные сценарии, проверить остальные инструменты и проверки CI.
-2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Семь пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
+2. Разобрать недавние падения и приоритетные тесты исходников/верстки. Восемь пакетов уже внесены в inventory. Проверять каждый pending, включая смешанные тесты: assertions безопасности, бизнес-логики и визуальные assertions часто находятся в одном методе.
 3. Разобрать все модули Unit/Feature, Node, Python, PostgreSQL и cross-workflow. Проверить дублирование по защищаемому поведению, а не одинаковым названиям. Записать доказательство, в каком тесте сохраняется необходимая ветка.
 4. После согласования изменений применять небольшими независимыми пакетами. Не понижать проверку до бессодержательной. Проверить функциональные UI-контракты (действия, ошибки, клавиатура, доступность) и визуальные сценарии в соответствующих контурах.
 5. Сравнить baseline и итог: число тестов/проверок/время CI, реальные типы обнаруживаемых дефектов; запустить профильные тесты каждого пакета и полный CI перед передачей управляющему чату. Не считать уменьшение числа тестов самоцелью. Изменения CaseRule10 или CI-политики согласовать отдельно.
@@ -133,4 +143,4 @@ PHP suite на базовом SHA ещё не запускался в отдел
 
 ## Статус
 
-Проведена начальная инвентаризация и предметный разбор 505 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
+Проведена начальная инвентаризация и предметный разбор 558 записей. Это не полный аудит. Реестр является рабочим источником для следующих пакетов; ни один тест пока не переписан, не удалён, не исключён из CI. Состояние #1348 и рабочие ветки других исполнителей не менялись.
