@@ -12,7 +12,7 @@ return [
         'personal-notes' => [
             'title' => 'Личные теги и заметки',
             'issue' => 1348,
-            'revision' => 2,
+            'revision' => 3,
             'sources' => [
                 'resources/views/ui-studio/cases/personal-notes.blade.php',
                 'resources/themes/mskba_app/js/personal-notes/PersonalNoteWidget.vue',

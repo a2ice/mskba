@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
     <template v-if="mode === 'card'">
         <button ref="trigger" type="button" class="venue-catalog-card-icons__item personal-note-trigger"
             :class="{ 'personal-note-trigger--active': record.has_data }"
-            :aria-label="record.has_data ? 'Мои теги и заметки — есть записи' : 'Мои теги и заметки'"
+            :aria-label="record.has_data ? 'Мои заметки — есть записи' : 'Мои заметки'"
             aria-haspopup="dialog" :aria-expanded="open" :aria-controls="open ? uid + '-popover' : undefined"
             @click.stop="togglePopover">
             <!-- Tabler Icons Outline 3.46.0, MIT: tag -->
@@ -103,19 +103,19 @@ onBeforeUnmount(() => {
             <span v-if="record.has_data" class="personal-note-trigger__dot" aria-hidden="true"></span>
         </button>
         <Teleport to="body">
-            <div v-if="open" :id="uid + '-popover'" ref="popover" class="personal-note-popover" role="dialog" aria-label="Мои теги и заметки" :style="position">
+            <div v-if="open" :id="uid + '-popover'" ref="popover" class="personal-note-popover" :class="{ 'personal-note-popover--empty': !record.has_data }" role="dialog" aria-label="Мои заметки" :style="position">
                 <div v-if="record.tags.length" class="personal-note-popover__tags mskba-scroll" tabindex="0" aria-label="Мои теги">
                     <span v-for="tag in record.tags" :key="tag" class="badge">{{ tag }}</span>
                 </div>
                 <p v-if="record.comment" class="personal-note-popover__comment mskba-scroll" tabindex="0">{{ record.comment }}</p>
                 <button ref="editButton" type="button" class="button secondary personal-note-popover__edit" @click="edit">
-                    {{ record.has_data ? 'Редактировать' : 'Добавить теги и комментарий' }}
+                    {{ record.has_data ? 'Редактировать заметку' : 'Добавить заметку' }}
                 </button>
             </div>
             <dialog ref="dialog" class="mskba-modal personal-note-dialog" :aria-labelledby="uid + '-title'" @close="trigger?.focus({ preventScroll: true })">
                 <header class="mskba-modal__header personal-note-dialog__header">
                     <div>
-                        <h2 :id="uid + '-title'">Мои теги и заметки</h2>
+                        <h2 :id="uid + '-title'">Мои заметки</h2>
                         <p class="muted">{{ target.title }}</p>
                     </div>
                     <button class="icon-button" type="button" autofocus aria-label="Закрыть" @click="dialog.close()">
@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
         </Teleport>
     </template>
     <section v-else class="panel app-venue-block personal-note-section" id="personal-notes" :aria-labelledby="uid + '-title'">
-        <header class="app-venue-block__header"><h2 :id="uid + '-title'">Мои теги и заметки</h2></header>
+        <header class="app-venue-block__header"><h2 :id="uid + '-title'">Мои заметки</h2></header>
         <PersonalNoteEditor :uid="uid + '-editor'" :record="record" :adapter="adapter" :target="target" @saved="saved"/>
     </section>
 </template>
