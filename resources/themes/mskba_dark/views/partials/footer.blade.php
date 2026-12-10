@@ -49,6 +49,7 @@
             <nav class="site-footer__nav" aria-label="Разделы портала">
                 <h2>Портал</h2>
                 <a href="{{ route('venues') }}">Площадки</a>
+                @include('partials.venues.rental-landing-entry')
                 <a href="{{ route('events.index') }}">Мероприятия</a>
                 <a href="{{ route('coordination.index') }}">Опросы</a>
                 <a href="{{ route('faq.index') }}">FAQ</a>
