@@ -20,7 +20,7 @@ final class PrivilegedDuplicateMergeController
         abort_unless($primaryId !== null, 403);
         $password = $request->input('current_password');
         if (! $request->boolean('confirm_merge') || ! is_string($password) || strlen($password) > 1024) {
-            return redirect()->to(UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate]))
+            return redirect()->to(UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate], panel: 'backoffice'))
                 ->with('privileged_merge_error', 'Подтвердите операцию и введите собственный пароль.');
         }
         try {
@@ -28,12 +28,12 @@ final class PrivilegedDuplicateMergeController
         } catch (InvalidArgumentException $exception) {
             app(UserDuplicateResolutionAttemptLogger::class)->mergeFailed($candidate, $request, 'domain', $exception->getMessage());
 
-            return redirect()->to(UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate]))
+            return redirect()->to(UserDuplicateResource::getUrl('privileged-merge', ['record' => $candidate], panel: 'backoffice'))
                 ->with('privileged_merge_error', $exception->getMessage());
         }
 
         Notification::make()->success()->title('Аккаунты объединены')->send();
 
-        return redirect()->to(UserDuplicateResource::getUrl('index'));
+        return redirect()->to(UserDuplicateResource::getUrl('index', panel: 'backoffice'));
     }
 }

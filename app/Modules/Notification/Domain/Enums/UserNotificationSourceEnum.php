@@ -5,6 +5,7 @@ namespace App\Modules\Notification\Domain\Enums;
 enum UserNotificationSourceEnum: string
 {
     case IDENTITY_REGISTRATION = 'identity.registration';
+    case IDENTITY_MERGED = 'identity.merged';
     case IDENTITY_PRIVACY_REVIEW_REQUIRED = 'identity.privacy_review_required';
     case CONTACT_CONFIRMATION = 'contact.confirmation';
     case TEAM_INVITATION_CREATED = 'team.invitation.created';
@@ -38,6 +39,7 @@ enum UserNotificationSourceEnum: string
     {
         return match ($this) {
             self::IDENTITY_REGISTRATION => 'Регистрация пользователя',
+            self::IDENTITY_MERGED => 'Объединение аккаунтов',
             self::IDENTITY_PRIVACY_REVIEW_REQUIRED => 'Проверка настроек приватности',
             self::CONTACT_CONFIRMATION => 'Подтверждение контакта',
             self::TEAM_INVITATION_CREATED => 'Приглашение в команду',
