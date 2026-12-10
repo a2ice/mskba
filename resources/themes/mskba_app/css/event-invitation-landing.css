@@ -9,6 +9,8 @@
 .event-invitation-landing__hero-content{display:grid;gap:20px;align-content:start;position:relative}
 .event-invitation-landing__eyebrow{display:flex;align-items:center;gap:8px;width:fit-content;max-width:100%;border:1px solid #ffffffdd;border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px}
 .event-invitation-landing__hero h1{font-size:clamp(36px,5.1vw,76px);line-height:1.08;letter-spacing:-.035em;font-weight:900;font-style:italic;max-width:62%;margin:0;overflow-wrap:anywhere}
+.event-invitation-landing__hero h1 a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.12em}
+.event-invitation-landing__hero h1 a:hover,.event-invitation-landing__hero h1 a:focus-visible{text-decoration-thickness:2px}
 .event-invitation-landing__description{max-width:53%;white-space:pre-line;font-size:clamp(16px,1.65vw,23px);line-height:1.4;overflow-wrap:anywhere}
 .event-invitation-landing__facts{display:flex;flex-wrap:wrap;gap:16px 24px;max-width:74%}
 .event-invitation-landing__facts>div{display:flex;align-items:center;gap:10px;min-width:0}

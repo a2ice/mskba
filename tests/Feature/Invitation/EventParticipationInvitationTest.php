@@ -41,6 +41,29 @@ final class EventParticipationInvitationTest extends TestCase
         return [$event, $owner, app(EventParticipationInvitationService::class)];
     }
 
+    public function test_addressed_invitation_json_creation_rejects_duplicate_without_redirect(): void
+    {
+        [$event, $owner] = $this->fixture();
+        $recipient = $this->user();
+        $recipient->forceFill(['personal_data_distribution_required_at' => null])->save();
+        foreach (['discoverability', 'group_invitations'] as $type) {
+            $recipient->privacySettings()->updateOrCreate(['type' => $type], ['visibility' => 'everyone']);
+        }
+
+        $store = route('events.participation-invitations.store', $event->routeIdentifier());
+        $payload = ['user_id' => $recipient->id, 'days' => 7];
+        $response = $this->actingAs($owner)->postJson($store, $payload)
+            ->assertCreated()->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertJsonPath('message', 'Приглашение отправлено.');
+        $record = \App\Modules\Invitation\Domain\Models\AccountInvitation::query()->eventParticipation()
+            ->where('scope_id', $event->id)->sole();
+        $response->assertJsonPath('invitation_id', $record->public_id);
+        $this->assertSame($recipient->id, (int) $record->recipient_user_id);
+        $this->postJson($store, $payload)->assertConflict();
+        $this->assertSame(1, \App\Modules\Invitation\Domain\Models\AccountInvitation::query()
+            ->eventParticipation()->where('scope_id', $event->id)->count());
+    }
+
     public function test_confirmed_invitee_can_invite_friend_without_management_permissions(): void
     {
         [$event, $owner, $service] = $this->fixture();

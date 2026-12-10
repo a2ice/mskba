@@ -46,3 +46,13 @@ export function bindChatActions(form) {
     });
     syncChatActions(form);
 }
+
+
+// Native POST composers use the same remaining-character indicator without
+// attaching the event discussion controller or its RSVP/actions.
+if (typeof document !== 'undefined') document.addEventListener('input', event => {
+    const field = event.target;
+    if (!field?.matches?.('[data-chat-native-post] textarea[name="body"]')) return;
+    const counter = field.form?.querySelector('[data-venue-play-chars]');
+    if (counter) counter.textContent = String(Math.max(0, field.maxLength - field.value.length));
+});

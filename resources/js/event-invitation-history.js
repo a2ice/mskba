@@ -206,6 +206,7 @@ function init(root) {
     }
     const unsubscribe = subscribePrivate(root.dataset.invitationHistoryChannel,'.invitation.history.changed',schedule);
     document.addEventListener('mskba:invitation-revoked',schedule);
+    document.addEventListener('mskba:invitation-sent',schedule);
     const onState = event => { if (event.detail.state === 'connected') schedule(); };
     const onVisible = () => { if (!document.hidden) schedule(); };
     window.addEventListener('mskba:realtime-state',onState);
@@ -214,6 +215,7 @@ function init(root) {
     window.addEventListener('pagehide',() => {
         stopped = true; clearTimeout(timer); clearInterval(fallback); unsubscribe(); rowHighlight.dispose();
         document.removeEventListener('mskba:invitation-revoked',schedule);
+        document.removeEventListener('mskba:invitation-sent',schedule);
         window.removeEventListener('mskba:realtime-state',onState);
         document.removeEventListener('visibilitychange',onVisible);
     },{once:true});

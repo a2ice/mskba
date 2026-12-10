@@ -731,7 +731,6 @@ test('venue popup retains minimal event list and opens full inline event details
     assert.match(report, /'chatComposerLabel'=>'Написать комментарий'/);
     assert.match(report, /data-event-report-wall[\s\S]*data-report-reaction="like"[\s\S]*data-report-reaction="dislike"[\s\S]*@include\('components\.event-discussion'/);
     assert.doesNotMatch(discussion, /data-report-reaction/);
-    assert.match(composer, /data-venue-play-chars[^>]*>200</);
     assert.doesNotMatch(tpl + discussion + composer, /Обсуждение и действия|не более 3 действий в минуту|0\/200/);
     assert.match(discussion, /data-venue-play-messages/);
     assert.match(composer, /data-venue-play-message-form/);

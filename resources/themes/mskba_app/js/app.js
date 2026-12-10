@@ -80,6 +80,7 @@ import './venue-rental-search.js';
 import './venue-play-funnel.js';
 import './event-invitation-landing.js';
 import '../../../js/event-invitation-links.js';
+import './personal-event-invitation.js';
 import '../../../js/event-invitation-history.js';
 import '../../../js/invitation-workspace-controls.js';
 import './event-share.js';
