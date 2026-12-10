@@ -3,10 +3,14 @@
 .app-mobile-primary-backdrop { display: none; }
 
 @media (max-width: 768px) {
-    :root { --app-mobile-primary-height: 72px; }
+    :root {
+        --app-mobile-primary-height: 72px;
+        --app-mobile-dock-reserve: calc(var(--app-mobile-primary-height) + 22px);
+    }
+    :root[data-app-keyboard-open] { --app-mobile-dock-reserve: 0px; }
 
     body {
-        padding-bottom: calc(var(--app-mobile-primary-height) + 22px + var(--app-safe-area-inset-bottom, 0px));
+        padding-bottom: calc(var(--app-mobile-dock-reserve) + var(--app-safe-area-inset-bottom, 0px));
     }
 
     /* Account navigation moves into the dock's context menu on phones.
@@ -26,7 +30,7 @@
 
     .app-mobile-primary {
         position: fixed;
-        bottom: calc(6px + max(var(--app-safe-area-inset-bottom, 0px), var(--app-mobile-keyboard-offset, 0px)));
+        bottom: calc(6px + var(--app-safe-area-inset-bottom, 0px));
         left: 50%;
         z-index: 90;
         display: block;
@@ -277,4 +281,37 @@
         animation: none;
         transform: rotateY(180deg);
     }
+}
+
+
+/* #1382: animate the global row and glass independently of the context sheet.
+   Do not move the focused field, close the panel or hide local form actions. */
+@media (max-width: 768px) {
+    .app-mobile-primary__bar,
+    .app-mobile-primary::before {
+        transition: transform 240ms cubic-bezier(.22,.61,.36,1), opacity 240ms ease;
+    }
+    html[data-app-keyboard-open] .app-mobile-primary { pointer-events: none; }
+    html[data-app-keyboard-open] .app-mobile-primary__bar {
+        transform: translateY(calc(100% + 28px + var(--app-safe-area-inset-bottom, 0px)));
+        opacity: 0;
+        pointer-events: none;
+    }
+    html[data-app-keyboard-open] .app-mobile-primary::before {
+        transform: translate(-50%, calc(100% + 28px));
+        opacity: 0;
+    }
+    html[data-app-keyboard-open] .app-mobile-primary__panel:not([hidden]) {
+        pointer-events: auto;
+        bottom: max(0px, calc(var(--app-mobile-keyboard-offset, 0px) - var(--app-safe-area-inset-bottom, 0px)));
+        max-height: max(0px, calc(var(--app-mobile-visual-height, 100dvh) - var(--app-safe-area-inset-top, 0px) - 24px));
+    }
+    /* Expanded filters must still scroll when keyboard leaves little space. */
+    html[data-app-keyboard-open] .app-mobile-primary__panel--filters:not([hidden]) {
+        overflow-y: auto;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-mobile-primary__bar,
+    .app-mobile-primary::before { transition: none; }
 }
