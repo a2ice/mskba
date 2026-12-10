@@ -1,0 +1,687 @@
+path	kind	static_entries	followup
+tests/Feature/Acquisition/AcquisitionAttributionLinkingTest.php	phpunit	1	data providers reconcile
+tests/Feature/Acquisition/AcquisitionCampaignEntryTest.php	phpunit	7	data providers reconcile
+tests/Feature/Acquisition/AcquisitionDocumentSmokeCommandTest.php	phpunit	1	data providers reconcile
+tests/Feature/Acquisition/AcquisitionOnboardingTest.php	phpunit	9	data providers reconcile
+tests/Feature/Acquisition/AdminAcquisitionCampaignTest.php	phpunit	6	data providers reconcile
+tests/Feature/Acquisition/ReferralSourcePageTest.php	phpunit	3	data providers reconcile
+tests/Feature/Admin/AdminAccessTest.php	phpunit	4	data providers reconcile
+tests/Feature/Admin/AdminGeographyTest.php	phpunit	3	data providers reconcile
+tests/Feature/Admin/AdminPagesTest.php	phpunit	7	data providers reconcile
+tests/Feature/Admin/AdminUserManagementTest.php	phpunit	20	data providers reconcile
+tests/Feature/Admin/AdminVenueEditingTest.php	phpunit	7	data providers reconcile
+tests/Feature/Admin/VenueCourtConditionFormStateTest.php	phpunit	2	data providers reconcile
+tests/Feature/Ai/AiServiceProviderTest.php	phpunit	4	data providers reconcile
+tests/Feature/Ai/GitHubOpenAiPlayerCharacterAiGatewayTest.php	phpunit	2	data providers reconcile
+tests/Feature/Ai/GitHubOpenAiPlayerGenerationFlowTest.php	phpunit	7	data providers reconcile
+tests/Feature/Ai/OpenAiPlayerCharacterAiGatewayTest.php	phpunit	5	data providers reconcile
+tests/Feature/Ai/PlayerAvatarGenerationOfferTest.php	phpunit	10	data providers reconcile
+tests/Feature/Ai/PlayerCharacterGeneratedImagePersistenceTest.php	phpunit	3	data providers reconcile
+tests/Feature/Ai/PlayerCharacterGenerationUxTest.php	phpunit	10	data providers reconcile
+tests/Feature/Ai/PlayerGenerationBillingStateTest.php	phpunit	3	data providers reconcile
+tests/Feature/Ai/PlayerGenerationLogoTest.php	phpunit	2	data providers reconcile
+tests/Feature/Ai/YandexPlayerCharacterAiGatewayTest.php	phpunit	8	data providers reconcile
+tests/Feature/Analytics/YandexMetrikaTest.php	phpunit	3	data providers reconcile
+tests/Feature/Audit/AuditLogTest.php	phpunit	2	data providers reconcile
+tests/Feature/Auth/AuthenticationIntendedRedirectTest.php	phpunit	9	data providers reconcile
+tests/Feature/Auth/ContactLoginTest.php	phpunit	5	data providers reconcile
+tests/Feature/Auth/LoginTest.php	phpunit	5	data providers reconcile
+tests/Feature/Auth/RegisterTest.php	phpunit	10	data providers reconcile
+tests/Feature/Auth/RequiredPrivacyOnboardingTest.php	phpunit	8	data providers reconcile
+tests/Feature/Auth/RouteScopedThrottleTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/BackofficeAccessTest.php	phpunit	11	data providers reconcile
+tests/Feature/Backoffice/BackofficeEventManagementTest.php	phpunit	22	data providers reconcile
+tests/Feature/Backoffice/BackofficePermissionGroupsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/BackofficePermissionsTest.php	phpunit	9	data providers reconcile
+tests/Feature/Backoffice/BackofficeTeamsManagementTest.php	phpunit	7	data providers reconcile
+tests/Feature/Backoffice/BackofficeUserContactsTest.php	phpunit	1	data providers reconcile
+tests/Feature/Backoffice/BackofficeUserPrivacyInspectionTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/BackofficeUserPrivacyUpdateTest.php	phpunit	6	data providers reconcile
+tests/Feature/Backoffice/BackofficeUserWalletManagementTest.php	phpunit	8	data providers reconcile
+tests/Feature/Backoffice/BackofficeVenueGeographyModerationTest.php	phpunit	11	data providers reconcile
+tests/Feature/Backoffice/CompetitionCatalogManagementTest.php	phpunit	9	data providers reconcile
+tests/Feature/Backoffice/ContractTablePresentationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/DeletedUserReadOnlyTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/GraphQLExplorerAccessTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/LeagueSeasonsNestedNavigationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/ManagerSpecializationsTest.php	phpunit	14	data providers reconcile
+tests/Feature/Backoffice/NavigationDashboardTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/OpenApiContractTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/OperatorConversationsTest.php	phpunit	8	data providers reconcile
+tests/Feature/Backoffice/OperatorPresenceTest.php	phpunit	6	data providers reconcile
+tests/Feature/Backoffice/PortalContactSettingsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/ResponsiveTablesAuditTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/RestApiExplorerTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/SocialIntegrationSettingsTest.php	phpunit	7	data providers reconcile
+tests/Feature/Backoffice/SuperadminOwnAccountManagementTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/SupportLiveChatTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/SystemContentAccessTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/UnifiedPermissionsCenterTest.php	phpunit	11	data providers reconcile
+tests/Feature/Backoffice/UserDuplicateResourceTest.php	phpunit	7	data providers reconcile
+tests/Feature/Backoffice/UserInlineEditorAcceptanceTest.php	phpunit	15	data providers reconcile
+tests/Feature/Backoffice/UserParticipationRoleConsoleTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/UserPasswordManagementTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/UserPermissionRevisionConsoleTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/UserPersonalProfileConsoleTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/UserPlayerProfileConsoleTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/UserRoleDetailPageTest.php	phpunit	7	data providers reconcile
+tests/Feature/Backoffice/UserStaffSpecializationsConsoleTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/UserSystemRoleRevisionConsoleTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/UserVenueContractConsoleTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/VenueAddressAutocompleteTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/VenueCommissionConsoleTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/VenueContractsRelationManagersTest.php	phpunit	1	data providers reconcile
+tests/Feature/Backoffice/VenueCourtConditionPersistenceTest.php	phpunit	1	data providers reconcile
+tests/Feature/Backoffice/VenueCourtSyncConsoleTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/VenueCreateFilamentFormTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/VenueManagementAccessTest.php	phpunit	8	data providers reconcile
+tests/Feature/Backoffice/VenuePricingRulesConsoleTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/VenueRentalAdminParityTest.php	phpunit	3	data providers reconcile
+tests/Feature/Backoffice/VenueRentalCashbackSettingsTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/VenueRentalHoldPolicyParityTest.php	phpunit	1	data providers reconcile
+tests/Feature/Backoffice/VenueRentalPolicyEditorTest.php	phpunit	7	data providers reconcile
+tests/Feature/Backoffice/VenueRentalSupportPermissionsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Backoffice/VenueTariffGridFilamentTest.php	phpunit	4	data providers reconcile
+tests/Feature/Backoffice/VenueWeeklyScheduleEditorTest.php	phpunit	5	data providers reconcile
+tests/Feature/Backoffice/VkConfirmedProfileMutationGateTest.php	phpunit	2	data providers reconcile
+tests/Feature/Console/AuditDataMergeCommandTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contact/AdminManageUserContactsTest.php	phpunit	8	data providers reconcile
+tests/Feature/Contact/AdminManageVenueContactsTest.php	phpunit	4	data providers reconcile
+tests/Feature/Contact/ContactOwnershipTest.php	phpunit	4	data providers reconcile
+tests/Feature/Contact/ContactRelationsTest.php	phpunit	25	data providers reconcile
+tests/Feature/Contact/ContactVerificationMailTimezoneTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contact/VenueContactConnectionStatusTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contact/VenueContactHistoryTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contact/VenueRentalContactTest.php	phpunit	3	data providers reconcile
+tests/Feature/Content/CatalogPreviewCountTest.php	phpunit	1	data providers reconcile
+tests/Feature/Content/ContentEngagementTest.php	phpunit	3	data providers reconcile
+tests/Feature/Content/ContentWorkflowTest.php	phpunit	15	data providers reconcile
+tests/Feature/Content/EditorialNewsAgentApiTest.php	phpunit	10	data providers reconcile
+tests/Feature/Content/FeedUrlTest.php	phpunit	4	data providers reconcile
+tests/Feature/Content/FirstSystemUpdateProductionSmokeTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/MobileContextDockTest.php	phpunit	7	data providers reconcile
+tests/Feature/Content/PageBuilderAgentApiTest.php	phpunit	4	data providers reconcile
+tests/Feature/Content/PortalContactContentAuditTest.php	phpunit	1	data providers reconcile
+tests/Feature/Content/PortalContactEditorialTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/ProjectUpdatesTest.php	phpunit	5	data providers reconcile
+tests/Feature/Content/PublicContentAppThemeTest.php	phpunit	5	data providers reconcile
+tests/Feature/Content/RestoreDevEventsCatalogMigrationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/SeoAppThemeMigrationTest.php	phpunit	8	data providers reconcile
+tests/Feature/Content/SeoFoundationTest.php	phpunit	7	data providers reconcile
+tests/Feature/Content/SeoLegacyEntityDetailParityTest.php	phpunit	6	data providers reconcile
+tests/Feature/Content/SeoLegacyPublicFallbackTest.php	phpunit	4	data providers reconcile
+tests/Feature/Content/UnifiedAppCategoryCatalogTest.php	phpunit	11	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingDefaultConfigTest.php	phpunit	1	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingEditorTest.php	phpunit	5	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingEditorialTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingIndexReadinessTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingRoutingTest.php	phpunit	8	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingSelectionAuditTest.php	phpunit	2	data providers reconcile
+tests/Feature/Content/VenueCatalogLandingTest.php	phpunit	8	data providers reconcile
+tests/Feature/Content/VkContentPublicationTest.php	phpunit	6	data providers reconcile
+tests/Feature/Contract/AccountAgentAgreementTest.php	phpunit	1	data providers reconcile
+tests/Feature/Contract/AccountContractsWorkspaceTest.php	phpunit	6	data providers reconcile
+tests/Feature/Contract/BackofficeContractManagementTest.php	phpunit	8	data providers reconcile
+tests/Feature/Contract/ContractAssuranceTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contract/ContractTemplateTest.php	phpunit	2	data providers reconcile
+tests/Feature/Contract/EntityOwnershipContractsTest.php	phpunit	11	data providers reconcile
+tests/Feature/Contract/EventScopedContractTest.php	phpunit	3	data providers reconcile
+tests/Feature/Coordination/CoordinationInterfaceContextSeparationTest.php	phpunit	1	data providers reconcile
+tests/Feature/Coordination/CoordinationWorkflowTest.php	phpunit	23	data providers reconcile
+tests/Feature/Coordination/VenueBookingAttendanceRoundTest.php	phpunit	6	data providers reconcile
+tests/Feature/Coordination/VenueRentalCoordinationTest.php	phpunit	5	data providers reconcile
+tests/Feature/Dashboard/AccountDashboardTest.php	phpunit	15	data providers reconcile
+tests/Feature/Dashboard/DashboardDataTest.php	phpunit	5	data providers reconcile
+tests/Feature/Dashboard/DashboardDynamicEditorTest.php	phpunit	2	data providers reconcile
+tests/Feature/Dashboard/DashboardNeedsAttentionTest.php	phpunit	1	data providers reconcile
+tests/Feature/Dashboard/DashboardPersonalSourcesTest.php	phpunit	3	data providers reconcile
+tests/Feature/Dashboard/DashboardRealtimeTest.php	phpunit	3	data providers reconcile
+tests/Feature/Dashboard/DashboardScheduleRentalsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Dashboard/DashboardVenueInvitationsTest.php	phpunit	1	data providers reconcile
+tests/Feature/Dashboard/DashboardWidgetActionsAndStylesTest.php	phpunit	8	data providers reconcile
+tests/Feature/Dashboard/DashboardWidgetLayoutDelayTest.php	phpunit	6	data providers reconcile
+tests/Feature/Database/CompetitionAggregateIntegrityTest.php	phpunit	1	data providers reconcile
+tests/Feature/Database/DatabaseSeederTest.php	phpunit	2	data providers reconcile
+tests/Feature/Database/GameLifecycleDemoSeederTest.php	phpunit	1	data providers reconcile
+tests/Feature/Database/SuperadminSeederTest.php	phpunit	4	data providers reconcile
+tests/Feature/Database/TournamentAcceptanceSeederTest.php	phpunit	1	data providers reconcile
+tests/Feature/Database/TournamentLabSeederTest.php	phpunit	2	data providers reconcile
+tests/Feature/Database/VenueOwnershipBackfillMigrationTest.php	phpunit	1	data providers reconcile
+tests/Feature/DesignThemeBackofficeTest.php	phpunit	6	data providers reconcile
+tests/Feature/DesignThemeCodeEditorTest.php	phpunit	9	data providers reconcile
+tests/Feature/DesignThemePreferenceTest.php	phpunit	11	data providers reconcile
+tests/Feature/DesignThemeWithoutTablesTest.php	phpunit	1	data providers reconcile
+tests/Feature/Event/EventCanonicalIdentityAccessTest.php	phpunit	1	data providers reconcile
+tests/Feature/Event/EventCatalogPresentationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Event/EventClosureTest.php	phpunit	4	data providers reconcile
+tests/Feature/Event/EventCreationWizardTest.php	phpunit	7	data providers reconcile
+tests/Feature/Event/EventFirstFunnelTest.php	phpunit	32	data providers reconcile
+tests/Feature/Event/EventGameArchitectureTest.php	phpunit	10	data providers reconcile
+tests/Feature/Event/EventInterfaceContextSeparationTest.php	phpunit	1	data providers reconcile
+tests/Feature/Event/EventNativePageTest.php	phpunit	15	data providers reconcile
+tests/Feature/Event/EventParticipationInvoiceTest.php	phpunit	5	data providers reconcile
+tests/Feature/Event/EventPlayerStatisticsSummaryBuilderTest.php	phpunit	2	data providers reconcile
+tests/Feature/Event/EventWizardBookingFirstTest.php	phpunit	5	data providers reconcile
+tests/Feature/Event/EventWorkflowTest.php	phpunit	36	data providers reconcile
+tests/Feature/Event/GameAdmissionNotificationSyncTest.php	phpunit	1	data providers reconcile
+tests/Feature/Event/GameHistoricalCorrectionTest.php	phpunit	5	data providers reconcile
+tests/Feature/Event/GameLifecycleWorkflowTest.php	phpunit	6	data providers reconcile
+tests/Feature/Event/GameLiveAudienceTest.php	phpunit	8	data providers reconcile
+tests/Feature/Event/StandaloneGameQrJoinTest.php	phpunit	7	data providers reconcile
+tests/Feature/Event/StandaloneGameRecruitmentFoundationTest.php	phpunit	5	data providers reconcile
+tests/Feature/Event/StandaloneGameRecruitmentWorkflowTest.php	phpunit	5	data providers reconcile
+tests/Feature/Event/VenueRentalLegacyRouteSnapshotTest.php	phpunit	1	data providers reconcile
+tests/Feature/ExampleTest.php	phpunit	1	data providers reconcile
+tests/Feature/Faq/ContextHelpTest.php	phpunit	4	data providers reconcile
+tests/Feature/Faq/FaqContentTest.php	phpunit	8	data providers reconcile
+tests/Feature/Faq/FaqPageTest.php	phpunit	3	data providers reconcile
+tests/Feature/Favorites/FavoriteHeaderCountTest.php	phpunit	4	data providers reconcile
+tests/Feature/Favorites/FavoritesFeatureTest.php	phpunit	11	data providers reconcile
+tests/Feature/Finance/AccountWalletTest.php	phpunit	4	data providers reconcile
+tests/Feature/Finance/UserWalletTransferTest.php	phpunit	20	data providers reconcile
+tests/Feature/Finance/WalletLedgerTest.php	phpunit	7	data providers reconcile
+tests/Feature/Finance/WalletTransferRequestWorkflowTest.php	phpunit	4	data providers reconcile
+tests/Feature/GraphQL/GraphQLApiTest.php	phpunit	7	data providers reconcile
+tests/Feature/HomepageTournamentsSceneTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/AccountAvatarAjaxTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/AccountAvatarTest.php	phpunit	8	data providers reconcile
+tests/Feature/Identity/AccountConfirmationAndProfileRequestsTest.php	phpunit	9	data providers reconcile
+tests/Feature/Identity/AccountConfirmationWizardTest.php	phpunit	14	data providers reconcile
+tests/Feature/Identity/AccountConnectionsWorkspaceTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/AccountContactsDialogTest.php	phpunit	24	data providers reconcile
+tests/Feature/Identity/AccountInterfaceSettingsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/AccountNicknameTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/AccountNotificationSettingsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/AccountParticipationRolesTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/AccountPasswordTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/AccountPlayerCharacterAppearanceTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/AccountPlayerCharacterRendererTest.php	phpunit	6	data providers reconcile
+tests/Feature/Identity/AccountPlayerCharacterStageTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/AccountPlayerProfileTest.php	phpunit	8	data providers reconcile
+tests/Feature/Identity/AccountPrivacySettingsTest.php	phpunit	10	data providers reconcile
+tests/Feature/Identity/AdminCreateUserTest.php	phpunit	12	data providers reconcile
+tests/Feature/Identity/AdminCreationPermissionEntryTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/AdminForceConfirmUserTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/AdminOperationalPermissionDefaultsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/AdminUserDeletionLifecycleTest.php	phpunit	9	data providers reconcile
+tests/Feature/Identity/AdminUserDuplicateMergeTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/AppPlayerProfileWorkspaceTest.php	phpunit	8	data providers reconcile
+tests/Feature/Identity/BrowserFingerprintTest.php	phpunit	7	data providers reconcile
+tests/Feature/Identity/ContactProviderEmulationTest.php	phpunit	10	data providers reconcile
+tests/Feature/Identity/ContextualEventOnboardingTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/CreationOperationalPermissionResumeTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/CreationOperationalPermissionTest.php	phpunit	9	data providers reconcile
+tests/Feature/Identity/CreationPageAccessTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/DeleteOwnAccountTest.php	phpunit	7	data providers reconcile
+tests/Feature/Identity/DeletedUserMediaWriteGuardTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/HomepagePreferenceTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/IdentityReferenceIntegrityTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/LegacyPrivacyLockdownTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/MobileAccountConfirmationApiTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/MobileAccountSettingsApiTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/MobileAuthApiTest.php	phpunit	15	data providers reconcile
+tests/Feature/Identity/MobileRegistrationApiTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerAvatarGalleryContractTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerAvatarSelectionContractTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerEquipmentDialogContractTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerGenerationPendingBalanceContractTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerLogoDialogContractTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerPersonalEditorContractTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerUniformInlineEditContractTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/MskbaAppPlayerUniformSelectorContractTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/MyConnectionsPrivacyTest.php	phpunit	6	data providers reconcile
+tests/Feature/Identity/NicknameSuggestionTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/ParticipantCatalogTest.php	phpunit	10	data providers reconcile
+tests/Feature/Identity/PasswordRecoveryTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/PlayerBodyTypeNormalConstraintTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/PlayerCharacterAiFlowTest.php	phpunit	22	data providers reconcile
+tests/Feature/Identity/PlayerCharacterModelAssetTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/PlayerConfirmationTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/ProfileRequestThreadPilotTest.php	phpunit	15	data providers reconcile
+tests/Feature/Identity/PublicUserProfileTest.php	phpunit	15	data providers reconcile
+tests/Feature/Identity/ReservedUserIdentifiersTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/RestoreOwnAccountApiTest.php	phpunit	2	data providers reconcile
+tests/Feature/Identity/SetUserSystemRoleCommandTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/UserAccountCompletenessTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/UserAnonymizationFilesTest.php	phpunit	9	data providers reconcile
+tests/Feature/Identity/UserCanonicalLoginTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/UserCanonicalizationTest.php	phpunit	14	data providers reconcile
+tests/Feature/Identity/UserDuplicateAuditTest.php	phpunit	1	data providers reconcile
+tests/Feature/Identity/UserIdentifierNamespaceTest.php	phpunit	3	data providers reconcile
+tests/Feature/Identity/UserSocialDeletionTest.php	phpunit	4	data providers reconcile
+tests/Feature/Identity/UserStatusTransitionTest.php	phpunit	6	data providers reconcile
+tests/Feature/Identity/UserTrustBlockSuppressionTest.php	phpunit	5	data providers reconcile
+tests/Feature/Identity/UserTrustConnectionLifecycleTest.php	phpunit	6	data providers reconcile
+tests/Feature/Identity/UserTrustConnectionStorageTest.php	phpunit	9	data providers reconcile
+tests/Feature/Identity/UserTrustEventAcceptanceStorageTest.php	phpunit	6	data providers reconcile
+tests/Feature/Identity/UsernameSuggestionTest.php	phpunit	5	data providers reconcile
+tests/Feature/Invitation/AccountInvitationAccessTest.php	phpunit	5	data providers reconcile
+tests/Feature/Invitation/AccountInvitationLifecycleTest.php	phpunit	14	data providers reconcile
+tests/Feature/Invitation/AccountInvitationWorkflowTest.php	phpunit	31	data providers reconcile
+tests/Feature/Invitation/AttendanceContextRegistrationTest.php	phpunit	3	data providers reconcile
+tests/Feature/Invitation/AttendanceInvitationLifecycleTest.php	phpunit	2	data providers reconcile
+tests/Feature/Invitation/EventAttendanceInvitationServiceTest.php	phpunit	4	data providers reconcile
+tests/Feature/Invitation/EventAttendanceInvitationWebTest.php	phpunit	3	data providers reconcile
+tests/Feature/Invitation/EventAttendanceManagementTest.php	phpunit	4	data providers reconcile
+tests/Feature/Invitation/EventAttendanceTrustTest.php	phpunit	3	data providers reconcile
+tests/Feature/Invitation/EventParticipationInvitationTest.php	phpunit	42	data providers reconcile
+tests/Feature/Invitation/MobileInvitationApiTest.php	phpunit	2	data providers reconcile
+tests/Feature/Invitation/OwnerVenueContractCaseTest.php	phpunit	5	data providers reconcile
+tests/Feature/Invitation/ParticipationContextRegistrationTest.php	phpunit	4	data providers reconcile
+tests/Feature/Invitation/PersonalFriendInvitationTest.php	phpunit	3	data providers reconcile
+tests/Feature/Invitation/UserInvitationConversationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Invitation/UserInvitationWorkspaceTest.php	phpunit	2	data providers reconcile
+tests/Feature/Invitation/VenueContactInvitationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Leagues/PublicLeaguePagesTest.php	phpunit	8	data providers reconcile
+tests/Feature/Legal/CookieConsentTest.php	phpunit	11	data providers reconcile
+tests/Feature/Legal/PersonalDataConsentTest.php	phpunit	2	data providers reconcile
+tests/Feature/Legal/PersonalDataDistributionConsentTest.php	phpunit	5	data providers reconcile
+tests/Feature/Legal/PrivacyPolicyTest.php	phpunit	2	data providers reconcile
+tests/Feature/Location/AddressSuggestControllerTest.php	phpunit	5	data providers reconcile
+tests/Feature/Location/AddressSuggestServiceTest.php	phpunit	5	data providers reconcile
+tests/Feature/Location/CreateLocationHandlerTest.php	phpunit	6	data providers reconcile
+tests/Feature/Location/GeographyResolverTest.php	phpunit	4	data providers reconcile
+tests/Feature/Location/GeographySeederTest.php	phpunit	2	data providers reconcile
+tests/Feature/Location/HomeLocationMetroOptionsTest.php	phpunit	1	data providers reconcile
+tests/Feature/Location/HomeLocationOptionsControllerTest.php	phpunit	1	data providers reconcile
+tests/Feature/Location/LocationModelTest.php	phpunit	1	data providers reconcile
+tests/Feature/MainMenuBackofficeLinkTest.php	phpunit	2	data providers reconcile
+tests/Feature/Media/EntityBannerTest.php	phpunit	7	data providers reconcile
+tests/Feature/MskbaAppAccountAddressingTest.php	phpunit	4	data providers reconcile
+tests/Feature/MskbaAppAccountLayoutTest.php	phpunit	7	data providers reconcile
+tests/Feature/MskbaAppAccountNavigationTest.php	phpunit	18	data providers reconcile
+tests/Feature/MskbaAppAccountProfileTest.php	phpunit	27	data providers reconcile
+tests/Feature/MskbaAppAccountRolesTest.php	phpunit	10	data providers reconcile
+tests/Feature/MskbaAppContextBarCompactTest.php	phpunit	10	data providers reconcile
+tests/Feature/MskbaAppGuidedPrivacyTest.php	phpunit	10	data providers reconcile
+tests/Feature/MskbaAppHeaderAvatarTest.php	phpunit	8	data providers reconcile
+tests/Feature/MskbaAppModalOnboardingTest.php	phpunit	9	data providers reconcile
+tests/Feature/MskbaAppMyGamesTest.php	phpunit	3	data providers reconcile
+tests/Feature/MskbaAppPlayerFirstPaintTest.php	phpunit	4	data providers reconcile
+tests/Feature/MskbaAppPreviewTest.php	phpunit	2	data providers reconcile
+tests/Feature/MskbaAppPrivacyOnboardingTest.php	phpunit	7	data providers reconcile
+tests/Feature/MskbaAppRegistrationLegalDialogTest.php	phpunit	2	data providers reconcile
+tests/Feature/MskbaAppTeamDiscoveryTest.php	phpunit	10	data providers reconcile
+tests/Feature/MskbaUnifiedMenuRenderTest.php	phpunit	1	data providers reconcile
+tests/Feature/Notification/AccountMessageThreadsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Notification/AccountUnifiedMessagesTest.php	phpunit	21	data providers reconcile
+tests/Feature/Notification/ContactConfirmationCopyTest.php	phpunit	2	data providers reconcile
+tests/Feature/Notification/NotificationPopoverTest.php	phpunit	4	data providers reconcile
+tests/Feature/Notification/PlayIntentOfferChannelTest.php	phpunit	4	data providers reconcile
+tests/Feature/Notification/SubscriptionDeliveryChannelTest.php	phpunit	2	data providers reconcile
+tests/Feature/Notification/SupportTicketsTest.php	phpunit	14	data providers reconcile
+tests/Feature/Notification/UserNotificationEmailDeliveryTest.php	phpunit	3	data providers reconcile
+tests/Feature/Notification/UserNotificationTest.php	phpunit	16	data providers reconcile
+tests/Feature/PageBuilderAsideMarkupTest.php	phpunit	2	data providers reconcile
+tests/Feature/PageBuilderAutoLqipTest.php	phpunit	10	data providers reconcile
+tests/Feature/PageBuilderCodeModalWorkflowTest.php	phpunit	6	data providers reconcile
+tests/Feature/PageBuilderCodeVersionsTest.php	phpunit	5	data providers reconcile
+tests/Feature/PageBuilderCssAuthorizationTest.php	phpunit	2	data providers reconcile
+tests/Feature/PageBuilderFaqDialogTest.php	phpunit	2	data providers reconcile
+tests/Feature/PageBuilderFeatureTest.php	phpunit	19	data providers reconcile
+tests/Feature/PageBuilderFilamentOwnedHomeTest.php	phpunit	3	data providers reconcile
+tests/Feature/PageBuilderHeroOverlaySlotTest.php	phpunit	6	data providers reconcile
+tests/Feature/PageBuilderHeroSliderTest.php	phpunit	11	data providers reconcile
+tests/Feature/PageBuilderJavaScriptRuntimeTest.php	phpunit	3	data providers reconcile
+tests/Feature/PageBuilderNestedComponentsTest.php	phpunit	4	data providers reconcile
+tests/Feature/PageBuilderRouteOverrideTest.php	phpunit	8	data providers reconcile
+tests/Feature/PageBuilderSaveAndPublishTest.php	phpunit	6	data providers reconcile
+tests/Feature/PageBuilderVenuesMapV2Test.php	phpunit	3	data providers reconcile
+tests/Feature/PageContextFaqTest.php	phpunit	4	data providers reconcile
+tests/Feature/PlayInterest/EventInterestNotificationTest.php	phpunit	5	data providers reconcile
+tests/Feature/PlayInterest/PlayIntentApiTest.php	phpunit	36	data providers reconcile
+tests/Feature/PlayInterest/VenueGroupOffersTest.php	phpunit	6	data providers reconcile
+tests/Feature/PlayInterest/VenueInterestGroupPageTest.php	phpunit	2	data providers reconcile
+tests/Feature/PlayInterest/VenueInterestGroupRentalsTest.php	phpunit	4	data providers reconcile
+tests/Feature/PlayInterest/VenueSubscriptionFromFavoriteTest.php	phpunit	7	data providers reconcile
+tests/Feature/Portal/HomeEventDiscoveryControllerTest.php	phpunit	3	data providers reconcile
+tests/Feature/Portal/HomeEventDiscoveryRadiusTest.php	phpunit	1	data providers reconcile
+tests/Feature/Portal/HomeTodayEventMapTest.php	phpunit	3	data providers reconcile
+tests/Feature/Portal/SiteSummaryTest.php	phpunit	5	data providers reconcile
+tests/Feature/Pricing/PricingCatalogTest.php	phpunit	5	data providers reconcile
+tests/Feature/Privacy/TrackingDataRetentionTest.php	phpunit	2	data providers reconcile
+tests/Feature/Promotions/PromotionVisibilityTest.php	phpunit	6	data providers reconcile
+tests/Feature/Reaction/ReactionFeatureTest.php	phpunit	5	data providers reconcile
+tests/Feature/Reaction/TelegramReactionIntegrationTest.php	phpunit	7	data providers reconcile
+tests/Feature/Rewards/RewardMechanismPayoutTest.php	phpunit	6	data providers reconcile
+tests/Feature/Rewards/RewardsCatalogTest.php	phpunit	8	data providers reconcile
+tests/Feature/Rewards/VenueRentalBonusTest.php	phpunit	3	data providers reconcile
+tests/Feature/Shop/ShopAppThemeTest.php	phpunit	1	data providers reconcile
+tests/Feature/Shop/ShopCatalogControlsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Shop/ShopCatalogTest.php	phpunit	4	data providers reconcile
+tests/Feature/Shop/ShopFavoritesCatalogTest.php	phpunit	2	data providers reconcile
+tests/Feature/Shop/ShopFilamentTest.php	phpunit	2	data providers reconcile
+tests/Feature/Shop/ShopOzonReferenceDemoSeederTest.php	phpunit	2	data providers reconcile
+tests/Feature/SiteMediaLibraryTest.php	phpunit	7	data providers reconcile
+tests/Feature/SiteMediaLqipTest.php	phpunit	6	data providers reconcile
+tests/Feature/Social/EventSocialWallTest.php	phpunit	14	data providers reconcile
+tests/Feature/SportsSection/SportsSectionApplicationsTest.php	phpunit	5	data providers reconcile
+tests/Feature/SportsSection/SportsSectionCatalogDefaultCategoryTest.php	phpunit	2	data providers reconcile
+tests/Feature/SportsSection/SportsSectionContractConsentTest.php	phpunit	6	data providers reconcile
+tests/Feature/SportsSection/SportsSectionDomainTest.php	phpunit	14	data providers reconcile
+tests/Feature/SportsSection/SportsSectionProductFlowTest.php	phpunit	5	data providers reconcile
+tests/Feature/SportsSection/SportsSectionPublicPageTest.php	phpunit	9	data providers reconcile
+tests/Feature/SportsSection/SportsSectionTeamRelationTest.php	phpunit	3	data providers reconcile
+tests/Feature/Support/VenueRentalFeatureFlagsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Team/TeamCatalogDefaultCategoryTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamColorsTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamDraftAndCreationLimitTest.php	phpunit	4	data providers reconcile
+tests/Feature/Team/TeamHiringTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamInvitationPrivacyTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamJerseyNumberTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamJoinRequestConversationTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamJoinRequestsTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamLogoPresetTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamMemberRemovalHierarchyTest.php	phpunit	1	data providers reconcile
+tests/Feature/Team/TeamMultipleSportRolesTest.php	phpunit	4	data providers reconcile
+tests/Feature/Team/TeamOwnerSportRoleProtectionTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamPendingInvitationsTest.php	phpunit	3	data providers reconcile
+tests/Feature/Team/TeamRosterAndInvitationsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Team/TeamSportRolesSchemaTest.php	phpunit	1	data providers reconcile
+tests/Feature/Team/TeamVenueRelationsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Telegram/ApplyInitialTelegramPollParticipationTest.php	phpunit	13	data providers reconcile
+tests/Feature/Telegram/NativeTelegramPollMvpTest.php	phpunit	1	data providers reconcile
+tests/Feature/Telegram/PublishTelegramMainLinkCommandTest.php	phpunit	3	data providers reconcile
+tests/Feature/Telegram/SyncTelegramProfileAvatarJobTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramBotContactLinkTest.php	phpunit	4	data providers reconcile
+tests/Feature/Telegram/TelegramBotLoginTest.php	phpunit	7	data providers reconcile
+tests/Feature/Telegram/TelegramCoordinationIntegrationTest.php	phpunit	11	data providers reconcile
+tests/Feature/Telegram/TelegramEventIntegrationTest.php	phpunit	26	data providers reconcile
+tests/Feature/Telegram/TelegramEventParticipationModeTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramEventPollIntentionsTest.php	phpunit	5	data providers reconcile
+tests/Feature/Telegram/TelegramEventPollPublisherTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramEventPublicationTransportTest.php	phpunit	3	data providers reconcile
+tests/Feature/Telegram/TelegramMiniAppAuthTest.php	phpunit	21	data providers reconcile
+tests/Feature/Telegram/TelegramPollAnswerReceiptTest.php	phpunit	9	data providers reconcile
+tests/Feature/Telegram/TelegramPollParticipationPolicyTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramQueueIsolationTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramSharedHomeRenderingTest.php	phpunit	1	data providers reconcile
+tests/Feature/Telegram/TelegramStagingGuardTest.php	phpunit	6	data providers reconcile
+tests/Feature/Telegram/TelegramUserNotificationDeliveryTest.php	phpunit	4	data providers reconcile
+tests/Feature/Telegram/TelegramVenueRentalIntegrationTest.php	phpunit	7	data providers reconcile
+tests/Feature/Telegram/TelegramWebLoginTest.php	phpunit	6	data providers reconcile
+tests/Feature/Template/BladeTemplateRendererTest.php	phpunit	2	data providers reconcile
+tests/Feature/Template/GotenbergDocumentRendererTest.php	phpunit	2	data providers reconcile
+tests/Feature/Tournament/ContinuousTournamentHardeningTest.php	phpunit	3	data providers reconcile
+tests/Feature/Tournament/ContinuousTournamentLifecycleTest.php	phpunit	4	data providers reconcile
+tests/Feature/Tournament/TournamentAccessTest.php	phpunit	2	data providers reconcile
+tests/Feature/Tournament/TournamentCourtSchedulingTest.php	phpunit	1	data providers reconcile
+tests/Feature/Tournament/TournamentEntriesAndMatchesTest.php	phpunit	11	data providers reconcile
+tests/Feature/Tournament/TournamentFoundationTest.php	phpunit	7	data providers reconcile
+tests/Feature/Tournament/TournamentIndexTest.php	phpunit	4	data providers reconcile
+tests/Feature/Tournament/TournamentMatchSchedulingTest.php	phpunit	2	data providers reconcile
+tests/Feature/Tournament/TournamentOnSiteRegistrationTest.php	phpunit	11	data providers reconcile
+tests/Feature/Tournament/TournamentStandingsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Tournament/TournamentUnconfirmedAdmissionsTest.php	phpunit	7	data providers reconcile
+tests/Feature/Ui/TooltipPresentationContractTest.php	phpunit	2	data providers reconcile
+tests/Feature/UiStudioAccessTest.php	phpunit	6	data providers reconcile
+tests/Feature/UiStudioBridgeTicketTest.php	phpunit	3	data providers reconcile
+tests/Feature/UiStudioReviewStoreTest.php	phpunit	1	data providers reconcile
+tests/Feature/UniformStudioFeatureTest.php	phpunit	15	data providers reconcile
+tests/Feature/UniformTeamFeatureTest.php	phpunit	4	data providers reconcile
+tests/Feature/UniversalHeroSliderTest.php	phpunit	13	data providers reconcile
+tests/Feature/Venue/AccountVenueEditorTest.php	phpunit	17	data providers reconcile
+tests/Feature/Venue/AccountVenuesTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/HomeVenueRadiusSearchTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/HomepageVenueMapTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/NearbyVenueSimilarityTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/PublicVenueContactsTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/PublicVenueCreateEntryTest.php	phpunit	28	data providers reconcile
+tests/Feature/Venue/PublicVenuesApiTest.php	phpunit	12	data providers reconcile
+tests/Feature/Venue/RentalSeoInventoryTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueActivityFeedTest.php	phpunit	6	data providers reconcile
+tests/Feature/Venue/VenueAgentAgreementTest.php	phpunit	5	data providers reconcile
+tests/Feature/Venue/VenueAppMetroColorTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueAppScheduleActivitiesTest.php	phpunit	7	data providers reconcile
+tests/Feature/Venue/VenueAssignedManagerTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenueCatalogCourtAccessTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenueCatalogGeographyTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueCatalogInfiniteTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/VenueCatalogMetroFilterTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueCatalogPageBuilderOverrideTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueCatalogPresentationTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenueCatalogSortTest.php	phpunit	6	data providers reconcile
+tests/Feature/Venue/VenueCommercialMembershipTest.php	phpunit	10	data providers reconcile
+tests/Feature/Venue/VenueConditionsTest.php	phpunit	4	data providers reconcile
+tests/Feature/Venue/VenueCourtAwarePublicApiV1Test.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueCourtAwareSearchApiTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueCourtDetailInheritanceTest.php	phpunit	7	data providers reconcile
+tests/Feature/Venue/VenueCourtManagementTest.php	phpunit	9	data providers reconcile
+tests/Feature/Venue/VenueCourtManualSyncTest.php	phpunit	7	data providers reconcile
+tests/Feature/Venue/VenueCourtPhotoManagementTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/VenueCourtPublicContextTest.php	phpunit	10	data providers reconcile
+tests/Feature/Venue/VenueCreationAuthEntryAppThemeTest.php	phpunit	4	data providers reconcile
+tests/Feature/Venue/VenueDuplicateWorkflowTest.php	phpunit	17	data providers reconcile
+tests/Feature/Venue/VenueFacilitiesManagementTest.php	phpunit	8	data providers reconcile
+tests/Feature/Venue/VenueHeaderOccupiedSlotRegressionTest.php	phpunit	11	data providers reconcile
+tests/Feature/Venue/VenueMembershipAccessTest.php	phpunit	5	data providers reconcile
+tests/Feature/Venue/VenueModerationWorkflowTest.php	phpunit	8	data providers reconcile
+tests/Feature/Venue/VenueMyInterestsFilterTest.php	phpunit	4	data providers reconcile
+tests/Feature/Venue/VenueOwnershipClaimConversationTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/VenueOwnershipClaimDraftTest.php	phpunit	5	data providers reconcile
+tests/Feature/Venue/VenueOwnershipClaimWorkflowTest.php	phpunit	5	data providers reconcile
+tests/Feature/Venue/VenueOwnershipMaintenanceTest.php	phpunit	6	data providers reconcile
+tests/Feature/Venue/VenuePhotoCropTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenuePhotoManagementTest.php	phpunit	9	data providers reconcile
+tests/Feature/Venue/VenuePublicContextManagementActionsTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenuePublicationControlTest.php	phpunit	5	data providers reconcile
+tests/Feature/Venue/VenueRawAddressTest.php	phpunit	8	data providers reconcile
+tests/Feature/Venue/VenueRepresentativePhotoTest.php	phpunit	3	data providers reconcile
+tests/Feature/Venue/VenueReviewWorkflowTest.php	phpunit	2	data providers reconcile
+tests/Feature/Venue/VenueScheduleManagementTest.php	phpunit	12	data providers reconcile
+tests/Feature/Venue/VenueSearchLocationFilterTest.php	phpunit	1	data providers reconcile
+tests/Feature/Venue/VenueShowPageTest.php	phpunit	14	data providers reconcile
+tests/Feature/VenueBooking/BookingContributionTest.php	phpunit	4	data providers reconcile
+tests/Feature/VenueBooking/ConfirmedBookingSlotRequestLinkTest.php	phpunit	1	data providers reconcile
+tests/Feature/VenueBooking/ContextualRentalRegistrationTest.php	phpunit	2	data providers reconcile
+tests/Feature/VenueBooking/PaymentProviderPortTest.php	phpunit	6	data providers reconcile
+tests/Feature/VenueBooking/RentalConversationRoutingTest.php	phpunit	2	data providers reconcile
+tests/Feature/VenueBooking/ScheduleStudioRequestsTest.php	phpunit	5	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingConversationTest.php	phpunit	7	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingEventLinkTest.php	phpunit	15	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingExpirySchedulerTest.php	phpunit	5	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingExtensionTest.php	phpunit	7	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingLifecycleTest.php	phpunit	38	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingPolicyQuoteTest.php	phpunit	22	data providers reconcile
+tests/Feature/VenueBooking/VenueBookingProjectionTest.php	phpunit	4	data providers reconcile
+tests/Feature/VenueBooking/VenueCommissionPricingTest.php	phpunit	14	data providers reconcile
+tests/Feature/VenueBooking/VenueCourtBookingIsolationTest.php	phpunit	5	data providers reconcile
+tests/Feature/VenueBooking/VenueCourtInheritedPolicyAccessTest.php	phpunit	4	data providers reconcile
+tests/Feature/VenueBooking/VenueExternalRentalClaimTest.php	phpunit	12	data providers reconcile
+tests/Feature/VenueBooking/VenuePricingRulesTest.php	phpunit	10	data providers reconcile
+tests/Feature/VenueBooking/VenueRentalBillingChainTest.php	phpunit	6	data providers reconcile
+tests/Feature/VenueBooking/VenueRentalCriticalPathE2ETest.php	phpunit	1	data providers reconcile
+tests/Feature/VenueBooking/VenueRentalPreRequestTest.php	phpunit	28	data providers reconcile
+tests/Feature/VenueBooking/VenueSpecialTermsTest.php	phpunit	22	data providers reconcile
+tests/Feature/VenueBooking/VenueTariffGridTest.php	phpunit	29	data providers reconcile
+tests/Feature/VenueIntegration/ExternalAvailabilitySnapshotRecorderTest.php	phpunit	28	data providers reconcile
+tests/Feature/VenueIntegration/VenueIntegrationFoundationTest.php	phpunit	10	data providers reconcile
+tests/Feature/VenueIntegration/VenueIntegrationNavigationTest.php	phpunit	2	data providers reconcile
+tests/Feature/VenuesMapContainerPlateTest.php	phpunit	3	data providers reconcile
+tests/Feature/VenuesMapExpandToggleTest.php	phpunit	1	data providers reconcile
+tests/Feature/VenuesMapZoomChevronTest.php	phpunit	2	data providers reconcile
+tests/Feature/Vk/SyncVkProfileAvatarJobTest.php	phpunit	2	data providers reconcile
+tests/Feature/Vk/VkIdAuthenticationTest.php	phpunit	13	data providers reconcile
+tests/Integration/InvitationAttendancePostgres.php	integration-script	1	runtime reconcile
+tests/Integration/ScheduleStudioPostgres.php	integration-script	1	runtime reconcile
+tests/Integration/StaffRbacPostgresUpgrade.php	integration-script	1	runtime reconcile
+tests/Integration/UserDeletionPostgres.php	integration-script	1	runtime reconcile
+tests/Integration/UserIdentifierNamespacePostgres.php	integration-script	1	runtime reconcile
+tests/JavaScript/account-avatar-upload.test.mjs	node	4	runtime reconcile
+tests/JavaScript/account-collection-design.test.mjs	node	4	runtime reconcile
+tests/JavaScript/account-contacts-ajax-verification.test.mjs	node	4	runtime reconcile
+tests/JavaScript/account-contacts-delete-dialog.test.mjs	node	5	runtime reconcile
+tests/JavaScript/account-mobile-sticky.test.mjs	node	2	runtime reconcile
+tests/JavaScript/action-toasts.test.mjs	node	5	runtime reconcile
+tests/JavaScript/app-header-scroll.test.mjs	node	5	runtime reconcile
+tests/JavaScript/app-player-workspace.test.mjs	node	6	runtime reconcile
+tests/JavaScript/avatar-manager-ajax.test.mjs	node	3	runtime reconcile
+tests/JavaScript/backoffice-chat-resume.test.mjs	node	1	runtime reconcile
+tests/JavaScript/catalog-count-value.test.mjs	node	2	runtime reconcile
+tests/JavaScript/compact-date-range.test.mjs	node	2	runtime reconcile
+tests/JavaScript/contact-provider-emulation.test.mjs	node	3	runtime reconcile
+tests/JavaScript/contact-resend-cooldown.test.mjs	node	3	runtime reconcile
+tests/JavaScript/contact-wizard-navigation.test.mjs	node	6	runtime reconcile
+tests/JavaScript/context-faq-navigation.test.mjs	node	3	runtime reconcile
+tests/JavaScript/contracts-workspace.test.mjs	node	2	runtime reconcile
+tests/JavaScript/cookie-consent.test.mjs	node	6	runtime reconcile
+tests/JavaScript/dashboard-refresh-sources.test.mjs	node	4	runtime reconcile
+tests/JavaScript/dashboard-widget-order.test.mjs	node	3	runtime reconcile
+tests/JavaScript/editorial-news-agent-bridge.test.mjs	node	7	runtime reconcile
+tests/JavaScript/entity-predictive-search.test.mjs	node	1	runtime reconcile
+tests/JavaScript/event-draft-panels.test.mjs	node	13	runtime reconcile
+tests/JavaScript/event-game-plan.test.mjs	node	6	runtime reconcile
+tests/JavaScript/event-planned-games-sync.test.mjs	node	3	runtime reconcile
+tests/JavaScript/favorite-action-flow.test.mjs	node	3	runtime reconcile
+tests/JavaScript/favorite-header-count.test.mjs	node	4	runtime reconcile
+tests/JavaScript/favorite-heart-action-label.test.mjs	node	3	runtime reconcile
+tests/JavaScript/flash-banner.test.mjs	node	1	runtime reconcile
+tests/JavaScript/group-offer-copy.test.mjs	node	2	runtime reconcile
+tests/JavaScript/help-launcher-intro.test.mjs	node	6	runtime reconcile
+tests/JavaScript/help-launcher-position.test.mjs	node	1	runtime reconcile
+tests/JavaScript/message-submit-shortcut.test.mjs	node	4	runtime reconcile
+tests/JavaScript/mobile-account-scroll-flip.test.mjs	node	9	runtime reconcile
+tests/JavaScript/mobile-dock-context.test.mjs	node	10	runtime reconcile
+tests/JavaScript/modal-dragging.test.mjs	node	12	runtime reconcile
+tests/JavaScript/native-datetime-controls.test.mjs	node	2	runtime reconcile
+tests/JavaScript/notification-popover.test.mjs	node	5	runtime reconcile
+tests/JavaScript/notification-toasts.test.mjs	node	15	runtime reconcile
+tests/JavaScript/notification-topic-panels.test.mjs	node	9	runtime reconcile
+tests/JavaScript/page-builder-agent-bridge.test.mjs	node	10	runtime reconcile
+tests/JavaScript/page-builder-auto-lqip.test.mjs	node	10	runtime reconcile
+tests/JavaScript/page-builder-ball-scroll.test.mjs	node	4	runtime reconcile
+tests/JavaScript/page-builder-hero-responsive.test.mjs	node	5	runtime reconcile
+tests/JavaScript/page-builder-venues-map-expand.test.mjs	node	3	runtime reconcile
+tests/JavaScript/play-intent-editor-navigation.test.mjs	node	4	runtime reconcile
+tests/JavaScript/player-generation-logo-state.test.mjs	node	3	runtime reconcile
+tests/JavaScript/profile-inline-save.test.mjs	node	4	runtime reconcile
+tests/JavaScript/rental-conversation-read.test.mjs	node	3	runtime reconcile
+tests/JavaScript/rental-information-card.test.mjs	node	2	runtime reconcile
+tests/JavaScript/reverb-browser-config.test.mjs	node	4	runtime reconcile
+tests/JavaScript/schedule-studio-booking-actions.test.mjs	node	4	runtime reconcile
+tests/JavaScript/schedule-studio-calendar.test.mjs	node	10	runtime reconcile
+tests/JavaScript/schedule-studio-context-focus.test.mjs	node	5	runtime reconcile
+tests/JavaScript/schedule-studio-contextual-action.test.mjs	node	1	runtime reconcile
+tests/JavaScript/schedule-studio-day-context.test.mjs	node	5	runtime reconcile
+tests/JavaScript/schedule-studio-day-window.test.mjs	node	4	runtime reconcile
+tests/JavaScript/schedule-studio-display.test.mjs	node	2	runtime reconcile
+tests/JavaScript/schedule-studio-event-context.test.mjs	node	3	runtime reconcile
+tests/JavaScript/schedule-studio-external-amount.test.mjs	node	2	runtime reconcile
+tests/JavaScript/schedule-studio-external-claim-selection.test.mjs	node	4	runtime reconcile
+tests/JavaScript/schedule-studio-inquiry-controller.test.mjs	node	2	runtime reconcile
+tests/JavaScript/schedule-studio-inquiry-drawer.test.mjs	node	5	runtime reconcile
+tests/JavaScript/schedule-studio-integration-preview.test.mjs	node	5	runtime reconcile
+tests/JavaScript/schedule-studio-management.test.mjs	node	6	runtime reconcile
+tests/JavaScript/schedule-studio-price-change.test.mjs	node	4	runtime reconcile
+tests/JavaScript/schedule-studio-public-projection.test.mjs	node	11	runtime reconcile
+tests/JavaScript/schedule-studio-quote-calendar.test.mjs	node	2	runtime reconcile
+tests/JavaScript/schedule-studio-quote-selection.test.mjs	node	5	runtime reconcile
+tests/JavaScript/schedule-studio-request-context.test.mjs	node	3	runtime reconcile
+tests/JavaScript/schedule-studio-reschedule.test.mjs	node	4	runtime reconcile
+tests/JavaScript/section-scrollspy.test.mjs	node	3	runtime reconcile
+tests/JavaScript/telegram-app-viewport.test.mjs	node	7	runtime reconcile
+tests/JavaScript/venue-cashback-dialog.test.mjs	node	2	runtime reconcile
+tests/JavaScript/venue-catalog-distance-on-demand.test.mjs	node	6	runtime reconcile
+tests/JavaScript/venue-catalog-distance-permission.test.mjs	node	3	runtime reconcile
+tests/JavaScript/venue-cover-parallax.test.mjs	node	3	runtime reconcile
+tests/JavaScript/venue-create-metro.test.mjs	node	1	runtime reconcile
+tests/JavaScript/venue-create-name.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-create-validation.test.mjs	node	7	runtime reconcile
+tests/JavaScript/venue-creator-draft.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-creator-r5-scroll.test.mjs	node	2	runtime reconcile
+tests/JavaScript/venue-creator-scroll.test.mjs	node	5	runtime reconcile
+tests/JavaScript/venue-day-booking-groups.test.mjs	node	3	runtime reconcile
+tests/JavaScript/venue-day-booking.test.mjs	node	47	runtime reconcile
+tests/JavaScript/venue-description-lightbox.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-favorite-button-total.test.mjs	node	2	runtime reconcile
+tests/JavaScript/venue-favorite-follow-dialogs.test.mjs	node	10	runtime reconcile
+tests/JavaScript/venue-interest-group.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-metro-picker.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-past-activities.test.mjs	node	2	runtime reconcile
+tests/JavaScript/venue-rental-review.test.mjs	node	3	runtime reconcile
+tests/JavaScript/venue-rental-search.test.mjs	node	18	runtime reconcile
+tests/JavaScript/venue-time-label.test.mjs	node	4	runtime reconcile
+tests/JavaScript/venue-visit-schedule-state.test.mjs	node	2	runtime reconcile
+tests/Unit/Ai/OpenAiPlayerCharacterImageModelTest.php	phpunit	2	data providers reconcile
+tests/Unit/Ai/OpenAiPlayerGenerationWorkflowTest.php	phpunit	1	data providers reconcile
+tests/Unit/Ai/PlayerCharacterGenerationPromptBuilderTest.php	phpunit	11	data providers reconcile
+tests/Unit/CatalogFilterChipsTest.php	phpunit	1	data providers reconcile
+tests/Unit/CompactWeeklyHoursTest.php	phpunit	2	data providers reconcile
+tests/Unit/Contact/ContactVerificationEffectiveStatusTest.php	phpunit	2	data providers reconcile
+tests/Unit/ContactValueTest.php	phpunit	3	data providers reconcile
+tests/Unit/Content/ContentBodySanitizerTest.php	phpunit	4	data providers reconcile
+tests/Unit/Dashboard/DashboardWidgetHtmlRendererTest.php	phpunit	3	data providers reconcile
+tests/Unit/Dashboard/DashboardWidgetLinkRuleTest.php	phpunit	2	data providers reconcile
+tests/Unit/DesignThemeCssTest.php	phpunit	3	data providers reconcile
+tests/Unit/DevEpicAcceptanceFeaturesTest.php	phpunit	3	data providers reconcile
+tests/Unit/ExampleTest.php	phpunit	1	data providers reconcile
+tests/Unit/HeroSliderLegacySlideConverterTest.php	phpunit	4	data providers reconcile
+tests/Unit/HeroSliderMobileFlowPatchTest.php	phpunit	3	data providers reconcile
+tests/Unit/HeroSliderResponsivePatchTest.php	phpunit	4	data providers reconcile
+tests/Unit/Infrastructure/DevMaintenanceFallbackTest.php	phpunit	4	data providers reconcile
+tests/Unit/Invitation/InvitationDescriptorTest.php	phpunit	8	data providers reconcile
+tests/Unit/Media/WebpImageNormalizerTest.php	phpunit	1	data providers reconcile
+tests/Unit/Notification/ConversationGroupPresenterTest.php	phpunit	2	data providers reconcile
+tests/Unit/PageBuilderBackgroundUtilitiesTest.php	phpunit	1	data providers reconcile
+tests/Unit/Presentation/Navigation/AdaptiveMenuGroupTest.php	phpunit	4	data providers reconcile
+tests/Unit/Presentation/Navigation/ContextSubmenuResolverTest.php	phpunit	5	data providers reconcile
+tests/Unit/Support/Text/CyrillicTransliteratorTest.php	phpunit	1	data providers reconcile
+tests/Unit/UserSystemRoleAvatarBadgeTest.php	phpunit	1	data providers reconcile
+tests/Unit/Venue/RentalOccupancyEvidenceTest.php	phpunit	3	data providers reconcile
+tests/Unit/VenueBannerOverlayCssTest.php	phpunit	2	data providers reconcile
+tests/Unit/VenueBooking/DeadlockRetrierTest.php	phpunit	2	data providers reconcile
+tests/Unit/VenueBooking/ExternalRentalClaimEvidenceTest.php	phpunit	2	data providers reconcile
+tests/Unit/VenueCatalogDescriptionTest.php	phpunit	1	data providers reconcile
+tests/Unit/VenueIntegration/FindSportGridTest.php	phpunit	2	data providers reconcile
+tests/Unit/VenueIntegration/FindSportReadOnlyAdapterTest.php	phpunit	5	data providers reconcile
+tests/Unit/VenueWeeklyScheduleFormTest.php	phpunit	3	data providers reconcile
+tests/Unit/YandexAddressSuggestProviderTest.php	phpunit	4	data providers reconcile
+tests/js/mskba-app-notification-toasts.test.mjs	node	3	runtime reconcile
+tests/js/page-builder-today-event-map.test.mjs	node	3	runtime reconcile
+tests/js/uniform-workshop-navigation.test.mjs	node	3	runtime reconcile
+scripts/test_environment_state.py	python-unittest	8	runtime reconcile
+scripts/test_epic_agent_pilot.py	python-unittest	5	runtime reconcile
+.github/workflows/ci.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-backup-rehearsal.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-candidate-schema.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-collision-audit.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-cutover-prepare.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-editorial-import.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-finalize-candidate.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-fix-public-media-permissions.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-identity-import.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-import-schema.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-import-scope.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-live-drift.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-media-audit.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-media-union.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-prod-light-theme.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-prod-restore-diagnostic.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-release-preflight.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-remote-audit.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-restore-diagnostic.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-seo-baseline.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-shop-import.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-smoke-error-category.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-stage-prod-candidate.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-stage-prod.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-venue-import.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-venue-parity-audit.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-venue-publication-reconcile.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/data-merge-web-smoke.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/deploy.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/dev-503-diagnostic.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/dev-env-permission-recovery.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/dev-home-recovery-20261102.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/dev-page-builder-api-bridge.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/diagnose-editorial-telegram.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/diagnose-homepage.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/diagnose-telegram-egress.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/editorial-news-api-bridge.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/editorial-news-destinations.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/environment-checkpoints.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/epic-continuation.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/openai-player-generate.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/prod-chat-release-flags-audit.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/rbac-postgresql-migration.yml	workflow	0	inspect jobs/steps; not a test count
+.github/workflows/sync-environments.yml	workflow	0	inspect jobs/steps; not a test count
