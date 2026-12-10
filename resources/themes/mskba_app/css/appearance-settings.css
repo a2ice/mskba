@@ -30,7 +30,8 @@
 
 
 /* Account settings: compact paired controls, using the shared themed selects. */
-.app-settings-panel.app-appearance-settings { max-width:none; padding:24px; margin-bottom:16px; }
+.app-settings-panel.app-appearance-settings { max-width:none; padding:24px; }
+.app-settings-panel.app-appearance-settings:not(.app-panel-stack > *) { margin-bottom:16px; }
 .app-settings-panel__grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
 .app-settings-panel.app-appearance-settings form { max-width:none; margin-top:0; }
 .app-settings-panel__field { min-width:0; display:grid; align-content:start; gap:10px; }

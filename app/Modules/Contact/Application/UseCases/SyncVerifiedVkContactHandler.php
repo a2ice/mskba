@@ -29,8 +29,10 @@ final class SyncVerifiedVkContactHandler
                 $lockedUser->identityContactsQuery()->where('is_primary', true)
                     ->update(['is_primary' => false]);
             }
-            $contact = $lockedUser->contacts()
+            $contact = $lockedUser->identityContactsQuery()
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
                 ->withTrashed()
+                ->where(fn ($query) => $query->whereNull('deleted_at')->orWhere('contactable_id', $lockedUser->id))
                 ->where('type', ContactTypeEnum::VK->value)
                 ->where('value', $identity->id)
                 ->lockForUpdate()

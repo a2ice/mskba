@@ -5,7 +5,6 @@ namespace App\Modules\Contact\Application\UseCases;
 use App\Modules\Contact\Application\DTO\ConfirmContactVerificationDTO;
 use App\Modules\Contact\Application\Exceptions\ContactVerificationException;
 use App\Modules\Contact\Application\Services\ContactOwnership;
-use InvalidArgumentException;
 use App\Modules\Contact\Domain\Enums\ContactVerificationStatusEnum;
 use App\Modules\Contact\Domain\Events\UserContactConfirmed;
 use App\Modules\Contact\Domain\Models\Contact;
@@ -13,6 +12,7 @@ use App\Modules\Contact\Domain\Models\ContactVerification;
 use App\Modules\Identity\Domain\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use InvalidArgumentException;
 use LogicException;
 
 class ConfirmContactVerificationHandler
@@ -98,7 +98,6 @@ class ConfirmContactVerificationHandler
                 'status' => ContactVerificationStatusEnum::CONFIRMED,
                 'verified_at' => now(),
             ]);
-
 
             // The first successfully verified contact becomes primary, even when
             // an earlier unverified contact was provisionally marked as primary.

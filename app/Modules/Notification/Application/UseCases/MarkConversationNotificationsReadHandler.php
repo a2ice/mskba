@@ -14,14 +14,16 @@ final class MarkConversationNotificationsReadHandler
 
     public function handle(User $user, ?int $joinRequestId = null, ?int $directConversationId = null,
         ?int $profileChangeRequestId = null, ?int $supportTicketId = null,
-        ?int $operatorConversationId = null, ?string $bookingPublicId = null, ?int $preRequestId = null, ?int $gameInvitationThreadId = null, ?int $userInvitationId = null): int
+        ?int $operatorConversationId = null, ?string $bookingPublicId = null, ?int $preRequestId = null, ?int $gameInvitationThreadId = null, ?int $userInvitationId = null, ?int $duplicateVerificationThreadId = null): int
     {
         $canonical = $user->canonical();
         $query = UserNotification::query()
             ->whereIn('user_id', $canonical->identityIds())
             ->where('status', UserNotificationStatusEnum::NEW);
 
-        if ($joinRequestId !== null) {
+        if ($duplicateVerificationThreadId !== null) {
+            $query->where('user_id', $user->id)->where('payload->duplicate_verification_thread_id', $duplicateVerificationThreadId);
+        } elseif ($joinRequestId !== null) {
             $query->where('payload->join_request_id', $joinRequestId);
         } elseif ($directConversationId !== null) {
             $query->where('payload->direct_conversation_id', $directConversationId);
@@ -43,7 +45,7 @@ final class MarkConversationNotificationsReadHandler
         } else {
             $query->where(fn ($q) => $q->whereNull('payload->source')
                 ->orWhere('payload->source', '!=', 'user.invitation.message'));
-            $query->whereNull('payload->game_invitation_thread_id')->whereNull('payload->join_request_id')->whereNull('payload->direct_conversation_id')
+            $query->whereNull('payload->duplicate_verification_thread_id')->whereNull('payload->game_invitation_thread_id')->whereNull('payload->join_request_id')->whereNull('payload->direct_conversation_id')
                 ->whereNull('payload->profile_change_request_id')->whereNull('payload->support_ticket_id')
                 ->whereNull('payload->operator_conversation_id');
             if (config('features.venue_rental.rental_flow') && config('features.venue_rental.conversations')) {
