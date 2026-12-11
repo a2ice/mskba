@@ -91,9 +91,6 @@ final class ConfirmLegacyPrivacyCommand extends Command
                 ->whereNotNull('personal_data_distribution_required_at')
                 ->whereNull('personal_data_distribution_setup_completed_at')
                 ->where('created_at', '<=', $acceptedAt)
-                ->whereExists(fn ($query) => $query->selectRaw('1')->from('user_notifications')
-                    ->whereColumn('user_notifications.user_id', 'users.id')
-                    ->where('payload->source', 'identity.privacy_review_required'))
                 ->select('users.id')
                 ->lazyById(200)
                 ->pluck('id')
@@ -116,11 +113,7 @@ final class ConfirmLegacyPrivacyCommand extends Command
                     return false;
                 }
 
-                $notice = DB::table('user_notifications')->where('user_id', $user->id)
-                    ->where('payload->source', 'identity.privacy_review_required')
-                    ->oldest('created_at')->value('created_at');
-
-                if ($notice === null || $user->consents()
+                if ($user->consents()
                     ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)->exists()) {
                     return false;
                 }
@@ -130,7 +123,7 @@ final class ConfirmLegacyPrivacyCommand extends Command
 
                 // Prefer skipping an account to overwriting an ambiguous prior choice.
                 if ($settings->contains(fn (UserPrivacySetting $setting): bool =>
-                    $setting->admin_public_access || $setting->updated_at?->gt(CarbonImmutable::parse($notice)))
+                    $setting->admin_public_access || $setting->updated_at?->gt($user->personal_data_distribution_required_at))
                     || DB::table('user_privacy_setting_allowed_users')->whereIn('privacy_setting_id', $settingIds)->exists()
                     || DB::table('audit_logs')->where('auditable_type', UserPrivacySetting::class)
                         ->whereIn('auditable_id', $settingIds)->exists()
