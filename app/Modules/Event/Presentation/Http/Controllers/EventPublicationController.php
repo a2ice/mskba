@@ -35,6 +35,9 @@ final class EventPublicationController
         PrepareTelegramEventPublicationsHandler $publications): RedirectResponse
     {
         $actor = $actors->resolveForRequest($request) ?? abort(403);
+        $reference = Event::query()->whereRouteIdentifier($event)->firstOrFail();
+        abort_unless($access->allows($reference, $actor, Permission::MANAGE_TELEGRAM_PUBLICATIONS), 403);
+        abort_if($reference->isPreparationDraft(), 404);
         $data = $request->validate([
             'telegram_chat_ids' => ['sometimes', 'array', 'min:1', 'max:50'],
             'telegram_chat_ids.*' => ['integer', 'distinct', Rule::exists('telegram_chats', 'id')->where('is_active', true)->where('publishes_events', true)],
