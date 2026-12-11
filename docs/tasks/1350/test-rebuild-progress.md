@@ -266,3 +266,7 @@ Created `docs/tasks/1350/business-core.json`, `tests/business-core.php` and `doc
 ## D20 — narrower candidate
 
 43 whole suites reduced to risk-selected method lists; added private-tag search, native poll lifecycle and current rental-policy editing; included wallet/anonymization blockers. Candidate v2: 160 PHP files, 777 estimated PHP declarations, 27 JS files, 120 estimated Node declarations; 485 explicit PHP selectors. Full suite and CI untouched. Runtime unverified.
+
+## D21 — robust candidate runner
+
+Single filter size ~43 KB. Local PHP 8.4 experiment with a synthetic 39 KB comparable regex reproduced PCRE 'regular expression is too large'. Split into disjoint ≤12 KB class filter batches; no silent skip, aggregate exit code, all batches run. Actual project runtime remains unverified. Full CI unchanged.

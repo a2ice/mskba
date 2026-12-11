@@ -52,9 +52,35 @@ foreach ($manifest['groups'] as $group) {
         $js[] = $path;
     }
 }
-$filter = '~^(?:'.implode('|', $parts).')$~';
-if ($parts === [] || $js === [] || preg_match($filter, '') === false) {
-    throw new RuntimeException('Candidate selectors are empty or invalid.');
+if ($parts === [] || $js === []) {
+    throw new RuntimeException('Candidate selectors are empty.');
+}
+
+// PCRE has a compiled-pattern size limit. Bound each batch rather than
+// silently losing cases when the complete candidate grows too large.
+$filters = [];
+$batch = [];
+$length = 0;
+foreach ($parts as $part) {
+    $size = strlen($part) + 1;
+    if ($size > 12000) {
+        throw new RuntimeException('One test-class selector is too large.');
+    }
+    if ($batch !== [] && $length + $size > 12000) {
+        $filters[] = '~^(?:'.implode('|', $batch).')$~';
+        $batch = [];
+        $length = 0;
+    }
+    $batch[] = $part;
+    $length += $size;
+}
+if ($batch !== []) {
+    $filters[] = '~^(?:'.implode('|', $batch).')$~';
+}
+foreach ($filters as $filter) {
+    if (preg_match($filter, '') === false) {
+        throw new RuntimeException('Candidate selector could not be compiled.');
+    }
 }
 $run = static function (array $command): int {
     $process = proc_open($command, [0 => STDIN, 1 => STDOUT, 2 => STDERR], $pipes);
@@ -63,14 +89,22 @@ $run = static function (array $command): int {
     }
     return proc_close($process);
 };
+$status = 0;
 if ($mode === '--list-tests' || $mode === '--php' || $mode === '--all') {
-    $command = [PHP_BINARY, 'vendor/bin/phpunit', '--configuration', 'phpunit.xml', '--filter', $filter, '--fail-on-empty-test-suite'];
-    if ($mode === '--list-tests') {
-        $command[] = '--list-tests';
+    foreach ($filters as $index => $filter) {
+        fwrite(STDOUT, "\nBusinessCore PHP batch ".($index + 1)."/".count($filters)."\n");
+        $command = [PHP_BINARY, 'vendor/bin/phpunit', '--configuration', 'phpunit.xml', '--filter', $filter, '--fail-on-empty-test-suite'];
+        if ($mode === '--list-tests') {
+            $command[] = '--list-tests';
+        }
+        $result = $run($command);
+        if ($result !== 0) {
+            $status = $result;
+        }
     }
-    $status = $run($command);
-    if ($status !== 0 || $mode !== '--all') {
+    if ($mode !== '--all') {
         exit($status);
     }
 }
-exit($run(['node', '--test', ...$js]));
+$result = $run(['node', '--test', ...$js]);
+exit($result !== 0 ? $result : $status);
