@@ -2,6 +2,7 @@
 
 namespace App\Filament\Backoffice\Resources\Venues\Support;
 
+use App\Filament\Backoffice\Resources\Venues\VenueResource;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Venue\Application\Services\VenueCommercialAccess;
 use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
@@ -12,6 +13,8 @@ use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingTransitionException;
 use App\Modules\VenueBooking\Domain\Models\VenueBookingPolicy;
 use App\Support\Features\FeatureDisabledException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 final class VenueRentalPolicyEditor
@@ -40,6 +43,34 @@ final class VenueRentalPolicyEditor
         'payment_window_minutes' => 'rental_policy_payment_window_minutes',
         'quote_validity_minutes' => 'rental_policy_quote_validity_minutes',
         'cancellation_before_minutes' => 'rental_policy_cancellation_before_minutes',
+    ];
+
+    // The form's existing sections define the allowed scope of a partial save.
+    private const SECTIONS = [
+        'access' => [
+            'rental_policy_enabled', 'occupancy_requires_confirmation',
+            'rental_policy_requires_payment', 'rental_policy_allows_whole',
+            'rental_policy_allows_halves',
+        ],
+        'prices' => [
+            'rental_policy_currency', 'rental_policy_whole_price_rub', 'rental_policy_half_price_rub',
+        ],
+        'limits' => [
+            'rental_policy_time_step_minutes', 'rental_policy_minimum_duration_minutes',
+            'rental_policy_maximum_duration_minutes', 'rental_policy_minimum_lead_time_minutes',
+            'rental_policy_maximum_advance_days', 'rental_policy_quote_validity_minutes',
+        ],
+        'hold' => [
+            'rental_policy_hold_duration_minutes', 'rental_policy_payment_window_minutes',
+            'rental_policy_allows_hold_extension', 'rental_policy_maximum_hold_extension_minutes',
+            'rental_policy_cancellation_before_minutes',
+        ],
+        'settlement' => [
+            'rental_policy_external_hold_required', 'rental_policy_hold_verification_method',
+            'rental_policy_hold_verification_note', 'rental_policy_buyer_postpay_allowed',
+            'rental_policy_agent_portal_postpay_allowed', 'rental_policy_portal_venue_postpay_allowed',
+            'rental_policy_agent_portal_self_attestation_allowed',
+        ],
     ];
 
     private const DEFAULTS = [
@@ -120,13 +151,116 @@ final class VenueRentalPolicyEditor
         return $fields;
     }
 
+    /** @return list<string> */
+    public function sectionFields(string $section): array
+    {
+        if ($section === 'all') {
+            return array_merge(...array_values(self::SECTIONS));
+        }
+
+        abort_unless(array_key_exists($section, self::SECTIONS), 422, 'Неизвестный раздел аренды.');
+
+        return self::SECTIONS[$section];
+    }
+
+    /** @return array{version: ?int, fields: array<string, mixed>} */
+    public function sectionState(Venue $venue): array
+    {
+        abort_unless(VenueResource::canEdit($venue) && $this->canManage($venue), 403);
+
+        return [
+            'version' => $this->activePolicy($venue)?->version,
+            'fields' => [...$this->fields($venue), 'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation],
+        ];
+    }
+
+    /**
+     * Explicit rental-only save. Never pass an incomplete venue form to the
+     * general editor: address, schedule, cashback and other drafts are unrelated.
+     *
+     * @return array{version: ?int, fields: array<string, mixed>}
+     */
+    public function saveSection(Venue $venue, User $actor, string $section, array $data, ?int $expectedVersion, bool $expectedOccupancy): array
+    {
+        $allowed = $this->sectionFields($section);
+        abort_unless((int) auth('web')->id() === (int) $actor->id && VenueResource::canEdit($venue) && $this->canManage($venue), 403);
+
+        return DB::transaction(function () use ($venue, $actor, $allowed, $data, $expectedVersion, $expectedOccupancy): array {
+            $locked = Venue::query()->lockForUpdate()->findOrFail($venue->id);
+            $state = $this->sectionState($locked);
+            if ($state['version'] !== $expectedVersion || $state['fields']['occupancy_requires_confirmation'] !== $expectedOccupancy) {
+                throw ValidationException::withMessages([
+                    'data.rental_policy_enabled' => 'Условия аренды уже изменены. Обновите страницу перед повторным сохранением.',
+                ]);
+            }
+
+            $patch = array_intersect_key($data, array_flip($allowed));
+            $this->validateSectionPatch($patch);
+            $policyPatch = array_diff_key($patch, ['occupancy_requires_confirmation' => true]);
+            // Reuse the canonical normalizer/publisher with the persisted
+            // values of ALL other sections, not their unsaved form state.
+            if ($policyPatch !== [] && ($state['version'] !== null || array_diff_assoc($policyPatch, $state['fields']) !== [])) {
+                $this->save($locked, $actor, array_replace($state['fields'], $policyPatch), allowDisabledCreation: true);
+            }
+
+            if (array_key_exists('occupancy_requires_confirmation', $patch)
+                && (bool) $patch['occupancy_requires_confirmation'] !== $expectedOccupancy) {
+                $locked->update(['occupancy_requires_confirmation' => (bool) $patch['occupancy_requires_confirmation']]);
+            }
+
+            return $this->sectionState($locked->refresh());
+        });
+    }
+
+    private function validateSectionPatch(array $patch): void
+    {
+        $rules = [];
+        foreach ([
+            'rental_policy_enabled', 'occupancy_requires_confirmation', 'rental_policy_requires_payment',
+            'rental_policy_allows_whole', 'rental_policy_allows_halves', 'rental_policy_allows_hold_extension',
+            'rental_policy_external_hold_required', 'rental_policy_buyer_postpay_allowed',
+            'rental_policy_agent_portal_postpay_allowed', 'rental_policy_portal_venue_postpay_allowed',
+            'rental_policy_agent_portal_self_attestation_allowed',
+        ] as $field) {
+            $rules['data.'.$field] = ['sometimes', 'required', 'boolean'];
+        }
+
+        foreach ([
+            'rental_policy_time_step_minutes' => [5, 240],
+            'rental_policy_minimum_duration_minutes' => [15, 1440],
+            'rental_policy_maximum_duration_minutes' => [15, 1440],
+            'rental_policy_minimum_lead_time_minutes' => [0, 525600],
+            'rental_policy_maximum_advance_days' => [1, 730],
+            'rental_policy_quote_validity_minutes' => [1, 120],
+            'rental_policy_hold_duration_minutes' => [1, 1440],
+        ] as $field => [$min, $max]) {
+            $rules['data.'.$field] = ['sometimes', 'required', 'integer', "between:$min,$max"];
+        }
+        foreach ([
+            'rental_policy_payment_window_minutes' => [1, 1440],
+            'rental_policy_maximum_hold_extension_minutes' => [1, 1440],
+            'rental_policy_cancellation_before_minutes' => [0, 525600],
+        ] as $field => [$min, $max]) {
+            $rules['data.'.$field] = ['sometimes', 'nullable', 'integer', "between:$min,$max"];
+        }
+
+        $rules['data.rental_policy_currency'] = ['sometimes', 'required', 'string', 'regex:/^[A-Za-z]{3}$/D'];
+        foreach (['rental_policy_whole_price_rub', 'rental_policy_half_price_rub'] as $field) {
+            $rules['data.'.$field] = ['sometimes', 'nullable', 'regex:/^\d+(?:[.,]\d{1,3})?$/D'];
+        }
+        $rules['data.rental_policy_hold_verification_method'] = ['sometimes', 'nullable', 'in:phone,messenger,provider,contract,other'];
+        $rules['data.rental_policy_hold_verification_note'] = ['sometimes', 'nullable', 'string', 'max:2000'];
+
+        Validator::make(['data' => $patch], $rules)->validate();
+    }
+
     /**
      * Part of the existing Filament venue save transaction. Ignore forms that
      * have no rental fields, and do not publish an empty policy on unrelated edits.
      *
      * @param array<string, mixed> $data
      */
-    public function save(Venue $venue, User $actor, array $data): void
+    public function save(Venue $venue, User $actor, array $data, bool $allowDisabledCreation = false): void
     {
         if (! array_key_exists('rental_policy_enabled', $data)) {
             return;
@@ -135,7 +269,7 @@ final class VenueRentalPolicyEditor
         abort_unless($this->canManage($venue), 403);
 
         $current = $this->activePolicy($venue);
-        if ($current === null && ! (bool) $data['rental_policy_enabled']) {
+        if ($current === null && ! $allowDisabledCreation && ! (bool) $data['rental_policy_enabled']) {
             return;
         }
 
