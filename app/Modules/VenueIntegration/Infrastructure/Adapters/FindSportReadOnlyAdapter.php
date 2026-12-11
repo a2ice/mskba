@@ -38,8 +38,8 @@ final class FindSportReadOnlyAdapter
      */
     public function readFromPublicSchedule(VenueIntegrationSource $source): array
     {
-        if (! config('venue_integrations.apply_findsport_native_enabled', false)
-            || ! config('venue_integrations.public_schedule_refresh_enabled', false)
+        if (! config('venue_integrations.public_schedule_refresh_enabled', false)
+            || ! $source->enabled || ! $source->integration?->enabled
             || ! FindSportSourceIdentity::matches($source)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')) {
             throw new RuntimeException('Публичное обновление FindSport отключено.');
@@ -50,10 +50,6 @@ final class FindSportReadOnlyAdapter
 
     private function read(VenueIntegrationSource $source, ?User $actor): array
     {
-        if (! config('venue_integrations.findsport_preview_enabled', false)) {
-            throw new RuntimeException('Тестовое чтение FindSport отключено конфигурацией сервера.');
-        }
-
         $integration = $source->integration;
         if ($integration === null) {
             throw new RuntimeException('Не найдена конфигурация интеграции. Откройте вкладку «Настройки» и создайте конфигурацию.');
@@ -67,7 +63,8 @@ final class FindSportReadOnlyAdapter
             throw new RuntimeException('В разделе «Интеграции → Настройки» выберите режим «Тестирование».');
         }
 
-        if (! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)) {
+        if (! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
+            || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')) {
             throw new RuntimeException('В источнике выберите допустимый статус доступа после его проверки. Статус «Не проверено» не допускает обращения к внешнему сайту.');
         }
 

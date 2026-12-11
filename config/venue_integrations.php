@@ -11,7 +11,7 @@ return [
     // staging and production. The ordinary integration execution engine above
     // stays disabled. Public refresh is limited to an already-applied, verified
     // source, at most once every 300 seconds per source across all visitors.
-    // Each feature has its own emergency off switch in the server's .env.
+    // The shared refresh controls are independent of provider identity.
     // Background visit refresh is isolated and enabled on DEV first.
     'visit_schedule_refresh_enabled' => (bool) env(
         'VENUE_INTEGRATIONS_VISIT_REFRESH_ENABLED',
@@ -23,26 +23,6 @@ return [
         in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
-    'apply_findsport_native_enabled' => (bool) env(
-        'VENUE_INTEGRATIONS_APPLY_FINDSPORT_NATIVE_ENABLED',
-        in_array(env('APP_ENV'), ['staging', 'production'], true),
-    ),
-
-    // Campus is a supported read-only schedule provider, like FindSport.
-    // Routine activation is per venue/source in Filament. Explicit false
-    // remains an emergency server-side kill switch, not a setup requirement.
-    'apply_campus_native_enabled' => (bool) env(
-        'VENUE_INTEGRATIONS_APPLY_CAMPUS_NATIVE_ENABLED',
-        in_array(env('APP_ENV'), ['staging', 'production'], true),
-    ),
-
-    'campus_preview_enabled' => (bool) env(
-        'VENUE_INTEGRATIONS_CAMPUS_PREVIEW_ENABLED',
-        in_array(env('APP_ENV'), ['staging', 'production'], true),
-    ),
-
-    'findsport_preview_enabled' => (bool) env(
-        'VENUE_INTEGRATIONS_FINDSPORT_PREVIEW_ENABLED',
-        in_array(env('APP_ENV'), ['staging', 'production'], true),
-    ),
+    // Supported schedule adapters require no provider-specific ENV switches.
+    // Configure and authorize each source in Filament.
 ];

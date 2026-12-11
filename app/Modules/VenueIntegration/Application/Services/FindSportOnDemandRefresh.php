@@ -29,8 +29,7 @@ final class FindSportOnDemandRefresh
         $reference = $asOf ?? now();
         $result = static fn (string $state, ?string $message = null): array => compact('state', 'message');
 
-        if (! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! ScheduleProvider::anyRefreshEnabled()) {
+        if (! config('venue_integrations.public_schedule_refresh_enabled', false)) {
             return $result('disabled');
         }
 
@@ -44,9 +43,8 @@ final class FindSportOnDemandRefresh
                 || ! app(VisitScheduleRefresh::class)->eligible($current))) {
             return $result('disabled');
         }
-        if ($source === null || ! ScheduleProvider::nativeEnabled($source)
-            || ! ScheduleProvider::previewEnabled($source)
-            || (ScheduleProvider::name($source) === 'Campus' && (! $source->enabled || ! $source->integration?->enabled))
+        if ($source === null || ! ScheduleProvider::matches($source)
+            || ! $source->enabled || ! $source->integration?->enabled
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')

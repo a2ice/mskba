@@ -251,7 +251,6 @@ final class VenueIntegrationSourcesRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-down-on-square')
                     ->color('warning')
                     ->visible(fn (VenueIntegrationSource $record): bool => $this->canExecute()
-                        && ScheduleProvider::nativeEnabled($record)
                         && ScheduleProvider::matches($record)
                         && ExternalAvailabilitySnapshot::query()
                             ->where('venue_integration_source_id', $record->id)

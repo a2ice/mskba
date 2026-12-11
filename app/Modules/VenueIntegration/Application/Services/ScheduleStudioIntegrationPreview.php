@@ -47,8 +47,7 @@ final readonly class ScheduleStudioIntegrationPreview
     {
         $current = $this->applied->activeFor($court);
         $source = $current?->source;
-        abort_unless($source !== null && ScheduleProvider::previewEnabled($source)
-            && ScheduleProvider::nativeEnabled($source) && $source->integration?->mode === 'test'
+        abort_unless($source !== null && ScheduleProvider::matches($source) && $source->integration?->mode === 'test'
             && in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             && (! app()->isProduction() || $source->permission_status === 'mskba_allowed')
             && filled($source->permission_reference) && $source->access_reviewed_at

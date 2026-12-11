@@ -35,8 +35,8 @@ final class ExternalAvailabilitySnapshotRecorder
     /** Only for validated server-side public refresh, never directly routed. */
     public function recordFromPublicSchedule(VenueIntegrationSource $source, array $report): ExternalAvailabilitySnapshot
     {
-        if (! ScheduleProvider::nativeEnabled($source)
-            || ! config('venue_integrations.public_schedule_refresh_enabled', false)
+        if (! config('venue_integrations.public_schedule_refresh_enabled', false)
+            || ! $source->enabled || ! $source->integration?->enabled
             || ! ScheduleProvider::matches($source)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')) {
             throw new RuntimeException("Публичное сохранение ".(ScheduleProvider::name($source) ?? "источника")." отключено.");
@@ -62,11 +62,11 @@ final class ExternalAvailabilitySnapshotRecorder
         bool $persist = true,
     ): ExternalAvailabilitySnapshot|array {
         $provider = ScheduleProvider::name($source);
-        if ($source->integration?->mode !== 'test' || $provider === null
-            || ($provider === 'Campus' && ! ScheduleProvider::previewEnabled($source))) {
+        if ($source->integration?->mode !== 'test' || $provider === null) {
             throw new RuntimeException('Снимок пилота можно сохранить только для API-источника в тестовом режиме.');
         }
         if (! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
+            || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')
             || ! $source->access_reviewed_at || blank($source->permission_reference)) {
             throw new RuntimeException('У источника отсутствует проверенное основание допустимого доступа.');
         }

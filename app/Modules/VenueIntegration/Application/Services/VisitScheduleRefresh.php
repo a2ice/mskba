@@ -23,15 +23,13 @@ final class VisitScheduleRefresh
     public static function enabled(): bool
     {
         return config('venue_integrations.visit_schedule_refresh_enabled', false)
-            && config('venue_integrations.public_schedule_refresh_enabled', false)
-            && ScheduleProvider::anyRefreshEnabled();
+            && config('venue_integrations.public_schedule_refresh_enabled', false);
     }
 
     public static function eligibleSource(VenueIntegrationSource $source): bool
     {
         return self::enabled()
-            && ScheduleProvider::nativeEnabled($source)
-            && ScheduleProvider::previewEnabled($source)
+            && ScheduleProvider::matches($source)
             && $source->integration?->mode === 'test'
             && in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             && (! app()->isProduction() || $source->permission_status === 'mskba_allowed')
