@@ -4,6 +4,7 @@ namespace App\Modules\Notification\Presentation\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Identity\Application\Services\ProfileChangeRequestNotificationService;
+use App\Modules\Identity\Application\Services\SearchDiscoverableUsers;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\ProfileChangeRequest;
@@ -136,18 +137,22 @@ final class ProfileRequestThreadController extends Controller
         if (mb_strlen($q) < 2 || mb_strlen($q) > 60) {
             return response()->json(['candidates' => []]);
         }
-        $users = User::query()->where('status', UserStatusEnum::CONFIRMED->value)
+        $directory = app(SearchDiscoverableUsers::class);
+        $tagMatches = $directory->tagMatches($user, $q);
+        $query = User::query()->where('status', UserStatusEnum::CONFIRMED->value)
             ->whereIn('system_role', [UserSystemRoleEnum::ADMIN->value,
                 UserSystemRoleEnum::SUPERADMIN->value])
-            ->where('username', 'like', $q.'%')
             ->whereKeyNot($user->id)->whereKeyNot($changeRequest->user_id)
             ->whereNotExists(function ($members) use ($thread): void {
                 $members->selectRaw('1')->from('request_thread_memberships')
                     ->where('request_thread_id', $thread->id)
                     ->whereNull('removed_at')->whereColumn('user_id', 'users.id');
-            })->orderBy('username')->limit(20)->get();
+            });
+        $users = $directory->applyTextSearch($query, $q, $tagMatches)->with('profile')
+            ->orderBy('username')->limit(40)->get();
 
-        return response()->json(['candidates' => $users->filter(fn ($candidate) => $access->isReviewer($candidate))
+        return response()->json(['candidates' => $users->filter(fn ($candidate) => $access->isReviewer($candidate)
+            && $directory->matchesText($candidate, $user, $q, $tagMatches))
             ->take(10)->map(fn ($candidate) => ['id' => $candidate->id, 'label' => $candidate->username])->values()]);
     }
 

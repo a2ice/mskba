@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Presentation\Http\Controllers;
 
 use App\Modules\Identity\Application\Services\PublicUserProfileService;
+use App\Modules\Identity\Application\Services\SearchDiscoverableUsers;
 use App\Modules\Identity\Domain\Enums\UserParticipationRoleEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
@@ -15,7 +16,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 final class ParticipantCatalogController
 {
-    public function __invoke(Request $request, PublicUserProfileService $profiles): Response|\Illuminate\Http\JsonResponse
+    public function __invoke(Request $request, PublicUserProfileService $profiles, SearchDiscoverableUsers $directory): Response|\Illuminate\Http\JsonResponse
     {
         $presetRoleValue = (string) ($request->route('participant_role') ?? '');
         $presetRole = $presetRoleValue !== '' ? UserParticipationRoleEnum::tryFrom($presetRoleValue) : null;
@@ -45,19 +46,12 @@ final class ParticipantCatalogController
         $personalSearchIds = $personalTagFilter->searchEntityIds('user', $search);
         $personalMatches = $personalSearchIds === null ? [] : array_fill_keys($personalSearchIds->pluck('personal_notes.entity_id')->all(), true);
         $items = $candidates
+            ->when($search !== '', fn ($users) => $users->filter(
+                fn (User $user) => $directory->matchesText($user, $viewer, $search, $personalMatches)
+            ))
             ->map(fn (User $user) => $profiles->catalogEntry($user, $viewer, $role))
             ->filter()
             ->when($personalTagFilter->active(), fn ($items) => $items->filter(fn ($item) => filled($item['url'])))
-            ->when($search !== '', function ($items) use ($search, $personalMatches) {
-                $needle = mb_strtolower($search);
-
-                return $items->filter(function (array $item) use ($needle, $personalMatches): bool {
-                    $haystack = mb_strtolower(trim($item['name'].' '.($item['nickname'] ?? '')));
-
-                    return str_contains($haystack, $needle)
-                        || (filled($item['url']) && isset($personalMatches[$item['id']]));
-                });
-            })
             ->map(function (array $item) use ($viewer): array {
                 $item['is_own'] = $viewer !== null && (int) $viewer->id === (int) $item['id'];
 

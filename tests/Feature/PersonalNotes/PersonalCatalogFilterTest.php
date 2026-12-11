@@ -31,6 +31,41 @@ final class PersonalCatalogFilterTest extends TestCase
         $this->withoutVite();
     }
 
+    public function test_user_picker_and_catalog_search_use_private_tags_and_all_identity_fields(): void
+    {
+        $owner = User::factory()->create(['status' => 'confirmed']);
+        $other = User::factory()->create(['status' => 'confirmed']);
+        $subject = User::factory()->create([
+            'status' => 'confirmed', 'username' => 'lookup_unique_login', 'nickname' => 'lookup_unique_nick',
+        ]);
+        $subject->createProfile(['first_name' => 'Alex', 'last_name' => 'Hooper']);
+        foreach (['profile', 'discoverability', 'group_invitations'] as $type) {
+            $subject->privacySettings()->updateOrCreate(['type' => $type], ['visibility' => 'everyone']);
+        }
+        $store = app(PersonalNotesStore::class);
+        $store->replace($owner, 'user', $subject->id, ['Моя команда 100%'], null);
+        $store->replace($other, 'user', $subject->id, ['Чужой тег'], null);
+        $directory = app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class);
+        $access = \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::GROUP_INVITATIONS;
+        $status = \App\Modules\Identity\Domain\Enums\UserStatusEnum::CONFIRMED;
+        foreach (['unique_login', 'unique_nick', 'Alex', 'Hooper', 'Alex Hooper', 'Hooper Alex', 'КОМАНДА 100%'] as $query) {
+            $this->assertSame([$subject->id], $directory->handle($owner, $query, requiredAccess: $access, requiredStatus: $status)->pluck('id')->all());
+            $this->actingAs($owner)->getJson(route('participants.index', ['fragment' => 'count', 'q' => $query]))
+                ->assertOk()->assertExactJson(['total' => 1]);
+        }
+        $this->assertTrue($directory->handle($other, 'КОМАНДА 100%')->isEmpty());
+        $this->assertTrue($directory->handle($owner, 'Чужой тег')->isEmpty());
+        $this->assertTrue($directory->handle($owner, '100_')->isEmpty());
+        $subject->privacySettings()->where('type', 'group_invitations')->update(['visibility' => 'nobody']);
+        $this->assertTrue($directory->handle($owner, 'КОМАНДА 100%', requiredAccess: $access)->isEmpty());
+        $subject->privacySettings()->where('type', 'profile')->update(['visibility' => 'nobody']);
+        $this->assertTrue($directory->handle($owner, 'КОМАНДА 100%')->isEmpty());
+        $this->assertTrue($directory->handle($owner, 'Alex Hooper')->isEmpty());
+        $this->assertSame([$subject->id], $directory->handle($owner, 'unique_login')->pluck('id')->all());
+        $subject->privacySettings()->where('type', 'discoverability')->update(['visibility' => 'nobody']);
+        $this->assertTrue($directory->handle($owner, 'unique_login')->isEmpty());
+    }
+
     public function test_private_filter_intersects_visibility_and_other_filters_before_count_and_pagination(): void
     {
         $owner = User::factory()->create(['status' => 'confirmed']);
