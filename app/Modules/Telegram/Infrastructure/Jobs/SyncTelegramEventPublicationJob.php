@@ -171,7 +171,7 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
         if ($publication->pending_action !== null) {
             $this->applyPublicationAction($publication, $event, $polls, $telegram, $canCreate && ! $event->isClosed());
         }
-        if ($publication->status === 'removed') {
+        if ($publication->status === 'removed' || $publication->pending_action !== null) {
             return;
         }
         $pollEligible = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
