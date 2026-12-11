@@ -20,16 +20,21 @@ grep -Fxq 'TELEGRAM_UPDATES_TRANSPORT=disabled' .env
 python3 scripts/check-dev-telegram-transport.py .env "$HOME/.config/mskba-dev"
 # The workflow invoking this script must share ci-refs/heads/dev concurrency.
 available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
+echo "DEV_RAM_AVAILABLE_MIB $available"
 test "$available" -ge 400 || { echo 'DEV_ACTIVATION_REFUSED_LOW_RAM'; exit 1; }
 d() { docker compose --env-file .env -f compose.dev.yaml -f compose.dev.local.yaml "$@"; }
-d config --quiet
-d --profile telegram-dev config --services | grep -Fxq telegram-dev-queue
+d config --quiet || { echo DEV_COMPOSE_CONFIG_FAILED; exit 1; }
+d --profile telegram-dev config --services | grep -Fxq telegram-dev-queue || { echo DEV_WORKER_DEFINITION_MISSING; exit 1; }
 if d --profile telegram-dev ps --status running --services | grep -Fxq telegram-dev-queue; then
   echo 'DEV_ACTIVATION_REFUSED_WORKER_ALREADY_RUNNING'; exit 1
 fi
-# Read only the working network pin, never a production token or other settings.
-pin=$(cd /var/www/mskba && grep -Fxq 'APP_ENV=production' .env && grep -Fxq 'APP_URL=https://mskba.ru' .env && docker compose -f compose.yaml -f compose.prod.yaml exec -T phpfpm php artisan tinker --execute='echo trim((string) config("telegram.api_ip"));' 2>/dev/null)
-printf '%s' "$pin" | python3 -c 'import ipaddress,sys; p=ipaddress.ip_address(sys.stdin.read().strip()); assert p.version==4 and p.is_global' 2>/dev/null
+echo DEV_COMPOSE_PREFLIGHT_OK
+# Read exactly the existing network pin, without booting the production PHP app.
+# Never source .env or print its contents. DEV API identity is verified again
+# with certificate validation before any webhook registration.
+pin=$(cd /var/www/mskba && grep -Fxq 'APP_ENV=production' .env && grep -Fxq 'APP_URL=https://mskba.ru' .env && sed -n 's/^TELEGRAM_API_IP=//p' .env) || { echo DEV_NETWORK_PIN_READ_FAILED; exit 1; }
+printf '%s' "$pin" | python3 -c 'import ipaddress,sys; p=ipaddress.ip_address(sys.stdin.read().strip()); assert p.version==4 and p.is_global' 2>/dev/null || { echo DEV_NETWORK_PIN_INVALID; exit 1; }
+echo DEV_NETWORK_PIN_OK
 private_dir="$HOME/.config/mskba-dev"
 work=$(mktemp -d "$private_dir/activation.XXXXXXXX")
 chmod 700 "$work"
@@ -148,6 +153,7 @@ rollback() {
   exit "$rc"
 }
 trap rollback EXIT
+echo DEV_APPLICATION_PREFLIGHT_START
 php_phase preflight
 # Build the candidate without printing any secret. Approval/token files must
 # be owned by deploy, regular and mode 0600; only approved group and tester IDs.
@@ -226,11 +232,22 @@ try:
         try:
             with opener.open(req,timeout=10) as res: return res.status,res.read(1024)
         except urllib.error.HTTPError as error: return error.code,b""
-    unsigned_status,_=probe(False)
-    print("DEV_WEBHOOK_UNSIGNED_HTTP",unsigned_status,flush=True)
+    import time
+    def ready_probe(signed):
+        for attempt in range(4):
+            try:
+                status,body=probe(signed)
+                print("DEV_WEBHOOK_SIGNED_HTTP" if signed else "DEV_WEBHOOK_UNSIGNED_HTTP",status,flush=True)
+                if status not in (502,503,504):
+                    return status,body
+            except (TimeoutError, urllib.error.URLError) as error:
+                print("DEV_WEBHOOK_TRANSPORT",type(error).__name__,flush=True)
+                if attempt==3: raise
+            if attempt<3: time.sleep(3)
+        return status,body
+    unsigned_status,_=ready_probe(False)
     assert unsigned_status==403
-    status,body=probe(True)
-    print("DEV_WEBHOOK_SIGNED_HTTP",status,flush=True)
+    status,body=ready_probe(True)
     assert status==200
     assert json.loads(body).get("ok") is True
     print("DEV_SIGNED_WEBHOOK_ENDPOINT_OK")
