@@ -154,6 +154,13 @@ final class ProvisionTelegramPollIdentityTest extends TestCase
         app()->call([$job, 'handle']);
         $this->assertDatabaseHas('event_participants', ['event_id' => $event->id, 'user_id' => $user->id, 'status' => 'left']);
         $this->assertSame(1, TelegramAccount::query()->where('telegram_user_id', 777)->count());
+        // Completing setup without accepting profile distribution must not
+        // retroactively expose the identity in historical timeline entries.
+        $user->forceFill(['personal_data_distribution_setup_completed_at' => now()])->save();
+        $historical = app(\App\Modules\Social\Application\Services\SocialWallService::class)
+            ->latestForEvent($event->fresh())->firstWhere('id', $entry->id);
+        $this->assertNotNull($historical);
+        $this->assertSame('Участник', app(\App\Modules\Social\Application\Services\SocialWallService::class)->present($historical)['actor']);
         $this->assertGuest();
     }
 

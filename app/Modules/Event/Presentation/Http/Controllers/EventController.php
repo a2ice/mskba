@@ -858,7 +858,11 @@ final class EventController extends Controller
             ?: $participantUser->username
             ?: 'Пользователь #'.$participantUser->id;
         $distribution = app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class);
-        $hideIdentity = $distribution->requiresSetup($participantUser);
+        $privacy = app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class);
+        $viewer = request()->user();
+        $profileHidden = static fn (User $user): bool => $distribution->isEnforcedFor($user)
+            && ! $privacy->allows($user, $viewer, \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE);
+        $hideIdentity = $profileHidden($participantUser);
         if ($hideIdentity) {
             $name = 'Участник';
         }
@@ -869,7 +873,7 @@ final class EventController extends Controller
             ?: $changer->username
             ?: 'Пользователь #'.$changer->id
         );
-        if ($changer !== null && $distribution->requiresSetup($changer)) {
+        if ($changer !== null && $profileHidden($changer)) {
             $changerName = 'Участник';
         }
         $isOrganizer = $changer !== null

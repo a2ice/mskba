@@ -17,3 +17,7 @@ Default-off feature, not invoked by the worker yet. Valid current explicit vote 
 ## Increment 2 — scoped participation (pending CI)
 
 Worker now invokes provisioning only for unknown voters with the default-off flag. Current vote and event terms are rechecked under locks; only a poll-created, still-private identity qualifies for the narrow RSVP path. Existing RSVP writer maintains capacity, ownership, timeline, rate limits; ordinary contextual readiness stays unchanged. Existing roster privacy is reused; social timeline and managed participant response hide unfinished identities. Prior retained provisioning markers block recreation across events, not just the original poll. This is not a permanent suppression mechanism after receipt deletion. Remaining: full privacy audit incl mobile/API/management rendering and consent after setup, deletion/retention across pruned receipts, PostgreSQL concurrency and live DEV. Feature remains off in all runtime environments. No production authorization.
+
+## Increment 3 ? presentation privacy follow-up
+
+Event timeline and managed participant response now reuse effective PROFILE access for users under distribution enforcement, including after setup without permission; avatar continues through the existing independent projection. Existing legacy-user visibility semantics remain unchanged. Added historical timeline regression. Full retention, deletion policy and live acceptance still pending; default-off remains unchanged.

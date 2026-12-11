@@ -353,7 +353,7 @@ final class SocialWallService
         return [...$known, 'left' => count($left)];
     }
 
-    public function present(SocialWallEntry $entry): array
+    public function present(SocialWallEntry $entry, ?User $viewer = null): array
     {
         $actor = $entry->actor;
         $actorName = in_array($entry->scope_type, ['event','event_report'], true) && filled($actor?->nickname)
@@ -363,16 +363,26 @@ final class SocialWallService
         $target = $entry->target;
         $targetName = $target !== null && ! $target->trashed() && filled($target->username)
             ? $target->username : 'Удалённый пользователь';
-        // Never expose a generated username or imported name while the
-        // participant has not completed distribution setup. Re-read full
-        // canonical models: older eager loads selected only name columns.
+        // Event timeline uses the same profile permission as the public roster.
+        // Completing setup without granting profile access does not disclose identity.
         $distribution = app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class);
-        $actorIdentity = $actor?->fresh();
-        $targetIdentity = $target?->fresh();
-        if ($actorIdentity !== null && $distribution->requiresSetup($actorIdentity)) {
+        $privacy = app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class);
+        $eventScope = in_array($entry->scope_type, ['event', 'event_report'], true);
+        $hideIdentity = static function (?User $user) use ($distribution, $privacy, $eventScope, $viewer): bool {
+            if ($user === null) {
+                return false;
+            }
+            if (! $eventScope) {
+                return $distribution->requiresSetup($user->fresh() ?? $user);
+            }
+
+            return $distribution->isEnforcedFor($user)
+                && ! $privacy->allows($user, $viewer, \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE);
+        };
+        if ($hideIdentity($actor)) {
             $name = 'Участник';
         }
-        if ($targetIdentity !== null && $distribution->requiresSetup($targetIdentity)) {
+        if ($hideIdentity($target)) {
             $targetName = 'Участник';
         }
         $status = (string) ($entry->metadata['to'] ?? '');
