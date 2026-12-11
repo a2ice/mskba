@@ -137,10 +137,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_campus_switch_preserves_configured_commission_and_manual_price_and_blocks_old_refresh(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
-        config()->set('venue_integrations.apply_campus_native_enabled', true);
-        config()->set('venue_integrations.campus_preview_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         config()->set('features.venue_rental.rental_flow', false);
         \Illuminate\Support\Facades\Http::preventStrayRequests();
@@ -258,7 +254,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_confirmed_external_claim_survives_source_changes_and_flags_discrepancies(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         config()->set('features.venue_rental.rental_flow', true);
         config()->set('features.venue_rental.conversations', true);
@@ -360,7 +355,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_five_minute_snapshot_uses_configured_fifteen_minute_rental_grid(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -493,7 +487,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_another_findsport_playground_can_save_and_apply_full_midnight_to_midnight_calendar(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -586,7 +579,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_findsport_rental_can_end_exactly_at_midnight_and_create_a_request(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         config()->set('features.venue_rental.rental_flow', true);
         $actor = $this->actor();
@@ -660,7 +652,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_full_day_snapshot_rejects_missing_interval_and_never_applies_it(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create();
         $source = $this->source($actor, $venue, '5768');
@@ -675,7 +666,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_native_import_overwrites_hours_prices_and_occupation_without_fake_bookings(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $source = $this->source($actor, $venue);
@@ -757,7 +747,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_event_availability_distinguishes_imported_occupancy_from_opening_hours(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -813,7 +802,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_schedule_studio_inquiry_outside_source_coverage_is_not_a_booking(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         config()->set('features.venue_rental.rental_flow', true);
         config()->set('features.venue_rental.conversations', true);
@@ -874,7 +862,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_day_occupancy_bar_becomes_fully_red_when_all_slots_are_booked(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $source = $this->source($actor, $venue);
@@ -921,7 +908,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_native_import_rejects_partial_and_does_not_change_court(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create();
         $source = $this->source($actor, $venue);
@@ -944,25 +930,31 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $this->assertDatabaseCount('venue_court_calendar_slot_prices', 0);
     }
 
-    public function test_native_import_is_disabled_outside_staging(): void
+    public function test_disabled_source_keeps_imported_occupancy_and_cannot_refresh_automatically(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', false);
+        config()->set('venue_integrations.public_schedule_refresh_enabled', true);
         $actor = $this->actor();
-        $source = $this->source($actor, Venue::factory()->create());
-        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record(
-            $source, $actor, $this->report($source),
-        );
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('отключено конфигурацией сервера');
-        app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
+        $source = $this->source($actor, $venue);
+        $court = $venue->courts()->firstOrFail();
+        $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
+        $import = app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
+
+        $this->assertSame($snapshot->id, app(AppliedImportedCourtAvailability::class)->activeFor($court)->snapshot->id);
+        $this->assertSame('not_configured', app(FindSportOnDemandRefresh::class)->forCourt($court)['state']);
+        try {
+            app(ApplyFindSportSnapshotToNativeSchedule::class)->applyFromPublicSchedule($source, $snapshot);
+            $this->fail('A disabled source cannot apply a public refresh.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('Автоматическое обновление отключено', $exception->getMessage());
+        }
+        $this->assertSame($snapshot->id, $import->fresh()->external_availability_snapshot_id);
     }
 
     public function test_public_day_modal_reads_applied_native_schedule_and_reuses_recent_snapshot(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         // The HTTP response must not issue an external request in tests.
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('features.venue_rental.rental_flow', false);
 
         $actor = $this->actor();
@@ -1000,9 +992,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_schedule_studio_reads_external_coverage_without_refresh_or_assuming_unknown_is_free(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $contract = \App\Modules\Contract\Domain\Models\Contract::query()->create([
@@ -1053,8 +1043,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_schedule_studio_scoped_apply_preserves_neighbor_and_global_freshness(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         config()->set('features.venue_rental.rental_flow', true);
         $actor = $this->actor();
@@ -1225,9 +1213,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_campus_scoped_update_preserves_neighbor_and_full_snapshot_clock(): void
     {
-        config()->set('venue_integrations.apply_campus_native_enabled', true);
-        config()->set('venue_integrations.campus_preview_enabled', true);
-        config()->set('venue_integrations.apply_findsport_native_enabled', false);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -1297,8 +1282,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_schedule_studio_integration_preview_is_scoped_and_never_imports(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -1364,9 +1347,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_calendar_batch_reuses_tariff_inputs_and_matches_single_days(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('features.venue_rental.rental_flow', false);
 
         $actor = $this->actor();
@@ -1417,9 +1398,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_imported_prices_use_native_manual_overrides_and_venue_minimum(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', false);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('features.venue_rental.rental_flow', false);
 
         $actor = $this->actor();
@@ -1481,9 +1460,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_day_refresh_uses_one_shared_lock_after_five_minutes(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
 
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -1494,6 +1471,8 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
         $court = $venue->courts()->firstOrFail();
         app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $snapshot, $actor);
 
+        $source->update(['enabled' => true]);
+        $source->integration()->update(['enabled' => true]);
         $this->assertSame('cached', app(FindSportOnDemandRefresh::class)
             ->forCourt($court, $snapshot->observed_at->addMinute())['state']);
         $lock = Cache::lock("venue-integration:findsport:refresh-lock:{$source->id}", 45);
@@ -1510,9 +1489,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_page_enqueues_one_refresh_for_stale_applied_source(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('venue_integrations.visit_schedule_refresh_enabled', true);
         Bus::fake([RefreshVisitedCourtSchedule::class]);
 
@@ -1609,9 +1586,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_visit_worker_applies_a_new_snapshot_and_broadcasts_public_invalidation(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         config()->set('venue_integrations.visit_schedule_refresh_enabled', true);
         Bus::fake([RefreshVisitedCourtSchedule::class]);
         EventFacade::fake([VisitedCourtScheduleRefreshed::class]);
@@ -1652,16 +1627,17 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_refresh_can_save_and_apply_without_admin_actor(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $source = $this->source($actor, $venue);
 
         // A public refresh may replace an existing source, never activate a new one.
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         $initial = app(ExternalAvailabilitySnapshotRecorder::class)->record($source, $actor, $this->report($source));
         app(ApplyFindSportSnapshotToNativeSchedule::class)->apply($source, $initial, $actor);
+        $source->update(['enabled' => true]);
+        $source->integration()->update(['enabled' => true]);
+        $source->refresh();
         $this->travel(6)->minutes();
         $snapshot = app(ExternalAvailabilitySnapshotRecorder::class)
             ->recordFromPublicSchedule($source, $this->report($source));
@@ -1678,9 +1654,7 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_production_requires_approved_source_for_native_import_and_public_refresh(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         config()->set('venue_integrations.public_schedule_refresh_enabled', true);
-        config()->set('venue_integrations.findsport_preview_enabled', true);
 
         $actor = $this->actor();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
@@ -1707,6 +1681,8 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
                 $source, $snapshot, $actor,
             );
             $this->assertSame($snapshot->id, $applied->external_availability_snapshot_id);
+            $source->update(['enabled' => true]);
+            $source->integration()->update(['enabled' => true]);
             $this->assertSame('cached', app(FindSportOnDemandRefresh::class)
                 ->forCourt($court, $snapshot->observed_at->addMinute())['state']);
 
@@ -1721,7 +1697,6 @@ final class ExternalAvailabilitySnapshotRecorderTest extends TestCase
 
     public function test_public_day_endpoint_rejects_another_court_and_out_of_range_date(): void
     {
-        config()->set('venue_integrations.apply_findsport_native_enabled', true);
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
         $another = Venue::factory()->create();
         $this->getJson(route('venues.schedule.day', [
