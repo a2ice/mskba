@@ -103,8 +103,23 @@ final class PersonalDataDistributionConsentService
             : [];
         $allowed = $this->normalizeAllowedTypeValues(is_array($allowed) ? $allowed : []);
 
-        return $allowed !== $selectedTypeValues
-            || $consent->document_version !== (string) config('legal.personal_data_distribution_consent_version');
+        return $this->requiresFreshAcceptance($consent, $allowed, $selectedTypeValues);
+    }
+
+    /**
+     * @param  list<string>  $currentAllowed
+     * @param  list<string>  $selectedTypeValues
+     */
+    public function requiresFreshAcceptance(?UserConsent $consent, array $currentAllowed, array $selectedTypeValues): bool
+    {
+        if ($selectedTypeValues === []) {
+            return false;
+        }
+
+        return $consent === null
+            || $consent->source === 'admin_confirmed'
+            || $consent->document_version !== (string) config('legal.personal_data_distribution_consent_version')
+            || array_diff($selectedTypeValues, $currentAllowed) !== [];
     }
 
     /** @return list<string> */
