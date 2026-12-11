@@ -17,10 +17,10 @@
         $consents = app(PersonalDataDistributionConsentService::class);
         $consentHistory = $target->consents()
             ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
-            ->latest('id')
-            ->get(['id', 'user_id', 'source', 'document_version', 'accepted_at', 'revoked_at', 'created_at']);
-        $consent = $consentHistory->whereNull('revoked_at')
-            ->sortByDesc(fn ($entry) => [$entry->accepted_at?->getTimestamp(), $entry->id])->first();
+            ->latest('accepted_at')->latest('id')
+            ->get(['id', 'source', 'document_version', 'accepted_at', 'revoked_at']);
+        $consent = $consentHistory->firstWhere('revoked_at', null);
+        $consentHistory = $consentHistory->sortByDesc('id');
         $currentVersion = (string) config('legal.personal_data_distribution_consent_version');
         $sourceLabel = static fn (string $source): string => match ($source) {
             'admin_confirmed' => 'Через администратора',
