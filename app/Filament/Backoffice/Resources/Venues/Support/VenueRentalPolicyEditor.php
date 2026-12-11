@@ -62,7 +62,7 @@ final class VenueRentalPolicyEditor
             'rental_policy_maximum_advance_days', 'rental_policy_quote_validity_minutes',
         ],
         'hold' => [
-            'rental_policy_hold_duration_minutes', 'rental_policy_payment_window_minutes',
+            'rental_policy_hold_duration_minutes',
             'rental_policy_allows_hold_extension', 'rental_policy_maximum_hold_extension_minutes',
             'rental_policy_cancellation_before_minutes',
         ],
@@ -426,7 +426,6 @@ final class VenueRentalPolicyEditor
             $rules['data.'.$field] = ['sometimes', 'required', 'integer', "between:$min,$max"];
         }
         foreach ([
-            'rental_policy_payment_window_minutes' => [1, 1440],
             'rental_policy_maximum_hold_extension_minutes' => [1, 1440],
             'rental_policy_cancellation_before_minutes' => [0, 525600],
         ] as $field => [$min, $max]) {
@@ -521,7 +520,7 @@ final class VenueRentalPolicyEditor
                 }
             }
 
-            $values['payment_window_minutes'] ??= 30;
+            $values['payment_window_minutes'] = $values['hold_duration_minutes'];
         }
 
         if (! $values['allows_hold_extension']) {
@@ -553,7 +552,9 @@ final class VenueRentalPolicyEditor
     private function unchanged(VenueBookingPolicy $policy, array $values): bool
     {
         foreach ($values as $key => $value) {
-            if ($policy->{$key} !== $value) {
+            // The legacy duration is derived on the next real publication;
+            // it alone must not create a new policy on an unchanged save.
+            if ($key !== 'payment_window_minutes' && $policy->{$key} !== $value) {
                 return false;
             }
         }

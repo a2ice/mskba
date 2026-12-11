@@ -443,15 +443,9 @@ final class VenueResource extends Resource
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_hold_duration_minutes')
-                                    ->label('Максимальный срок удержания слота, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Единый максимальный срок по условиям площадки. Для внешнего агрегатора внутренний холд MSKBA начинается только после фактического подтверждения и не длится дольше внешнего.')
+                                    ->label('Срок резерва, мин')
+                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Время удержания слота с момента подтверждения резерва. Оплата доступна до его окончания и не продлевает резерв. Внешний подтверждённый срок может быть короче.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(1440)->default(30),
-                                TextInput::make('rental_policy_payment_window_minutes')
-                                    ->label('Окно оплаты покупателем, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Сколько минут даётся покупателю на оплату после выставления счёта, но не дольше подтверждённого холда. Это не срок расчётов агента с MSKBA или MSKBA с площадкой; внутренние платежи не продлевают холд.')
-                                    ->integer()->numeric()->minValue(1)->maxValue(1440)->default(30)
-                                    ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
-                                    ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment')),
                                 Toggle::make('rental_policy_allows_hold_extension')
                                     ->label('Разрешать продление удержания')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает одобренное продление временной резервации слота до её истечения.')
