@@ -496,7 +496,7 @@ final class EventFirstFunnelTest extends TestCase
             ['create_game' => false],
             ['games' => []],
         ] as $choice) {
-            $input = [...$this->payload($venue), 'type' => 'game', ...$choice];
+            $input = [...$this->payload($venue, isset($choice['create_game']) ? $this->slots() : []), 'type' => 'game', ...$choice];
             $previous = Event::query()->pluck('id')->all();
             $this->postJson(route('events.funnel.store'), $input)
                 ->assertCreated()->assertJsonPath('created_count', 1);

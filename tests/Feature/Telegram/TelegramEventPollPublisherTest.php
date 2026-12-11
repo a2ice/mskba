@@ -31,12 +31,22 @@ final class TelegramEventPollPublisherTest extends TestCase
         ]);
     }
 
-    public function test_card_only_is_default_and_never_sends_poll(): void
+    public function test_poll_publication_requires_opt_in_published_card_and_current_eligibility(): void
     {
         Http::fake();
         $publication = $this->publication();
 
         $this->assertSame(TelegramEventPublicationMode::CARD, $publication->fresh()->mode);
+        $this->assertNull($this->publish($publication));
+        $this->assertDatabaseCount('telegram_event_polls', 0);
+        Http::assertNothingSent();
+
+        $publication->update(['mode' => TelegramEventPublicationMode::CARD_WITH_POLL, 'message_id' => null]);
+        $this->assertNull($this->publish($publication));
+        $publication->update(['message_id' => 501]);
+        $publication->event->forceFill(['starts_at' => now()->subHour()])->save();
+        $this->assertNull($this->publish($publication));
+        $publication->event->forceFill(['starts_at' => now()->addHours(2), 'is_paid' => true])->save();
         $this->assertNull($this->publish($publication));
         $this->assertDatabaseCount('telegram_event_polls', 0);
         Http::assertNothingSent();
@@ -81,17 +91,6 @@ final class TelegramEventPollPublisherTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_poll_requires_existing_published_card_and_future_event(): void
-    {
-        Http::fake();
-        $publication = $this->publication(TelegramEventPublicationMode::CARD_WITH_POLL);
-        $publication->update(['message_id' => null]);
-        $this->assertNull($this->publish($publication));
-        $publication->update(['message_id' => 501]);
-        $publication->event->forceFill(['starts_at' => now()->subHour()])->save();
-        $this->assertNull($this->publish($publication));
-        Http::assertNothingSent();
-    }
 
     public function test_explicit_rejection_retries_without_creating_new_generation(): void
     {
@@ -112,16 +111,6 @@ final class TelegramEventPollPublisherTest extends TestCase
         Http::assertSentCount(2);
     }
 
-    public function test_sender_rechecks_current_eligibility_after_card_was_published(): void
-    {
-        Http::fake();
-        $publication = $this->publication(TelegramEventPublicationMode::CARD_WITH_POLL);
-        $publication->event->update(['is_paid' => true]);
-
-        $this->assertNull($this->publish($publication));
-        $this->assertDatabaseCount('telegram_event_polls', 0);
-        Http::assertNothingSent();
-    }
 
     private function publication(TelegramEventPublicationMode $mode = TelegramEventPublicationMode::CARD): TelegramEventPublication
     {

@@ -375,7 +375,7 @@ final class TelegramEventIntegrationTest extends TestCase
         $this->assertSame('pending', $publication->fresh()->status);
     }
 
-    public function test_free_venue_with_inherited_booking_requirement_has_no_rental_requirement_in_post(): void
+    public function test_message_rental_requirement_follows_current_inherited_policy(): void
     {
         $event = Event::factory()->create(['venue_court_id' => null]);
         $event->venue->forceFill([
@@ -387,18 +387,7 @@ final class TelegramEventIntegrationTest extends TestCase
         $event->unsetRelation('venue')->setRelation('booking', null)->setRelation('sourceBooking', null);
         $builder = app(\App\Modules\Telegram\Application\Services\TelegramEventMessageBuilder::class);
         $this->assertStringContainsString('Аренда не требуется', $builder->text($event));
-    }
-
-
-    public function test_inherited_court_booking_requirement_uses_active_paid_policy(): void
-    {
-        $event = Event::factory()->create(['venue_court_id' => null]);
         $venue = $event->venue;
-        $venue->forceFill([
-            'requires_booking' => null,
-            'requires_payment' => false,
-            'requires_booking_approval' => false,
-        ])->save();
         $court = VenueCourt::query()->create([
             'venue_id' => $venue->id,
             'name' => 'Основной зал', 'alias' => 'main-court',
@@ -428,6 +417,8 @@ final class TelegramEventIntegrationTest extends TestCase
         $this->assertStringContainsString('Аренда не подтверждена', $text);
         $this->assertStringNotContainsString('Аренда не требуется', $text);
     }
+
+
 
     public function test_event_publications_are_prepared_for_each_selected_chat(): void
     {
@@ -468,7 +459,7 @@ final class TelegramEventIntegrationTest extends TestCase
         $this->assertSame(2, TelegramEventPublication::query()->where('event_id', $event->id)->count());
     }
 
-    public function test_webhook_requires_secret_and_queues_callback_processing(): void
+    public function test_webhook_requires_secret_and_routes_callback_and_private_message(): void
     {
         Queue::fake();
         $callback = $this->callbackPayload(10);
@@ -485,11 +476,6 @@ final class TelegramEventIntegrationTest extends TestCase
             ProcessTelegramCallbackJob::class,
             fn (ProcessTelegramCallbackJob $job): bool => $job->callback['id'] === 'callback-1',
         );
-    }
-
-    public function test_webhook_queues_private_bot_message_processing(): void
-    {
-        Queue::fake();
         $message = [
             'message_id' => 102,
             'from' => ['id' => 777],
@@ -506,6 +492,7 @@ final class TelegramEventIntegrationTest extends TestCase
             fn (ProcessTelegramMessageJob $job): bool => $job->message['message_id'] === 102,
         );
     }
+
 
     public function test_event_change_queues_immediate_sync_and_start_refresh(): void
     {
@@ -681,7 +668,7 @@ final class TelegramEventIntegrationTest extends TestCase
             && $request['text'] === 'Все места на мероприятии уже заняты.');
     }
 
-    public function test_disabled_transport_does_not_change_remote_webhook_even_with_credentials(): void
+    public function test_disabled_transport_prevents_remote_configuration_and_inbound_updates(): void
     {
         config(['telegram.updates_transport' => 'disabled']);
         Http::fake();
@@ -693,11 +680,6 @@ final class TelegramEventIntegrationTest extends TestCase
             ->assertSuccessful();
 
         Http::assertNothingSent();
-    }
-
-    public function test_disabled_transport_rejects_even_validly_signed_webhook_updates(): void
-    {
-        config(['telegram.updates_transport' => 'disabled']);
         Queue::fake();
 
         $this->withHeader('X-Telegram-Bot-Api-Secret-Token', 'webhook-test-secret')
@@ -709,6 +691,7 @@ final class TelegramEventIntegrationTest extends TestCase
 
         Queue::assertNothingPushed();
     }
+
 
     public function test_webhook_configuration_command_registers_callback_updates(): void
     {

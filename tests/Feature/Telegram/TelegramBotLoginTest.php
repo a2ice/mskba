@@ -47,6 +47,11 @@ final class TelegramBotLoginTest extends TestCase
             ));
         $token = (string) $start->json('token');
 
+        $this->postJson(route('auth.telegram.bot.status'), ['token' => $token])
+            ->assertOk()->assertJsonPath('status', 'pending');
+        $this->assertGuest();
+        $this->assertSame(0, User::query()->count());
+
         app(HandleTelegramBotLoginStartMessage::class)->handle($this->startMessage($token));
 
         Http::assertSent(fn ($request): bool => $request->url()
@@ -102,21 +107,6 @@ final class TelegramBotLoginTest extends TestCase
             && data_get($request->data(), 'text') === 'Подтверждаем вход…');
     }
 
-    public function test_browser_waits_until_bot_login_is_confirmed(): void
-    {
-        $token = (string) $this
-            ->postJson(route('auth.telegram.bot.start'))
-            ->assertOk()
-            ->json('token');
-
-        $this
-            ->postJson(route('auth.telegram.bot.status'), ['token' => $token])
-            ->assertOk()
-            ->assertJsonPath('status', 'pending');
-
-        $this->assertGuest();
-        $this->assertSame(0, User::query()->count());
-    }
 
     public function test_status_polling_does_not_throttle_a_new_bot_login_start(): void
     {

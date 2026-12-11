@@ -567,13 +567,17 @@ final class PlayIntentApiTest extends TestCase
         $user = User::factory()->create();
         $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED->value]);
 
-        $this->actingAs($user)->postJson(route('play-intents.store'), $this->payload($venue))
+        $request = [...$this->payload($venue), 'client_request_id' => '307d52d3-ecb4-462c-a428-52b5bc592612'];
+        $this->actingAs($user)->postJson(route('play-intents.store'), $request)
             ->assertCreated()
+            ->assertJsonPath('data.name', null)
             ->assertJsonPath('data.cadence', 'regular')
             ->assertJsonPath('data.windows.1.end_next_day', true)
             ->assertJsonPath('data.notify_offers', false)
             ->assertJsonPath('data.effective_status', 'active');
+        $this->postJson(route('play-intents.store'), $request)->assertCreated();
         $id = PlayIntent::query()->sole()->id;
+        $this->assertDatabaseCount('play_intents', 1);
 
         $this->getJson(route('play-intents.index'))
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
@@ -585,6 +589,11 @@ final class PlayIntentApiTest extends TestCase
 
         $this->patchJson(route('play-intents.pause', $id))
             ->assertOk()->assertJsonPath('data.status', 'paused');
+        $this->putJson(route('play-intents.update', $id), [
+            ...$this->payload($venue), 'venue_kind' => 'outdoor', 'formats' => ['3x3'],
+        ])->assertOk()->assertJsonPath('data.status', 'paused')
+            ->assertJsonPath('data.venue_kind', 'any');
+        $this->assertDatabaseCount('play_intents', 1);
         $this->patchJson(route('play-intents.resume', $id))
             ->assertOk()->assertJsonPath('data.status', 'active');
         $this->deleteJson(route('play-intents.destroy', $id))
@@ -729,20 +738,6 @@ final class PlayIntentApiTest extends TestCase
             ->assertOk()->assertJsonFragment(['id' => $amenity->id]);
     }
 
-    public function test_retry_after_auth_creates_only_one_interest_for_the_same_request_id(): void
-    {
-        $user = User::factory()->create();
-        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED->value]);
-        $request = [
-            ...$this->payload($venue),
-            'client_request_id' => '307d52d3-ecb4-462c-a428-52b5bc592612',
-        ];
-        $this->actingAs($user)->postJson(route('play-intents.store'), $request)
-            ->assertCreated();
-        $this->postJson(route('play-intents.store'), $request)
-            ->assertCreated();
-        $this->assertDatabaseCount('play_intents', 1);
-    }
 
     public function test_exact_slot_search_respects_the_published_schedule(): void
     {
@@ -837,22 +832,6 @@ final class PlayIntentApiTest extends TestCase
         $this->assertDatabaseCount('play_intents', 1);
     }
 
-    public function test_editing_paused_interest_preserves_its_paused_status(): void
-    {
-        $user = User::factory()->create();
-        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED->value]);
-        $id = $this->actingAs($user)->postJson(route('play-intents.store'), $this->payload($venue))
-            ->assertCreated()->json('data.id');
-        $this->patchJson(route('play-intents.pause', $id))->assertOk();
-
-        $this->putJson(route('play-intents.update', $id), [
-            ...$this->payload($venue),
-            'venue_kind' => 'outdoor',
-            'formats' => ['3x3'],
-        ])->assertOk()->assertJsonPath('data.status', 'paused')
-            ->assertJsonPath('data.venue_kind', 'any');
-        $this->assertDatabaseCount('play_intents', 1);
-    }
 
     public function test_optional_interest_name_can_be_created_renamed_and_cleared_without_creating_a_duplicate(): void
     {
@@ -881,23 +860,13 @@ final class PlayIntentApiTest extends TestCase
         ])->assertOk()->assertJsonPath('data.name', null);
         $this->assertDatabaseHas('play_intents', ['id' => $id, 'name' => null]);
         $this->assertDatabaseCount('play_intents', 1);
-    }
-
-    public function test_interest_name_is_optional_and_limited_to_eighty_characters(): void
-    {
-        $user = User::factory()->create();
-        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED->value]);
-
-        $this->actingAs($user)->postJson(route('play-intents.store'), $this->payload($venue))
-            ->assertCreated()->assertJsonPath('data.name', null);
 
         $this->postJson(route('play-intents.store'), [
-            'show_on_venue' => true,
-            ...$this->payload($venue), 'name' => str_repeat('И', 81),
+            'show_on_venue' => true, ...$this->payload($venue), 'name' => str_repeat('И', 81),
         ])->assertUnprocessable()->assertJsonValidationErrors('name');
-
         $this->assertDatabaseCount('play_intents', 1);
     }
+
 
     public function test_recommendations_explain_that_availability_is_not_yet_checked(): void
     {

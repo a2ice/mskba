@@ -247,3 +247,14 @@ Removed 12 declared tests: public consent denial+success and completion redirect
 ## D17 — event creation contracts
 
 EventFirstFunnelTest 32 → 27. Four rejected payloads share organizer/venue and assert no partial event/game/booking/interest after each request. Explicit empty child choices and omitted default share fixture and assert each newly created event independently. Retained all invitation reconfirmation, independent game lifecycle, roster, result and QR flows. No runtime executed; verify combined request state and separate event request IDs in CI.
+
+## D18 — play intent and Telegram lifecycle contracts
+
+Removed 10 declared tests: subscription idempotency, paused edits and validation in existing workflows; Telegram webhook routing, disabled transport, inherited price eligibility, poll guard, pending-to-completed bot login. Preserved distinct failure/retry/unknown-send, auth signatures, existing account with no contact, stale state, private data and poll idempotency. Restored scheduled event variant in D17. No runtime executed.
+
+- tests/Feature/PlayInterest/PlayIntentApiTest.php: 34 → 31
+- tests/Feature/Telegram/TelegramEventIntegrationTest.php: 26 → 23
+- tests/Feature/Telegram/TelegramWebLoginTest.php: 6 → 5
+- tests/Feature/Telegram/TelegramEventPollPublisherTest.php: 6 → 4
+- tests/Feature/Telegram/TelegramBotLoginTest.php: 7 → 6
+- tests/Feature/Event/EventFirstFunnelTest.php: 27 → 27
