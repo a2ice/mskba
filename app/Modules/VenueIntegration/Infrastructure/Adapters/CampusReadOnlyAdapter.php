@@ -44,8 +44,11 @@ final readonly class CampusReadOnlyAdapter
 
     private function read(VenueIntegrationSource $source, ?User $actor): array
     {
-        if (! config('venue_integrations.campus_preview_enabled', false)
-            || $source->adapter_key !== 'campus'
+        if (! config('venue_integrations.campus_preview_enabled', false)) {
+            throw new RuntimeException('Получение данных Campus отключено конфигурацией сервера.');
+        }
+
+        if ($source->adapter_key !== 'campus'
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')

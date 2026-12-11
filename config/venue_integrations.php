@@ -28,10 +28,17 @@ return [
         in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
-    // Campus preview is an independent opt-in until native import acceptance.
-    'apply_campus_native_enabled' => (bool) env('VENUE_INTEGRATIONS_APPLY_CAMPUS_NATIVE_ENABLED', false),
+    // Manual Campus preview and native import were accepted on DEV.
+    // Keep production opt-in and retain explicit environment kill switches.
+    'apply_campus_native_enabled' => (bool) env(
+        'VENUE_INTEGRATIONS_APPLY_CAMPUS_NATIVE_ENABLED',
+        env('APP_ENV') === 'staging',
+    ),
 
-    'campus_preview_enabled' => (bool) env('VENUE_INTEGRATIONS_CAMPUS_PREVIEW_ENABLED', false),
+    'campus_preview_enabled' => (bool) env(
+        'VENUE_INTEGRATIONS_CAMPUS_PREVIEW_ENABLED',
+        env('APP_ENV') === 'staging',
+    ),
 
     'findsport_preview_enabled' => (bool) env(
         'VENUE_INTEGRATIONS_FINDSPORT_PREVIEW_ENABLED',
