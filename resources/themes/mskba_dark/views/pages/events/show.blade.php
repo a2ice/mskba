@@ -86,14 +86,29 @@
     $resultPhotos = $event->media->values();
     $heroPhotos = $resultPhotos->isNotEmpty() ? $resultPhotos : $venuePhotos;
     $heroUsesResultPhotos = $resultPhotos->isNotEmpty();
-    $photoTagDisplayName = static function ($tag): string {
+    // This compatibility page is also served by the active app theme.
+    // Keep enforced distribution privacy in its initial HTML and data payloads.
+    $profileHidden = static fn ($user): bool => $user !== null
+        && app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class)->isEnforcedFor($user)
+        && ! app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class)->allows(
+            $user, auth()->user(), \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE
+        );
+    $participantDisplayName = static function ($user) use ($profileHidden): string {
+        if ($profileHidden($user)) return 'Участник';
+
+        return trim(implode(' ', array_filter([$user?->profile?->first_name, $user?->profile?->last_name])))
+            ?: $user?->username ?: 'Участник';
+    };
+    $photoTagDisplayName = static function ($tag) use ($profileHidden): string {
+        if ($profileHidden($tag->user)) return 'Участник';
+
         return trim(implode(' ', array_filter([
             $tag->user->profile?->first_name,
             $tag->user->profile?->last_name,
         ]))) ?: 'Участник #'.$tag->user_id;
     };
     $photoTagCandidates = $event->participants
-        ->filter(fn ($participant) => $participant->user !== null)
+        ->filter(fn ($participant) => $participant->user !== null && ! $profileHidden($participant->user))
         ->unique('user_id')
         ->map(function ($participant): array {
             $profile = $participant->user->profile;
@@ -424,17 +439,10 @@
                         <div class="event-participants__row">
                             @foreach($group['items'] as $participant)
                                 @php
-                                    $profile = $participant->user->profile;
-                                    $participantName = trim(implode(' ', array_filter([$profile?->first_name, $profile?->last_name])))
-                                        ?: $participant->user->username;
+                                    $participantName = $participantDisplayName($participant->user);
                                     $participantAvatar = $participant->user ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->avatarProjection($participant->user, auth()->user())['avatar_url'] : null;
                                     $statusChanger = $participant->statusChangedByActor?->user;
-                                    $statusChangerProfile = $statusChanger?->profile;
-                                    $statusChangerName = $statusChanger === null ? null : (
-                                        trim(implode(' ', array_filter([$statusChangerProfile?->first_name, $statusChangerProfile?->last_name])))
-                                        ?: $statusChanger->username
-                                        ?: 'Пользователь #'.$statusChanger->id
-                                    );
+                                    $statusChangerName = $statusChanger === null ? null : $participantDisplayName($statusChanger);
                                     $statusChangedByOrganizer = $statusChanger !== null
                                         && $event->organizerActor?->user_id === $statusChanger->id;
                                 @endphp
@@ -673,9 +681,7 @@
                                                         <legend>Команда {{ $slot }}</legend>
                                                         @foreach($playerParticipants as $participant)
                                                             @php
-                                                                $profile = $participant->user->profile;
-                                                                $candidateName = trim(implode(' ', array_filter([$profile?->first_name, $profile?->last_name])))
-                                                                    ?: $participant->user->username;
+                                                                $candidateName = $participantDisplayName($participant->user);
                                                             @endphp
                                                             @include('theme::partials.forms.toggle', [
                                                                 'id' => 'mini-game-side-'.strtolower($slot).'-'.$participant->user_id,
@@ -762,10 +768,7 @@
                                     <div class="event-responsibility-manager__list">
                                         @foreach($confirmedParticipants->where('role', EventParticipantRoleEnum::PARTICIPANT) as $participant)
                                             @php
-                                                $profile = $participant->user->profile;
-                                                $name = trim(implode(' ', array_filter([$profile?->first_name, $profile?->last_name])))
-                                                    ?: $participant->user->username
-                                                    ?: 'Пользователь #'.$participant->user_id;
+                                                $name = $participantDisplayName($participant->user);
                                                 $responsibility = $participant->responsibility_status;
                                             @endphp
                                             <article class="event-responsibility-manager__item">
@@ -855,7 +858,9 @@
                         <div class="event-result-photos" aria-label="Фотографии мероприятия">
                             @foreach($event->media as $index => $photo)
                                 @php
-                                    $photoTags = $photo->eventResultPhotoTags->map(function ($tag) use ($event, $photoTagDisplayName, $eventPlayerStatistics) {
+                                    $photoTags = $photo->eventResultPhotoTags
+                                        ->filter(fn ($tag) => ! $profileHidden($tag->user))
+                                        ->map(function ($tag) use ($event, $photoTagDisplayName, $eventPlayerStatistics) {
                                         $statistics = $eventPlayerStatistics->get($tag->user_id);
 
                                         return [
@@ -931,7 +936,7 @@
                                         $editorTags = $photo->eventResultPhotoTags->map(fn ($tag) => [
                                             'user_id' => $tag->user_id,
                                             'name' => $photoTagDisplayName($tag),
-                                            'username' => $tag->user->username,
+                                            'username' => $profileHidden($tag->user) ? null : $tag->user->username,
                                             'x' => $tag->position_x,
                                             'y' => $tag->position_y,
                                         ])->values();

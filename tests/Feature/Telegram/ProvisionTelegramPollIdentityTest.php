@@ -119,6 +119,32 @@ final class ProvisionTelegramPollIdentityTest extends TestCase
         $this->assertDatabaseMissing('telegram_accounts', ['telegram_user_id' => 777]);
     }
 
+    public function test_account_deletion_blocks_retained_votes_after_original_poll_is_removed(): void
+    {
+        [$event, $poll] = $this->eventPoll();
+        $this->vote($poll, 100, [0]);
+        $service = app(ProvisionTelegramPollIdentity::class);
+        $user = $service->handle($event->id, 777);
+        $this->assertNotNull($user);
+
+        [$otherEvent, $otherPoll] = $this->eventPoll('other-poll');
+        $this->vote($otherPoll, 101, [2]);
+        app(\App\Modules\Identity\Application\UseCases\DeleteOwnAccountHandler::class)->handle($user);
+        $poll->delete();
+
+        $this->assertNull($service->handle($otherEvent->id, 777));
+        $this->assertDatabaseMissing('telegram_accounts', ['telegram_user_id' => 777]);
+
+        // No indefinite identity registry: after all old votes are removed,
+        // a genuinely new vote in a new poll is a fresh participation request.
+        $otherPoll->delete();
+        [$newEvent, $newPoll] = $this->eventPoll('new-poll');
+        $this->vote($newPoll, 102, [0]);
+        $newUser = $service->handle($newEvent->id, 777);
+        $this->assertNotNull($newUser);
+        $this->assertNotSame($user->id, $newUser->id);
+    }
+
     public function test_blocked_link_is_not_recreated(): void
     {
         [$event, $poll] = $this->eventPoll();
@@ -143,6 +169,10 @@ final class ProvisionTelegramPollIdentityTest extends TestCase
         $this->assertNotNull($member);
         $this->assertNull($member['url']);
         $this->assertNull($member['avatar_url']);
+        // The active app can render the compatibility page for scheduled
+        // events. Its initial HTML must respect the same private projection.
+        $this->get(route('events.show', $event->routeIdentifier()))
+            ->assertOk()->assertDontSee($user->username);
         $entry = \App\Modules\Social\Domain\Models\SocialWallEntry::query()->where('actor_user_id', $user->id)
             ->where('kind', 'event_rsvp_changed')->latest('id')->firstOrFail();
         $presented = app(\App\Modules\Social\Application\Services\SocialWallService::class)->present($entry);
@@ -173,15 +203,15 @@ final class ProvisionTelegramPollIdentityTest extends TestCase
         $this->assertDatabaseMissing('telegram_accounts', ['telegram_user_id' => 777]);
     }
 
-    private function eventPoll(): array
+    private function eventPoll(string $pollId = 'test-poll'): array
     {
         $event = Event::factory()->create(['type' => EventTypeEnum::TRAINING, 'time_confirmed' => true, 'is_paid' => false]);
         $publication = TelegramEventPublication::query()->create([
-            'event_id' => $event->id, 'chat_id' => '-100123', 'message_id' => 500,
+            'event_id' => $event->id, 'chat_id' => '-100123', 'message_id' => 500 + $event->id,
             'mode' => TelegramEventPublicationMode::CARD_WITH_POLL, 'status' => 'published',
         ]);
         $poll = $publication->polls()->create([
-            'generation' => 1, 'bot_id' => '123456', 'poll_id' => 'test-poll', 'message_id' => 501,
+            'generation' => 1, 'bot_id' => '123456', 'poll_id' => $pollId, 'message_id' => 501,
             'status' => 'open', 'published_at' => now(), 'terms_hash' => TelegramEventPollTerms::hash($event->fresh()),
         ]);
         return [$event, $poll];

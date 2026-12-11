@@ -415,18 +415,27 @@ jobs:
             check 'TELEGRAM_UPDATES_TRANSPORT' validate_telegram_transport
             # Keep opt-in Telegram workers stopped during source changes.
             # Remember the prior state for rollback; do not activate any webhook here.
+            # Consume all Compose output before matching; grep -q can close
+            # the pipe early and make Compose exit 255 under pipefail.
             telegram_worker_defined() {
-              $COMPOSE --profile telegram-dev config --services | grep -qx telegram-dev-queue
+              local services
+              services=$($COMPOSE --profile telegram-dev config --services) || return 1
+              grep -qx telegram-dev-queue <<< "$services"
+            }
+            telegram_worker_running() {
+              local services
+              services=$($COMPOSE --profile telegram-dev ps --status running --services) || return 1
+              grep -qx telegram-dev-queue <<< "$services"
             }
             TELEGRAM_WORKER_WAS_RUNNING=0
-            if telegram_worker_defined && $COMPOSE --profile telegram-dev ps --status running --services | grep -qx telegram-dev-queue; then
+            if telegram_worker_defined && telegram_worker_running; then
               TELEGRAM_WORKER_WAS_RUNNING=1
             fi
             sync_dev_telegram_worker() {
               if grep -qx 'TELEGRAM_UPDATES_TRANSPORT=webhook' .env; then
                 telegram_worker_defined
                 $COMPOSE --profile telegram-dev up -d --no-build telegram-dev-queue
-                $COMPOSE --profile telegram-dev ps --status running --services | grep -qx telegram-dev-queue
+                telegram_worker_running
               elif telegram_worker_defined; then
                 $COMPOSE --profile telegram-dev stop telegram-dev-queue
               fi
