@@ -1,0 +1,72 @@
+name: BusinessCore candidate validation
+
+# Temporary isolated task #1350 validation. Never deploys and never replaces CI.
+on:
+  push:
+    branches:
+      - chore/1350-business-test-rebuild
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: business-core-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/chore/1350-business-test-rebuild'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, sqlite3, pdo_sqlite, gd, intl, zip
+          coverage: none
+          ini-values: short_open_tag=1, display_errors=On, display_startup_errors=On, log_errors=On
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies and prepare isolated testing environment
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          npm ci --ignore-scripts
+      - name: Build current frontend
+        env:
+          VITE_REVERB_APP_KEY: ''
+          VITE_REVERB_PUBLIC_HOST: ''
+          VITE_REVERB_PUBLIC_PORT: ''
+          VITE_REVERB_PUBLIC_SCHEME: ''
+        run: npm run build
+      - name: Discover full PHP suite and BusinessCore candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p business-core-results
+          php vendor/bin/phpunit --list-tests | tee business-core-results/full-discovery.log
+          php tests/business-core.php --list-tests | tee business-core-results/core-discovery.log
+          grep -c '^ - ' business-core-results/full-discovery.log > business-core-results/full-count.txt
+          grep -c '^ - ' business-core-results/core-discovery.log > business-core-results/core-count.txt
+          cat business-core-results/*-count.txt
+      - name: Run candidate PHP and JS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p business-core-results
+          /usr/bin/time -p php tests/business-core.php --all 2>&1 | tee business-core-results/runtime.log
+      - name: Upload discovery and runtime results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: business-core-results
+          path: business-core-results/
+          if-no-files-found: warn
+          retention-days: 7

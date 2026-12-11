@@ -1,7 +1,7 @@
 {
-  "version": 2,
+  "version": 3,
   "base_dev": "fc2aa1e8fdbc18d34d003926a51fdf5c782afb5d",
-  "source_head": "ac1af98eaa50ca9adda334314f567099a8bfe511",
+  "source_head": "40284141026d3cf39ab646fea567ff5ab3c5e6a9",
   "status": "candidate-not-release-gate",
   "groups": {
     "ID": {
@@ -105,7 +105,8 @@
             "test_user_can_update_all_privacy_and_notification_settings_atomically",
             "test_privacy_access_honours_defaults_and_selected_users",
             "test_narrowing_public_scope_preserves_evidence_and_reopening_requires_consent",
-            "test_admin_confirmed_scope_requires_personal_confirmation_even_when_unchanged"
+            "test_admin_confirmed_scope_requires_personal_confirmation_even_when_unchanged",
+            "test_selected_users_mode_requires_a_user_and_rejects_the_account_owner"
           ]
         },
         {
@@ -210,6 +211,39 @@
         {
           "path": "tests/Feature/Identity/LegacyPrivacyLockdownTest.php",
           "methods": null
+        },
+        {
+          "path": "tests/Feature/Identity/MobileRegistrationApiTest.php",
+          "methods": [
+            "test_registration_creates_a_user_with_audited_consent_and_an_usable_scoped_token",
+            "test_registration_rejects_duplicate_login_and_does_not_issue_token",
+            "test_registration_rejects_missing_consent_and_invalid_player_data_without_creating_account"
+          ]
+        },
+        {
+          "path": "tests/Feature/Identity/MobileAccountConfirmationApiTest.php",
+          "methods": [
+            "test_full_confirmation_flow_and_contact_code_guards",
+            "test_read_only_token_cannot_modify_or_list_private_contacts",
+            "test_foreign_contact_and_untrusted_social_values_are_rejected"
+          ]
+        },
+        {
+          "path": "tests/Feature/Identity/MobileAccountSettingsApiTest.php",
+          "methods": [
+            "test_privacy_partial_update_preserves_other_settings_and_notification_preferences",
+            "test_initial_privacy_setup_cannot_be_bypassed_and_requires_consent_for_public_data",
+            "test_new_permissions_are_required_and_password_change_checks_current_password",
+            "test_avatar_lifecycle_and_foreign_avatar_protection"
+          ]
+        },
+        {
+          "path": "tests/Feature/Identity/UserTrustBlockSuppressionTest.php",
+          "methods": [
+            "test_confirmed_block_tombstones_both_directions_and_unblock_does_not_restore",
+            "test_suppression_and_blacklist_roll_back_together",
+            "test_deleted_root_is_unavailable_and_restore_never_resurrects_tombstones"
+          ]
         }
       ],
       "js": [
@@ -556,6 +590,23 @@
             "test_invalid_rental_section_does_not_save_occupancy_or_publish_policy",
             "test_court_application_preserves_inheritance_and_rejects_changed_preview",
             "test_rental_step_change_does_not_reinterpret_existing_court_base_price"
+          ]
+        },
+        {
+          "path": "tests/Feature/VenueBooking/VenueTariffGridTest.php",
+          "methods": [
+            "test_court_inherits_both_parent_time_ranges_and_restores_them_after_override_reset",
+            "test_snapshot_validation_error_does_not_delete_existing_tariffs",
+            "test_overlapping_bulk_ranges_are_rejected_without_partial_saves",
+            "test_imported_prices_remain_immutable_after_manual_overrides_and_refresh",
+            "test_misaligned_slots_under_minimum_prices_and_unauthorized_writes_are_rejected",
+            "test_schedule_studio_occupancy_is_independent_of_hours_and_blocks_real_booking",
+            "test_external_rental_records_occupancy_without_mskba_commerce_and_keeps_private_metadata",
+            "test_schedule_studio_parent_closure_wins_and_booking_protects_shared_hours",
+            "test_schedule_studio_rejects_outsider_foreign_court_invalid_range_and_protected_slots",
+            "test_direct_rental_uses_known_working_hours_but_preserves_explicit_occupancy_and_price_only_guards",
+            "test_schedule_studio_confirmation_mode_requires_complete_occupancy_evidence",
+            "test_backoffice_schedule_studio_permissions_are_separate_and_rechecked_on_write"
           ]
         }
       ],
@@ -1045,6 +1096,23 @@
         {
           "path": "tests/Feature/Telegram/NativeTelegramPollMvpTest.php",
           "methods": null
+        },
+        {
+          "path": "tests/Feature/Telegram/TelegramStagingGuardTest.php",
+          "methods": [
+            "test_unpinned_bot_cannot_make_any_request",
+            "test_staging_rejects_unapproved_group_and_private_recipients",
+            "test_approved_destination_can_be_used_only_after_webhook_transport_is_enabled",
+            "test_staging_webhook_and_polling_are_restricted",
+            "test_incoming_staging_updates_require_approved_chat"
+          ]
+        },
+        {
+          "path": "tests/Feature/Telegram/TelegramEventPublicationTransportTest.php",
+          "methods": [
+            "test_circuit_opens_after_three_failures_and_recovers_with_one_probe",
+            "test_cooldown_does_not_cross_bot_identity"
+          ]
         }
       ],
       "js": []
@@ -1335,6 +1403,15 @@
         {
           "path": "tests/Unit/Infrastructure/DevMaintenanceFallbackTest.php",
           "methods": null
+        },
+        {
+          "path": "tests/Feature/Backoffice/UserPermissionRevisionConsoleTest.php",
+          "methods": [
+            "test_justified_permission_revision_and_compensating_rollback",
+            "test_admin_without_edit_permission_cannot_save_any_global_grants",
+            "test_revision_requires_reason_even_from_superadmin",
+            "test_rollback_rejects_other_permission_change_after_revision"
+          ]
         }
       ],
       "js": [
