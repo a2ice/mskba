@@ -49,18 +49,23 @@ try {
 PHP
 }
 php_check false
+baseline=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 -H 'Host: dev.mskba.ru' http://127.0.0.1:8001/) || baseline=000
+echo "DEV_HTTP_HOME_BASELINE $baseline"
+case "$baseline" in 2??|3??) ;; *) echo DEV_HTTP_BASELINE_FAILED; exit 1 ;; esac
 backup=$(mktemp "$HOME/.config/mskba-dev/poll-identity-env.XXXXXXXX")
 chmod 600 "$backup"
 cat .env >"$backup"
 had_cache=0
 test ! -f bootstrap/cache/config.php || had_cache=1
 refresh_cache() {
-  d exec -T phpfpm php artisan config:clear >/dev/null
-  if [ "$had_cache" -eq 1 ]; then d exec -T phpfpm php artisan config:cache >/dev/null; fi
+  d exec -T phpfpm php artisan config:clear >/dev/null || return 1
+  if [ "$had_cache" -eq 1 ]; then d exec -T phpfpm php artisan config:cache >/dev/null || return 1; fi
 }
 restart_services() {
-  d restart -t 95 phpfpm queue venue-schedule-queue >/dev/null
-  d up -d --no-build --no-deps telegram-dev-queue >/dev/null
+  d restart -t 95 phpfpm queue venue-schedule-queue >/dev/null || return 1
+  # Nginx can retain a stale PHP-FPM upstream after an app restart.
+  d restart nginx >/dev/null || return 1
+  d up -d --no-build --no-deps telegram-dev-queue >/dev/null || return 1
 }
 finish() {
   status=$?
@@ -108,12 +113,14 @@ restart_services
 running=$(d ps --status running --services)
 grep -Fxq telegram-dev-queue <<< "$running"
 php_check true
-for attempt in $(seq 1 10); do
-    if curl --fail --silent --output /dev/null --max-time 8 -H 'Host: dev.mskba.ru' http://127.0.0.1:8001/up; then
-        echo DEV_HTTP_HEALTH_OK
-        break
-    fi
-    test "$attempt" -lt 10
+# Use the same homepage smoke check as the successful DEV deployment.
+for attempt in $(seq 1 15); do
+    status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 -H 'Host: dev.mskba.ru' http://127.0.0.1:8001/) || status=000
+    echo "DEV_HTTP_HOME_STATUS $status (attempt $attempt)"
+    case "$status" in
+      2??|3??) echo DEV_HTTP_HEALTH_OK; break ;;
+    esac
+    test "$attempt" -lt 15
     sleep 3
 done
 echo DEV_POLL_PROVISIONAL_IDENTITY_ENABLED
