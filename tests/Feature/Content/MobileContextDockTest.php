@@ -44,14 +44,6 @@ final class MobileContextDockTest extends TestCase
         $this->assertStringNotContainsString('Тренировки', $play);
     }
 
-    public function test_participants_have_native_category_mobile_filters(): void
-    {
-        $this->get(route('participants.index'))->assertOk()
-            ->assertSee('data-default-category', false)
-            ->assertSee('participants-category-filter-mobile', false)
-            ->assertSee('data-app-mobile-primary-filter-toggle', false);
-    }
-
     public function test_global_search_has_category_selection_and_result_page(): void
     {
         $this->get(route('site.search'))->assertOk()
@@ -89,49 +81,5 @@ final class MobileContextDockTest extends TestCase
             ->assertSee('FAQ контекстдок')
             ->assertDontSee('Системная новость контекстдок');
     }
-    public function test_all_catalogs_expose_total_results_for_the_mobile_filter_footer(): void
-    {
-        foreach ([
-            route('venues'),
-            route('shop.index'),
-            route('news.index'),
-            route('events.index'),
-            route('tournaments.index'),
-            route('sports-sections.index'),
-            route('leagues.index'),
-            route('participants.index'),
-            route('teams.index'),
-            route('site.search'),
-        ] as $url) {
-            $this->get($url)->assertOk()
-                ->assertSee('data-context-result-total="', false);
-        }
-    }
  
-    public function test_global_and_account_navigation_are_separate_and_guest_can_sign_in(): void
-    {
-        $guest = $this->get(route('venues'))->assertOk()->getContent();
-        $menu = explode('id="app-mobile-primary-menu"', $guest, 2)[1];
-        $menu = explode('</section>', $menu, 2)[0];
-        $this->assertStringContainsString('data-auth-trigger', $menu);
-        $this->assertStringContainsString('Войти', $menu);
-        $this->assertStringNotContainsString('Все участники', $menu);
-        $this->assertStringNotContainsString('Все мероприятия', $menu);
-        $this->assertSame(1, substr_count($menu, 'href="'.route('participants.index').'"'));
-
-        $user = User::factory()->create([
-            'personal_data_distribution_required_at' => now(),
-            'personal_data_distribution_setup_completed_at' => null,
-        ]);
-        $html = $this->actingAs($user)->get(route('account'))->assertOk()->getContent();
-        $menu = explode('id="app-mobile-primary-menu"', $html, 2)[1];
-        $menu = explode('</section>', $menu, 2)[0];
-        $context = explode('id="app-mobile-primary-filters"', $html, 2)[1];
-        $context = explode('</section>', $context, 2)[0];
-        $this->assertStringContainsString('Аккаунт', $menu);
-        $this->assertStringNotContainsString('data-context-account-navigation', $menu);
-        $this->assertStringContainsString('data-context-account-navigation', $context);
-        $this->assertStringContainsString('href="'.route('account.roles').'"', $context);
-    }
-
 }

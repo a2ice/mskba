@@ -146,3 +146,19 @@ Removed 15 declared tests across 9 files. Kept theme asset publication, revision
 | tests/Feature/MskbaAppAccountAddressingTest.php | 4 | 2 |
 | tests/Feature/MskbaAppAccountRolesTest.php | 9 | 7 |
 | tests/Feature/MskbaAppContextBarCompactTest.php | 7 | 5 |
+
+## D9 — repeated rendering across identity, catalog and admin
+
+Removed 18 declared tests across 9 files. Kept confirmation authorization/required fields/primary contact and role independence on actual POST, context-bar visibility, contact code resend/expiry/ownership/primary change, avatar lifecycle, actual catalog query and real entity data, team creation and invitation workflow, staff role access and actual mutation, admin search/presence/audit, manual court sync availability. Browser acceptance: primary contact and delete actions, current confirmation fields, keyboard and scoped feedback, catalog search/filter submission and pagination/infinite scroll, mobile sign-in and navigation, team create link and editor modal fields. No business suite disabled. Runtime not executed.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| tests/Feature/Identity/AccountConfirmationWizardTest.php | 14 | 10 |
+| tests/Feature/Identity/AccountContactsDialogTest.php | 24 | 20 |
+| tests/Feature/Identity/AccountAvatarTest.php | 8 | 7 |
+| tests/Feature/Content/UnifiedAppCategoryCatalogTest.php | 10 | 8 |
+| tests/Feature/Content/MobileContextDockTest.php | 6 | 3 |
+| tests/Feature/MskbaAppTeamDiscoveryTest.php | 11 | 10 |
+| tests/Feature/Backoffice/UserRoleDetailPageTest.php | 7 | 6 |
+| tests/Feature/Backoffice/VenueCourtSyncConsoleTest.php | 2 | 1 |
+| tests/Feature/Admin/AdminPagesTest.php | 7 | 6 |

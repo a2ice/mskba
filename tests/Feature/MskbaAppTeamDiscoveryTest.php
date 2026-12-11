@@ -307,15 +307,6 @@ final class MskbaAppTeamDiscoveryTest extends TestCase
             ->assertDontSee('Application Privacy Team');
     }
 
-    public function test_create_team_screen_uses_existing_store_route(): void
-    {
-        $this->actingAs($this->participant())->get(route('teams.create'))
-            ->assertOk()
-            ->assertSee('Создать команду')
-            ->assertSee(route('teams.store'), false)
-            ->assertDontSee('View for page');
-    }
-
     public function test_existing_team_store_handler_creates_and_redirects_to_a_real_app_detail_page(): void
     {
         $user = $this->participant();

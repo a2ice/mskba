@@ -44,49 +44,6 @@ final class AccountConfirmationWizardTest extends TestCase
         ];
     }
 
-    public function test_unconfirmed_user_sees_confirmation_action_on_account_page(): void
-    {
-        $user = $this->makeUser();
-        $this->verifiedContact($user);
-        $this->actingAs($user)->get(route('account'))->assertOk()
-            ->assertSee('Подтвердить аккаунт')
-            ->assertSee(route('account.confirmation'), false);
-    }
-
-    public function test_confirmed_user_does_not_see_confirmation_action_on_account_page(): void
-    {
-        $user = $this->makeUser(UserStatusEnum::CONFIRMED);
-        $this->actingAs($user)->get(route('account'))->assertOk()
-            ->assertDontSee('Подтвердить аккаунт');
-    }
-
-    public function test_confirmation_page_shows_contact_and_identity_fields_not_roles_or_wizard(): void
-    {
-        $user = $this->makeUser();
-        $this->actingAs($user)->get(route('account.confirmation'))->assertOk()
-            ->assertSee('Основной контакт')
-            ->assertSee('Имя')
-            ->assertSee('Фамилия')
-            ->assertSee('Дата рождения')
-            ->assertSee('Пол')
-            ->assertDontSee('data-confirmation-profile', false)
-            ->assertDontSee('id="confirmationRole"', false);
-    }
-
-    public function test_player_role_does_not_change_account_confirmation_conditions(): void
-    {
-        $user = $this->makeUser();
-        $user->participationRoles()->create([
-            'role' => UserParticipationRoleEnum::PLAYER,
-            'status' => UserParticipationRoleStatusEnum::ACTIVE,
-            'assigned_at' => now(), 'assigned_by' => $user->id,
-            'assigner' => UserParticipationRoleAssignerEnum::USER,
-        ]);
-        $this->actingAs($user)->get(route('account.confirmation'))->assertOk()
-            ->assertDontSee('id="confirmationRole"', false)
-            ->assertSee('Дата рождения');
-    }
-
     public function test_user_without_role_can_confirm_after_entering_all_required_identity_fields(): void
     {
         $user = $this->makeUser();

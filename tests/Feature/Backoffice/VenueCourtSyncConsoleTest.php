@@ -47,38 +47,4 @@ final class VenueCourtSyncConsoleTest extends TestCase
             'venue_court_id' => $venue->primaryCourt()->firstOrFail()->id,
         ]);
     }
-    public function test_court_editor_modal_is_readable_and_groups_fields_without_repeated_panels(): void
-    {
-        $admin = User::factory()->create([
-            'system_role' => UserSystemRoleEnum::SUPERADMIN,
-            'status' => UserStatusEnum::CONFIRMED,
-        ]);
-        $admin->createProfile([]);
-        $this->actingAs($admin);
-        Filament::setCurrentPanel(Filament::getPanel('backoffice'));
-
-        $venue = Venue::factory()->create();
-        $court = $venue->primaryCourt()->firstOrFail();
-
-        Livewire::test(CourtsRelationManager::class, [
-            'ownerRecord' => $venue,
-            'pageClass' => EditVenue::class,
-        ])
-            ->mountAction(TestAction::make('edit')->table($court))
-            ->assertMountedActionModalSee('Редактировать: '.$court->name)
-            ->assertMountedActionModalSee('Игровая зона')
-            ->assertMountedActionModalSee('Доступ и бронирование')
-            ->assertMountedActionModalSee('Цены и ограничения')
-            ->assertMountedActionModalSee('Синхронизация')
-            ->assertMountedActionModalSee('Фотографии');
-
-        Livewire::test(CourtsRelationManager::class, [
-            'ownerRecord' => $venue,
-            'pageClass' => EditVenue::class,
-        ])
-            ->mountAction(TestAction::make('create')->table())
-            ->assertMountedActionModalSee('Добавить зал / корт')
-            ->assertMountedActionModalSee('Цены и ограничения');
-    }
-
 }

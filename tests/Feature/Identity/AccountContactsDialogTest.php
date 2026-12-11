@@ -161,34 +161,6 @@ final class AccountContactsDialogTest extends TestCase
             ->assertDontSee('id="new-contact-type"', false);
     }
 
-    public function test_contacts_page_renders_one_shared_delete_confirmation_dialog(): void
-    {
-        $user = $this->user();
-        $first = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL, 'value' => 'first-to-delete@example.test',
-        ]);
-        $second = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL, 'value' => 'second-to-delete@example.test',
-        ]);
-
-        $html = $this->actingAs($user)->get(route('account.contacts'))
-            ->assertOk()
-            ->assertSee('Вы уверены, что хотите удалить контакт?')
-            ->assertSee('data-contact-delete-dialog', false)
-            ->assertSee('data-contact-delete-confirm', false)
-            ->assertSee('data-contact-delete-cancel', false)
-            ->assertSee('button danger', false)
-            ->assertSee('data-contact-label="Email: first-to-delete@example.test"', false)
-            ->assertSee('data-contact-label="Email: second-to-delete@example.test"', false)
-            ->assertSee(route('account.contacts.destroy', $first), false)
-            ->assertSee(route('account.contacts.destroy', $second), false)
-            ->getContent();
-
-        $this->assertSame(1, substr_count($html, 'data-contact-delete-dialog'));
-        $this->assertSame(2, substr_count($html, 'data-contact-delete-form'));
-        $this->assertDatabaseCount('contacts', 2);
-    }
-
     public function test_unverified_email_without_code_offers_text_confirmation_button(): void
     {
         $user = $this->user();
@@ -251,42 +223,6 @@ final class AccountContactsDialogTest extends TestCase
             ->assertStatus(503)
             ->assertJsonPath('message', 'Отправка писем на этом сервере пока не настроена. Попробуйте позже.');
         $this->assertDatabaseCount('contact_verifications', 0);
-    }
-
-    public function test_pending_email_is_shown_in_one_compact_contact_row_with_accessible_icon_actions(): void
-    {
-        $user = $this->user();
-        $contact = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'pending@example.test',
-            'is_primary' => true,
-        ]);
-        $contact->verifications()->create([
-            'channel' => ContactVerificationChannelEnum::EMAIL,
-            'status' => ContactVerificationStatusEnum::PENDING,
-            'code_hash' => bcrypt('123456'),
-            'sent_to' => 'pending@example.test',
-            'expires_at' => now()->addMinutes(10),
-        ]);
-
-        $this->actingAs($user)->get(route('account.contacts'))->assertOk()
-            ->assertSee('class="app-account-contacts__item"', false)
-            ->assertSee('class="app-account-contacts__controls"', false)
-            ->assertSee('class="app-account-contacts__verify"', false)
-            ->assertSee('aria-label="Шестизначный код из письма для pending@example.test"', false)
-            ->assertSee('data-tooltip="Подтвердить код"', false)
-            ->assertSee('data-tooltip="Ожидайте"', false)
-            ->assertSee('data-contact-resend-timer', false)
-            ->assertDontSee('Код действителен ещё')
-            ->assertSee('data-tooltip="Удалить контакт"', false)
-            ->assertSee('<use href="#refresh"/>', false)
-            ->assertSee('<use href="#close"/>', false)
-            ->assertSee(route('account.contacts.verification.confirm', $contact), false)
-            ->assertSee(route('account.contacts.verification.store', $contact), false)
-            ->assertSee(route('account.contacts.destroy', $contact), false)
-            ->assertDontSee('class="app-account-contacts__actions"', false)
-            ->assertDontSee('>Отправить новый код</button>', false)
-            ->assertDontSee('>Удалить</button>', false);
     }
 
     public function test_cooldown_message_is_scoped_to_its_contact_and_has_real_seconds(): void
@@ -425,24 +361,6 @@ final class AccountContactsDialogTest extends TestCase
         $page->assertSee('data-cooldown-seconds="0"', false);
     }
 
-    public function test_confirmation_contact_panel_omits_duplicate_explanations(): void
-    {
-        $user = $this->user();
-        $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'waiting@example.test',
-            'is_primary' => true,
-        ]);
-
-        // No active code means the dialog must not offer stale code input.
-        $this->actingAs($user)->get(route('account.confirmation'))->assertOk()
-            ->assertDontSee('Ввести код подтверждения')
-            ->assertSee('Добавить другой контакт')
-            ->assertSee('Управлять контактами')
-            ->assertDontSee('Достаточно одного подтверждённого')
-            ->assertDontSee('После подтверждения первого контакта он автоматически становится основным.');
-    }
-
     public function test_ajax_email_and_phone_are_added_unverified_and_return_json(): void
     {
         $user = $this->user();
@@ -496,30 +414,6 @@ final class AccountContactsDialogTest extends TestCase
             ])->assertUnprocessable();
         }
         $this->assertSame(0, $requester->contacts()->count());
-    }
-
-    public function test_verified_secondary_contact_has_clear_text_action_to_make_primary(): void
-    {
-        $user = $this->user();
-        $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'primary-text@example.test',
-            'is_primary' => true,
-            'verified_at' => now(),
-        ]);
-        $secondary = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'secondary-text@example.test',
-            'is_primary' => false,
-            'verified_at' => now(),
-        ]);
-
-        $this->actingAs($user)->get(route('account.contacts'))->assertOk()
-            ->assertSee(route('account.contacts.primary', $secondary), false)
-            ->assertSee('class="button secondary app-account-contacts__primary-button"', false)
-            ->assertSee('Сделать основным')
-            ->assertDontSee('data-tooltip="Сделать основным"', false)
-            ->assertDontSee('<use href="#check"/>', false);
     }
 
     public function test_first_verified_email_becomes_primary_even_if_another_unverified_email_was_first(): void
