@@ -270,3 +270,10 @@ Created `docs/tasks/1350/business-core.json`, `tests/business-core.php` and `doc
 ## D21 — robust candidate runner
 
 Single filter size ~43 KB. Local PHP 8.4 experiment with a synthetic 39 KB comparable regex reproduced PCRE 'regular expression is too large'. Split into disjoint ≤12 KB class filter batches; no silent skip, aggregate exit code, all batches run. Actual project runtime remains unverified. Full CI unchanged.
+
+## D22 — статическая и локальная проверка механизма отбора
+
+- По сравнению с историческим dev d01f8975 перечитаны все 33 изменённые PHP-файла, включённые в кандидат. Все явно выбранные методы в этих файлах существуют. Шесть изменённых JS suites пересчитаны по исходнику. Для остальных файлов использована историческая инвентаризация + overlay, не runtime discovery.
+- Уточнённая статическая оценка: 777 PHP + 118 Node = 895 объявленных проверок. Data sets и пять PostgreSQL scripts не включены в этот счёт как runtime cases. Исторический 3767 — приблизительная база другого среза.
+- Локально PHP 8.4.24: синтаксис runner корректен; на синтетической fixture из 160 классов проверены четыре пакета, 563 ожидаемых имени включая data set, 83 исключённых имени не совпали. При искусственном отказе первого пакета запустились остальные PHP пакеты и реальный синтетический Node test, итоговый код 7 сохранился. Это тест механизма отбора, не тест Laravel/MSKBA и не фактический --list-tests приложения.
+- Полный контур CI не изменён этим этапом, штатные проверки и PostgreSQL не отключены. Нужен запуск на checkout проекта с зависимостями и risk-gap reconciliation до перехода на новый gate. Не считать 895 окончательным достаточным набором и не удалять непроверенное покрытие автоматически.
