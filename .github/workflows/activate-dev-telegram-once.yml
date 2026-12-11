@@ -25,7 +25,7 @@ jobs:
           gh api repos/a2ice/mskba/git/ref/heads/dev | jq -e '.object.sha == "ce1e77d00bf9219eb19699461623273aa21d4f7b"' >/dev/null
       - uses: actions/checkout@v4
         with:
-          ref: fade8988a9b0f17a2e4c255b19eec36979a360f2
+          ref: 83db7e5cc91b8807791118857f875be4860abdb2
           persist-credentials: false
       - name: Validate reviewed script
         id: script
