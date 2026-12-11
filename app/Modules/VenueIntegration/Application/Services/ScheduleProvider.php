@@ -34,38 +34,6 @@ final class ScheduleProvider
         return self::name($source) === 'Campus' || FindSportSourceIdentity::matches($source);
     }
 
-    public static function nativeEnabled(VenueIntegrationSource $source): bool
-    {
-        return self::matches($source) && match (self::name($source)) {
-            'FindSport' => (bool) config('venue_integrations.apply_findsport_native_enabled', false),
-            'Campus' => (bool) config('venue_integrations.apply_campus_native_enabled', false),
-            default => false,
-        };
-    }
-
-    public static function previewEnabled(VenueIntegrationSource $source): bool
-    {
-        return match (self::name($source)) {
-            'FindSport' => (bool) config('venue_integrations.findsport_preview_enabled', false),
-            'Campus' => (bool) config('venue_integrations.campus_preview_enabled', false),
-            default => false,
-        };
-    }
-
-    public static function anyPreviewEnabled(): bool
-    {
-        return config('venue_integrations.findsport_preview_enabled', false)
-            || config('venue_integrations.campus_preview_enabled', false);
-    }
-
-    public static function anyRefreshEnabled(): bool
-    {
-        return (config('venue_integrations.findsport_preview_enabled', false)
-                && config('venue_integrations.apply_findsport_native_enabled', false))
-            || (config('venue_integrations.campus_preview_enabled', false)
-                && config('venue_integrations.apply_campus_native_enabled', false));
-    }
-
     public static function refreshKey(VenueIntegrationSource $source, string $kind): string
     {
         return 'venue-integration:'.strtolower(self::name($source) ?? 'unknown').':refresh-'.$kind.':'.$source->id;

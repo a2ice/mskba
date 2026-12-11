@@ -29,14 +29,14 @@
                 · {{ $latest->complete ? 'Покрытие полное' : 'Покрытие неполное' }}
                 · {{ count($grouped) }} дней
             </p>
-            <p>Информация наблюдательная. Статус «Не занято» не гарантирует возможность бронирования; тарифы, брони и платежи MSKBA этим снимком не изменяются.</p>
+            <p>Сохранение снимка само по себе не изменяет расписание MSKBA. Статус «Доступно» не гарантирует бронирование. @if($latest->provider === 'Campus')Причина недоступности Campus не раскрывается; «Недоступно» не означает подтверждённую бронь.@endif</p>
         </div>
 
         <div class="mskba-bo-table mskba-bo-table--cards">
             <table class="mskba-bo-table__table">
                 <thead>
                     <tr>
-                        <th>Дата</th><th>Полнота</th><th>Не занято</th><th>Занято</th><th>Недоступно</th><th>Неизвестно</th>
+                        <th>Дата</th><th>Полнота</th><th>Доступно</th><th>Занято</th><th>Недоступно</th><th>Неизвестно</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -44,7 +44,7 @@
                         <tr>
                             <td data-label="Дата">{{ $date }}</td>
                             <td data-label="Полнота">{{ $day['complete'] ? 'Полный день' : 'Частично / нет данных' }}</td>
-                            <td data-label="Не занято">{{ $day['counts']['available'] }}</td>
+                            <td data-label="Доступно">{{ $day['counts']['available'] }}</td>
                             <td data-label="Занято">{{ $day['counts']['booked'] }}</td>
                             <td data-label="Недоступно">{{ $day['counts']['unavailable'] }}</td>
                             <td data-label="Неизвестно">{{ $day['counts']['unknown'] }}</td>
@@ -56,13 +56,13 @@
 
         @foreach ($grouped as $date => $slots)
             <details class="rounded-lg border border-gray-200 p-3 dark:border-gray-700">
-                <summary class="cursor-pointer text-sm font-semibold">{{ $date }} — {{ $slots->where('status', 'booked')->count() }} занятых интервалов</summary>
+                <summary class="cursor-pointer text-sm font-semibold">{{ $date }} — доступно: {{ $slots->where('status', 'available')->count() }}, занято: {{ $slots->where('status', 'booked')->count() }}, недоступно: {{ $slots->where('status', 'unavailable')->count() }}@if($slots->where('status', 'unknown')->isNotEmpty()) , неизвестно: {{ $slots->where('status', 'unknown')->count() }}@endif</summary>
                 <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                     @foreach ($slots as $slot)
                         @php
                             $statusLabel = match ($slot->status) {
                                 'booked' => 'Занято',
-                                'available' => 'Не занято',
+                                'available' => 'Доступно',
                                 'unavailable' => 'Недоступно',
                                 default => 'Неизвестно',
                             };

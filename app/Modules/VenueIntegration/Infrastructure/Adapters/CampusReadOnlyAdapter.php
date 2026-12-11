@@ -34,7 +34,7 @@ final readonly class CampusReadOnlyAdapter
     public function readFromPublicSchedule(VenueIntegrationSource $source): array
     {
         if (! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! ScheduleProvider::nativeEnabled($source)
+            || ! ScheduleProvider::matches($source)
             || ! $source->enabled || ! $source->integration?->enabled) {
             throw new RuntimeException('Автоматическое обновление Campus отключено.');
         }
@@ -44,8 +44,7 @@ final readonly class CampusReadOnlyAdapter
 
     private function read(VenueIntegrationSource $source, ?User $actor): array
     {
-        if (! config('venue_integrations.campus_preview_enabled', false)
-            || $source->adapter_key !== 'campus'
+        if ($source->adapter_key !== 'campus'
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
             || (app()->isProduction() && $source->permission_status !== 'mskba_allowed')

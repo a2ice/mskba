@@ -237,7 +237,6 @@ final class VenueIntegrationFoundationTest extends TestCase
 
     public function test_findsport_preview_reports_missing_access_basis_without_network_request(): void
     {
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         $actor = $this->superadmin();
         $manager = app(VenueIntegrationManager::class);
         $venue = Venue::factory()->create();
@@ -259,7 +258,6 @@ final class VenueIntegrationFoundationTest extends TestCase
 
     public function test_findsport_preview_reports_missing_court_binding_without_network_request(): void
     {
-        config()->set('venue_integrations.findsport_preview_enabled', true);
         $actor = $this->superadmin();
         $manager = app(VenueIntegrationManager::class);
         $venue = Venue::factory()->create();

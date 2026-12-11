@@ -11,17 +11,15 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
- * Active imported FindSport occupancy for the corresponding MSKBA court.
+ * Active imported external occupancy for the corresponding MSKBA court.
  * A missing or stale slot is not a free booking; no fake events are created.
  */
 final class AppliedImportedCourtAvailability
 {
     public function activeFor(VenueCourt $court): ?VenueCourtExternalScheduleImport
     {
-        // Disabling Campus network/import must not erase already imported occupancy.
+        // Disabling automatic refresh never erases applied occupancy evidence.
         return VenueCourtExternalScheduleImport::query()
-            ->when(! config('venue_integrations.apply_findsport_native_enabled', false),
-                fn ($query) => $query->whereHas('snapshot', fn ($snapshot) => $snapshot->where('provider', 'Campus')))
             ->where('venue_court_id', $court->id)
             ->where('venue_id', $court->venue_id)
             ->with('snapshot')

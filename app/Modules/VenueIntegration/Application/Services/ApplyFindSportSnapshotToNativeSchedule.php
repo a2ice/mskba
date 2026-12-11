@@ -44,7 +44,7 @@ final class ApplyFindSportSnapshotToNativeSchedule
         ExternalAvailabilitySnapshot $snapshot,
     ): VenueCourtExternalScheduleImport {
         if (! config('venue_integrations.public_schedule_refresh_enabled', false)
-            || ! ScheduleProvider::nativeEnabled($source)) {
+            || ! ScheduleProvider::matches($source)) {
             throw new RuntimeException("Автоматическое применение ".(ScheduleProvider::name($source) ?? "источника")." отключено.");
         }
 
@@ -60,10 +60,6 @@ final class ApplyFindSportSnapshotToNativeSchedule
         if ($snapshot->isScoped()) {
             throw new RuntimeException('Составной снимок нельзя применить как полный импорт.');
         }
-        if (! ScheduleProvider::nativeEnabled($source)) {
-            throw new RuntimeException("Применение снимка {$provider} отключено конфигурацией сервера.");
-        }
-
         if (! ScheduleProvider::matches($source)
             || $source->integration?->mode !== 'test'
             || ! in_array($source->permission_status, ['testing_only', 'mskba_allowed'], true)
@@ -122,11 +118,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             if ($lockedSource->version !== $source->version
                 || $integration->version !== $source->integration->version
                 || $integration->mode !== 'test'
-                || ($actor === null && (! config('venue_integrations.public_schedule_refresh_enabled', false)
-                    || ! ScheduleProvider::previewEnabled($lockedSource)
-                    || ($provider === 'Campus' && (! $lockedSource->enabled || ! $integration->enabled))))
+                || ($actor === null && ! config('venue_integrations.public_schedule_refresh_enabled', false))
                 || (int) $integration->venue_id !== (int) $venue->id
-                || ! ScheduleProvider::nativeEnabled($lockedSource)
+                || ! ScheduleProvider::matches($lockedSource)
                 || ! in_array($lockedSource->permission_status, ['testing_only', 'mskba_allowed'], true)
                 || (app()->isProduction() && $lockedSource->permission_status !== 'mskba_allowed')
                 || ! $lockedSource->access_reviewed_at || blank($lockedSource->permission_reference)
@@ -160,6 +154,9 @@ final class ApplyFindSportSnapshotToNativeSchedule
             if ($actor === null && ($previous === null
                 || (int) $previous->venue_integration_source_id !== (int) $source->id)) {
                 throw new RuntimeException('Активный источник расписания изменился.');
+            }
+            if ($actor === null && (! $lockedSource->enabled || ! $integration->enabled)) {
+                throw new RuntimeException('Автоматическое обновление отключено в настройках интеграции.');
             }
             if ($previous !== null && ($integration->preserve_manual_schedule || $previous->snapshot?->provider !== $provider)
                 && $snapshot->observed_at->lt($previous->snapshot->observed_at)) {
