@@ -219,3 +219,7 @@ Removed 9 declared tests and 4 complete files. Avatar source regex suite is supe
 - tests/JavaScript/favorite-heart-action-label.test.mjs: 3 → 0
 - tests/JavaScript/account-mobile-sticky.test.mjs: 1 → 0
 - tests/JavaScript/flash-banner.test.mjs: 1 → 0
+
+## D14 — contacts lifecycle rebuild
+
+ContactRelationsTest 25 → 11. Reused one fixture for linked provider redirects, first/secondary contact, canonical alias visibility+switch+duplicate denial, foreign mutation/verification ACL, code delivery/cooldown/resend and attempts, deletion/re-add. Kept correct code, expiry and unsupported channel separately. Dropped ORM-only relation smoke; actual contact persistence is covered by HTTP. Removed 14 methods; actual runtime not executed. More stringent wrong-code loop and re-add fixture must be validated on CI.
