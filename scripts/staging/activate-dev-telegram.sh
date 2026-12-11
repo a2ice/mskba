@@ -58,7 +58,16 @@ try {
     $client = app(\App\Modules\Telegram\Infrastructure\Services\TelegramBotApiClient::class);
     if ($phase === "preflight") {
         if (config("telegram.updates_transport") !== "disabled") $fail("DEV_NOT_DISABLED");
-        if ($chat->where("telegram_chat_id", $group)->exists()) $fail("DEV_GROUP_ALREADY_EXISTS_REVIEW");
+        // A failed previous activation deliberately leaves this exact group disabled.
+        // Permit retry only for that inert, verified group; never reuse an active
+        // or differently configured chat.
+        $existing = $chat->where("telegram_chat_id", $group)->first();
+        if ($existing !== null && ($existing->title !== "MSKBA DEV"
+            || $existing->type !== "group" || $existing->is_active
+            || $existing->publishes_events || $existing->publishes_coordination
+            || $existing->coordinationPublications()->exists()
+            || $existing->contentPublications()->exists()
+            || $existing->venueRentalPublications()->exists())) $fail("DEV_GROUP_ALREADY_EXISTS_REVIEW");
         if (\App\Modules\Telegram\Domain\Models\TelegramEventPublication::query()->where("chat_id", (string)$group)->exists()) $fail("DEV_GROUP_HAS_EXISTING_PUBLICATIONS_REVIEW");
         foreach (["telegram-dev-inbound", "telegram-dev-background"] as $name) {
             if (\Illuminate\Support\Facades\Queue::connection("telegram_dev")->size($name) !== 0) $fail("DEV_FRESH_QUEUE_NOT_EMPTY");
@@ -217,12 +226,17 @@ try:
         try:
             with opener.open(req,timeout=10) as res: return res.status,res.read(1024)
         except urllib.error.HTTPError as error: return error.code,b""
-    assert probe(False)[0]==403
+    unsigned_status,_=probe(False)
+    print("DEV_WEBHOOK_UNSIGNED_HTTP",unsigned_status,flush=True)
+    assert unsigned_status==403
     status,body=probe(True)
-    assert status==200 and json.loads(body).get("ok") is True
+    print("DEV_WEBHOOK_SIGNED_HTTP",status,flush=True)
+    assert status==200
+    assert json.loads(body).get("ok") is True
     print("DEV_SIGNED_WEBHOOK_ENDPOINT_OK")
-except Exception:
-    print("DEV_WEBHOOK_ENDPOINT_PROBE_FAILED",file=sys.stderr);sys.exit(1)
+except Exception as error:
+    # Never log the exception message, body, request headers or URLs.
+    print("DEV_WEBHOOK_ENDPOINT_PROBE_FAILED",type(error).__name__,file=sys.stderr);sys.exit(1)
 PY
 webhook_attempted=1
 php_phase webhook
