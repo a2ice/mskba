@@ -27,18 +27,6 @@ final class DesignThemeCodeEditorTest extends TestCase
         ]);
     }
 
-    public function test_existing_theme_editor_contains_css_and_js_actions_without_a_new_resource(): void
-    {
-        $actor = $this->admin();
-        $theme = DesignTheme::query()->where('slug', 'court_day')->firstOrFail();
-
-        $this->actingAs($actor)->get('/backoffice/design-themes/'.$theme->id.'/edit')
-            ->assertOk()
-            ->assertSee('editThemeCss', false)
-            ->assertSee('editThemeJs', false)
-            ->assertSee('Расширенные CSS-токены');
-    }
-
     public function test_published_theme_css_is_global_versioned_and_independent_from_tokens(): void
     {
         $actor = $this->admin();
@@ -140,23 +128,6 @@ final class DesignThemeCodeEditorTest extends TestCase
         }
     }
 
-    public function test_theme_css_and_js_modals_use_scrolling_code_editor_layout(): void
-    {
-        $this->actingAs($this->admin());
-        Filament::setCurrentPanel(Filament::getPanel('backoffice'));
-        $theme = DesignTheme::query()->where('slug', 'court_day')->firstOrFail();
-
-        foreach (['editThemeCss', 'editThemeJs'] as $action) {
-            $mounted = Livewire::test(EditDesignTheme::class, ['record' => $theme->getRouteKey()])
-                ->mountAction($action)
-                ->assertMountedActionModalSee($action === 'editThemeCss' ? 'Исходный CSS' : 'Исходный JS');
-
-            $modal = $mounted->instance()->getMountedAction();
-            $this->assertSame('mskba-code-modal', $modal->getExtraModalWindowAttributes()['class'] ?? null);
-            $this->assertTrue($modal->isModalHeaderSticky());
-            $this->assertTrue($modal->isModalFooterSticky());
-        }
-    }
     public function test_classic_theme_owns_ui_css_js_without_touching_other_themes(): void
     {
         $classic = DesignTheme::query()->where('slug', 'mskba_classic')->firstOrFail();

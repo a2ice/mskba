@@ -53,38 +53,6 @@ final class MskbaAppAccountAddressingTest extends TestCase
         $this->assertSame('участник', $formatter->greetingName(User::factory()->make(['username' => null])));
     }
 
-    public function test_account_greeting_uses_given_name_and_role_neutral_copy(): void
-    {
-        $user = User::factory()->create([
-            'username' => 'salutation_020',
-            'personal_data_distribution_required_at' => now(),
-            'personal_data_distribution_setup_completed_at' => null,
-        ]);
-        $user->profile()->create(['first_name' => 'мария']);
-
-        $this->actingAs($user)->get(route('account'))
-            ->assertOk()
-            ->assertSee('Привет, Мария!')
-            ->assertSee('Здесь ты можешь управлять своим профилем, сообщениями и настройками портала.')
-            ->assertSee('Чтобы начать пользоваться возможностями портала, заверши регистрацию, а пока можешь осмотреться.')
-            ->assertDontSee('Здесь собраны ваши данные, команды')
-            ->assertDontSee('Укажите настройки приватности, чтобы пользоваться действиями портала');
-    }
-
-    public function test_account_without_given_name_uses_original_username(): void
-    {
-        $user = User::factory()->create([
-            'username' => 'MiXeD_Username',
-            'personal_data_distribution_required_at' => now(),
-            'personal_data_distribution_setup_completed_at' => null,
-        ]);
-
-        $this->actingAs($user)->get(route('account'))
-            ->assertOk()
-            ->assertSee('Привет, MiXeD_Username!')
-            ->assertSee('data-onboarding-pending', false);
-    }
-
     public function test_pending_avatar_goes_to_account_not_private_page_and_shows_status(): void
     {
         $user = User::factory()->create([

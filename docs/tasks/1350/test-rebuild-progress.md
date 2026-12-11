@@ -130,3 +130,19 @@ AcquisitionCampaignEntryTest 7 → 5: три unavailable состояния пр
 | tests/JavaScript/app-player-workspace.test.mjs | 6 | 2 |
 | tests/JavaScript/venue-time-label.test.mjs | 3 | 2 |
 | tests/JavaScript/venue-metro-picker.test.mjs | 4 | 3 |
+
+## D8 — UI presentation in design, CMS, account
+
+Removed 15 declared tests across 9 files. Kept theme asset publication, revision retention, ACL, font/license files, migration data preservation, hero validation and audience visibility, staging-only publisher guards, public routes, role mutation/cooldown and confirmation eligibility. Removed exact fonts/copy/arrow/geometry and duplicate legacy role presentation (actual full-update POST remains in AccountParticipationRolesTest). Browser acceptance: theme preview/editor, responsive hero layers and tablet/mobile positions, map container/zoom controls, account greeting, role switches and accessible breadcrumbs/context actions. Runtime not executed.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| tests/Feature/DesignThemeBackofficeTest.php | 6 | 5 |
+| tests/Feature/DesignThemeCodeEditorTest.php | 9 | 7 |
+| tests/Feature/HomepageTournamentsSceneTest.php | 4 | 3 |
+| tests/Feature/VenuesMapContainerPlateTest.php | 3 | 2 |
+| tests/Feature/VenuesMapZoomChevronTest.php | 2 | 1 |
+| tests/Feature/UniversalHeroSliderTest.php | 13 | 10 |
+| tests/Feature/MskbaAppAccountAddressingTest.php | 4 | 2 |
+| tests/Feature/MskbaAppAccountRolesTest.php | 9 | 7 |
+| tests/Feature/MskbaAppContextBarCompactTest.php | 7 | 5 |

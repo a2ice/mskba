@@ -52,30 +52,6 @@ final class MskbaAppAccountRolesTest extends TestCase
         ]);
     }
 
-    public function test_roles_screen_shows_seven_instant_saving_switches_with_no_save_footer(): void
-    {
-        $user = $this->user();
-        $response = $this->actingAs($user)->get(route('account.roles'))->assertOk()
-            ->assertSee('Основные роли')
-            ->assertSee('Другие направления')
-            ->assertSee('Выбери, как ты хочешь участвовать в жизни MSKBA.')
-            ->assertDontSee('Включай и отключай роли переключателями')
-            ->assertSee('data-role-feedback', false)
-            ->assertSee('data-role-editor', false)
-            ->assertDontSee('Сохранить роли')
-            ->assertDontSee('app-roles__footer')
-            ->assertDontSee('View for page');
-
-        foreach (UserParticipationRoleEnum::cases() as $role) {
-            $response->assertSee($role->label())
-                ->assertSee($role->description())
-                ->assertSee('data-role-url="'.route('account.roles.update-one', ['role' => $role->value]).'"', false)
-                ->assertSee('id="app-participation-role-'.$role->value.'"', false);
-        }
-        $this->assertSame(7, substr_count($response->getContent(), 'data-role-card'));
-        $this->assertSame(7, substr_count($response->getContent(), 'data-role-loader'));
-    }
-
     public function test_parameters_link_is_visible_only_for_active_roles_and_detail_pages_work(): void
     {
         $user = $this->user();
@@ -258,15 +234,4 @@ final class MskbaAppAccountRolesTest extends TestCase
         $this->toggle('player')->assertUnauthorized();
     }
 
-    public function test_legacy_full_update_form_and_route_remain_available(): void
-    {
-        $this->switchTheme('mskba_dark');
-        $user = $this->user();
-        $this->actingAs($user)->get(route('account.roles'))->assertOk()
-            ->assertSee('account-role-grid')
-            ->assertSee('Сохранить роли');
-
-        $this->toggle('player')->assertNotFound();
-        $this->assertSame(0, $user->participationRoles(false)->count());
-    }
 }

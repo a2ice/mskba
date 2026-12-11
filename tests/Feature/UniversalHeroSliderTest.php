@@ -71,23 +71,6 @@ final class UniversalHeroSliderTest extends TestCase
     }
 
 
-    public function test_tablet_positions_are_independent_and_fall_back_to_desktop_when_omitted(): void
-    {
-        $slide = $this->slide('Tablet');
-        $slide['elements'][0]['tablet_x'] = 8;
-        $slide['elements'][0]['tablet_y'] = 21;
-        $slide['elements'][0]['tablet_width'] = 85;
-        HeroSliderSettings::validate([$slide], []);
-
-        $html = $this->render([$slide]);
-        $this->assertStringContainsString('--layer-x:7%;--layer-y:15%;--layer-width:70%;', $html);
-        $this->assertStringContainsString('--layer-tablet-x:8%;--layer-tablet-y:21%;--layer-tablet-width:85%;', $html);
-        $this->assertStringContainsString('--layer-mobile-x:5%;--layer-mobile-y:20%;--layer-mobile-width:90%;', $html);
-        // The second existing element has no tablet settings: it inherits
-        // its normalized desktop coordinates (10%, 20%, 50%).
-        $this->assertStringContainsString('--layer-tablet-x:10%;--layer-tablet-y:20%;--layer-tablet-width:50%;', $html);
-    }
-
     public function test_out_of_range_tablet_positions_are_rejected(): void
     {
         $base = $this->slide('Tablet validation');
@@ -108,38 +91,6 @@ final class UniversalHeroSliderTest extends TestCase
         }
     }
 
-
-    public function test_flow_mobile_layout_renders_independent_gaps_and_placement(): void
-    {
-        $slide = $this->slide('Mobile flow');
-        $slide['mobile_layout'] = 'flow';
-        $slide['mobile_padding_top'] = 38;
-        $slide['mobile_padding_bottom'] = 76;
-        $slide['mobile_min_height'] = 470;
-        $slide['elements'][0]['mobile_placement'] = 'flow';
-        $slide['elements'][0]['mobile_gap'] = 0;
-        $slide['elements'][1]['mobile_placement'] = 'flow';
-        $slide['elements'][1]['mobile_gap'] = 24;
-        $slide['elements'][] = [
-            'type' => 'image', 'name' => 'Overlay', 'image' => 'page-builder/hero/test.webp',
-            'mobile_placement' => 'overlay', 'mobile_x' => 72, 'mobile_y' => 52,
-            'mobile_width' => 27,
-        ];
-        $slide['elements'][] = [
-            'type' => 'links', 'name' => 'Hidden links',
-            'mobile_placement' => 'hidden',
-            'links' => [['label' => 'Площадки', 'url' => '/venues', 'icon' => 'court']],
-        ];
-        HeroSliderSettings::validate([$slide], []);
-        $html = $this->render([$slide]);
-        $this->assertStringContainsString('mskba-hero-slide--mobile-flow', $html);
-        $this->assertStringContainsString('--mobile-padding-top:38px;--mobile-padding-bottom:76px;--mobile-min-height:470px;', $html);
-        $this->assertStringContainsString('data-mobile-placement="flow"', $html);
-        $this->assertStringContainsString('data-mobile-placement="overlay"', $html);
-        $this->assertStringContainsString('data-mobile-placement="hidden"', $html);
-        $this->assertStringContainsString('--layer-mobile-gap:24px', $html);
-        $this->assertStringContainsString('--layer-tablet-x:', $html);
-    }
 
     public function test_mobile_flow_settings_are_validated_and_existing_slides_default_to_absolute(): void
     {
@@ -231,16 +182,6 @@ final class UniversalHeroSliderTest extends TestCase
         $this->assertStringContainsString('href="/participants"', $html);
         $this->assertStringContainsString('custom-icon.webp', $html);
         $this->assertStringContainsString('data-layer-name="Разделы портала"', $html);
-    }
-
-    public function test_generic_button_shows_arrow_by_default_and_can_hide_it(): void
-    {
-        $slide = $this->slide('О портале');
-        $html = $this->render([$slide]);
-        $this->assertStringContainsString('<span aria-hidden="true">→</span>', $html);
-        $slide['elements'][1]['show_arrow'] = false;
-        $html = $this->render([$slide]);
-        $this->assertStringNotContainsString('<span aria-hidden="true">→</span>', $html);
     }
 
     public function test_link_groups_reject_unsafe_urls_and_missing_custom_icons(): void

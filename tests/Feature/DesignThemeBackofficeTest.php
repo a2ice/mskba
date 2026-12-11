@@ -40,33 +40,6 @@ final class DesignThemeBackofficeTest extends TestCase
             ->assertSee('theme-preview__cool-panel');
     }
 
-    public function test_light_preview_offers_six_styled_font_choices_and_untouched_dark_preview(): void
-    {
-        $actor = User::factory()->create([
-            'status' => UserStatusEnum::CONFIRMED,
-            'system_role' => UserSystemRoleEnum::SUPERADMIN,
-        ]);
-        $day = DesignTheme::query()->where('slug', 'court_day')->firstOrFail();
-        $night = DesignTheme::query()->where('slug', 'arena_night')->firstOrFail();
-
-        $this->actingAs($actor)->get(route('design-themes.preview', $day))
-            ->assertOk()
-            ->assertSee('data-premium-font', false)
-            ->assertSee('data-premium-gloss', false)
-            ->assertSee('Onest — современный')
-            ->assertSee('Manrope — геометричный')
-            ->assertSee('Inter — универсальный')
-            ->assertSee('Golos Text — лаконичный')
-            ->assertSee('Commissioner — выразительный')
-            ->assertSee('Rubik — мягкая геометрия')
-            ->assertSee('role="listbox"', false)
-            ->assertSee('theme-preview__display-title');
-
-        $this->get(route('design-themes.preview', $night))
-            ->assertOk()
-            ->assertDontSee('data-premium-font', false);
-    }
-
     public function test_premium_font_files_and_ofl_licenses_are_bundled_locally(): void
     {
         foreach (['onest', 'manrope', 'golos-text', 'commissioner', 'rubik'] as $family) {

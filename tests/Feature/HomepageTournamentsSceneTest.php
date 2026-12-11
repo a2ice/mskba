@@ -20,26 +20,6 @@ final class HomepageTournamentsSceneTest extends TestCase
             ->assertJsonCount(0, 'tournaments');
     }
 
-    public function test_component_uses_full_width_scene_with_constrained_content_and_separate_layers(): void
-    {
-        $html = file_get_contents(resource_path('page-builder/tournaments-scene.html'));
-        $css = file_get_contents(resource_path('page-builder/tournaments-scene.css'));
-        $js = file_get_contents(resource_path('page-builder/tournaments-scene.js'));
-
-        $this->assertStringContainsString('<section class="mskba-tournaments"', $html);
-        $this->assertStringContainsString('<div class="container mskba-tournaments__container">', $html);
-        foreach (['background', 'rim', 'ball'] as $layer) {
-            $this->assertStringContainsString('mskba-tournaments__'.$layer, $html);
-            $this->assertStringContainsString('data.assets?.'.$layer, $js);
-        }
-        $this->assertStringContainsString('--tournaments-rim-x', $css);
-        $this->assertStringContainsString('--tournaments-rim-scale', $css);
-        $this->assertStringContainsString('@media (max-width: 767px)', $css);
-        $this->assertStringContainsString("'/api/v1/home/tournaments-scene'", $js);
-        $this->assertStringNotContainsString('32 команды', $html);
-        $this->assertStringContainsString('href="/tournaments"', $html);
-    }
-
     public function test_legacy_home_section_pattern_accepts_quoted_id_attribute(): void
     {
         $source = file_get_contents(app_path('Console/Commands/InstallHomepageTournamentsScene.php'));

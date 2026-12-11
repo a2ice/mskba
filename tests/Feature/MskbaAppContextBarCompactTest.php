@@ -54,39 +54,6 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $this->assertStringNotContainsString('href="'.url('/venues/search').'">Площадки</a>', $html);
     }
 
-    public function test_compact_path_contains_all_breadcrumb_segments_with_noninteractive_current_page(): void
-    {
-        $user = User::factory()->create();
-        $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
-        $doc = new \DOMDocument;
-        @$doc->loadHTML($html);
-        $xpath = new \DOMXPath($doc);
-
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]/details/summary[@aria-label="Показать путь страницы"]')->length);
-        $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//summary/span[contains(@class,"app-context-quick__label")]')->length);
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Навигационная цепочка"]')->length);
-        $this->assertSame(4, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li')->length);
-        $this->assertSame(3, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li/a')->length);
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[3]/a[@href="'.route('account.profile.overview').'" and text()="Профиль"]')->length);
-        $this->assertSame(1, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/span[@aria-current="page" and text()="Общие данные"]')->length);
-        $this->assertSame(0, $xpath->query('//nav[@aria-label="Путь страницы"]//ol/li[last()]/a')->length);
-    }
-
-    public function test_back_and_actions_use_matching_icon_pills_with_accessible_labels(): void
-    {
-        $user = User::factory()->create();
-        $html = $this->actingAs($user)->get(route('account.roles'))->assertOk()->getContent();
-        $doc = new \DOMDocument;
-        @$doc->loadHTML($html);
-        $xpath = new \DOMXPath($doc);
-        $this->assertSame(1, $xpath->query('//button[contains(@class,"app-context-quick") and @data-app-context-back and @aria-label="Назад"]')->length);
-        $this->assertSame(1, $xpath->query('//details[@data-app-context-actions]/summary[contains(@class,"app-context-quick") and @aria-label="Меню"]')->length);
-        $this->assertSame(1, $xpath->query('//details[@data-app-context-actions]/div[contains(@class,"app-context-actions__menu")]')->length);
-        // Existing actions and fallback navigation remain available.
-        $this->assertSame(1, $xpath->query('//button[@data-app-context-share]')->length);
-        $this->assertSame(1, $xpath->query('//button[@data-context-help]')->length);
-    }
-
     public function test_unconfirmed_member_sees_confirmation_action_across_the_portal(): void
     {
         $user = User::factory()->create(['status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED]);
