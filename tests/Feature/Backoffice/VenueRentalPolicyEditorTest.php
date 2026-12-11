@@ -156,6 +156,35 @@ final class VenueRentalPolicyEditorTest extends TestCase
         $this->assertSame($state['version'], $editor->sectionState($venue)['version']);
     }
 
+    public function test_livewire_rental_section_does_not_save_other_drafts(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => false]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $editor->save($venue, $user, $fields);
+
+        Livewire::test(EditVenue::class, ['record' => $venue->getRouteKey()])
+            ->fillForm([
+                'name' => 'Несохранённое название',
+                'rental_policy_maximum_duration_minutes' => 240,
+                'rental_policy_hold_duration_minutes' => 75,
+            ])
+            ->call('saveRentalSection', 'limits')
+            ->assertHasNoFormErrors()
+            ->assertSet('data.name', 'Несохранённое название')
+            ->assertSet('data.rental_policy_hold_duration_minutes', 75)
+            ->call('saveRentalSection', 'hold')
+            ->assertHasNoFormErrors();
+
+        $state = $editor->sectionState($venue->fresh());
+        $this->assertSame(3, $state['version']);
+        $this->assertSame(240, $state['fields']['rental_policy_maximum_duration_minutes']);
+        $this->assertSame(75, $state['fields']['rental_policy_hold_duration_minutes']);
+        $this->assertSame($venue->name, $venue->fresh()->name);
+    }
+
     public function test_inline_rental_rejects_paid_zero_price_without_creating_policy(): void
     {
         $user = $this->superadmin();

@@ -3,6 +3,7 @@
 namespace App\Filament\Backoffice\Resources\Venues\Pages;
 
 use App\Filament\Backoffice\Resources\Venues\VenueBackofficeEditor;
+use App\Filament\Backoffice\Resources\Venues\Support\VenueRentalPolicyEditor;
 use App\Filament\Backoffice\Resources\Venues\VenueResource;
 use App\Filament\Backoffice\Resources\Venues\RelationManagers\VenueIntegrationsRelationManager;
 use App\Filament\Backoffice\Resources\Venues\RelationManagers\VenueIntegrationSourcesRelationManager;
@@ -10,6 +11,7 @@ use App\Filament\Backoffice\Resources\Venues\RelationManagers\VenueIntegrationAu
 use App\Filament\Backoffice\Resources\Venues\RelationManagers\VenueRentalBookingsRelationManager;
 use App\Filament\Backoffice\Resources\Venues\RelationManagers\VenueRentalInterestsRelationManager;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Identity\Domain\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Resources\RelationManagers\RelationGroup;
@@ -19,17 +21,71 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 final class EditVenue extends EditRecord
 {
     protected static string $resource = VenueResource::class;
+
+    #[Locked]
+    public ?array $rentalSectionState = null;
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
         /** @var Venue $venue */
         $venue = $this->getRecord();
 
-        return array_replace($data, app(VenueBackofficeEditor::class)->fields($venue));
+        $data = array_replace($data, app(VenueBackofficeEditor::class)->fields($venue));
+        $this->rememberRentalSectionState($venue);
+
+        return array_replace($data, $this->rentalSectionState['fields'] ?? []);
+    }
+
+    private function rememberRentalSectionState(Venue $venue): void
+    {
+        $editor = app(VenueRentalPolicyEditor::class);
+        $this->rentalSectionState = VenueResource::canEdit($venue) && $editor->canManage($venue)
+            ? $editor->sectionState($venue) : null;
+    }
+
+    public function saveRentalSection(string $section): void
+    {
+        /** @var Venue $venue */
+        $venue = $this->getRecord();
+        $actor = auth('web')->user();
+        $editor = app(VenueRentalPolicyEditor::class);
+        abort_unless($actor instanceof User && $this->rentalSectionState !== null
+            && VenueResource::canEdit($venue) && $editor->canManage($venue), 403);
+
+        $before = $this->rentalSectionState;
+        $allowed = $editor->sectionFields($section);
+
+        try {
+            // Validate and save the selected fields only. Calling getState()
+            // on the whole form would validate/dehydrate unrelated drafts.
+            $saved = $editor->saveSection($venue, $actor, $section, $this->data ?? [],
+                $before['version'], $before['fields']['occupancy_requires_confirmation']);
+        } catch (ValidationException $exception) {
+            $this->onValidationError($exception);
+
+            throw $exception;
+        }
+
+        // Reconcile saved values without filling the whole form. A field in
+        // another section is updated only if its draft has not been edited.
+        foreach ($saved['fields'] as $field => $value) {
+            if (in_array($field, $allowed, true)
+                || (array_key_exists($field, $this->data ?? [])
+                    && $this->data[$field] === ($before['fields'][$field] ?? null))) {
+                $this->data[$field] = $value;
+            }
+        }
+        $this->rentalSectionState = $saved;
+        $venue->refresh();
+
+        \Filament\Notifications\Notification::make()->success()
+            ->title($section === 'all' ? 'Настройки аренды сохранены' : 'Раздел аренды сохранён')
+            ->send();
     }
 
     /**
@@ -52,7 +108,10 @@ final class EditVenue extends EditRecord
     {
         /** @var Venue $record */
         try {
-            return app(VenueBackofficeEditor::class)->save($data, $record);
+            $saved = app(VenueBackofficeEditor::class)->save($data, $record);
+            $this->rememberRentalSectionState($saved);
+
+            return $saved;
         } catch (ValidationException $exception) {
             // Domain-level validation runs after Filament's form validation.
             // Convert it to the same actionable UI error as CreateVenue.

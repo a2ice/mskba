@@ -129,7 +129,11 @@ final class VenueRentalPolicyEditor
             return [];
         }
 
-        $policy = $this->activePolicy($venue);
+        return $this->policyFields($venue, $this->activePolicy($venue));
+    }
+
+    private function policyFields(Venue $venue, ?VenueBookingPolicy $policy): array
+    {
         $values = $policy?->only(array_keys(self::DEFAULTS)) ?? self::DEFAULTS;
         if ($policy === null) {
             $values['requires_payment'] = (bool) ($venue->requires_payment ?? false);
@@ -168,9 +172,11 @@ final class VenueRentalPolicyEditor
     {
         abort_unless(VenueResource::canEdit($venue) && $this->canManage($venue), 403);
 
+        $policy = $this->activePolicy($venue);
+
         return [
-            'version' => $this->activePolicy($venue)?->version,
-            'fields' => [...$this->fields($venue), 'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation],
+            'version' => $policy?->version,
+            'fields' => [...$this->policyFields($venue, $policy), 'occupancy_requires_confirmation' => (bool) $venue->occupancy_requires_confirmation],
         ];
     }
 

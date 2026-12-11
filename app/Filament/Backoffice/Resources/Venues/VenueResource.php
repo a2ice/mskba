@@ -118,6 +118,15 @@ final class VenueResource extends Resource
         return collect($enum::cases())->mapWithKeys(fn ($case): array => [$case->value => $case->label()])->all();
     }
 
+    private static function rentalSaveAction(string $section): SchemaActions
+    {
+        return SchemaActions::make([
+            Action::make('saveRental'.ucfirst($section))
+                ->label($section === 'all' ? 'Сохранить всё по аренде' : 'Сохранить')
+                ->action(fn (EditVenue $livewire) => $livewire->saveRentalSection($section)),
+        ])->columnSpanFull();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
@@ -330,6 +339,7 @@ final class VenueResource extends Resource
                                     ->label('Разрешать аренду половин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает раздельную аренду половин там, где зал физически поддерживает это и разрешил в своих настройках.')
                                     ->default(false)->live(),
+                                self::rentalSaveAction('access'),
                             ]),
                         Section::make('Минимальные цены площадки')
                             ->description('Сумма указана за один шаг аренды, а не за день. Это нижняя граница цены каждого платного интервала и резервный тариф, если у слота нет собственной цены. Индивидуальные цены задаются для зала, дня недели или конкретной даты вручную либо при синхронизации. К комиссии и скидкам применяется итоговый тариф.')
@@ -353,6 +363,7 @@ final class VenueResource extends Resource
                                     ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->numeric()->minValue(0)
                                     ->helperText('Тариф сохраняется и при временном отключении аренды половин.'),
+                                self::rentalSaveAction('prices'),
                             ]),
                         Section::make('Тарифная сетка площадки')
                             ->description('Общие тарифы по дням недели наследуются залами без своих цен. Редактор открывается здесь, без перехода на другую страницу.')
@@ -386,6 +397,7 @@ final class VenueResource extends Resource
                                     ->label('Срок действия расчёта, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут фиксируется рассчитанная сервером цена и условия заявки. После истечения срока стоимость нужно пересчитать. Это не удержание свободного слота.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(120)->default(15),
+                                self::rentalSaveAction('limits'),
                             ]),
                         Section::make('Удержание и оплата')
                             ->columns(2)
@@ -414,6 +426,7 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Минимальный интервал между отменой и началом аренды. Например, 1440 минут — отменить можно не позднее чем за сутки. Пусто — стандартное правило.')
                                     ->integer()->numeric()->minValue(0)->maxValue(525600)
                                     ->helperText('Необязательно; пустое значение означает стандартное правило.'),
+                                self::rentalSaveAction('hold'),
                             ]),
                         Section::make('Подтверждение внешнего холда и взаиморасчёты')
                             ->description('Для площадок с внешним расписанием подтверждение реального удержания обязательно перед внутренним холдом MSKBA и выставлением счёта. Срок задаётся одним полем выше.')
@@ -452,7 +465,9 @@ final class VenueResource extends Resource
                                     ->label('Доверенное подтверждение оплаты агентом для MSKBA')
                                     ->helperText('Даёт агенту право подтверждать расчёт по согласованным условиям. По умолчанию выключено.')
                                     ->default(false),
+                                self::rentalSaveAction('settlement'),
                             ]),
+                        self::rentalSaveAction('all'),
                     ]),
                 Tab::make('Кешбэк')->icon('heroicon-o-gift')
                     ->visible(fn (?Venue $record): bool => $record !== null
