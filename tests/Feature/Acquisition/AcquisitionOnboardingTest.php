@@ -22,17 +22,6 @@ final class AcquisitionOnboardingTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_generic_join_page_creates_direct_acquisition_visit(): void
-    {
-        $this->get(route('acquisition.join'))->assertOk();
-
-        $visit = AcquisitionVisit::query()->sole();
-
-        $this->assertSame(AcquisitionChannelEnum::DIRECT, $visit->channel);
-        $this->assertNull($visit->user_id);
-        $this->assertSame('not_requested', $visit->location_status);
-    }
-
     public function test_campaign_visit_keeps_marketing_channel_and_selected_persona(): void
     {
         $campaign = $this->campaign('school-1794-a4', AcquisitionChannelEnum::QR);
@@ -167,6 +156,7 @@ final class AcquisitionOnboardingTest extends TestCase
         $originalVisit = AcquisitionVisit::query()->sole();
         $this->assertSame(AcquisitionChannelEnum::DIRECT, $originalVisit->channel);
         $this->assertNull($originalVisit->user_id);
+        $this->assertSame('not_requested', $originalVisit->location_status);
 
         $user = User::factory()->create();
 

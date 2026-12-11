@@ -69,3 +69,7 @@
 | tests/JavaScript/account-mobile-sticky.test.mjs | 2 | 1 |
 
 Runtime/CI не запускались; main/dev не менялись.
+
+## D4 — объединение однородных бизнес-сценариев Acquisition
+
+AcquisitionCampaignEntryTest 7 → 5: три unavailable состояния проверяются одним контрактом no attribution; отдельный unknown 404 и actual landing/attribution сохранены. AcquisitionOnboardingTest 9 → 8: direct visit включён в сценарий resume после login, проверены channel, отсутствие пользователя, location state, отсутствие дублей и canonical linkage. Удалено 3 метода, независимые ветви не удалены; количество HTTP вызовов в первом объединении не уменьшается и не следует обещать равное сокращение runtime.

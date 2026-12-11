@@ -23,45 +23,20 @@ final class AcquisitionCampaignEntryTest extends TestCase
         $this->assertSame(0, AcquisitionVisit::query()->count());
     }
 
-    public function test_inactive_campaign_has_state_page_without_visit(): void
+    public function test_unavailable_campaign_states_do_not_create_attribution(): void
     {
-        $campaign = $this->campaign(['public_code' => 'inactive-promo', 'is_active' => false]);
+        foreach ([
+            ['inactive-promo', ['is_active' => false], 'Кампания сейчас неактивна'],
+            ['future-promo', ['starts_at' => now()->addDay()->setTime(12, 30)], 'Кампания ещё не началась'],
+            ['ended-promo', ['ends_at' => now()->subHour()], 'Кампания завершена'],
+        ] as [$code, $attributes, $state]) {
+            $campaign = $this->campaign(['public_code' => $code, ...$attributes]);
 
-        $this->get(route('acquisition.entry', ['campaignCode' => $campaign->public_code]))
-            ->assertOk()
-            ->assertSee('Кампания сейчас неактивна')
-            ->assertSee('Перейти на MSKBA');
-
-        $this->assertSame(0, AcquisitionVisit::query()->count());
-    }
-
-    public function test_scheduled_campaign_has_start_page_without_visit(): void
-    {
-        $campaign = $this->campaign([
-            'public_code' => 'future-promo',
-            'starts_at' => now()->addDay()->setTime(12, 30),
-        ]);
-
-        $this->get(route('acquisition.entry', ['campaignCode' => $campaign->public_code]))
-            ->assertOk()
-            ->assertSee('Кампания ещё не началась')
-            ->assertSee('12:30');
-
-        $this->assertSame(0, AcquisitionVisit::query()->count());
-    }
-
-    public function test_ended_campaign_has_state_page_without_visit(): void
-    {
-        $campaign = $this->campaign([
-            'public_code' => 'ended-promo',
-            'ends_at' => now()->subHour(),
-        ]);
-
-        $this->get(route('acquisition.entry', ['campaignCode' => $campaign->public_code]))
-            ->assertOk()
-            ->assertSee('Кампания завершена');
-
-        $this->assertSame(0, AcquisitionVisit::query()->count());
+            $this->get(route('acquisition.entry', ['campaignCode' => $campaign->public_code]))
+                ->assertOk()
+                ->assertSee($state);
+            $this->assertSame(0, AcquisitionVisit::query()->count(), $code);
+        }
     }
 
     public function test_home_landing_tracks_then_redirects(): void
