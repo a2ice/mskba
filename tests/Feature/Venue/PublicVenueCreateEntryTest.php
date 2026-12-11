@@ -32,26 +32,16 @@ class PublicVenueCreateEntryTest extends TestCase
             ->assertDontSee('data-modal-target="create-game"', false);
     }
 
-    public function test_guest_sees_creation_link_and_default_category_controls_on_public_venues_page(): void
+    public function test_public_venue_catalog_offers_creation_to_guest_and_both_account_statuses(): void
     {
-        $this
-            ->get(route('venues'))
-            ->assertOk()
-            ->assertSee('data-mobile-primary-bar', false)
-            ->assertSee('data-default-category', false)
-            ->assertSee('data-default-category-view="cards"', false)
-            ->assertSee('data-default-category-view-menu-toggle', false)
-            ->assertSee('data-default-category-view-option="cards"', false)
-            ->assertSee('data-default-category-view-option="list"', false)
-            ->assertSee('data-default-category-view-option="map"', false)
-            ->assertSee('data-modal-target="venue-catalog-filters"', false)
-            ->assertSee('Карточками')
-            ->assertSee('Списком')
-            ->assertSee('Новая игра')
-            ->assertSee('Добавить')
-            ->assertSee('data-modal-target="auth-entry-classic"', false)
-            ->assertDontSee('data-auth-redirect-url="'.route('venues.create', [], false).'"', false)
+        $this->get(route('venues'))->assertOk()
             ->assertSee(route('venues.create', [], false));
+
+        foreach ([UserStatusEnum::UNCONFIRMED, UserStatusEnum::CONFIRMED] as $status) {
+            $user = User::factory()->create(['status' => $status]);
+            $this->actingAs($user)->get(route('venues'))->assertOk()
+                ->assertSee(route('venues.create', [], false));
+        }
     }
 
     public function test_public_venues_catalog_filters_visible_venues_and_exposes_map_points(): void
@@ -132,34 +122,6 @@ class PublicVenueCreateEntryTest extends TestCase
         $this->get(route('venues', ['access' => 'free']))
             ->assertOk()
             ->assertDontSee('Зал с неуточнёнными условиями');
-    }
-
-    public function test_unconfirmed_user_sees_create_link_on_public_venues_page(): void
-    {
-        $user = User::factory()->create([
-            'status' => UserStatusEnum::UNCONFIRMED,
-        ]);
-
-        $this
-            ->actingAs($user)
-            ->get(route('venues'))
-            ->assertOk()
-            ->assertSee('Добавить')
-            ->assertSee(route('venues.create', [], false));
-    }
-
-    public function test_confirmed_user_sees_create_link_on_public_venues_page(): void
-    {
-        $user = User::factory()->create([
-            'status' => UserStatusEnum::CONFIRMED,
-        ]);
-
-        $this
-            ->actingAs($user)
-            ->get(route('venues'))
-            ->assertOk()
-            ->assertSee('Добавить')
-            ->assertSee(route('venues.create', [], false));
     }
 
     public function test_create_page_requires_account_and_shows_form_for_authenticated_users(): void

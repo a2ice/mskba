@@ -162,3 +162,19 @@ Removed 18 declared tests across 9 files. Kept confirmation authorization/requir
 | tests/Feature/Backoffice/UserRoleDetailPageTest.php | 7 | 6 |
 | tests/Feature/Backoffice/VenueCourtSyncConsoleTest.php | 2 | 1 |
 | tests/Feature/Admin/AdminPagesTest.php | 7 | 6 |
+
+## D10 — venue/event/invitation presentation and common lifecycle contracts
+
+Removed 11 declared tests across 9 files. Event management lock now exercises both COMPLETED before scheduled end and elapsed time with PUBLISHED, preserving HTTP denial and no participant insert. Venue create navigation groups guest/unconfirmed/confirmed branches into one contract (not equivalent runtime reduction). Retained actual venue creation, permissions, event listing/map query, booking and invitation lifecycle. Browser acceptance: event map and count, event catalog layout/filter affordances, venue title/toolbar and editor breadcrumbs, invitation and subscription navigation. No runtime executed.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| tests/Feature/Venue/VenueShowPageTest.php | 13 | 12 |
+| tests/Feature/Venue/VenueCatalogPresentationTest.php | 3 | 2 |
+| tests/Feature/Event/EventWorkflowTest.php | 36 | 34 |
+| tests/Feature/Event/EventCatalogPresentationTest.php | 2 | 1 |
+| tests/Feature/Invitation/EventParticipationInvitationTest.php | 45 | 44 |
+| tests/Feature/PlayInterest/PlayIntentApiTest.php | 36 | 35 |
+| tests/Feature/Venue/PublicVenueCreateEntryTest.php | 28 | 26 |
+| tests/Feature/Venue/VenuePublicContextManagementActionsTest.php | 3 | 2 |
+| tests/Feature/Venue/AccountVenueEditorTest.php | 17 | 16 |

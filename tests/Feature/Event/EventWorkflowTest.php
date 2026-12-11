@@ -219,31 +219,6 @@ final class EventWorkflowTest extends TestCase
             ->assertDontSee('event-response__button', false);
     }
 
-    public function test_event_location_opens_map_and_summary_uses_compact_participant_count(): void
-    {
-        config(['integrations.yandex.api_key' => 'test-yandex-key']);
-
-        $organizer = User::factory()->withVerifiedContact()->create();
-        [$venue, $start, $end] = $this->availableVenue();
-        $location = Location::factory()->create();
-        $venue->update(['location_id' => $location->id]);
-
-        $this->actingAs($organizer)->post(
-            route('events.store'),
-            $this->payload($venue, $start, $end, 10),
-        );
-
-        $event = $venue->events()->firstOrFail();
-
-        $this->get(route('events.show', $event->routeIdentifier()))
-            ->assertOk()
-            ->assertSee('data-event-map-open', false)
-            ->assertSee('data-event-map', false)
-            ->assertSee('data-yandex-map-api-key="test-yandex-key"', false)
-            ->assertSee('1/10')
-            ->assertDontSee('<span>Свободно</span>', false);
-    }
-
     public function test_tentative_and_declined_participants_are_rendered_in_separate_sections(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create(['username' => 'event-organizer']);
@@ -1210,7 +1185,7 @@ final class EventWorkflowTest extends TestCase
             ->assertSessionHas('error', 'Этот пользователь недоступен для добавления.');
     }
 
-    public function test_organizer_cannot_change_participants_after_event_time_has_ended(): void
+    public function test_participant_management_is_locked_after_completion_or_end_time(): void
     {
         $organizer = User::factory()->withVerifiedContact()->create(['username' => 'retrospective-owner']);
         $participant = User::factory()->create(['username' => 'retrospective-player']);
@@ -1236,67 +1211,34 @@ final class EventWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Для создания мини-игры нужны хотя бы два подтверждённых участника.');
 
-        $event->forceFill([
-            'starts_at' => now()->subHours(2),
-            'ends_at' => now()->subHour(),
-        ])->save();
+        foreach ([
+            ['status' => EventStatusEnum::COMPLETED],
+            [
+                'status' => EventStatusEnum::PUBLISHED,
+                'starts_at' => now()->subHours(2),
+                'ends_at' => now()->subHour(),
+            ],
+        ] as $state) {
+            $event->forceFill($state)->save();
 
-        $this->actingAs($organizer)
-            ->postJson(route('events.participants.manage.store', $event->routeIdentifier()), [
+            $this->postJson(route('events.participants.manage.store', $event->routeIdentifier()), [
                 'user_id' => $participant->id,
-            ])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Состав этого мероприятия уже нельзя изменять.');
-
-        $this->actingAs($organizer)
-            ->getJson(route('events.participants.candidates', [
+            ])->assertUnprocessable();
+            $this->getJson(route('events.participants.candidates', [
                 'event' => $event->routeIdentifier(),
                 'query' => 'retrospective',
-            ]))
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Состав этого мероприятия уже нельзя изменять.');
+            ]))->assertUnprocessable();
 
-        $this->actingAs($organizer)
-            ->get(route('events.show', $event->routeIdentifier()))
-            ->assertOk()
-            ->assertDontSee('data-event-participant-manager', false)
-            ->assertDontSee('data-event-participant-status-form', false);
+            $this->get(route('events.show', $event->routeIdentifier()))
+                ->assertOk()
+                ->assertDontSee('data-event-participant-manager', false)
+                ->assertDontSee('data-event-participant-status-form', false);
 
-        $this->assertDatabaseMissing('event_participants', [
-            'event_id' => $event->id,
-            'user_id' => $participant->id,
-        ]);
-    }
-
-    public function test_participant_management_is_locked_after_event_is_completed(): void
-    {
-        $organizer = User::factory()->withVerifiedContact()->create();
-        $candidate = User::factory()->create(['username' => 'late-player']);
-        [$venue, $start, $end] = $this->availableVenue();
-        $this->actingAs($organizer)->post(route('events.store'), $this->payload($venue, $start, $end));
-        $event = $venue->events()->firstOrFail();
-        $event->forceFill(['status' => EventStatusEnum::COMPLETED])->save();
-
-        $this->actingAs($organizer)
-            ->get(route('events.show', $event->routeIdentifier()))
-            ->assertOk()
-            ->assertDontSee('data-event-participant-manager', false)
-            ->assertDontSee('data-event-participant-status-form', false);
-
-        $this->actingAs($organizer)
-            ->getJson(route('events.participants.candidates', [
-                'event' => $event->routeIdentifier(),
-                'query' => 'late',
-            ]))
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Состав этого мероприятия уже нельзя изменять.');
-
-        $this->actingAs($organizer)
-            ->postJson(route('events.participants.manage.store', $event->routeIdentifier()), [
-                'user_id' => $candidate->id,
-            ])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Состав этого мероприятия уже нельзя изменять.');
+            $this->assertDatabaseMissing('event_participants', [
+                'event_id' => $event->id,
+                'user_id' => $participant->id,
+            ]);
+        }
     }
 
     public function test_multiple_responsible_participants_accept_invitation_and_organizer_can_remove_them(): void

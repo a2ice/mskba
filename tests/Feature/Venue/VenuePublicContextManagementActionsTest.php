@@ -122,22 +122,4 @@ final class VenuePublicContextManagementActionsTest extends TestCase
         }
     }
 
-    public function test_missing_app_editor_view_still_shows_venue_name_in_breadcrumbs(): void
-    {
-        $owner = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
-        $venue = Venue::factory()->create([
-            'name' => 'Школа №1794',
-            'status' => VenueStatusEnum::CONFIRMED,
-            'created_by_actor_id' => app(CurrentActorResolver::class)->resolve($owner, null)->id,
-        ]);
-
-        $this->actingAs($owner)
-            ->get(route('account.venues.edit', $venue->routeIdentifier()))
-            ->assertOk()
-            ->assertSee('Школа №1794')
-            ->assertSee('app-venue-editor__tabs', false)
-            ->assertSeeInOrder(['Главная', 'Аккаунт', 'Мои контракты', 'Мои площадки', 'Школа №1794'])
-            ->assertSee('href="'.route('account.contracts.venues').'"', false)
-            ->assertDontSee('aria-current="page">Страница</span>', false);
-    }
 }

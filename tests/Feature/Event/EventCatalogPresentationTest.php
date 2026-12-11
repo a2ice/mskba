@@ -14,31 +14,6 @@ final class EventCatalogPresentationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_event_catalog_uses_default_category_shell_filters_and_views(): void
-    {
-        $location = Location::factory()->create();
-        $venue = Venue::factory()->create(['location_id' => $location->id]);
-        Event::factory()->create([
-            'venue_id' => $venue->id,
-            'title' => 'Открытая игра MSKBA',
-            'type' => EventTypeEnum::GAME->value,
-        ]);
-
-        $this->get(route('events.index', ['type' => EventTypeEnum::GAME->value]))
-            ->assertOk()
-            ->assertSee('data-default-category', false)
-            ->assertSee('events-category-catalog', false)
-            ->assertSee('data-default-category-sidebar-accordion', false)
-            ->assertSee('event-catalog-filter-form-desktop', false)
-            ->assertSee('event-catalog-filter-form-mobile', false)
-            ->assertSee('data-default-category-results="cards"', false)
-            ->assertSee('data-default-category-results="list"', false)
-            ->assertSee('data-default-category-results="map"', false)
-            ->assertSee('data-event-category-map-points', false)
-            ->assertSee('Открытая игра MSKBA')
-            ->assertSee('title="Создать мероприятие"', false);
-    }
-
     public function test_event_map_data_uses_only_events_visible_in_catalog_query(): void
     {
         $location = Location::factory()->create();

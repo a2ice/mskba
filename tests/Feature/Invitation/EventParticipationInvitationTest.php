@@ -993,21 +993,6 @@ final class EventParticipationInvitationTest extends TestCase
         }
     }
 
-    public function test_app_management_breadcrumb_uses_event_and_current_page_title(): void
-    {
-        [$event, $owner] = $this->fixture();
-        config()->set('themes.active', 'mskba_app');
-        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
-        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
-
-        $html = $this->actingAs($owner)->get(route('events.participation-invitations.index', $event->routeIdentifier()))
-            ->assertOk()
-            ->assertSee('href="'.route('events.show', $event->routeIdentifier()).'"', false)
-            ->getContent();
-        $this->assertMatchesRegularExpression('~<span\s+aria-current="page"\s*>Персональные приглашения</span>~u', $html);
-        $this->assertDoesNotMatchRegularExpression('~<span\s+aria-current="page"\s*>Страница</span>~u', $html);
-    }
-
     public function test_app_recipient_landing_uses_real_event_and_server_confirmed_receipt(): void
     {
         [$event, $owner, $service] = $this->fixture();

@@ -854,20 +854,6 @@ final class PlayIntentApiTest extends TestCase
         $this->assertDatabaseCount('play_intents', 1);
     }
 
-    public function test_account_interest_navigation_uses_account_breadcrumbs(): void
-    {
-        config()->set('themes.active', 'mskba_app');
-        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
-        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
-
-        $this->actingAs(User::factory()->create())
-            ->get(route('play-intents.mine'))
-            ->assertOk()
-            ->assertSee('Мои подписки')
-            ->assertSee('data-mskba-play-intent-root', false)
-            ->assertDontSee('>Index<', false);
-    }
-
     public function test_optional_interest_name_can_be_created_renamed_and_cleared_without_creating_a_duplicate(): void
     {
         $user = User::factory()->create();

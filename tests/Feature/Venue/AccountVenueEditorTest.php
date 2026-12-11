@@ -262,18 +262,6 @@ final class AccountVenueEditorTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_courts_subpage_retains_account_breadcrumbs_and_editor_tabs(): void
-    {
-        $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
-        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED]);
-        $this->contract($user, $venue, VenuePermissionEnum::EDIT);
-        $this->actingAs($user)
-            ->get(route('account.venues.courts.index', $venue->routeIdentifier()))
-            ->assertOk()
-            ->assertSee('app-venue-editor__tabs', false)
-            ->assertSeeInOrder(['Главная', 'Аккаунт', 'Мои контракты', 'Мои площадки', $venue->name, 'Залы и корты']);
-    }
-
     public function test_confirmed_draft_is_submitted_to_moderation_from_the_account_editor(): void
     {
         $user = User::factory()->create(['status' => UserStatusEnum::CONFIRMED]);
