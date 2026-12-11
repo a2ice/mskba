@@ -53,6 +53,35 @@ final class TelegramQueueIsolationTest extends TestCase
         }
     }
 
+    public function test_dev_telegram_jobs_can_use_fresh_queues_without_touching_legacy_backlog(): void
+    {
+        config([
+            'telegram.queue_connection' => 'telegram_dev',
+            'telegram.queues.inbound' => 'telegram-dev-inbound',
+            'telegram.queues.background' => 'telegram-dev-background',
+        ]);
+
+        foreach ([new ProcessTelegramMessageJob([]), new ProcessTelegramCallbackJob([])] as $job) {
+            $this->assertSame('telegram_dev', $job->connection);
+            $this->assertSame('telegram-dev-inbound', $job->queue);
+        }
+        foreach ([
+            new SyncTelegramEventPublicationJob(42),
+            new SyncTelegramContentPublicationJob(42),
+            new SyncTelegramCoordinationPublicationJob(42),
+            new SyncTelegramVenueRentalPublicationJob(42),
+            new SyncTelegramProfileAvatarJob(42),
+            new SendUserNotificationToTelegramJob(42),
+            new ProcessTelegramReactionJob([]),
+            new ProcessTelegramReactionCountJob([]),
+            new \App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob(42, 123),
+        ] as $job) {
+            $this->assertSame('telegram_dev', $job->connection);
+            $this->assertSame('telegram-dev-background', $job->queue);
+        }
+        $this->assertGreaterThan(90, config('queue.connections.telegram_dev.retry_after'));
+    }
+
     public function test_event_publication_sync_has_independent_unique_keys_for_changes_and_start_refresh(): void
     {
         $change = new SyncTelegramEventPublicationJob(42, 'change');

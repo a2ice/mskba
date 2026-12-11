@@ -73,6 +73,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Opt-in staging Telegram connection: dedicated queue names, retry
+        // budget longer than the worker timeout, same isolated DEV Redis.
+        'telegram_dev' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'queue' => 'telegram-dev-background',
+            'retry_after' => 120,
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

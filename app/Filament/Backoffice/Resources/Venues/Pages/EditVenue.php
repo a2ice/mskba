@@ -221,6 +221,11 @@ final class EditVenue extends EditRecord
             ]);
     }
 
+    public function getContentTabLabel(): ?string
+    {
+        return 'Площадка';
+    }
+
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {
         return true;

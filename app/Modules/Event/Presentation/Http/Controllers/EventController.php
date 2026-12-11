@@ -857,6 +857,15 @@ final class EventController extends Controller
         $name = trim(implode(' ', array_filter([$profile?->first_name, $profile?->last_name])))
             ?: $participantUser->username
             ?: 'Пользователь #'.$participantUser->id;
+        $distribution = app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class);
+        $privacy = app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class);
+        $viewer = request()->user();
+        $profileHidden = static fn (User $user): bool => $distribution->isEnforcedFor($user)
+            && ! $privacy->allows($user, $viewer, \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE);
+        $hideIdentity = $profileHidden($participantUser);
+        if ($hideIdentity) {
+            $name = 'Участник';
+        }
         $changer = $participant->statusChangedByActor?->user?->canonical();
         $changerProfile = $changer?->profile;
         $changerName = $changer === null ? null : (
@@ -864,14 +873,17 @@ final class EventController extends Controller
             ?: $changer->username
             ?: 'Пользователь #'.$changer->id
         );
+        if ($changer !== null && $profileHidden($changer)) {
+            $changerName = 'Участник';
+        }
         $isOrganizer = $changer !== null
             && $event->organizerActor()->whereIn('user_id', $changer->identityIds())->exists();
 
         return [
             'id' => $participant->id,
-            'user_id' => $participantUser->id,
+            'user_id' => $hideIdentity ? null : $participantUser->id,
             'name' => $name,
-            'username' => $participantUser->username,
+            'username' => $hideIdentity ? null : $participantUser->username,
             'avatar_url' => app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)
                 ->avatarProjection($participantUser, request()->user())['avatar_url'],
             'initials' => mb_strtoupper(mb_substr($name, 0, 2)),
