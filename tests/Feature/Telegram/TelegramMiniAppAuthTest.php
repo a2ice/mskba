@@ -289,45 +289,6 @@ class TelegramMiniAppAuthTest extends TestCase
             ->assertJsonPath('start_destination', null);
     }
 
-    public function test_legacy_telegram_integration_page_remains_available(): void
-    {
-        $this
-            ->get(route('integrations.main'))
-            ->assertOk()
-            ->assertSee('Навигация Mini App')
-            ->assertSee('Аккаунт')
-            ->assertSee('Площадки')
-            ->assertSee('Мероприятия')
-            ->assertSee('Игры')
-            ->assertSee('Тренировки')
-            ->assertSee('Еще')
-            ->assertSee('FAQ')
-            ->assertSee(route('faq.index'), false)
-            ->assertSee('Играть')
-            ->assertSee('Новая игра')
-            ->assertSee('Найти площадку')
-            ->assertSee('Добавить')
-            ->assertSee('Открыть бота')
-            ->assertDontSee('На главную')
-            ->assertSee('Функционал находится в разработке')
-            ->assertSee('data-telegram-dashboard', false)
-            ->assertSee('data-telegram-feature-modal', false)
-            ->assertSee('data-telegram-venue-create-form', false)
-            ->assertSee('data-telegram-venue-edit-form', false)
-            ->assertSee('data-telegram-venue-moderation-form', false)
-            ->assertSee('data-address-clear', false)
-            ->assertSee('Я на площадке')
-            ->assertSee(route('integrations.address-reverse'), false)
-            ->assertSee('data-telegram-venue-search-form', false)
-            ->assertSee('Название, адрес или описание')
-            ->assertSee('Все статусы')
-            ->assertSee('Любое метро')
-            ->assertSee('Проверьте данные и отправьте на модерацию')
-            ->assertSee('telegram-app-shell')
-            ->assertDontSee('site-header')
-            ->assertDontSee('site-footer');
-    }
-
     public function test_telegram_entry_uses_shared_mobile_home_with_auth_bootstrap(): void
     {
         $this
@@ -381,49 +342,6 @@ class TelegramMiniAppAuthTest extends TestCase
             ->assertDontSee('telegram-mini-app', false)
             ->assertDontSee('data-telegram-mini-app', false)
             ->assertDontSee('https://telegram.org/js/telegram-web-app.js', false);
-    }
-
-    public function test_shared_home_exposes_four_primary_actions_and_mobile_stats_bar(): void
-    {
-        $this
-            ->get(route('welcome'))
-            ->assertOk()
-            ->assertSee('Играть')
-            ->assertSee('Площадки')
-            ->assertSee('Тренировки')
-            ->assertSee('Команды')
-            ->assertSee('Меню')
-            ->assertSee('data-mobile-primary-bar', false)
-            ->assertSee('data-mobile-nav-switcher', false)
-            ->assertSee('Главное меню')
-            ->assertSee('mobile-primary-bar__menu', false)
-            ->assertSee('data-params="nav-shown;body"', false)
-            ->assertSee('data-nav-toggle', false)
-            ->assertSee('Закрыть')
-            ->assertSee('Личный кабинет')
-            ->assertSee('site-nav__mobile-account-link', false)
-            ->assertSee('Новая игра')
-            ->assertSee('онлайн')
-            ->assertSee('data-online-users-count', false)
-            ->assertDontSee('Найти игру')
-            ->assertSee('Добавить площадку');
-    }
-
-    public function test_mobile_header_uses_authenticated_user_initials_without_avatar(): void
-    {
-        $user = User::factory()->create();
-        $user->createProfile([
-            'first_name' => 'Дмитрий',
-            'last_name' => 'Лосев',
-        ]);
-
-        $this
-            ->actingAs($user)
-            ->get(route('homepage.original'))
-            ->assertOk()
-            ->assertSee('data-authenticated="1"', false)
-            ->assertSee('data-profile-initials', false)
-            ->assertSee('ДМ');
     }
 
     public function test_telegram_venue_search_filters_visible_venues_by_query_type_and_metro(): void

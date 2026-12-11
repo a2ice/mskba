@@ -178,3 +178,19 @@ Removed 11 declared tests across 9 files. Event management lock now exercises bo
 | tests/Feature/Venue/PublicVenueCreateEntryTest.php | 28 | 26 |
 | tests/Feature/Venue/VenuePublicContextManagementActionsTest.php | 3 | 2 |
 | tests/Feature/Venue/AccountVenueEditorTest.php | 17 | 16 |
+
+## D11 — grouped legacy/presentation checks and follow-up corrections
+
+Removed 11 declared tests. Corrected D10 event lock fixture to retain completed ordinary game vs elapsed historical game_training; preserved authorized court index GET in the existing venue editor smoke. Explicit null expiry is now checked in the richer restore-in-place scenario, including foreign-owner denial and repeated restore. Retained actual player renderer mode and private media checks, team map visibility, Telegram auth/context and contact linking, venue duplicate merge/audit, widget persistence and validation, dev SEO noindex and analytics guard. Browser acceptance: avatar editor, team menu, Telegram home navigation, admin duplicate table, dashboard styling, favicon on dev/prod. No runtime executed.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| tests/Feature/Event/EventWorkflowTest.php | 34 | 34 |
+| tests/Feature/Venue/AccountVenueEditorTest.php | 16 | 16 |
+| tests/Feature/PlayInterest/PlayIntentApiTest.php | 35 | 34 |
+| tests/Feature/Identity/AccountPlayerCharacterStageTest.php | 2 | 1 |
+| tests/Feature/Team/TeamCatalogDefaultCategoryTest.php | 3 | 2 |
+| tests/Feature/Telegram/TelegramMiniAppAuthTest.php | 21 | 18 |
+| tests/Feature/Venue/VenueDuplicateWorkflowTest.php | 17 | 15 |
+| tests/Feature/Dashboard/AccountDashboardTest.php | 15 | 13 |
+| tests/Feature/Content/SeoAppThemeMigrationTest.php | 8 | 7 |

@@ -181,29 +181,6 @@ final class AccountDashboardTest extends TestCase
         $this->assertStringNotContainsString('{{ unread_count }}', $html);
     }
 
-    public function test_unchanged_native_widget_content_uses_previous_defaults(): void
-    {
-        $confirmed = $this->user(UserSystemRoleEnum::USER, UserStatusEnum::CONFIRMED);
-        $this->actingAs($confirmed)->get(route('account'))->assertOk()
-            ->assertSee('Аккаунт подтверждён. Теперь доступны возможности портала');
-        $unconfirmed = $this->user();
-        $this->actingAs($unconfirmed)->get(route('account'))->assertOk()
-            ->assertSee('Подтверди аккаунт, чтобы получить доступ');
-    }
-
-
-    public function test_custom_corner_glow_is_scoped_to_one_widget_and_default_is_unchanged(): void
-    {
-        $user = $this->user(UserSystemRoleEnum::USER, UserStatusEnum::CONFIRMED);
-        $widget = AccountDashboardWidget::query()->where('kind', 'getting_started')->firstOrFail();
-        $widget->update(['gradient_color' => '#17B9ED']);
-        $html = $this->actingAs($user)->getJson(route('account.dashboard.widgets'))->assertOk()->json('html');
-
-        $this->assertStringContainsString('--surface-glow: #17B9ED1e', $html);
-        $this->assertSame(1, substr_count($html, '--surface-glow:'));
-        $this->assertStringContainsString('data-dashboard-widget="1"', $html);
-        $this->assertSame('#17B9ED', $widget->fresh()->gradient_color);
-    }
 
     public function test_invalid_custom_glow_is_rejected_through_legacy_admin_endpoint(): void
     {

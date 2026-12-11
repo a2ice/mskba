@@ -1212,9 +1212,10 @@ final class EventWorkflowTest extends TestCase
             ->assertSee('Для создания мини-игры нужны хотя бы два подтверждённых участника.');
 
         foreach ([
-            ['status' => EventStatusEnum::COMPLETED],
+            ['status' => EventStatusEnum::COMPLETED, 'type' => EventTypeEnum::GAME],
             [
                 'status' => EventStatusEnum::PUBLISHED,
+                'type' => EventTypeEnum::GAME_TRAINING,
                 'starts_at' => now()->subHours(2),
                 'ends_at' => now()->subHour(),
             ],

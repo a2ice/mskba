@@ -1215,6 +1215,7 @@ final class PlayIntentApiTest extends TestCase
         $id = $this->actingAs($owner)->postJson(route('play-intents.store'), [
             ...$this->payload($venue),
             'name' => 'Подписка для восстановления',
+            'expires_at' => null,
             'notify_matches' => false,
             'notify_offers' => true,
             'show_on_venue' => false,
@@ -1231,6 +1232,7 @@ final class PlayIntentApiTest extends TestCase
             ->assertJsonPath('data.id', $id)
             ->assertJsonPath('data.status', 'active')
             ->assertJsonPath('data.effective_status', 'active')
+            ->assertJsonPath('data.expires_at', null)
             ->assertJsonPath('data.name', 'Подписка для восстановления')
             ->assertJsonPath('data.show_on_venue', false)
             ->assertJsonPath('data.notify_matches', false)
@@ -1318,22 +1320,6 @@ final class PlayIntentApiTest extends TestCase
             ...$payload, 'expires_at' => null,
         ])->assertOk()->assertJsonPath('data.expires_at', null);
         $this->assertNull($intent->fresh()->expires_at);
-    }
-
-    public function test_restoring_cancelled_indefinite_subscription_does_not_add_expiry(): void
-    {
-        $user = User::factory()->create();
-        $venue = Venue::factory()->create(['status' => VenueStatusEnum::CONFIRMED->value]);
-        $id = $this->actingAs($user)->postJson(route('play-intents.store'), [
-            ...$this->payload($venue), 'expires_at' => null,
-        ])->assertCreated()->json('data.id');
-
-        $this->deleteJson(route('play-intents.destroy', $id))->assertOk();
-        $this->patchJson(route('play-intents.restore', $id))
-            ->assertOk()->assertJsonPath('data.status', 'active')
-            ->assertJsonPath('data.expires_at', null);
-        $this->assertNull(PlayIntent::findOrFail($id)->expires_at);
-        $this->assertDatabaseCount('play_intents', 1);
     }
 
     public function test_cancelled_one_time_subscription_requires_new_date_in_editor(): void

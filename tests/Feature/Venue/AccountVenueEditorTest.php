@@ -75,6 +75,7 @@ final class AccountVenueEditorTest extends TestCase
         $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'banner']))->assertForbidden();
         $this->get(route('account.venues.edit', ['alias' => $venue->routeIdentifier(), 'tab' => 'facilities']))
             ->assertOk()->assertSee('facilities_present', false);
+        $this->get(route('account.venues.courts.index', $venue->routeIdentifier()))->assertOk();
     }
 
     public function test_banner_only_contract_can_edit_banner_but_not_venue_details(): void
