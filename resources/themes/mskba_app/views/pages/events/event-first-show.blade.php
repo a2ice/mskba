@@ -68,6 +68,7 @@
 @extends('theme::layouts.app', ['title' => $event->title])
 @section('content')
 <section class="container app-venue-page app-event-page venue-play-dialog--app" data-native-event-page>
+    @include('theme::pages.events.partials.publication-tabs')
     @if(session('error') || session('photo_error'))
         <p class="notice" role="alert">{{ session('error') ?: session('photo_error') }}</p>
     @elseif(session('status'))
