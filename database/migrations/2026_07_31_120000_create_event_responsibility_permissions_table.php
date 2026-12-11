@@ -31,6 +31,10 @@ return new class extends Migration
                 $rows = [];
                 foreach ($participants as $participant) {
                     foreach (EventResponsibilityPermissionEnum::cases() as $permission) {
+                        // This historical grant predates Telegram publication management.
+                        if ($permission === EventResponsibilityPermissionEnum::MANAGE_TELEGRAM_PUBLICATIONS) {
+                            continue;
+                        }
                         $rows[] = [
                             'event_participant_id' => $participant->id,
                             'permission' => $permission->value,
