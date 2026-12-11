@@ -258,7 +258,7 @@ final class VenueRentalPolicyEditor
             // Reuse the canonical normalizer/publisher with the persisted
             // values of ALL other sections, not their unsaved form state.
             if ($policyPatch !== [] && ($state['version'] !== null || array_diff_assoc($policyPatch, $state['fields']) !== [])) {
-                $this->save($locked, $actor, array_replace($state['fields'], $policyPatch), allowDisabledCreation: true);
+                $this->save($locked, $actor, array_replace($state['fields'], $policyPatch), allowDisabledCreation: true, stepAlreadyChecked: true);
             }
 
             if (array_key_exists('occupancy_requires_confirmation', $patch)
@@ -448,7 +448,7 @@ final class VenueRentalPolicyEditor
      *
      * @param array<string, mixed> $data
      */
-    public function save(Venue $venue, User $actor, array $data, bool $allowDisabledCreation = false): void
+    public function save(Venue $venue, User $actor, array $data, bool $allowDisabledCreation = false, bool $stepAlreadyChecked = false): void
     {
         if (! array_key_exists('rental_policy_enabled', $data)) {
             return;
@@ -531,6 +531,14 @@ final class VenueRentalPolicyEditor
 
         if ($current !== null && $this->unchanged($current, $values)) {
             return;
+        }
+
+        // The regular venue Save also runs inside the existing venue lock.
+        // Partial saves have already checked the complete selected court plan.
+        if (! $stepAlreadyChecked && $current !== null && $current->time_step_minutes !== $values['time_step_minutes']) {
+            $this->assertSafeStepChange($venue, $this->policyFields($venue, $current), [
+                'rental_policy_time_step_minutes' => $values['time_step_minutes'],
+            ], $venue->courts()->orderBy('id')->lockForUpdate()->get(), []);
         }
 
         try {

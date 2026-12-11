@@ -149,7 +149,7 @@ final class EditVenue extends EditRecord
     {
         /** @var Venue $record */
         try {
-            $saved = app(VenueBackofficeEditor::class)->save($data, $record);
+            $saved = app(VenueBackofficeEditor::class)->save($data, $record, $this->rentalSectionState);
             $this->rememberRentalSectionState($saved);
 
             return $saved;

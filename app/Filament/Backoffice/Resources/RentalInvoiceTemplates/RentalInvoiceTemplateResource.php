@@ -99,8 +99,8 @@ final class RentalInvoiceTemplateResource extends Resource
                     ])->default(['bank_transfer'])->required()->columns(4)->columnSpanFull(),
                 Textarea::make('payment_instructions')->label('Инструкция по оплате')
                     ->rows(3)->maxLength(4000)->columnSpanFull(),
-                TextInput::make('due_minutes')->label('Окно оплаты покупателем, мин')
-                    ->helperText('Срок оплаты первого счёта. Фактический дедлайн автоматически ограничивается концом холда. Сроки расчётов агента с MSKBA и MSKBA с площадкой отдельные и не продлевают бронь.')
+                TextInput::make('due_minutes')->label('Прежний срок оплаты, мин')
+                    ->helperText('Только для ранее созданных расчётов без единого срока резерва. Новые счета покупателя действуют до конца резерва. Сроки взаиморасчётов отдельные.')
                     ->numeric()->integer()->minValue(1)->maxValue(1440)
                     ->default(30)->required(),
                 TextInput::make('priority')->label('Приоритет выбора')
@@ -146,7 +146,7 @@ final class RentalInvoiceTemplateResource extends Resource
             TextColumn::make('scope')->label('Уровень')->badge(),
             TextColumn::make('venue_id')->label('ID площадки')->placeholder('Все'),
             TextColumn::make('owner_user_id')->label('ID агента')->placeholder('—'),
-            TextColumn::make('due_minutes')->label('Срок, мин'),
+            TextColumn::make('due_minutes')->label('Прежний срок, мин'),
             IconColumn::make('auto_send')->label('Авто')->boolean(),
             IconColumn::make('enabled')->label('Активен')->boolean(),
         ])->defaultSort('id', 'desc')->filters([
