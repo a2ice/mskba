@@ -348,7 +348,9 @@ final class VenueResource extends Resource
                     ->visible(fn (?Venue $record): bool => $record !== null
                         && app(VenueRentalPolicyEditor::class)->canManage($record))
                     ->schema([
+                        View::make('filament.backoffice.venue-rental-navigation')->columnSpanFull(),
                         Section::make('Доступ и бронирование')
+                            ->extraAttributes(['id' => 'venue-rental-access', 'data-venue-rental-section' => 'access'])
                             ->description(fn (?Venue $record): string => $record === null
                                 ? '' : app(VenueRentalPolicyEditor::class)->description($record))
                             ->columns(2)
@@ -376,6 +378,7 @@ final class VenueResource extends Resource
                                 self::rentalSaveAction('access'),
                             ]),
                         Section::make('Минимальные цены площадки')
+                            ->extraAttributes(['id' => 'venue-rental-prices', 'data-venue-rental-section' => 'prices'])
                             ->description('Сумма указана за один шаг аренды, а не за день. Это нижняя граница цены каждого платного интервала и резервный тариф, если у слота нет собственной цены. Индивидуальные цены задаются для зала, дня недели или конкретной даты вручную либо при синхронизации. К комиссии и скидкам применяется итоговый тариф.')
                             ->columns(2)
                             ->schema([
@@ -400,11 +403,13 @@ final class VenueResource extends Resource
                                 self::rentalSaveAction('prices'),
                             ]),
                         Section::make('Тарифная сетка площадки')
+                            ->extraAttributes(['id' => 'venue-rental-tariffs', 'data-venue-rental-section' => 'tariffs'])
                             ->description('Общие тарифы по дням недели наследуются залами без своих цен. Редактор открывается здесь, без перехода на другую страницу.')
                             ->schema([
                                 SchemaActions::make([VenueTariffModal::forVenue('venueTariffsFromRental')]),
                             ]),
                         Section::make('Время и ограничения')
+                            ->extraAttributes(['id' => 'venue-rental-limits', 'data-venue-rental-section' => 'limits'])
                             ->columns(3)
                             ->schema([
                                 TextInput::make('rental_policy_time_step_minutes')
@@ -434,6 +439,7 @@ final class VenueResource extends Resource
                                 self::rentalSaveAction('limits'),
                             ]),
                         Section::make('Удержание и оплата')
+                            ->extraAttributes(['id' => 'venue-rental-hold', 'data-venue-rental-section' => 'hold'])
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_hold_duration_minutes')
@@ -463,6 +469,7 @@ final class VenueResource extends Resource
                                 self::rentalSaveAction('hold'),
                             ]),
                         Section::make('Подтверждение внешнего холда и взаиморасчёты')
+                            ->extraAttributes(['id' => 'venue-rental-settlement', 'data-venue-rental-section' => 'settlement'])
                             ->description('Для площадок с внешним расписанием подтверждение реального удержания обязательно перед внутренним холдом MSKBA и выставлением счёта. Срок задаётся одним полем выше.')
                             ->columns(2)
                             ->schema([
