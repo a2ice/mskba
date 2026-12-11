@@ -30,6 +30,9 @@ final class EditVenue extends EditRecord
     #[Locked]
     public ?array $rentalSectionState = null;
 
+    #[Locked]
+    public array $rentalCourtPreview = [];
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         /** @var Venue $venue */
@@ -48,7 +51,45 @@ final class EditVenue extends EditRecord
             ? $editor->sectionState($venue) : null;
     }
 
-    public function saveRentalSection(string $section): void
+    public function prepareRentalCourtPreview(string $section): array
+    {
+        /** @var Venue $venue */
+        $venue = $this->getRecord();
+        abort_unless($this->rentalSectionState !== null && VenueResource::canEdit($venue), 403);
+        $before = $this->rentalSectionState;
+        $this->rentalCourtPreview = [];
+        try {
+            $preview = app(VenueRentalPolicyEditor::class)->previewCourts($venue, $section, $this->data ?? [],
+                $before['version'], $before['fields']['occupancy_requires_confirmation']);
+        } catch (ValidationException $exception) {
+            $this->onValidationError($exception);
+
+            throw $exception;
+        }
+
+        $this->rentalCourtPreview = ['section' => $section, ...$preview];
+
+        return ['court_ids' => array_column($preview['courts'], 'id')];
+    }
+
+    public function applyRentalCourts(string $section, array $courtIds): void
+    {
+        abort_unless(($this->rentalCourtPreview['section'] ?? null) === $section, 422);
+        $this->saveRentalSection($section, [
+            'court_ids' => $courtIds,
+            'token' => $this->rentalCourtPreview['token'],
+        ]);
+        $this->rentalCourtPreview = [];
+    }
+
+    public function hasRentalCourtSelection(): bool
+    {
+        $index = array_key_last($this->mountedActions);
+
+        return $index !== null && ! empty($this->mountedActions[$index]['data']['court_ids']);
+    }
+
+    public function saveRentalSection(string $section, ?array $application = null): void
     {
         /** @var Venue $venue */
         $venue = $this->getRecord();
@@ -64,7 +105,7 @@ final class EditVenue extends EditRecord
             // Validate and save the selected fields only. Calling getState()
             // on the whole form would validate/dehydrate unrelated drafts.
             $saved = $editor->saveSection($venue, $actor, $section, $this->data ?? [],
-                $before['version'], $before['fields']['occupancy_requires_confirmation']);
+                $before['version'], $before['fields']['occupancy_requires_confirmation'], $application);
         } catch (ValidationException $exception) {
             $this->onValidationError($exception);
 

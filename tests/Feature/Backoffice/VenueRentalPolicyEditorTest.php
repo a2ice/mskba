@@ -226,6 +226,30 @@ final class VenueRentalPolicyEditorTest extends TestCase
         $this->assertFalse($override->fresh()->requires_payment);
     }
 
+    public function test_rental_step_change_does_not_reinterpret_existing_court_base_price(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => true]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['whole_price_per_step_minor' => 100000]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $fields['rental_policy_whole_price_rub'] = '1000';
+        $editor->save($venue, $user, $fields);
+        $state = $editor->sectionState($venue);
+
+        try {
+            $editor->saveSection($venue, $user, 'limits', ['rental_policy_time_step_minutes' => 60],
+                $state['version'], $state['fields']['occupancy_requires_confirmation']);
+            $this->fail('A price per step cannot be silently reinterpreted.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_time_step_minutes', $exception->errors());
+        }
+        $this->assertSame(30, $editor->sectionState($venue)['fields']['rental_policy_time_step_minutes']);
+        $this->assertSame(100000, $court->fresh()->whole_price_per_step_minor);
+    }
+
     public function test_inline_rental_rejects_paid_zero_price_without_creating_policy(): void
     {
         $user = $this->superadmin();

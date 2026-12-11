@@ -120,11 +120,45 @@ final class VenueResource extends Resource
 
     private static function rentalSaveAction(string $section): SchemaActions
     {
-        return SchemaActions::make([
+        $actions = [
             Action::make('saveRental'.ucfirst($section))
                 ->label($section === 'all' ? 'Сохранить всё по аренде' : 'Сохранить')
                 ->action(fn (EditVenue $livewire) => $livewire->saveRentalSection($section)),
-        ])->columnSpanFull();
+        ];
+
+        if (in_array($section, ['access', 'prices', 'limits', 'all'], true)) {
+            $actions[] = Action::make('applyRental'.ucfirst($section))
+                ->label('Сохранить и применить для залов')
+                ->color('gray')
+                ->modalHeading('Применение настроек для залов')
+                ->modalDescription('Вы уверены, что хотите применить следующие изменения для залов?')
+                ->modalSubmitActionLabel('Применить')
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->fillForm(fn (EditVenue $livewire): array => $livewire->prepareRentalCourtPreview($section))
+                ->schema([
+                    CheckboxList::make('court_ids')
+                        ->label('Залы и изменения')
+                        ->options(fn (EditVenue $livewire): array => array_column($livewire->rentalCourtPreview['courts'] ?? [], 'name', 'id'))
+                        ->descriptions(fn (EditVenue $livewire): array => collect($livewire->rentalCourtPreview['courts'] ?? [])
+                            ->mapWithKeys(fn (array $court): array => [$court['id'] => collect($court['changes'])
+                                ->map(fn (array $change): string => $change['label'].': '.$change['before_label'].' → '.$change['after_label'])
+                                ->implode(' · ')])->all())
+                        ->bulkToggleable()
+                        ->live()
+                        ->required()
+                        ->minItems(1)
+                        ->extraAttributes(['style' => 'max-height:300px;overflow-y:auto'])
+                        ->helperText(fn (EditVenue $livewire): string => empty($livewire->rentalCourtPreview['courts'])
+                            ? 'Нет индивидуальных параметров для применения. Используйте обычное сохранение.'
+                            : 'Наследуемые настройки обновляются автоматически; они не включены в этот список.'),
+                ])
+                ->modalSubmitAction(fn (Action $action, EditVenue $livewire): Action => $action
+                    ->disabled(fn (): bool => ! $livewire->hasRentalCourtSelection()))
+                ->action(fn (EditVenue $livewire, array $data) => $livewire->applyRentalCourts($section, $data['court_ids']));
+        }
+
+        return SchemaActions::make($actions)->columnSpanFull();
     }
 
     public static function form(Schema $schema): Schema

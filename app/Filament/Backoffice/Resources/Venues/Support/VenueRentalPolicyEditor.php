@@ -218,10 +218,18 @@ final class VenueRentalPolicyEditor
             $patch = array_intersect_key($data, array_flip($allowed));
             $this->validateSectionPatch($patch);
             $policyPatch = array_diff_key($patch, ['occupancy_requires_confirmation' => true]);
+            $stepChanged = (int) ($patch['rental_policy_time_step_minutes'] ?? $state['fields']['rental_policy_time_step_minutes'])
+                !== (int) $state['fields']['rental_policy_time_step_minutes'];
+            $courts = ($application !== null || $stepChanged) ? $locked->courts()->orderBy('id')->lockForUpdate()->get() : collect();
+            $plans = [];
             if ($application !== null) {
-                $courts = $locked->courts()->orderBy('id')->lockForUpdate()->get();
                 $preview = $this->buildCourtPreview($state, $patch, $courts);
-                $ids = array_values(array_unique(array_map('intval', $application['court_ids'] ?? [])));
+                $selection = Validator::make($application, [
+                    'court_ids' => ['required', 'array', 'min:1'],
+                    'court_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+                    'token' => ['required', 'string', 'size:64'],
+                ])->validate();
+                $ids = array_map('intval', $selection['court_ids']);
                 if ($ids === [] || ! hash_equals($preview['token'], (string) ($application['token'] ?? ''))
                     || array_diff($ids, array_column($preview['courts'], 'id')) !== []) {
                     throw ValidationException::withMessages([
@@ -237,9 +245,15 @@ final class VenueRentalPolicyEditor
                         continue;
                     }
                     $court = $courts->firstWhere('id', $entry['id']);
-                    $values = array_column($entry['changes'], 'after', 'field');
-                    $court->update($values);
+                    abort_unless(app(VenueCommercialAccess::class)->allowsForCourt($actor, $court, VenuePermissionEnum::MANAGE_BOOKING_POLICY), 403);
+                    $plans[$entry['id']] = array_column($entry['changes'], 'after', 'field');
                 }
+            }
+            if ($stepChanged) {
+                $this->assertSafeStepChange($locked, $state['fields'], $patch, $courts, $plans);
+            }
+            foreach ($plans as $id => $values) {
+                $courts->firstWhere('id', $id)->update($values);
             }
             // Reuse the canonical normalizer/publisher with the persisted
             // values of ALL other sections, not their unsaved form state.
@@ -254,6 +268,42 @@ final class VenueRentalPolicyEditor
 
             return $this->sectionState($locked->refresh());
         });
+    }
+
+    /**
+     * A stored tariff is priced per step. Do not silently reinterpret its
+     * amount or skip rows on a different time grid. Require deliberate tariff
+     * editing rather than guessing how to migrate imported/manual prices.
+     */
+    private function assertSafeStepChange(Venue $venue, array $old, array $patch, iterable $courts, array $plans): void
+    {
+        $oldStep = (int) $old['rental_policy_time_step_minutes'];
+        $newStep = (int) $patch['rental_policy_time_step_minutes'];
+        $error = static fn (string $message) => ValidationException::withMessages([
+            'data.rental_policy_time_step_minutes' => $message,
+        ]);
+
+        if ($venue->scheduleSlotPrices()->exists() || $venue->calendarSlotPrices()->exists()) {
+            throw $error('Нельзя изменить шаг площадки при существующей тарифной сетке. Сначала согласуйте изменение тарифов.');
+        }
+
+        foreach ($courts as $court) {
+            $plan = $plans[$court->id] ?? [];
+            $before = (int) ($court->time_step_minutes ?? $oldStep);
+            $after = (int) ($plan['time_step_minutes'] ?? $court->time_step_minutes ?? $newStep);
+            if ($before === $after) {
+                continue;
+            }
+            if ($court->slotPrices()->exists() || $court->calendarSlotPrices()->exists()
+                || DB::table('venue_court_manual_slot_prices')->where('venue_court_id', $court->id)->exists()) {
+                throw $error('У зала «'.$court->name.'» есть индивидуальная тарифная сетка. Изменение шага требует отдельного согласования тарифов.');
+            }
+            foreach (['whole_price_per_step_minor', 'half_price_per_step_minor'] as $field) {
+                if ($court->{$field} !== null && ! array_key_exists($field, $plan)) {
+                    throw $error('У зала «'.$court->name.'» есть собственная цена за шаг. Задайте согласованную цену вместе с новым шагом.');
+                }
+            }
+        }
     }
 
     /** Preview is read-only. The same plan is rebuilt under locks on submit. */
