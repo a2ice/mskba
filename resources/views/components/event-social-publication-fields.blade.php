@@ -27,7 +27,7 @@
                                 'closed' => 'Закрыто', default => 'Ожидает публикации',
                             };
                             $pollStatus = $publication->mode->value !== 'card_with_poll' ? 'Без опроса' : match($poll?->status) {
-                                'open' => 'Опрос открыт', 'closed', 'closing' => 'Опрос закрыт',
+                                'open' => 'Опрос открыт', 'closed' => 'Опрос закрыт', 'closing' => 'Закрытие опроса',
                                 'failed', 'unknown' => 'Ошибка опроса', default => 'Опрос ожидает отправки',
                             };
                             $unknownSend = ($publication->message_id === null && $publication->send_started_at !== null)
@@ -63,11 +63,16 @@
                     @endif
                 @endforeach
                 @if($availableSocialChats->isNotEmpty())
-                    <input type="hidden" name="publish_to_telegram" value="0">
-                    <label class="check-label quick-event-dialog__game-toggle">
-                        <input type="checkbox" name="publish_to_telegram" value="1" @checked($socialSelected)>
-                        <span>{{ $existingSocialChats !== [] ? 'Опубликовать в других группах' : 'Опубликовать в Telegram' }}</span>
-                    </label>
+                    @if($manageSocial)
+                        <p>{{ $existingSocialChats !== [] ? 'Опубликовать в других группах' : 'Опубликовать в Telegram' }}</p>
+                        <small>Выбери группы и сохрани мероприятие.</small>
+                    @else
+                        <input type="hidden" name="publish_to_telegram" value="0">
+                        <label class="check-label quick-event-dialog__game-toggle">
+                            <input type="checkbox" name="publish_to_telegram" value="1" @checked($socialSelected)>
+                            <span>Опубликовать в Telegram</span>
+                        </label>
+                    @endif
                     <div class="field-group">
                     <label for="telegram-publication-mode">Формат публикации</label>
                     <span class="select-control"><select id="telegram-publication-mode" name="telegram_publication_mode">
