@@ -320,7 +320,10 @@ final class UpdateEventHandler
                     ]);
             }
 
-            if (filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $publishToTelegram = array_key_exists('publish_to_telegram', $data)
+                ? filter_var($data['publish_to_telegram'], FILTER_VALIDATE_BOOLEAN)
+                : $event->status === EventStatusEnum::PUBLISHED && ($data['telegram_chat_ids'] ?? []) !== [];
+            if ($publishToTelegram) {
                 app(\App\Modules\Telegram\Application\UseCases\PrepareTelegramEventPublicationsHandler::class)
                     ->handle($event, $data['telegram_chat_ids'] ?? [], $data['telegram_publication_mode'] ?? 'card');
             }
