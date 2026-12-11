@@ -6,32 +6,52 @@ const observed = new Set();
 const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
 
 function layout(nav) {
-    // Filament wraps schema Views in a grid item. That item, not the
-    // short nav inside it, must stick within the shared section grid.
-    const sticky = nav.closest('.fi-sc-component') ?? nav;
-    sticky.classList.add('venue-rental-nav-sticky');
+    // A Filament tabs/grid wrapper can establish an overflow container,
+    // preventing native sticky from tracking the actual page scroll.
+    // Keep the original in-flow space and fix the SAME navigation element
+    // to the viewport only while its rental sections are being scrolled.
+    const anchor = nav.closest('[data-venue-rental-nav-anchor]');
     const topbar = document.querySelector('.fi-topbar');
     const top = topbar && topbar.getClientRects().length ? Math.max(0, topbar.getBoundingClientRect().bottom) : 0;
-    sticky.style.setProperty('--venue-rental-nav-top', top + 'px');
-    return {sticky, top};
+    if (!anchor || !anchor.getClientRects().length) {
+        nav.classList.remove('is-fixed');
+        if (anchor) anchor.style.minHeight = '';
+        return {top};
+    }
+    const bounds = anchor.getBoundingClientRect();
+    const last = document.getElementById('venue-rental-settlement');
+    const lastBottom = last?.getBoundingClientRect().bottom ?? Infinity;
+    const height = nav.getBoundingClientRect().height;
+    if (bounds.top <= top && lastBottom > top && height > 0) {
+        anchor.style.minHeight = height + 'px';
+        nav.style.setProperty('--venue-rental-nav-top', Math.min(top, lastBottom - height) + 'px');
+        nav.style.setProperty('--venue-rental-nav-left', bounds.left + 'px');
+        nav.style.setProperty('--venue-rental-nav-width', bounds.width + 'px');
+        nav.classList.add('is-fixed');
+    } else {
+        nav.classList.remove('is-fixed');
+        anchor.style.minHeight = '';
+    }
+    return {top};
 }
 
 function update() {
     frame = 0;
     const nav = document.querySelector(selector);
+    const anchor = nav?.closest('[data-venue-rental-nav-anchor]');
     for (const element of observed) {
-        if (element === nav || element === document.querySelector('.fi-topbar')) continue;
+        if (element === nav || element === anchor || element === document.querySelector('.fi-topbar')) continue;
         resize?.unobserve(element); observed.delete(element);
     }
     if (!nav) return;
-    for (const element of [nav, document.querySelector('.fi-topbar')]) {
+    for (const element of [nav, anchor, document.querySelector('.fi-topbar')]) {
         if (element && !observed.has(element)) {resize?.observe(element); observed.add(element);}
     }
+    const {top} = layout(nav);
     if (!nav.getClientRects().length) return;
-    const {sticky, top} = layout(nav);
     const buttons = [...nav.querySelectorAll('[data-rental-nav-target]')];
     const sections = buttons.map(button => document.getElementById('venue-rental-' + button.dataset.rentalNavTarget)).filter(Boolean);
-    const bounds = sticky.getBoundingClientRect();
+    const bounds = nav.getBoundingClientRect();
     const line = sectionActivationLine(Math.max(top, bounds.bottom), visibleContentBottom(window,document));
     const active = activeSectionAt(sections, line, isDocumentEnd(window,document));
     if (!active) return;
@@ -55,8 +75,8 @@ document.addEventListener('click', event => {
     if (!nav) {schedule(); return;}
     const target = document.getElementById('venue-rental-' + button.dataset.rentalNavTarget);
     if (!target) return;
-    const {sticky,top} = layout(nav);
-    target.style.scrollMarginTop = (top + sticky.getBoundingClientRect().height + 12) + 'px';
+    const {top} = layout(nav);
+    target.style.scrollMarginTop = (top + nav.getBoundingClientRect().height + 12) + 'px';
     target.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
     schedule();
 });

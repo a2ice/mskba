@@ -33,6 +33,9 @@ final class EditVenue extends EditRecord
     #[Locked]
     public array $rentalCourtPreview = [];
 
+    /** Request-local memo: all actions can ask for their reason repeatedly. */
+    private array $rentalApplyReasons = [];
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         /** @var Venue $venue */
@@ -49,6 +52,31 @@ final class EditVenue extends EditRecord
         $editor = app(VenueRentalPolicyEditor::class);
         $this->rentalSectionState = VenueResource::canEdit($venue) && $editor->canManage($venue)
             ? $editor->sectionState($venue) : null;
+    }
+
+    public function rentalCourtApplyReason(string $section): ?string
+    {
+        if ($this->rentalSectionState === null) {
+            return 'Недостаточно прав для изменения условий аренды.';
+        }
+
+        $editor = app(VenueRentalPolicyEditor::class);
+        $before = $this->rentalSectionState;
+        $data = array_intersect_key($this->data ?? [], array_flip($editor->sectionFields($section)));
+        $key = hash('sha256', serialize([$section, $before, $data]));
+        if (array_key_exists($key, $this->rentalApplyReasons)) {
+            return $this->rentalApplyReasons[$key];
+        }
+
+        try {
+            $preview = $editor->previewCourts($this->getRecord(), $section, $data,
+                $before['version'], $before['fields']['occupancy_requires_confirmation']);
+            $reason = $preview['courts'] === [] ? 'Изменений не обнаружено' : null;
+        } catch (ValidationException $exception) {
+            $reason = collect($exception->errors())->flatten()->first() ?: 'Проверьте параметры аренды.';
+        }
+
+        return $this->rentalApplyReasons[$key] = $reason;
     }
 
     public function prepareRentalCourtPreview(string $section): array
