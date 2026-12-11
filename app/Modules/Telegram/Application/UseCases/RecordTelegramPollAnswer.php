@@ -48,6 +48,7 @@ final class RecordTelegramPollAnswer
 
             if ($poll === null || $poll->status !== 'open' || $poll->closed_at !== null
                 || $publication === null || $publication->mode !== TelegramEventPublicationMode::CARD_WITH_POLL
+                || in_array($publication->pending_action, ['delete', 'republish', 'restart_poll'], true)
                 || $event === null || $event->visibility !== EventVisibilityEnum::PUBLIC
                 || $event->status !== EventStatusEnum::PUBLISHED
                 || ($event->getAttributes()['closed_at'] ?? null) !== null

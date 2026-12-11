@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'event_id',
     'mode',
+    'pending_action',
     'chat_id',
     'message_id',
     'status',

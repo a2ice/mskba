@@ -18,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniqueUntilProcessing
@@ -167,6 +168,12 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
             && $isPublic;
 
         $polls = app(TelegramEventPollPublisher::class);
+        if ($publication->pending_action !== null) {
+            $this->applyPublicationAction($publication, $event, $polls, $telegram, $canCreate && ! $event->isClosed());
+        }
+        if ($publication->status === 'removed' || $publication->pending_action !== null) {
+            return;
+        }
         $pollEligible = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
             && $isVisible && app(ApplyInitialTelegramPollParticipation::class)->eligible($event);
         $poll = $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL
@@ -188,6 +195,103 @@ final class SyncTelegramEventPublicationJob implements ShouldQueue, ShouldBeUniq
 
         if ($pollEligible) {
             $polls->publishLocked($publication->id, $telegram);
+        }
+    }
+
+    /** Called under the same cache lock as normal card/poll delivery. */
+    private function applyPublicationAction(
+        TelegramEventPublication $publication,
+        Event $event,
+        TelegramEventPollPublisher $polls,
+        TelegramBotApiClient $telegram,
+        bool $canCreate,
+    ): void {
+        $action = $publication->pending_action;
+        $poll = $publication->polls()->latest('generation')->first();
+        if (($publication->message_id === null && $publication->send_started_at !== null)
+            || ($poll !== null && $poll->message_id === null && $poll->send_started_at !== null)) {
+            $publication->update(['last_error' => 'Telegram send outcome unknown; manual reconciliation required.']);
+
+            return;
+        }
+
+        $eligible = app(ApplyInitialTelegramPollParticipation::class)->eligible($event);
+        if ($action !== 'delete' && (! $canCreate || (in_array($action, ['add_poll', 'restart_poll'], true) && ! $eligible))) {
+            $publication->update(['pending_action' => null, 'last_error' => 'Event conditions no longer permit the requested publication action.']);
+
+            return;
+        }
+
+        try {
+            if ($action === 'refresh') {
+                $publication->update(['content_hash' => null, 'last_error' => null, 'pending_action' => null]);
+
+                return;
+            }
+
+            if (in_array($action, ['delete', 'republish', 'restart_poll'], true)) {
+                $polls->closeLocked($publication, $telegram);
+                $poll?->refresh();
+            }
+
+            if (in_array($action, ['delete', 'republish'], true)) {
+                // A delete can be retried after a crash. A missing message is
+                // already deleted; a permission/age rejection is not success.
+                if ($poll?->message_id !== null) {
+                    $this->deleteMessage($telegram, $publication, $poll->message_id);
+                }
+                if ($publication->message_id !== null) {
+                    $this->deleteMessage($telegram, $publication, $publication->message_id);
+                }
+            }
+
+            // Commit the replacement generation and consume the command
+            // together BEFORE a new send. Retries reuse normal durable send markers.
+            DB::transaction(function () use ($publication, $poll, $action, $eligible): void {
+                $attributes = ['pending_action' => null, 'last_error' => null, 'content_hash' => null];
+                if ($action === 'add_poll') {
+                    $attributes['mode'] = TelegramEventPublicationMode::CARD_WITH_POLL;
+                }
+                if (in_array($action, ['delete', 'republish'], true)) {
+                    $attributes += [
+                        'message_id' => null, 'send_started_at' => null,
+                        'status' => $action === 'delete' ? 'removed' : 'pending',
+                        'synced_at' => now(),
+                    ];
+                }
+                if ($action === 'restart_poll'
+                    || ($action === 'republish' && $eligible && $publication->mode === TelegramEventPublicationMode::CARD_WITH_POLL)) {
+                    if ($poll !== null) {
+                        $publication->polls()->firstOrCreate(
+                            ['generation' => $poll->generation + 1],
+                            ['bot_id' => $poll->bot_id],
+                        );
+                    }
+                }
+                $publication->update($attributes);
+            });
+        } catch (TelegramBotApiException $exception) {
+            if (! $exception->deferred) {
+                $publication->update(['last_error' => mb_substr($exception->getMessage(), 0, 1000)]);
+            }
+
+            throw $exception;
+        }
+    }
+
+    private function deleteMessage(
+        TelegramBotApiClient $telegram,
+        TelegramEventPublication $publication,
+        int $messageId,
+    ): void {
+        try {
+            app(TelegramEventPublicationTransport::class)->call($telegram, 'deleteMessage', [
+                'chat_id' => $publication->chat_id, 'message_id' => $messageId,
+            ]);
+        } catch (TelegramBotApiException $exception) {
+            if (! $exception->definitelyRejected || ! str_contains($exception->getMessage(), 'message to delete not found')) {
+                throw $exception;
+            }
         }
     }
 

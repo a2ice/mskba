@@ -6,6 +6,7 @@
 @section('content')
 <section class="app-account-section">
     <div class="container app-account-section__inner">
+        @include('theme::pages.events.partials.publication-tabs')
         <header class="app-account-section__heading">
             <p><a href="{{ route('events.show', $event->routeIdentifier()) }}">← К мероприятию</a></p>
             <h1>{{ $title }}</h1>
@@ -131,7 +132,6 @@
             @if($event->canManageFeedback(auth()->user()))
                 @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
             @endif
-            @include('components.event-social-publication-fields', ['socialEvent' => $event])
             @if($event->canManageFeedback(auth()->user())) @include('components.event-feedback-fields', ['feedbackEvent'=>$event]) @endif
             </section>
             <div class="panel app-event-edit__actions">

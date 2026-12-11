@@ -12,6 +12,7 @@ use App\Modules\Event\Infrastructure\Listeners\NotifyEventInvitationReconfirmati
 use App\Modules\Event\Infrastructure\Observers\GameRosterEntryObserver;
 use App\Modules\Event\Presentation\Http\Controllers\EventDeletionController;
 use App\Modules\Event\Presentation\Http\Controllers\EventManagementController;
+use App\Modules\Event\Presentation\Http\Controllers\EventPublicationController;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
@@ -38,6 +39,8 @@ final class EventLifecycleServiceProvider extends ServiceProvider
             ->defaults('breadcrumb', 'Управление мероприятием');
 
         Route::middleware(['web', 'auth'])->group(function (): void {
+            Route::get('/events/{event}/publications', [EventPublicationController::class, 'show'])->name('events.publications.show')->defaults('breadcrumb', 'Публикации');
+            Route::post('/events/{event}/publications', [EventPublicationController::class, 'update'])->name('events.publications.update')->middleware('throttle:10,1');
             Route::get('/account/deleted-events', [EventDeletionController::class, 'index'])->name('account.events.deleted');
             Route::get('/events/{event}/lifecycle', [EventDeletionController::class, 'show'])->name('events.lifecycle.show');
             Route::post('/events/{event}/lifecycle/delete', [EventDeletionController::class, 'destroy'])->name('events.lifecycle.delete')->middleware('throttle:10,1');
