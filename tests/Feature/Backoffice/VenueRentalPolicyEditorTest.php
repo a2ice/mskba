@@ -97,6 +97,159 @@ final class VenueRentalPolicyEditorTest extends TestCase
             ->where('venue_id', $venue->id)->where('active_marker', true)->firstOrFail()->is_enabled);
     }
 
+    public function test_rental_section_saves_only_its_fields_and_rejects_stale_version(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => false, 'occupancy_requires_confirmation' => false]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $initial = $editor->fields($venue);
+        $initial['rental_policy_enabled'] = true;
+        $editor->save($venue, $user, $initial);
+        $state = $editor->sectionState($venue);
+
+        $draft = array_replace($state['fields'], [
+            'name' => 'Unsaved name',
+            'rental_policy_maximum_duration_minutes' => 240,
+            'rental_policy_hold_duration_minutes' => 75,
+            'occupancy_requires_confirmation' => true,
+        ]);
+        $saved = $editor->saveSection($venue, $user, 'limits', $draft, $state['version'], false);
+        $this->assertSame(2, $saved['version']);
+        $this->assertSame(240, $saved['fields']['rental_policy_maximum_duration_minutes']);
+        $this->assertSame(30, $saved['fields']['rental_policy_hold_duration_minutes']);
+        $this->assertFalse($saved['fields']['occupancy_requires_confirmation']);
+        $this->assertSame($venue->name, $venue->fresh()->name);
+
+        $same = $editor->saveSection($venue, $user, 'limits', $draft, $saved['version'], false);
+        $this->assertSame($saved['version'], $same['version']);
+
+        try {
+            $editor->saveSection($venue, $user, 'hold', $draft, $state['version'], false);
+            $this->fail('A stale editor must not overwrite the current rental policy.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_enabled', $exception->errors());
+        }
+        $this->assertSame(30, $editor->sectionState($venue)['fields']['rental_policy_hold_duration_minutes']);
+    }
+
+    public function test_invalid_rental_section_does_not_save_occupancy_or_publish_policy(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => false, 'occupancy_requires_confirmation' => false]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $initial = $editor->fields($venue);
+        $initial['rental_policy_enabled'] = true;
+        $editor->save($venue, $user, $initial);
+        $state = $editor->sectionState($venue);
+
+        try {
+            $editor->saveSection($venue, $user, 'access', [
+                'rental_policy_requires_payment' => true,
+                'occupancy_requires_confirmation' => true,
+                'rental_policy_whole_price_rub' => '1500', // unsaved prices section
+            ], $state['version'], false);
+            $this->fail('A paid policy requires an already saved or jointly submitted valid price.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_enabled', $exception->errors());
+        }
+        $this->assertFalse($venue->fresh()->occupancy_requires_confirmation);
+        $this->assertSame($state['version'], $editor->sectionState($venue)['version']);
+    }
+
+    public function test_livewire_rental_section_does_not_save_other_drafts(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => false]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $editor->save($venue, $user, $fields);
+
+        Livewire::test(EditVenue::class, ['record' => $venue->getRouteKey()])
+            ->fillForm([
+                'name' => 'Несохранённое название',
+                'rental_policy_maximum_duration_minutes' => 240,
+                'rental_policy_hold_duration_minutes' => 75,
+            ])
+            ->call('saveRentalSection', 'limits')
+            ->assertHasNoFormErrors()
+            ->assertSet('data.name', 'Несохранённое название')
+            ->assertSet('data.rental_policy_hold_duration_minutes', 75)
+            ->call('saveRentalSection', 'hold')
+            ->assertHasNoFormErrors();
+
+        $state = $editor->sectionState($venue->fresh());
+        $this->assertSame(3, $state['version']);
+        $this->assertSame(240, $state['fields']['rental_policy_maximum_duration_minutes']);
+        $this->assertSame(75, $state['fields']['rental_policy_hold_duration_minutes']);
+        $this->assertSame($venue->name, $venue->fresh()->name);
+    }
+
+    public function test_court_application_preserves_inheritance_and_rejects_changed_preview(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => true]);
+        $inherited = $venue->primaryCourt()->firstOrFail();
+        $inherited->update(['requires_payment' => null, 'whole_price_per_step_minor' => null, 'minimum_duration_minutes' => null]);
+        $override = $venue->courts()->create([
+            'name' => 'Индивидуальный', 'alias' => 'individual', 'environment' => $inherited->environment->value,
+            'time_step_minutes' => 60, 'minimum_duration_minutes' => 60,
+            'whole_price_per_step_minor' => 0, 'requires_payment' => false,
+        ]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $fields['rental_policy_whole_price_rub'] = '1000';
+        $editor->save($venue, $user, $fields);
+        $state = $editor->sectionState($venue);
+        $draft = ['rental_policy_whole_price_rub' => '1500'];
+        $preview = $editor->previewCourts($venue, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation']);
+        $this->assertSame([$override->id], array_column($preview['courts'], 'id'));
+        $this->assertSame(300000, $preview['courts'][0]['changes'][0]['after']);
+
+        $override->update(['whole_price_per_step_minor' => 100]);
+        try {
+            $editor->saveSection($venue, $user, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation'], [
+                'token' => $preview['token'], 'court_ids' => [$override->id],
+            ]);
+            $this->fail('A changed court must invalidate the preview.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_enabled', $exception->errors());
+        }
+        $this->assertSame($state['version'], $editor->sectionState($venue)['version']);
+        $preview = $editor->previewCourts($venue, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation']);
+        $editor->saveSection($venue, $user, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation'], [
+            'token' => $preview['token'], 'court_ids' => [$override->id],
+        ]);
+        $this->assertNull($inherited->fresh()->whole_price_per_step_minor);
+        $this->assertSame(300000, $override->fresh()->whole_price_per_step_minor);
+        $this->assertFalse($override->fresh()->requires_payment);
+    }
+
+    public function test_rental_step_change_does_not_reinterpret_existing_court_base_price(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => true]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $court->update(['whole_price_per_step_minor' => 100000]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $fields['rental_policy_whole_price_rub'] = '1000';
+        $editor->save($venue, $user, $fields);
+        $state = $editor->sectionState($venue);
+
+        try {
+            $editor->saveSection($venue, $user, 'limits', ['rental_policy_time_step_minutes' => 60],
+                $state['version'], $state['fields']['occupancy_requires_confirmation']);
+            $this->fail('A price per step cannot be silently reinterpreted.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_time_step_minutes', $exception->errors());
+        }
+        $this->assertSame(30, $editor->sectionState($venue)['fields']['rental_policy_time_step_minutes']);
+        $this->assertSame(100000, $court->fresh()->whole_price_per_step_minor);
+    }
+
     public function test_inline_rental_rejects_paid_zero_price_without_creating_policy(): void
     {
         $user = $this->superadmin();

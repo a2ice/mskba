@@ -118,6 +118,49 @@ final class VenueResource extends Resource
         return collect($enum::cases())->mapWithKeys(fn ($case): array => [$case->value => $case->label()])->all();
     }
 
+    private static function rentalSaveAction(string $section): SchemaActions
+    {
+        $actions = [
+            Action::make('saveRental'.ucfirst($section))
+                ->label($section === 'all' ? 'Сохранить всё по аренде' : 'Сохранить')
+                ->action(fn (EditVenue $livewire) => $livewire->saveRentalSection($section)),
+        ];
+
+        if (in_array($section, ['access', 'prices', 'limits', 'all'], true)) {
+            $actions[] = Action::make('applyRental'.ucfirst($section))
+                ->label('Сохранить и применить для залов')
+                ->color('gray')
+                ->modalHeading('Применение настроек для залов')
+                ->modalDescription('Вы уверены, что хотите применить следующие изменения для залов?')
+                ->modalSubmitActionLabel('Применить')
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->fillForm(fn (EditVenue $livewire): array => $livewire->prepareRentalCourtPreview($section))
+                ->schema([
+                    CheckboxList::make('court_ids')
+                        ->label('Залы и изменения')
+                        ->options(fn (EditVenue $livewire): array => array_column($livewire->rentalCourtPreview['courts'] ?? [], 'name', 'id'))
+                        ->descriptions(fn (EditVenue $livewire): array => collect($livewire->rentalCourtPreview['courts'] ?? [])
+                            ->mapWithKeys(fn (array $court): array => [$court['id'] => collect($court['changes'])
+                                ->map(fn (array $change): string => $change['label'].': '.$change['before_label'].' → '.$change['after_label'])
+                                ->implode(' · ')])->all())
+                        ->bulkToggleable()
+                        ->live()
+                        ->required()
+                        ->minItems(1)
+                        ->extraAttributes(['style' => 'max-height:300px;overflow-y:auto'])
+                        ->helperText(fn (EditVenue $livewire): string => empty($livewire->rentalCourtPreview['courts'])
+                            ? 'Нет индивидуальных параметров для применения. Используйте обычное сохранение.'
+                            : 'Наследуемые настройки обновляются автоматически; они не включены в этот список.'),
+                ])
+                ->modalSubmitAction(fn (Action $action, EditVenue $livewire): Action => $action
+                    ->disabled(fn (): bool => ! $livewire->hasRentalCourtSelection()))
+                ->action(fn (EditVenue $livewire, array $data) => $livewire->applyRentalCourts($section, $data['court_ids']));
+        }
+
+        return SchemaActions::make($actions)->columnSpanFull();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
@@ -305,7 +348,9 @@ final class VenueResource extends Resource
                     ->visible(fn (?Venue $record): bool => $record !== null
                         && app(VenueRentalPolicyEditor::class)->canManage($record))
                     ->schema([
+                        View::make('filament.backoffice.venue-rental-navigation')->columnSpanFull(),
                         Section::make('Доступ и бронирование')
+                            ->extraAttributes(['id' => 'venue-rental-access', 'data-venue-rental-section' => 'access'])
                             ->description(fn (?Venue $record): string => $record === null
                                 ? '' : app(VenueRentalPolicyEditor::class)->description($record))
                             ->columns(2)
@@ -330,8 +375,10 @@ final class VenueResource extends Resource
                                     ->label('Разрешать аренду половин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает раздельную аренду половин там, где зал физически поддерживает это и разрешил в своих настройках.')
                                     ->default(false)->live(),
+                                self::rentalSaveAction('access'),
                             ]),
                         Section::make('Минимальные цены площадки')
+                            ->extraAttributes(['id' => 'venue-rental-prices', 'data-venue-rental-section' => 'prices'])
                             ->description('Сумма указана за один шаг аренды, а не за день. Это нижняя граница цены каждого платного интервала и резервный тариф, если у слота нет собственной цены. Индивидуальные цены задаются для зала, дня недели или конкретной даты вручную либо при синхронизации. К комиссии и скидкам применяется итоговый тариф.')
                             ->columns(2)
                             ->schema([
@@ -353,13 +400,16 @@ final class VenueResource extends Resource
                                     ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->numeric()->minValue(0)
                                     ->helperText('Тариф сохраняется и при временном отключении аренды половин.'),
+                                self::rentalSaveAction('prices'),
                             ]),
                         Section::make('Тарифная сетка площадки')
+                            ->extraAttributes(['id' => 'venue-rental-tariffs', 'data-venue-rental-section' => 'tariffs'])
                             ->description('Общие тарифы по дням недели наследуются залами без своих цен. Редактор открывается здесь, без перехода на другую страницу.')
                             ->schema([
                                 SchemaActions::make([VenueTariffModal::forVenue('venueTariffsFromRental')]),
                             ]),
                         Section::make('Время и ограничения')
+                            ->extraAttributes(['id' => 'venue-rental-limits', 'data-venue-rental-section' => 'limits'])
                             ->columns(3)
                             ->schema([
                                 TextInput::make('rental_policy_time_step_minutes')
@@ -386,20 +436,16 @@ final class VenueResource extends Resource
                                     ->label('Срок действия расчёта, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут фиксируется рассчитанная сервером цена и условия заявки. После истечения срока стоимость нужно пересчитать. Это не удержание свободного слота.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(120)->default(15),
+                                self::rentalSaveAction('limits'),
                             ]),
                         Section::make('Удержание и оплата')
+                            ->extraAttributes(['id' => 'venue-rental-hold', 'data-venue-rental-section' => 'hold'])
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_hold_duration_minutes')
-                                    ->label('Максимальный срок удержания слота, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Единый максимальный срок по условиям площадки. Для внешнего агрегатора внутренний холд MSKBA начинается только после фактического подтверждения и не длится дольше внешнего.')
+                                    ->label('Срок резерва, мин')
+                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Время удержания слота с момента подтверждения резерва. Оплата доступна до его окончания и не продлевает резерв. Внешний подтверждённый срок может быть короче.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(1440)->default(30),
-                                TextInput::make('rental_policy_payment_window_minutes')
-                                    ->label('Окно оплаты покупателем, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Сколько минут даётся покупателю на оплату после выставления счёта, но не дольше подтверждённого холда. Это не срок расчётов агента с MSKBA или MSKBA с площадкой; внутренние платежи не продлевают холд.')
-                                    ->integer()->numeric()->minValue(1)->maxValue(1440)->default(30)
-                                    ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
-                                    ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment')),
                                 Toggle::make('rental_policy_allows_hold_extension')
                                     ->label('Разрешать продление удержания')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает одобренное продление временной резервации слота до её истечения.')
@@ -414,8 +460,10 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Минимальный интервал между отменой и началом аренды. Например, 1440 минут — отменить можно не позднее чем за сутки. Пусто — стандартное правило.')
                                     ->integer()->numeric()->minValue(0)->maxValue(525600)
                                     ->helperText('Необязательно; пустое значение означает стандартное правило.'),
+                                self::rentalSaveAction('hold'),
                             ]),
                         Section::make('Подтверждение внешнего холда и взаиморасчёты')
+                            ->extraAttributes(['id' => 'venue-rental-settlement', 'data-venue-rental-section' => 'settlement'])
                             ->description('Для площадок с внешним расписанием подтверждение реального удержания обязательно перед внутренним холдом MSKBA и выставлением счёта. Срок задаётся одним полем выше.')
                             ->columns(2)
                             ->schema([
@@ -452,7 +500,9 @@ final class VenueResource extends Resource
                                     ->label('Доверенное подтверждение оплаты агентом для MSKBA')
                                     ->helperText('Даёт агенту право подтверждать расчёт по согласованным условиям. По умолчанию выключено.')
                                     ->default(false),
+                                self::rentalSaveAction('settlement'),
                             ]),
+                        self::rentalSaveAction('all'),
                     ]),
                 Tab::make('Кешбэк')->icon('heroicon-o-gift')
                     ->visible(fn (?Venue $record): bool => $record !== null

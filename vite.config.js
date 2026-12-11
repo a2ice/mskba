@@ -14,6 +14,7 @@ export default defineConfig({
                 'resources/js/backoffice-support-chat.js',
                 'resources/js/duplicate-verification-chat.js',
                 'resources/js/backoffice-schedule-studio.js',
+                'resources/js/backoffice-venue-rental-navigation.js',
                 'resources/js/backoffice-graphiql.jsx',
                 'resources/js/backoffice-swagger.js',
                 'resources/css/page-builder.css',

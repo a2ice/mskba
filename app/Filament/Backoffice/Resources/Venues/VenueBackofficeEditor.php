@@ -95,7 +95,7 @@ final class VenueBackofficeEditor
     }
 
     /** @param array<string, mixed> $data */
-    public function save(array $data, ?Venue $original = null): Venue
+    public function save(array $data, ?Venue $original = null, ?array $expectedRentalState = null): Venue
     {
         $actor = auth('web')->user();
         abort_unless($actor instanceof User
@@ -109,9 +109,18 @@ final class VenueBackofficeEditor
             $alias = $original?->alias ?: $this->uniqueness->aliasForName($name);
         }
 
-        return DB::transaction(function () use ($data, $original, $actor, $name, $alias): Venue {
+        return DB::transaction(function () use ($data, $original, $actor, $name, $alias, $expectedRentalState): Venue {
             $venue = $original === null ? null : Venue::query()->lockForUpdate()->findOrFail($original->id);
             abort_if($venue?->trashed(), 404);
+            if ($venue !== null && $expectedRentalState !== null && array_key_exists('rental_policy_enabled', $data)) {
+                $actual = app(VenueRentalPolicyEditor::class)->sectionState($venue);
+                if ($actual['version'] !== $expectedRentalState['version']
+                    || $actual['fields']['occupancy_requires_confirmation'] !== $expectedRentalState['fields']['occupancy_requires_confirmation']) {
+                    throw ValidationException::withMessages([
+                        'data.rental_policy_enabled' => 'Условия аренды уже изменены. Обновите страницу перед повторным сохранением.',
+                    ]);
+                }
+            }
 
             if ($original === null) {
                 $baseAlias = $alias;
