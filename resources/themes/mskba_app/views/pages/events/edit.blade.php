@@ -6,6 +6,7 @@
 @section('content')
 <section class="app-account-section">
     <div class="container app-account-section__inner">
+        @include('theme::pages.events.partials.publication-tabs')
         <header class="app-account-section__heading">
             <p><a href="{{ route('events.show', $event->routeIdentifier()) }}">← К мероприятию</a></p>
             <h1>{{ $title }}</h1>
