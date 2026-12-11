@@ -127,14 +127,17 @@ final class UpdateUserPrivacySettingsHandler
             is_array($currentAllowed) ? $currentAllowed : [],
         );
 
+        $requiresAcceptance = $this->distributionConsents->requiresFreshAcceptance(
+            $activeConsent,
+            $currentAllowed,
+            $selectedValues,
+        );
         $requiresReplacement = $currentAllowed !== $selectedValues
-            || (
-                $selectedValues !== []
-                && $activeConsent?->document_version !== (string) config('legal.personal_data_distribution_consent_version')
-            );
+            || $requiresAcceptance
+            || ($activeConsent !== null && $selectedValues === []);
 
         if ($requiresReplacement) {
-            if ($selectedValues !== [] && $evidence === null) {
+            if ($requiresAcceptance && $evidence === null) {
                 throw new InvalidArgumentException(
                     'Для публичного распространения данных требуется отдельное согласие.',
                 );
@@ -150,7 +153,25 @@ final class UpdateUserPrivacySettingsHandler
                     'updated_at' => $now,
                 ]);
 
-            if ($selectedValues !== [] && $evidence !== null) {
+            if ($selectedValues !== [] && $evidence === null && $activeConsent !== null) {
+                // A narrower scope is a partial withdrawal, not a new acceptance.
+                // Keep the original evidence and its date, with an explicit link
+                // to the historical record rather than modifying that record.
+                $payload = $activeConsent->payload;
+                $payload['allowed_types'] = $selectedValues;
+                $payload['narrowed_from_consent_id'] = $activeConsent->getKey();
+                $payload['narrowed_at'] = $now->toIso8601String();
+
+                $user->consents()->create([
+                    'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION,
+                    'document_version' => $activeConsent->document_version,
+                    'accepted_at' => $activeConsent->accepted_at,
+                    'source' => $activeConsent->source,
+                    'ip_address' => $activeConsent->ip_address,
+                    'user_agent' => $activeConsent->user_agent,
+                    'payload' => $payload,
+                ]);
+            } elseif ($selectedValues !== [] && $evidence !== null) {
                 $profile = $user->profile()->first();
                 $verifiedContact = $user->identityContactsQuery()
                     ->whereNotNull('verified_at')
