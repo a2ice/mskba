@@ -5,6 +5,8 @@ namespace App\Modules\VenueBooking\Presentation\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Event\Domain\Enums\VenueBookingScopeEnum;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Identity\Application\Services\SearchDiscoverableUsers;
+use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\PlayInterest\Domain\Models\VenueGroupOffer;
 use App\Modules\Venue\Domain\Models\Venue;
 use App\Modules\VenueBooking\Application\Services\VenueSpecialTermsManager;
@@ -22,9 +24,9 @@ final class VenueSpecialTermsController extends Controller
     {
         abort_unless($manager->canManage($request->user(), $venue), 403);
         $search = trim((string) $request->query('recipient_search', ''));
-        $candidates = mb_strlen($search) >= 2 ? User::query()->whereNotNull('username')
-            ->where('username', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%')
-            ->orderBy('username')->limit(20)->get()->filter(fn (User $user) => $user->canonical()->isConfirmed()) : collect();
+        $candidates = app(SearchDiscoverableUsers::class)->handle(
+            $request->user(), $search, limit: 20, requiredStatus: UserStatusEnum::CONFIRMED
+        );
 
         return ThemeResolver::page('venues.special-terms', [
             'venue' => $venue, 'offers' => $venue->specialTerms()->with(['recipients', 'audits'])->latest()->paginate(15),

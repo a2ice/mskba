@@ -9,6 +9,7 @@ use App\Modules\Event\Domain\Enums\EventTypeEnum;
 use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\PublicUserProfileService;
+use App\Modules\Identity\Application\Services\SearchDiscoverableUsers;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\League\Domain\Models\League;
@@ -39,7 +40,7 @@ final class SiteSearchController extends Controller
         'faq' => 'Помощь и FAQ',
     ];
 
-    public function __invoke(Request $request, PublicUserProfileService $profiles, ShopCatalogService $shop): Response
+    public function __invoke(Request $request, PublicUserProfileService $profiles, ShopCatalogService $shop, SearchDiscoverableUsers $directory): Response
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -88,19 +89,15 @@ final class SiteSearchController extends Controller
                 // Enforce exactly the catalog's per-viewer privacy rules. A match on
                 // a private name is never emitted unless the public label also matches.
                 $viewer = $request->user()?->canonical();
-                $people = User::query()->whereNull('canonical_user_id')
-                    ->where('status', UserStatusEnum::CONFIRMED->value)
-                    ->where(fn (Builder $q) => $q->whereLike('username', $like)
-                        ->orWhereLike('nickname', $like)
-                        ->orWhereHas('profile', fn (Builder $profile) => $profile
-                            ->whereLike('first_name', $like)->orWhereLike('last_name', $like)))
+                $tagMatches = $directory->tagMatches($viewer, $search);
+                $candidates = User::query()->whereNull('canonical_user_id')
+                    ->where('status', UserStatusEnum::CONFIRMED->value);
+                $people = $directory->applyTextSearch($candidates, $search, $tagMatches)
                     ->with(['profile.activeAvatar', 'participationRoles', 'telegramAccount', 'vkAccount'])
                     ->limit(100)->get()
+                    ->filter(fn (User $user) => $directory->matchesText($user, $viewer, $search, $tagMatches))
                     ->map(fn (User $user) => $profiles->catalogEntry($user, $viewer))
-                    ->filter(fn (?array $item) => $item !== null && (
-                        mb_stripos($item['name'], $search) !== false
-                        || mb_stripos((string) ($item['nickname'] ?? ''), $search) !== false
-                    ))->values();
+                    ->filter()->values();
                 $groups['people'] = [
                     'title' => 'Участники', 'url' => route('participants.index', ['q' => $search]),
                     'count' => $people->count(),

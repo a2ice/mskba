@@ -6,6 +6,7 @@ use App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum;
 use App\Modules\Identity\Domain\Enums\UserPrivacyVisibilityEnum;
 use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
+use App\Modules\PersonalNotes\Application\Services\PersonalNotesStore;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -38,40 +39,92 @@ final class SearchDiscoverableUsers
             return collect();
         }
 
-        return $this->baseQuery($viewer, $excludeUserIds, $requiredAccess, $requiredStatus, $alternateRequiredAccess)
-            ->where(function (Builder $userQuery) use ($normalizedQuery, $rawQuery): void {
-                $userQuery
-                    ->whereRaw('LOWER(username) LIKE ?', ["%{$normalizedQuery}%"])
-                    ->orWhereLike('username', "%{$rawQuery}%")
-                    ->orWhereRaw('LOWER(nickname) LIKE ?', ["%{$normalizedQuery}%"])
-                    ->orWhereLike('nickname', "%{$rawQuery}%")
-                    ->orWhereHas('profile', function (Builder $profileQuery) use ($normalizedQuery, $rawQuery): void {
-                        $profileQuery
-                            ->whereRaw('LOWER(first_name) LIKE ?', ["%{$normalizedQuery}%"])
-                            ->orWhereRaw('LOWER(last_name) LIKE ?', ["%{$normalizedQuery}%"])
-                            ->orWhereLike('first_name', "%{$rawQuery}%")
-                            ->orWhereLike('last_name', "%{$rawQuery}%");
-                    });
-            })
-            ->orderBy('username')
+        $tagMatches = $this->tagMatches($viewer, $rawQuery);
+        $candidates = $this->baseQuery($viewer, $excludeUserIds, $requiredAccess, $requiredStatus, $alternateRequiredAccess);
+        $this->applyTextSearch($candidates, $rawQuery, $tagMatches);
+
+        return $candidates->orderBy('username')
             ->limit($limit * 4)
             ->get()
-            ->filter(function (User $candidate) use ($viewer, $normalizedQuery): bool {
-                if (! $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)) {
-                    return false;
-                }
-                // Do not allow guessing a private first or last name via picker matches.
-                foreach ([$candidate->username, $candidate->nickname] as $handle) {
-                    if ($handle !== null && str_contains(mb_strtolower($handle), $normalizedQuery)) {
-                        return true;
-                    }
-                }
-                return $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::PROFILE)
-                    && collect([$candidate->profile?->first_name, $candidate->profile?->last_name])
-                        ->contains(fn ($name) => $name !== null && str_contains(mb_strtolower($name), $normalizedQuery));
-            })
+            ->filter(fn (User $candidate): bool =>
+                $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::DISCOVERABILITY)
+                && $this->matchesText($candidate, $viewer, $rawQuery, $tagMatches))
             ->take($limit)
             ->values();
+    }
+
+    /** @return array<int, true> Only the viewer's own tags, never another owner's tags. */
+    public function tagMatches(?User $viewer, string $search): array
+    {
+        if ($viewer === null || trim($search) === '' || $viewer->isBlocked()
+            || $viewer->canonical()->isBlocked() || $viewer->canonical()->trashed()) {
+            return [];
+        }
+
+        return array_fill_keys(app(PersonalNotesStore::class)
+            ->catalogEntityIdsBySearch($viewer, 'user', $search)
+            ->pluck('personal_notes.entity_id')->all(), true);
+    }
+
+    /** Narrow candidates before projection; callers retain their own access policies. */
+    public function applyTextSearch(Builder $query, string $search, array $tagMatches = []): Builder
+    {
+        $raw = $this->normalizedText($search, false);
+        $lower = mb_strtolower($raw);
+        $pattern = static fn (string $value): string => '%'.strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $rawPattern = $pattern($raw);
+        $lowerPattern = $pattern($lower);
+
+        return $query->where(function (Builder $users) use ($rawPattern, $lowerPattern, $tagMatches): void {
+            foreach (['username', 'nickname'] as $column) {
+                $users->orWhereRaw("LOWER($column) LIKE ? ESCAPE '!'", [$lowerPattern])
+                    ->orWhereRaw("$column LIKE ? ESCAPE '!'", [$rawPattern]);
+            }
+            $users->orWhereHas('profile', function (Builder $profile) use ($rawPattern, $lowerPattern): void {
+                foreach (['first_name', 'last_name', "(COALESCE(first_name, '') || ' ' || COALESCE(last_name, ''))",
+                    "(COALESCE(last_name, '') || ' ' || COALESCE(first_name, ''))"] as $expression) {
+                    $profile->orWhereRaw("LOWER($expression) LIKE ? ESCAPE '!'", [$lowerPattern])
+                        ->orWhereRaw("$expression LIKE ? ESCAPE '!'", [$rawPattern]);
+                }
+            });
+            if ($tagMatches !== []) {
+                $users->orWhereIn('users.id', array_keys($tagMatches));
+            }
+        });
+    }
+
+    /** Do not infer closed profile names or disclose another person's tag dictionary. */
+    public function matchesText(User $candidate, ?User $viewer, string $search, array $tagMatches = []): bool
+    {
+        $needle = $this->normalizedText($search);
+        foreach ([$candidate->username, $candidate->nickname] as $handle) {
+            if ($handle !== null && str_contains($this->normalizedText($handle), $needle)) {
+                return true;
+            }
+        }
+        if (! $this->privacy->allows($candidate, $viewer, UserPrivacySettingTypeEnum::PROFILE)) {
+            return false;
+        }
+        if (isset($tagMatches[$candidate->id])) {
+            return true;
+        }
+
+        $first = $candidate->profile?->first_name ?? '';
+        $last = $candidate->profile?->last_name ?? '';
+        foreach ([$first, $last, "$first $last", "$last $first"] as $name) {
+            if (str_contains($this->normalizedText($name), $needle)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizedText(string $value, bool $lowercase = true): string
+    {
+        $value = trim(preg_replace('/\\s+/u', ' ', $value) ?? $value);
+
+        return $lowercase ? mb_strtolower($value) : $value;
     }
 
     public function displayName(User $candidate, User $viewer): string
