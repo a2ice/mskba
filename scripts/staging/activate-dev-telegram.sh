@@ -24,8 +24,12 @@ echo "DEV_RAM_AVAILABLE_MIB $available"
 test "$available" -ge 400 || { echo 'DEV_ACTIVATION_REFUSED_LOW_RAM'; exit 1; }
 d() { docker compose --env-file .env -f compose.dev.yaml -f compose.dev.local.yaml "$@"; }
 d config --quiet || { echo DEV_COMPOSE_CONFIG_FAILED; exit 1; }
-d --profile telegram-dev config --services | grep -Fxq telegram-dev-queue || { echo DEV_WORKER_DEFINITION_MISSING; exit 1; }
-if d --profile telegram-dev ps --status running --services | grep -Fxq telegram-dev-queue; then
+# Capture the complete Compose output before matching. grep -q can close
+# the pipe early and make Compose exit 255 under pipefail.
+services=$(d --profile telegram-dev config --services) || { echo DEV_WORKER_DEFINITION_READ_FAILED; exit 1; }
+grep -Fxq telegram-dev-queue <<< "$services" || { echo DEV_WORKER_DEFINITION_MISSING; exit 1; }
+running=$(d --profile telegram-dev ps --status running --services) || { echo DEV_WORKER_STATE_READ_FAILED; exit 1; }
+if grep -Fxq telegram-dev-queue <<< "$running"; then
   echo 'DEV_ACTIVATION_REFUSED_WORKER_ALREADY_RUNNING'; exit 1
 fi
 echo DEV_COMPOSE_PREFLIGHT_OK
@@ -214,7 +218,8 @@ php_phase verify
 php_phase register
 d restart -t 95 phpfpm queue venue-schedule-queue >"$work/restart.log" 2>&1
 d --profile telegram-dev up -d --no-build --no-deps telegram-dev-queue >"$work/worker.log" 2>&1
-d --profile telegram-dev ps --status running --services | grep -Fxq telegram-dev-queue
+running=$(d --profile telegram-dev ps --status running --services) || { echo DEV_WORKER_STATE_READ_FAILED; exit 1; }
+grep -Fxq telegram-dev-queue <<< "$running" || { echo DEV_WORKER_NOT_RUNNING; exit 1; }
 # Verify external endpoint without touching a real user, vote or publication.
 python3 - <<'PY'
 import json,re,sys,urllib.request,urllib.error
@@ -257,6 +262,7 @@ except Exception as error:
 PY
 webhook_attempted=1
 php_phase webhook
-d --profile telegram-dev ps --status running --services | grep -Fxq telegram-dev-queue
+running=$(d --profile telegram-dev ps --status running --services) || { echo DEV_WORKER_STATE_READ_FAILED; exit 1; }
+grep -Fxq telegram-dev-queue <<< "$running" || { echo DEV_WORKER_NOT_RUNNING; exit 1; }
 changed=0
 echo 'DEV_TELEGRAM_ACTIVATED_NO_PUBLICATION_SENT'
