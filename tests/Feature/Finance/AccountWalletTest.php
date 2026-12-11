@@ -22,70 +22,58 @@ final class AccountWalletTest extends TestCase
         $this->actingAs($user)
             ->get(route('account.wallet'))
             ->assertOk()
-            ->assertSee('Кошелёк')
-            ->assertSee('0,00 ₽')
-            ->assertSee('Операций пока нет.');
+            ->assertViewHas('walletExists', false)
+            ->assertViewHas('totalBalanceMinor', 0)
+            ->assertViewHas('operations', [])
+            ->assertSee('0,00 ₽');
 
         $this->assertDatabaseCount('wallets', 0);
     }
 
-    public function test_wallet_page_shows_balance_breakdown_and_operation_history(): void
+    public function test_wallet_overview_is_canonical_and_does_not_expose_another_wallet(): void
     {
         $user = User::factory()->create();
+        $alias = User::factory()->create(['canonical_user_id' => $user->id]);
+        $other = User::factory()->create();
         $wallet = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $user->id);
+        $otherWallet = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $other->id);
         $credits = app(CreditWalletHandler::class);
 
-        $credits->handle(
-            $wallet,
-            WalletBalanceTypeEnum::REAL,
-            100_000,
-            WalletOperationTypeEnum::TOP_UP,
-            'wallet-ui-topup',
-            $user->id,
+        $real = $credits->handle(
+            $wallet, WalletBalanceTypeEnum::REAL, 100_000,
+            WalletOperationTypeEnum::TOP_UP, 'wallet-overview-topup', $user->id,
+        );
+        $bonus = $credits->handle(
+            $wallet, WalletBalanceTypeEnum::BONUS, 25_000,
+            WalletOperationTypeEnum::REFERRAL_REWARD, 'wallet-overview-referral',
+            null, 'referral', 'wallet-overview-invite',
         );
         $credits->handle(
-            $wallet,
-            WalletBalanceTypeEnum::BONUS,
-            25_000,
-            WalletOperationTypeEnum::REFERRAL_REWARD,
-            'wallet-ui-referral',
-            null,
-            'referral',
-            'wallet-ui-invite',
+            $otherWallet, WalletBalanceTypeEnum::REAL, 98_765,
+            WalletOperationTypeEnum::TOP_UP, 'wallet-overview-other', $other->id,
         );
 
-        $this->actingAs($user)
-            ->get(route('account.wallet'))
-            ->assertOk()
-            ->assertSee('1 250,00 ₽')
-            ->assertSee('1 000,00 ₽')
-            ->assertSee('250,00 ₽')
-            ->assertSee('Пополнение')
-            ->assertSee('Реферальное вознаграждение')
-            ->assertSee('+1 000,00 ₽')
-            ->assertSee('+250,00 ₽');
-    }
+        foreach ([$user, $alias] as $viewer) {
+            $response = $this->actingAs($viewer)
+                ->get(route('account.wallet'))
+                ->assertOk()
+                ->assertViewHas('walletExists', true)
+                ->assertViewHas('totalBalanceMinor', 125_000)
+                ->assertViewHas('realBalanceMinor', 100_000)
+                ->assertViewHas('bonusBalanceMinor', 25_000)
+                ->assertSee('1 250,00 ₽')
+                ->assertSee('1 000,00 ₽')
+                ->assertSee('250,00 ₽')
+                ->assertSee('+1 000,00 ₽')
+                ->assertSee('+250,00 ₽');
 
-    public function test_wallet_page_uses_canonical_wallet_for_user_alias(): void
-    {
-        $canonical = User::factory()->create();
-        $alias = User::factory()->create(['canonical_user_id' => $canonical->id]);
-        $wallet = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $canonical->id);
+            $operations = collect($response->viewData('operations'))->keyBy('id');
+            $this->assertCount(2, $operations);
+            $this->assertSame(100_000, $operations[$real->id]['realDeltaMinor']);
+            $this->assertSame(25_000, $operations[$bonus->id]['bonusDeltaMinor']);
+        }
 
-        app(CreditWalletHandler::class)->handle(
-            $wallet,
-            WalletBalanceTypeEnum::BONUS,
-            5_000,
-            WalletOperationTypeEnum::REFERRAL_REWARD,
-            'wallet-ui-canonical',
-        );
-
-        $this->actingAs($alias)
-            ->get(route('account.wallet'))
-            ->assertOk()
-            ->assertSee('50,00 ₽');
-
-        $this->assertDatabaseCount('wallets', 1);
+        $this->assertDatabaseCount('wallets', 2);
     }
 
     public function test_account_menu_contains_wallet_link(): void
