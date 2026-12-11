@@ -1,4 +1,4 @@
-name: Supervised DEV Telegram activation (one commit)
+name: Supervised DEV poll identity activation (one commit)
 on:
   push:
     branches: [diagnostic/1320-dev-telegram-activate-20261211]
@@ -20,28 +20,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/a2ice/mskba/actions/runs/48774561755 | jq -e '.head_sha == "ce1e77d00bf9219eb19699461623273aa21d4f7b" and .status == "completed" and .conclusion == "success"' >/dev/null
-          gh api repos/a2ice/mskba/actions/runs/48774561755/jobs | jq -e '.jobs | any(.name == "deploy_dev" and .conclusion == "success")' >/dev/null
-          gh api repos/a2ice/mskba/git/ref/heads/dev | jq -e '.object.sha == "ce1e77d00bf9219eb19699461623273aa21d4f7b"' >/dev/null
+          gh api repos/a2ice/mskba/actions/runs/48798058658 | jq -e '.head_sha == "c2144001464c14620b8c6df9c82d99c71691eb5b" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api repos/a2ice/mskba/actions/runs/48798058658/jobs | jq -e '.jobs | any(.name == "deploy_dev" and .conclusion == "success")' >/dev/null
+          gh api repos/a2ice/mskba/git/ref/heads/dev | jq -e '.object.sha == "c2144001464c14620b8c6df9c82d99c71691eb5b"' >/dev/null
       - uses: actions/checkout@v4
         with:
-          ref: 83db7e5cc91b8807791118857f875be4860abdb2
+          ref: 67def11fe5938aca9df71abb311f57fc31c63081
           persist-credentials: false
       - name: Validate reviewed script
         id: script
         run: |
-          bash -n scripts/staging/activate-dev-telegram.sh
-          echo "checksum=$(sha256sum scripts/staging/activate-dev-telegram.sh | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+          bash -n scripts/staging/enable-dev-poll-identity.sh
+          echo "checksum=$(sha256sum scripts/staging/enable-dev-poll-identity.sh | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Stage reviewed activation script
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.DEV_SERVER_HOST }}
           username: deploy
           key: ${{ secrets.DEV_SERVER_SSH_KEY }}
-          source: 'scripts/staging/activate-dev-telegram.sh'
+          source: 'scripts/staging/enable-dev-poll-identity.sh'
           target: '/home/deploy/.config/mskba-dev/activation-input-${{ github.run_id }}'
           strip_components: 2
-      - name: Run supervised activation on DEV only
+      - name: Enable provisional poll identity on DEV only
         uses: appleboy/ssh-action@v1.2.0
         env:
           SCRIPT_SHA: ${{ steps.script.outputs.checksum }}
@@ -55,8 +55,8 @@ jobs:
           script: |
             set -euo pipefail
             umask 077
-            script="$HOME/.config/mskba-dev/activation-input-$RUN_ID/activate-dev-telegram.sh"
+            script="$HOME/.config/mskba-dev/activation-input-$RUN_ID/enable-dev-poll-identity.sh"
             chmod 700 "$(dirname "$script")"
             chmod 600 "$script"
             printf '%s  %s\n' "$SCRIPT_SHA" "$script" | sha256sum -c --status
-            bash "$script" ce1e77d00bf9219eb19699461623273aa21d4f7b
+            bash "$script" c2144001464c14620b8c6df9c82d99c71691eb5b
