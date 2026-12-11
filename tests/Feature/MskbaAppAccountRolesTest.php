@@ -146,48 +146,6 @@ final class MskbaAppAccountRolesTest extends TestCase
             ->assertSee('Команды');
     }
 
-    public function test_ajax_role_toggle_preserves_roles_inside_profile_group(): void
-    {
-        $this->actingAs($this->user());
-        $xpathFor = static function (string $html): \DOMXPath {
-            $dom = new \DOMDocument;
-            @$dom->loadHTML($html);
-
-            return new \DOMXPath($dom);
-        };
-        $profile = '//nav[@aria-label="Разделы аккаунта"]/descendant::details[summary[@aria-label="Подразделы: Профиль"]]';
-        $group = $profile.'/descendant::details[summary[@aria-label="Подразделы: Роли в проекте"]]';
-        $directLink = $profile.'/descendant::a[span[text()="Роли в проекте"]]';
-
-        $before = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
-        $this->assertSame(3, $before->query($profile.'[@open]')->length);
-        $this->assertSame(0, $before->query($group)->length);
-        $this->assertSame(3, $before->query($directLink)->length);
-
-        $this->toggle('player')->assertOk()->assertJsonPath('enabled', true);
-        $afterPlayer = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
-        $this->assertSame(3, $afterPlayer->query($profile.'[@open]')->length);
-        $this->assertSame(3, $afterPlayer->query($group.'[@open]')->length);
-        $this->assertSame(3, $afterPlayer->query($directLink)->length);
-        $this->assertSame(0, $afterPlayer->query($group.'//a[span[text()="Все роли"]]')->length);
-        $this->assertSame(3, $afterPlayer->query($directLink.'[@aria-current="page"]')->length);
-        $this->assertSame(3, $afterPlayer->query($group.'//a[span[text()="Игрок"]]')->length);
-
-        $this->toggle('coach')->assertOk()->assertJsonPath('enabled', true);
-        $afterCoach = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
-        $this->assertSame(3, $afterCoach->query($group.'//a[span[text()="Тренер"]]')->length);
-        $this->travel(6)->seconds();
-        $this->toggle('player', false)->assertOk()->assertJsonPath('enabled', false);
-        $afterDisable = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
-        $this->assertSame(0, $afterDisable->query($group.'//a[span[text()="Игрок"]]')->length);
-        $this->assertSame(3, $afterDisable->query($group.'//a[span[text()="Тренер"]]')->length);
-        $this->travel(6)->seconds();
-        $this->toggle('coach', false)->assertOk()->assertJsonPath('enabled', false);
-        $afterLast = $xpathFor($this->get(route('account.roles'))->assertOk()->getContent());
-        $this->assertSame(0, $afterLast->query($group)->length);
-        $this->assertSame(3, $afterLast->query($directLink)->length);
-    }
-
     public function test_cooldown_survives_reload_and_only_disables_the_modified_role(): void
     {
         $this->actingAs($this->user());

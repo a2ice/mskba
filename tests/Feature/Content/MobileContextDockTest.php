@@ -89,32 +89,6 @@ final class MobileContextDockTest extends TestCase
             ->assertSee('FAQ контекстдок')
             ->assertDontSee('Системная новость контекстдок');
     }
-    public function test_fixed_mobile_sheet_has_search_before_expansion_and_result_counter_above_actions(): void
-    {
-        $response = $this->get(route('venues'))->assertOk()
-            ->assertSee('data-context-filter-expand', false)
-            ->assertSee('aria-label="Развернуть фильтры"', false)
-            ->assertSee('Найдено:')
-            ->assertSee('data-context-filter-result-value', false)
-            ->assertDontSee('Кол-во результатов:')
-            ->assertSee('data-context-result-total="', false);
-
-        $html = $response->getContent();
-        $search = strpos($html, 'data-context-filter-quick-search');
-        $expand = strpos($html, 'data-context-filter-expand');
-        $scroll = strpos($html, 'data-context-filter-scroll');
-        $results = strpos($html, 'data-context-filter-result-value');
-        $actions = strpos($html, 'data-context-filter-apply');
-
-        $this->assertNotFalse($search);
-        $this->assertNotFalse($expand);
-        $this->assertNotFalse($scroll);
-        $this->assertNotFalse($results);
-        $this->assertNotFalse($actions);
-        $this->assertTrue($search < $scroll && $scroll < $results);
-        $this->assertTrue($results < $expand && $expand < $actions);
-    }
-
     public function test_all_catalogs_expose_total_results_for_the_mobile_filter_footer(): void
     {
         foreach ([

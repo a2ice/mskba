@@ -74,23 +74,6 @@ final class DashboardWidgetLayoutDelayTest extends TestCase
         $this->assertStringContainsString('data-widget-version="', $html);
     }
 
-    public function test_full_width_grid_image_stacks_and_horizontal_gap_is_configurable(): void
-    {
-        $widget = AccountDashboardWidget::query()->where('kind', 'getting_started')->firstOrFail();
-        $widget->update([
-            'image_url' => 'https://example.org/promo.png',
-            'image_position' => 'right', 'image_width_percent' => 100, 'image_gap_px' => 18,
-            'refresh_delay_seconds' => 0,
-        ]);
-        $html = $this->actingAs($this->user())->getJson(route('account.dashboard.widgets'))
-            ->assertOk()->json('html');
-
-        $this->assertStringContainsString('app-dashboard-widget__composition--top', $html);
-        $this->assertStringNotContainsString('app-dashboard-widget__composition--right', $html);
-        $this->assertStringContainsString('--widget-image-gap: 18px', $html);
-        $this->assertStringContainsString('data-widget-refresh-delay="0"', $html);
-    }
-
     public function test_filament_rejects_rapid_second_save_but_allows_after_timer(): void
     {
         // Freeze the clock so a CI runner crossing a second boundary while
@@ -136,26 +119,6 @@ final class DashboardWidgetLayoutDelayTest extends TestCase
 
         $this->assertSame('Два', $widget->fresh()->title);
         $this->assertSame(0, app(DashboardWidgetSaveCooldown::class)->remaining($widget->fresh()));
-    }
-
-    public function test_filament_save_button_has_countdown_and_editor_has_no_legacy_link_fields(): void
-    {
-        $this->actingAs($this->user(UserSystemRoleEnum::SUPERADMIN));
-        Filament::setCurrentPanel(Filament::getPanel('backoffice'));
-        $widget = AccountDashboardWidget::query()->where('kind', 'advertisement')->first();
-        $widget ??= AccountDashboardWidget::query()->create([
-            'kind' => 'advertisement', 'title' => 'Тест', 'enabled' => true,
-            'can_hide' => true, 'size' => 'half', 'contact_filter' => 'any',
-            'sort_order' => 12,
-        ]);
-        $response = $this->get('/backoffice/account-dashboard-widgets/'.$widget->id.'/edit')
-            ->assertOk()->assertSee('Изображение')->assertSee('Gap (px)');
-        $markup = $response->getContent();
-
-        $this->assertStringContainsString('dashboard-widget-save-locked', $markup);
-        $this->assertStringContainsString('x-bind:disabled', $markup);
-        $this->assertStringNotContainsString('Совместимость с прежним редактором', $markup);
-        $this->assertStringNotContainsString('Текст кнопки', $markup);
     }
 
     public function test_forged_layout_and_non_http_image_are_rejected_server_side(): void

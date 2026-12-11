@@ -272,23 +272,6 @@ class VenueShowPageTest extends TestCase
             ->assertDontSee('2 фото');
     }
 
-    public function test_public_venue_sections_and_navigation_follow_the_product_order(): void
-    {
-        $venue = Venue::factory()->create([
-            'status' => VenueStatusEnum::CONFIRMED,
-        ]);
-
-        $html = $this
-            ->get(route('venues.show', $venue->routeIdentifier()))
-            ->assertOk()
-            ->getContent();
-
-        $this->assertStringNotContainsString('href="#gallery"', $html);
-        $this->assertStringContainsString('href="#activities"', $html);
-        $this->assertTrue(strpos($html, 'id="address"') < strpos($html, 'id="activities"'));
-        $this->assertTrue(strpos($html, 'id="activities"') < strpos($html, 'id="amenities"'));
-    }
-
     public function test_venue_heading_is_only_shortened_after_thirty_characters(): void
     {
         $longName = 'Площадка с очень длинным понятным названием';

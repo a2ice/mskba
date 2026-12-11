@@ -76,14 +76,4 @@ final class AccountWalletTest extends TestCase
         $this->assertDatabaseCount('wallets', 2);
     }
 
-    public function test_account_menu_contains_wallet_link(): void
-    {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->get(route('account'))
-            ->assertOk()
-            ->assertSee('Кошелёк')
-            ->assertSee(route('account.wallet'), false);
-    }
 }

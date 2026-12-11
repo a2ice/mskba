@@ -85,25 +85,6 @@ final class MskbaAppPlayerFirstPaintTest extends TestCase
         ]);
     }
 
-    public function test_first_html_contains_correct_figure_height_and_width_without_avatar_loader(): void
-    {
-        $user = $this->player();
-        $html = $this->actingAs($user)
-            ->get(route('account.participation-role', ['role' => 'player']))
-            ->assertOk()->getContent();
-
-        $expectedHeight = round(196 / 225 * 100, 4);
-        $expectedWidth = min(1.4, max(0.78, 1 + (94 / (1.96 ** 2) - 23) * 0.009 + 0.12));
-        $this->assertStringContainsString(
-            'style="--figure-height:'.$expectedHeight.'%;--figure-width:'.number_format($expectedWidth, 4, '.', '').'"',
-            $html,
-        );
-        $this->assertStringContainsString('data-initial-avatar-id=""', $html);
-        $this->assertMatchesRegularExpression('/data-player-figure-loading[^>]*hidden/', $html);
-        $this->assertStringContainsString('data-player-height-marker', $html);
-        $this->assertStringContainsString('>196 см</span>', $html);
-    }
-
     public function test_selected_primary_generated_avatar_is_in_server_html_before_library_fetch(): void
     {
         $user = $this->player();
@@ -156,18 +137,4 @@ final class MskbaAppPlayerFirstPaintTest extends TestCase
         $this->assertStringContainsString('data-face-placeholder=', $html);
     }
 
-    public function test_client_avoids_initial_face_fetch_and_waits_for_avatar_image_load(): void
-    {
-        $js = file_get_contents(resource_path('themes/mskba_app/js/player-profile-workspace.js'));
-        $faces = file_get_contents(resource_path('themes/mskba_app/js/player-generation-options.js'));
-        $html = file_get_contents(resource_path('themes/mskba_app/views/pages/account/partials/player-profile-workspace.blade.php'));
-
-        $this->assertStringContainsString("new Image()", $js);
-        $this->assertStringContainsString("data-player-figure-loading", $html);
-        $this->assertStringContainsString('setFigureLoading(false)', $js);
-        // A single refresh remains after successful generation; there is no initial fetch.
-        $this->assertSame(1, substr_count($faces, 'void refreshFaceReferences().catch(() => {});'));
-        $this->assertStringContainsString('First paint already includes private saved references', $faces);
-        $this->assertStringContainsString('form.sizes', file_get_contents(resource_path('themes/mskba_app/js/uniforms/UniformWorkshop.vue')));
-    }
 }

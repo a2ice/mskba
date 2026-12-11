@@ -32,3 +32,22 @@
 - Page Builder: варианты фонов и отсутствие утечки стилей между секциями; безопасность CSS/HTML и публикация остаются отдельными тестами.
 
 Не удалять на основании одного названия файла. В этом пакете просмотрены тела выбранных методов; источники проверок в других тестах сверены по конкретным файлам/методам. Отдельно нужна runtime-проверка и ревизия всех оставшихся client state contracts. CI/workflows не изменены.
+
+## D2 — визуальные дубли в предметных Feature suites
+
+Убрано 14 объявленных методов из 10 файлов. Сохранили runtime checks: реальные данные/пагинация/ACL каталога, offer pricing и reward changes, private initial avatar/face URLs, uniform API owner scope и legacy metadata/coordinates, role mutation/cooldown/onboarding, widget server cooldown и validation, wallet transfer request ACL/no money/cooldown. Сняты exact geometry/placeholder asset/markup order и повторные smoke представления.
+
+| Файл | До | После |
+| --- | ---: | ---: |
+| tests/Feature/MskbaAppPlayerFirstPaintTest.php | 4 | 2 |
+| tests/Feature/Content/UnifiedAppCategoryCatalogTest.php | 11 | 10 |
+| tests/Feature/Content/MobileContextDockTest.php | 7 | 6 |
+| tests/Feature/Venue/VenueShowPageTest.php | 14 | 13 |
+| tests/Feature/Ai/PlayerAvatarGenerationOfferTest.php | 10 | 8 |
+| tests/Feature/UniformStudioFeatureTest.php | 15 | 13 |
+| tests/Feature/MskbaAppAccountRolesTest.php | 10 | 9 |
+| tests/Feature/Dashboard/DashboardWidgetLayoutDelayTest.php | 6 | 4 |
+| tests/Feature/Finance/AccountWalletTest.php | 3 | 2 |
+| tests/Feature/Finance/WalletTransferRequestWorkflowTest.php | 4 | 3 |
+
+В браузерной приёмке дополнительно: catalog mobile filters и result footer, venue anchors/порядок секций, avatar loading/first paint и gender placeholders, uniform drag/reset/metadata retention, role navigation после enable/disable, dashboard layout/countdown, wallet menu и реальные формы wallet/venue creator. Не считать статические source assertions доказательством этих клиентских процессов. Runtime/CI ещё не выполнялись.

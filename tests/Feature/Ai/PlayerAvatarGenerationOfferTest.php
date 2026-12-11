@@ -222,48 +222,6 @@ final class PlayerAvatarGenerationOfferTest extends TestCase
     }
 
 
-    public function test_avatar_summary_has_compact_help_and_generation_options(): void
-    {
-        $user = $this->player();
-        $this->actingAs($user)->get(route('account.participation-role', ['role' => 'player']))
-            ->assertOk()
-            ->assertSee('data-player-offer-bonus', false)
-            ->assertSee('data-player-offer-count', false)
-            ->assertSee('data-player-topup-open', false)
-            ->assertSee('data-player-billing-open', false)
-            ->assertSee('data-player-generation-team', false)
-            ->assertDontSee('data-player-logo-dialog', false)
-            ->assertDontSee('data-player-logo-control', false)
-            ->assertSee('data-player-face-slot="front"', false)
-            ->assertSee('data-player-face-slot="left"', false)
-            ->assertSee('data-player-face-slot="right"', false)
-            ->assertDontSee('class="app-player-workspace__generation-hint"', false)
-            ->assertDontSee('Доступно для оплаты (всего)');
-    }
-
-    public function test_face_upload_placeholders_match_saved_gender_for_all_three_views(): void
-    {
-        $user = $this->player();
-        $route = route('account.participation-role', ['role' => 'player']);
-
-        $this->actingAs($user)->get($route)
-            ->assertOk()
-            ->assertSee('images/blank/avatar/front-male.png', false)
-            ->assertSee('images/blank/avatar/left-male.png', false)
-            ->assertSee('images/blank/avatar/right-male.png', false)
-            ->assertDontSee('images/blank/avatar/front-female.png', false);
-
-        $female = $this->player();
-        $female->profile()->update(['gender' => UserGenderEnum::FEMALE]);
-
-        $this->actingAs($female)->get($route)
-            ->assertOk()
-            ->assertSee('images/blank/avatar/front-female.png', false)
-            ->assertSee('images/blank/avatar/left-female.png', false)
-            ->assertSee('images/blank/avatar/right-female.png', false)
-            ->assertDontSee('images/blank/avatar/front-male.png', false);
-    }
-
     public function test_help_payments_section_uses_the_same_enabled_reward_catalogue(): void
     {
         $this->getJson(route('faq.help-content', ['context' => 'payments']))

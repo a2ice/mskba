@@ -7,10 +7,8 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Notification\Domain\Enums\UserNotificationTypeEnum;
 use App\Modules\Notification\Domain\Models\UserNotification;
-use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
 final class WalletTransferRequestWorkflowTest extends TestCase
@@ -86,26 +84,4 @@ final class WalletTransferRequestWorkflowTest extends TestCase
         $this->assertDatabaseCount('user_notifications', 0);
     }
 
-    public function test_light_wallet_and_venue_entry_share_real_form(): void
-    {
-        $before = (string) config('themes.active');
-        config()->set('themes.active', 'mskba_app');
-        app()->forgetInstance(ThemeResolver::class);
-        View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
-        try {
-            $user = $this->confirmed('player');
-            $this->actingAs($user)->get(route('account.wallet'))
-                ->assertOk()->assertSee('Доступно для оплаты сервисов MSKBA')->assertSee('data-wallet-transfer-form', false);
-            $this->actingAs($user)->get(route('venues.create'))
-                ->assertOk()->assertSee('data-mskba-venue-create', false)
-                ->assertSee('data-address-current-location', false)
-                ->assertSee('data-address-suggest-input', false)
-                ->assertSee('name="initial_courts[0][name]"', false)
-                ->assertSee('name="initial_courts[0][hoops_count]"', false);
-        } finally {
-            config()->set('themes.active', $before);
-            View::replaceNamespace('theme', resource_path('themes/'.$before.'/views'));
-            app()->forgetInstance(ThemeResolver::class);
-        }
-    }
 }

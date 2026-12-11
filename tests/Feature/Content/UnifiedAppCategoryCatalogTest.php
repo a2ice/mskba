@@ -97,25 +97,6 @@ final class UnifiedAppCategoryCatalogTest extends TestCase
             ->assertSee('id="app-shop-title"', false);
     }
 
-    public function test_filter_controls_match_guideline_and_have_mobile_equivalents(): void
-    {
-        foreach ([
-            ['url' => route('news.index'), 'prefix' => 'news'],
-            ['url' => route('events.index'), 'prefix' => 'events'],
-            ['url' => route('tournaments.index'), 'prefix' => 'tournaments'],
-            ['url' => route('sports-sections.index'), 'prefix' => 'sections'],
-            ['url' => route('leagues.index'), 'prefix' => 'leagues'],
-        ] as $catalog) {
-            $this->get($catalog['url'])
-                ->assertOk()
-                ->assertSee('select-control', false)
-                ->assertSee($catalog['prefix'].'-category-filter-desktop', false)
-                ->assertSee($catalog['prefix'].'-category-filter-mobile', false)
-                ->assertSee('app-category__mobile-filters', false)
-                ->assertSee('app-category__layout', false);
-        }
-    }
-
     public function test_cards_and_list_use_same_layout_and_preserve_query_on_switch(): void
     {
         foreach ([
