@@ -210,3 +210,12 @@ Removed 13 declared tests across 9 files: exact header/toolbar layout, photo pla
 | tests/JavaScript/notification-popover.test.mjs | 5 | 4 |
 | tests/JavaScript/venue-past-activities.test.mjs | 2 | 1 |
 | tests/JavaScript/help-launcher-intro.test.mjs | 4 | 2 |
+
+## D13 — retire whole duplicate client suites
+
+Removed 9 declared tests and 4 complete files. Avatar source regex suite is superseded by real multipart/upload/activate/delete/error/no-navigation tests in avatar-manager-ajax and backend AccountAvatar tests; 10 MB limit remains server-tested. Favorite label/copy and source regex move to browser acceptance; actual add/auth/cancel/resume and cross-dialog/stale state remain in favorite-action-flow and venue-favorite-follow-dialogs (verify discovery of former separately). Sticky account geometry and dismissible flash banner are UI acceptance, not business gates. CI only removed references to 2 deleted files. Runtime not executed.
+
+- tests/JavaScript/account-avatar-upload.test.mjs: 4 → 0
+- tests/JavaScript/favorite-heart-action-label.test.mjs: 3 → 0
+- tests/JavaScript/account-mobile-sticky.test.mjs: 1 → 0
+- tests/JavaScript/flash-banner.test.mjs: 1 → 0
