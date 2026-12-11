@@ -14,43 +14,31 @@ final class ContactLoginTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_can_login_with_verified_email_regardless_of_case(): void
+    public function test_email_login_requires_verification_and_normalizes_case(): void
     {
         $user = $this->user();
         $contact = $user->contacts()->create([
             'type' => ContactTypeEnum::EMAIL,
             'value' => 'Player@Example.COM',
             'is_primary' => true,
-            'verified_at' => now(),
-        ]);
-
-        $this->assertSame('player@example.com', $contact->value);
-
-        $this->post(route('auth.login'), [
-            'login' => 'PLAYER@EXAMPLE.COM',
-            'password' => 'Strong1!',
-        ])->assertRedirect('/');
-
-        $this->assertAuthenticatedAs($user);
-    }
-
-    public function test_unverified_contact_cannot_be_used_for_login(): void
-    {
-        $user = $this->user();
-        $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'unverified@example.com',
-            'is_primary' => true,
             'verified_at' => null,
         ]);
 
         $this->post(route('auth.login'), [
-            'login' => 'unverified@example.com',
+            'login' => 'PLAYER@EXAMPLE.COM',
             'password' => 'Strong1!',
         ])->assertSessionHasErrors('login');
 
         $this->assertGuest();
+
+        $this->assertSame('player@example.com', $contact->value);
+        $contact->forceFill(['verified_at' => now()])->save();
+        $this->post(route('auth.login'), [
+            'login' => 'PLAYER@EXAMPLE.COM', 'password' => 'Strong1!',
+        ])->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
     }
+
 
     public function test_user_email_is_unique_among_users_but_may_match_a_venue_email(): void
     {

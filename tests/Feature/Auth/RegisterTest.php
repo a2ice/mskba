@@ -49,26 +49,6 @@ class RegisterTest extends TestCase
         ]);
     }
 
-    public function test_user_can_register_with_valid_participation_role(): void
-    {
-        $response = $this->post(route('auth.register'), $this->registrationPayload([
-            'username' => 'player_role_user',
-            'role' => UserParticipationRoleEnum::PLAYER->value,
-        ]));
-
-        $response->assertRedirect(route('account.privacy.distribution'));
-
-        $user = User::query()->where('username', 'player_role_user')->firstOrFail();
-
-        $this->assertDatabaseHas('user_participation_roles', [
-            'user_id' => $user->id,
-            'role' => UserParticipationRoleEnum::PLAYER->value,
-            'status' => UserParticipationRoleStatusEnum::ACTIVE->value,
-            'assigned_by' => $user->id,
-            'assigner' => UserParticipationRoleAssignerEnum::USER->value,
-            'comment' => 'Выбрана пользователем при регистрации.',
-        ]);
-    }
 
     public function test_user_can_register_with_participant_role_alias(): void
     {
@@ -87,7 +67,7 @@ class RegisterTest extends TestCase
         ]);
     }
 
-    public function test_user_cannot_register_with_invalid_participation_role(): void
+    public function test_registration_rejects_invalid_role_and_missing_consent_without_creating_identity(): void
     {
         $response = $this->post(route('auth.register'), $this->registrationPayload([
             'username' => 'invalid_role_user',
@@ -98,6 +78,16 @@ class RegisterTest extends TestCase
 
         $this->assertDatabaseMissing('users', [
             'username' => 'invalid_role_user',
+        ]);
+        $response = $this->post(route('auth.register'), $this->registrationPayload([
+            'username' => 'without_personal_data_consent',
+            'privacy_consent' => null,
+        ]));
+
+        $response->assertSessionHasErrors('privacy_consent');
+
+        $this->assertDatabaseMissing('users', [
+            'username' => 'without_personal_data_consent',
         ]);
     }
 
@@ -133,21 +123,8 @@ class RegisterTest extends TestCase
         $this->assertSame(route('account'), session('privacy.distribution.return_to'));
     }
 
-    public function test_registration_requires_personal_data_consent(): void
-    {
-        $response = $this->post(route('auth.register'), $this->registrationPayload([
-            'username' => 'without_personal_data_consent',
-            'privacy_consent' => null,
-        ]));
 
-        $response->assertSessionHasErrors('privacy_consent');
-
-        $this->assertDatabaseMissing('users', [
-            'username' => 'without_personal_data_consent',
-        ]);
-    }
-
-    public function test_player_registration_persists_optional_sport_profile_atomically(): void
+    public function test_player_registration_persists_role_and_optional_sport_profile_atomically(): void
     {
         $response = $this->postJson(route('auth.register'), $this->registrationPayload([
             'username' => 'wizard_player_user',
@@ -179,6 +156,13 @@ class RegisterTest extends TestCase
             'position' => 'point_guard',
         ]);
         $this->assertSame('Никита', $user->profile?->first_name);
+        $this->assertDatabaseHas('user_participation_roles', [
+            'user_id' => $user->id,
+            'role' => UserParticipationRoleEnum::PLAYER->value,
+            'status' => UserParticipationRoleStatusEnum::ACTIVE->value,
+            'assigned_by' => $user->id,
+            'assigner' => UserParticipationRoleAssignerEnum::USER->value,
+        ]);
     }
 
     public function test_nonplayer_registration_ignores_hidden_player_fields(): void

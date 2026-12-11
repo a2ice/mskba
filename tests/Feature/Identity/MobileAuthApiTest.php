@@ -170,17 +170,6 @@ final class MobileAuthApiTest extends TestCase
         $this->withToken($token)->getJson(route('api.v1.me'))->assertUnauthorized();
     }
 
-    public function test_web_login_still_uses_a_session_not_api_token(): void
-    {
-        $this->account();
-
-        $this->post(route('auth.login'), [
-            'login' => 'mobile_tester', 'password' => 'Secret#pass123',
-        ])->assertRedirect();
-
-        $this->assertAuthenticated();
-        $this->assertDatabaseCount('personal_access_tokens', 0);
-    }
 
     public function test_alias_login_issues_token_for_canonical_account(): void
     {

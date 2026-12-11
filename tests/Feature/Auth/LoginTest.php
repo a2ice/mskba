@@ -13,7 +13,7 @@ class LoginTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_can_login_with_username_and_password(): void
+    public function test_web_login_and_logout_lifecycle(): void
     {
         $user = User::factory()->create([
             'username' => 'scaffold_user',
@@ -30,6 +30,10 @@ class LoginTest extends TestCase
 
         $response->assertRedirect('/');
         $this->assertAuthenticatedAs($user);
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->post(route('auth.logout'))->assertRedirect('/');
+        $this->assertGuest();
     }
 
     public function test_inline_help_login_returns_fresh_csrf_token_without_navigation_for_complete_account(): void
@@ -73,21 +77,6 @@ class LoginTest extends TestCase
             ->assertJsonPath('requires_setup', true);
     }
 
-    public function test_user_can_logout(): void
-    {
-        $user = User::factory()->create([
-            'username' => 'logout_user',
-            'password' => 'password',
-            'registration_channel' => UserRegistrationChannelEnum::SEED,
-            'system_role' => UserSystemRoleEnum::USER,
-            'status' => UserStatusEnum::CONFIRMED,
-        ]);
-
-        $response = $this->actingAs($user)->post(route('auth.logout'));
-
-        $response->assertRedirect('/');
-        $this->assertGuest();
-    }
 
     public function test_blocked_user_cannot_login(): void
     {

@@ -223,3 +223,12 @@ Removed 9 declared tests and 4 complete files. Avatar source regex suite is supe
 ## D14 — contacts lifecycle rebuild
 
 ContactRelationsTest 25 → 11. Reused one fixture for linked provider redirects, first/secondary contact, canonical alias visibility+switch+duplicate denial, foreign mutation/verification ACL, code delivery/cooldown/resend and attempts, deletion/re-add. Kept correct code, expiry and unsupported channel separately. Dropped ORM-only relation smoke; actual contact persistence is covered by HTTP. Removed 14 methods; actual runtime not executed. More stringent wrong-code loop and re-add fixture must be validated on CI.
+
+## D15 — authentication and registration lifecycle
+
+Removed 5 declared tests: player registration asserts role assignment and persisted sports profile together; invalid role/missing consent share rejection fixture; browser login verifies no API tokens and logout; contact email login tests denial before verification and normalized successful login after verification. Preserved distinct JSON registration redirect cases, legacy role alias, mobile token permissions, ownership and revocation. No runtime executed.
+
+- tests/Feature/Auth/RegisterTest.php: 10 → 8
+- tests/Feature/Auth/LoginTest.php: 5 → 4
+- tests/Feature/Auth/ContactLoginTest.php: 5 → 4
+- tests/Feature/Identity/MobileAuthApiTest.php: 15 → 14
