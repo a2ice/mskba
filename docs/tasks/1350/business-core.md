@@ -44,3 +44,29 @@ php tests/business-core.php --all
 Первый контур концентрируется на реальных мутациях, отказах, владении, транзакциях, приватности, событиях, оплате и внешних контрактах. Некоторые существующие узкие тесты ещё не включены, в том числе mobile registration/confirmation/settings и часть отдельных privacy/consent branches; legacy identity proof/revocation; personal notes/tags и текущий общий поиск; часть staff revisions, ACL/contract expiry and commercial access; external provider variants, queue and PG concurrency; tariff grid, external schedule geometry, special price/coupon matrix, billing/hold defaults; acquisition/invitation attendance/registration variants; publication/Telegram provisional vote and delivery paths; editor versioned content, media and other UI/operational contracts. Они остаются в полном наборе до проверки соответствующих ID и замены. Не считать тесты, оставленные вне этого запуска, ненужными. Не сокращать через отключение тестов в штатном CI.
 
 Следующий этап: фактический --list-tests, запуск кандидата, групповой diff с полным набором, покрытие каждого risk ID/недостающие тесты, проверка клиентских и PostgreSQL сценариев. После этого удаление прежнего покрытия и перевод CI, только с подтверждённым gate. Не увеличивать число методов без уникального инварианта.
+
+## D20 — более узкий кандидат
+
+43 ранее целых PHP suites заменены выбором конкретных сценариев. Три точечных дополнения (PersonalCatalogFilter, native poll E2E, current rental policy editor), а также обязательные проверки необратимого удаления identity и wallet blockers. Состав v2:
+
+| Область | PHP файлов | Оценка PHP методов | JS файлов | Оценка JS методов |
+| --- | ---: | ---: | ---: | ---: |
+| ID | 26 | 125 | 4 | 14 |
+| ACL | 6 | 21 | 0 | 0 |
+| EV | 9 | 57 | 2 | 7 |
+| TR | 7 | 26 | 0 | 0 |
+| RENT | 19 | 104 | 9 | 34 |
+| FIN | 10 | 46 | 0 | 0 |
+| ACQ | 7 | 39 | 0 | 0 |
+| PRO | 6 | 26 | 2 | 6 |
+| TEAM | 9 | 30 | 0 | 0 |
+| PLAY | 4 | 25 | 0 | 0 |
+| VEN | 11 | 60 | 2 | 7 |
+| TG | 10 | 66 | 0 | 0 |
+| MSG | 6 | 31 | 3 | 21 |
+| COM | 6 | 29 | 0 | 0 |
+| CMS | 12 | 46 | 2 | 17 |
+| SYS | 12 | 46 | 3 | 14 |
+| Всего | 160 | 777 | 27 | 120 |
+
+485 явно указанных PHP методов, 77 целых PHP suites. Часть изменённых whole files пересчитана по последним исходникам/журналу, остальные — по исторической инвентаризации, поэтому цифра ориентировочная. Не подменять реальные результаты --list-tests и не интерпретировать уменьшение candidate как удаление тестов. Все исключённые сценарии по-прежнему в полном suite. Особо не считать доказанными все matrix branches, mobile lifecycle, concurrency, внешние интеграции и PII; после запуска требуется gap review по risk IDs и явное решение по удалению. CI не менялся.

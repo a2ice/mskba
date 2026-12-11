@@ -262,3 +262,7 @@ Removed 10 declared tests: subscription idempotency, paused edits and validation
 ## D19 — смена стратегии: исполняемый кандидат BusinessCore
 
 Created `docs/tasks/1350/business-core.json`, `tests/business-core.php` and `docs/tasks/1350/business-core.md`. Selected 157 PHP files (253 explicit methods, 118 whole suites) and 27 JS files in 16 risk families. Historical estimated size 998+126; actual discovery/runtime not run. Candidate selection deliberately does not remove, hide or disable the remaining full tests. Group labels do not establish coverage of all 237 contracts; explicit gaps and release gate documented. No product/CI changes.
+
+## D20 — narrower candidate
+
+43 whole suites reduced to risk-selected method lists; added private-tag search, native poll lifecycle and current rental-policy editing; included wallet/anonymization blockers. Candidate v2: 160 PHP files, 777 estimated PHP declarations, 27 JS files, 120 estimated Node declarations; 485 explicit PHP selectors. Full suite and CI untouched. Runtime unverified.

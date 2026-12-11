@@ -1,7 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "base_dev": "fc2aa1e8fdbc18d34d003926a51fdf5c782afb5d",
-  "source_head": "754bfda324c4e050faae7f83846185758f5f1448",
+  "source_head": "ac1af98eaa50ca9adda334314f567099a8bfe511",
   "status": "candidate-not-release-gate",
   "groups": {
     "ID": {
@@ -9,7 +9,13 @@
       "php": [
         {
           "path": "tests/Feature/Auth/RegisterTest.php",
-          "methods": null
+          "methods": [
+            "test_user_can_register_without_participation_role",
+            "test_registration_rejects_invalid_role_and_missing_consent_without_creating_identity",
+            "test_player_registration_persists_role_and_optional_sport_profile_atomically",
+            "test_registration_rejects_external_redirect_target",
+            "test_invalid_player_attribute_aborts_registration"
+          ]
         },
         {
           "path": "tests/Feature/Auth/LoginTest.php",
@@ -70,7 +76,14 @@
         },
         {
           "path": "tests/Feature/Identity/AccountConfirmationAndProfileRequestsTest.php",
-          "methods": null
+          "methods": [
+            "test_confirm_account_without_any_participation_role_using_verified_telegram_contact",
+            "test_confirm_requires_verified_primary_not_just_any_verified_contact_and_all_identity_fields",
+            "test_change_request_can_be_cancelled_resubmitted_and_approved_without_mutating_before_approval",
+            "test_reject_allows_retry_but_block_denies_retry_until_admin_unblocks",
+            "test_admin_queue_is_private_and_request_notifications_never_contain_proposed_profile_values",
+            "test_superadmin_cannot_review_own_profile_change_request"
+          ]
         },
         {
           "path": "tests/Feature/Identity/AdminForceConfirmUserTest.php",
@@ -85,7 +98,15 @@
         },
         {
           "path": "tests/Feature/Identity/AccountPrivacySettingsTest.php",
-          "methods": null
+          "methods": [
+            "test_public_distribution_change_requires_consent_on_settings_page",
+            "test_settings_save_updates_privacy_and_distribution_consent_without_losing_selected_users",
+            "test_closing_last_public_category_revokes_consent_without_new_acceptance",
+            "test_user_can_update_all_privacy_and_notification_settings_atomically",
+            "test_privacy_access_honours_defaults_and_selected_users",
+            "test_narrowing_public_scope_preserves_evidence_and_reopening_requires_consent",
+            "test_admin_confirmed_scope_requires_personal_confirmation_even_when_unchanged"
+          ]
         },
         {
           "path": "tests/Feature/MskbaAppGuidedPrivacyTest.php",
@@ -122,14 +143,22 @@
         },
         {
           "path": "tests/Feature/Identity/DeleteOwnAccountTest.php",
-          "methods": null
+          "methods": [
+            "test_self_deletion_soft_deletes_the_whole_canonical_identity",
+            "test_deletion_releases_verified_and_historical_email_claims_for_new_identity",
+            "test_deletion_detaches_social_accounts_and_revokes_remember_credentials",
+            "test_deletion_revokes_all_database_sessions_for_identity_only"
+          ]
         },
         {
           "path": "tests/Feature/Identity/AdminUserDeletionLifecycleTest.php",
           "methods": [
             "test_admin_soft_delete_releases_contacts_and_restore_does_not_reconfirm",
             "test_permanent_deletion_scrubs_private_fixture_and_preserves_identity",
-            "test_model_does_not_allow_physical_deletion"
+            "test_model_does_not_allow_physical_deletion",
+            "test_permanent_deletion_refuses_nonempty_wallet_and_leaves_everything_intact",
+            "test_anonymized_identity_cannot_be_restored_or_physically_removed",
+            "test_permanent_deletion_rejects_admin_and_active_target"
           ]
         },
         {
@@ -148,11 +177,22 @@
         },
         {
           "path": "tests/Feature/Identity/AccountAvatarTest.php",
-          "methods": null
+          "methods": [
+            "test_manual_avatar_accepts_six_megabytes_and_rejects_more_than_ten",
+            "test_avatar_upload_rejects_unsupported_file",
+            "test_only_three_avatars_are_kept_and_only_latest_is_active",
+            "test_deleting_active_avatar_activates_next_saved_avatar_and_removes_file",
+            "test_user_cannot_activate_or_delete_another_users_avatar"
+          ]
         },
         {
           "path": "tests/Feature/Backoffice/BackofficeUserPrivacyUpdateTest.php",
-          "methods": null
+          "methods": [
+            "test_admin_updates_selected_users_without_changing_consent_or_onboarding",
+            "test_unprivileged_actor_cannot_update_another_account",
+            "test_admin_saves_privacy_without_consent_but_public_access_requires_a_separate_basis",
+            "test_user_can_close_administrative_public_access_without_fabricating_consent"
+          ]
         },
         {
           "path": "tests/Feature/Legal/PersonalDataDistributionConsentTest.php",
@@ -160,7 +200,12 @@
         },
         {
           "path": "tests/Feature/Identity/MyConnectionsPrivacyTest.php",
-          "methods": null
+          "methods": [
+            "test_accepted_team_connections_control_messages_and_invitation_search_and_store",
+            "test_section_trainees_and_coaches_are_mutual_connections_only_while_active",
+            "test_directed_trust_privacy_matches_inverse_candidate_search_and_native_message_access",
+            "test_shared_group_stays_independent_but_personal_block_overrides_all_interaction_modes"
+          ]
         },
         {
           "path": "tests/Feature/Identity/LegacyPrivacyLockdownTest.php",
@@ -191,7 +236,14 @@
         },
         {
           "path": "tests/Feature/Contract/BackofficeContractManagementTest.php",
-          "methods": null
+          "methods": [
+            "test_superadmin_can_create_audited_contract_without_owning_entity",
+            "test_owner_contract_cannot_be_revoked_through_editor",
+            "test_extending_an_accepted_contract_requires_new_acceptance",
+            "test_commercial_contract_manager_can_propose_expiry_extension_but_not_expand_grants",
+            "test_venue_banner_expansion_preserves_grant_and_requires_exact_revision",
+            "test_delegation_cannot_outlive_the_permissions_of_the_issuer"
+          ]
         },
         {
           "path": "tests/Feature/Contract/ContractAssuranceTest.php",
@@ -249,7 +301,12 @@
         },
         {
           "path": "tests/Feature/Event/GameLifecycleWorkflowTest.php",
-          "methods": null
+          "methods": [
+            "test_game_uses_explicit_actual_start_and_end_flow",
+            "test_game_cannot_end_before_it_starts",
+            "test_period_game_requires_active_period_and_closes_periods_in_order",
+            "test_period_game_can_be_ended_early_with_required_comment"
+          ]
         },
         {
           "path": "tests/Feature/Event/GameHistoricalCorrectionTest.php",
@@ -261,7 +318,13 @@
         },
         {
           "path": "tests/Feature/Event/StandaloneGameQrJoinTest.php",
-          "methods": null
+          "methods": [
+            "test_authenticated_player_can_apply_from_qr_flow_and_see_pending_status",
+            "test_organizer_decision_before_formation_uses_existing_admission_flow_and_join_page_updates_state",
+            "test_player_can_apply_after_start_and_organizer_assigns_them_directly_to_existing_side",
+            "test_organizer_can_stop_late_applications_without_ending_active_game",
+            "test_qr_join_is_only_available_for_individual_draft_standalone_games"
+          ]
         },
         {
           "path": "tests/Feature/Event/EventParticipationInvoiceTest.php",
@@ -269,7 +332,15 @@
         },
         {
           "path": "tests/Feature/Social/EventSocialWallTest.php",
-          "methods": null
+          "methods": [
+            "test_rsvp_changes_are_atomic_wall_messages_and_current_counts_not_history_counts",
+            "test_edit_own_comment_keeps_only_three_latest_versions_and_original_position",
+            "test_edit_comment_rejects_other_authors_wrong_scope_hidden_deleted_and_system_entries",
+            "test_comment_and_rsvp_share_three_per_sixty_seconds_globally",
+            "test_comment_validation_and_private_wall_access",
+            "test_roster_avatar_is_independent_of_profile_and_still_requires_consent",
+            "test_report_reaction_and_optional_comment_are_atomic_and_retry_safe"
+          ]
         },
         {
           "path": "tests/Feature/Event/EventClosureTest.php",
@@ -454,7 +525,13 @@
         },
         {
           "path": "tests/Feature/Coordination/VenueBookingAttendanceRoundTest.php",
-          "methods": null
+          "methods": [
+            "test_round_deadline_is_clipped_to_hold_and_does_not_extend_booking",
+            "test_round_requires_active_hold_and_requester_permissions",
+            "test_repeat_response_updates_one_invitation_and_threshold_is_emitted_once",
+            "test_uninvited_user_is_forbidden_and_response_privacy_is_enforced",
+            "test_booking_status_change_closes_open_round_and_disabled_flag_is_noop"
+          ]
         },
         {
           "path": "tests/Unit/Venue/RentalOccupancyEvidenceTest.php",
@@ -471,6 +548,15 @@
         {
           "path": "tests/Unit/VenueIntegration/FindSportGridTest.php",
           "methods": null
+        },
+        {
+          "path": "tests/Feature/Backoffice/VenueRentalPolicyEditorTest.php",
+          "methods": [
+            "test_rental_section_saves_only_its_fields_and_rejects_stale_version",
+            "test_invalid_rental_section_does_not_save_occupancy_or_publish_policy",
+            "test_court_application_preserves_inheritance_and_rejects_changed_preview",
+            "test_rental_step_change_does_not_reinterpret_existing_court_base_price"
+          ]
         }
       ],
       "js": [
@@ -498,7 +584,18 @@
         },
         {
           "path": "tests/Feature/Finance/UserWalletTransferTest.php",
-          "methods": null
+          "methods": [
+            "test_bonus_transfer_moves_value_atomically_and_replay_does_not_duplicate_it",
+            "test_stale_confirmed_recipient_cannot_receive_money_after_anonymization",
+            "test_insufficient_bonus_rolls_back_transfer",
+            "test_real_transfer_is_disabled_by_default",
+            "test_transfer_to_same_canonical_identity_is_rejected",
+            "test_wallet_transfer_cannot_bypass_recipient_discoverability_with_crafted_user_id",
+            "test_notification_failure_does_not_turn_committed_transfer_into_500",
+            "test_superadmin_bonus_grant_requires_correct_current_password",
+            "test_superadmin_bonus_grant_is_idempotent_for_same_request_key",
+            "test_regular_user_cannot_use_superadmin_bonus_grant"
+          ]
         },
         {
           "path": "tests/Feature/Finance/WalletTransferRequestWorkflowTest.php",
@@ -510,11 +607,21 @@
         },
         {
           "path": "tests/Feature/Rewards/RewardMechanismPayoutTest.php",
-          "methods": null
+          "methods": [
+            "test_second_level_chain_credits_direct_referrer_300_and_root_referrer_100",
+            "test_first_successful_venue_moderation_credits_creator_100_bonus_rubles_once",
+            "test_reward_listeners_wait_for_outer_transaction_commit_before_queueing",
+            "test_rolled_back_confirmation_does_not_enqueue_a_reward"
+          ]
         },
         {
           "path": "tests/Feature/Rewards/RewardsCatalogTest.php",
-          "methods": null
+          "methods": [
+            "test_rewards_catalog_is_available_only_to_superadmin",
+            "test_changing_amount_or_conditions_creates_new_version_without_rewriting_history",
+            "test_unimplemented_mechanism_cannot_be_enabled",
+            "test_delete_soft_deletes_reward_disables_it_and_closes_current_version"
+          ]
         },
         {
           "path": "tests/Feature/Rewards/VenueRentalBonusTest.php",
@@ -522,11 +629,20 @@
         },
         {
           "path": "tests/Feature/Promotions/PromotionVisibilityTest.php",
-          "methods": null
+          "methods": [
+            "test_promotion_and_reward_must_both_be_active_and_in_date_range",
+            "test_rental_bonus_is_hidden_until_enabled_and_venue_overrides_apply"
+          ]
         },
         {
           "path": "tests/Feature/Backoffice/BackofficeUserWalletManagementTest.php",
-          "methods": null
+          "methods": [
+            "test_superadmin_grant_creates_bonus_only_and_is_idempotent",
+            "test_bonus_funding_is_two_sided_idempotent_and_visible_in_both_histories",
+            "test_funding_without_explicit_permission_is_denied_even_for_admin",
+            "test_delegated_admin_can_fund_only_after_explicit_grant_and_is_recorded_as_operator",
+            "test_insufficient_source_bonus_balance_rolls_back_both_wallets"
+          ]
         }
       ],
       "js": []
@@ -536,11 +652,21 @@
       "php": [
         {
           "path": "tests/Feature/Acquisition/AcquisitionCampaignEntryTest.php",
-          "methods": null
+          "methods": [
+            "test_unknown_code_is_404",
+            "test_unavailable_campaign_states_do_not_create_attribution",
+            "test_home_landing_tracks_then_redirects",
+            "test_venue_landing_redirects_to_confirmed_venue"
+          ]
         },
         {
           "path": "tests/Feature/Acquisition/AcquisitionOnboardingTest.php",
-          "methods": null
+          "methods": [
+            "test_registration_from_campaign_links_visit_to_new_canonical_user",
+            "test_authenticated_resume_reuses_visit_created_before_login",
+            "test_authenticated_user_can_update_roles_inside_onboarding",
+            "test_utm_medium_can_attribute_generic_join_to_context_ads"
+          ]
         },
         {
           "path": "tests/Feature/Invitation/AccountInvitationWorkflowTest.php",
@@ -597,7 +723,12 @@
         },
         {
           "path": "tests/Feature/Identity/AppPlayerProfileWorkspaceTest.php",
-          "methods": null
+          "methods": [
+            "test_saving_physical_and_game_tabs_never_clears_other_tab",
+            "test_unrecognized_body_fat_level_is_rejected",
+            "test_partial_physical_form_preserves_existing_hidden_character_appearance",
+            "test_invalid_new_sneaker_color_is_rejected_without_overwriting_profile"
+          ]
         },
         {
           "path": "tests/Feature/Identity/PlayerConfirmationTest.php",
@@ -605,10 +736,22 @@
         },
         {
           "path": "tests/Feature/Favorites/FavoritesFeatureTest.php",
-          "methods": null
+          "methods": [
+            "test_guest_cannot_add_or_restore_but_can_remove_legacy_favorite",
+            "test_explicit_add_replay_does_not_toggle_or_duplicate",
+            "test_guest_favorite_is_transferred_automatically_on_first_authenticated_request",
+            "test_repeated_action_uses_trash_and_restores_to_same_record",
+            "test_cross_account_favorites_are_private_and_guest_cannot_open_account",
+            "test_favorite_registry_rejects_private_events_and_blocked_venues",
+            "test_upcoming_event_notification_is_sent_once_only_after_opt_in"
+          ]
         },
         {
           "path": "tests/Feature/Favorites/FavoriteHeaderCountTest.php",
+          "methods": null
+        },
+        {
+          "path": "tests/Feature/PersonalNotes/PersonalCatalogFilterTest.php",
           "methods": null
         }
       ],
@@ -650,7 +793,12 @@
         },
         {
           "path": "tests/Feature/Leagues/PublicLeaguePagesTest.php",
-          "methods": null
+          "methods": [
+            "test_guest_catalog_and_detail_hide_drafts_but_allow_archives",
+            "test_catalog_search_status_and_season_filters",
+            "test_nested_season_cannot_be_viewed_for_another_league_or_as_draft",
+            "test_contract_owner_uses_only_pencil_and_edits_banner_with_logo"
+          ]
         },
         {
           "path": "tests/Feature/SportsSection/SportsSectionDomainTest.php",
@@ -693,15 +841,35 @@
         },
         {
           "path": "tests/Feature/PlayInterest/VenueSubscriptionFromFavoriteTest.php",
-          "methods": null
+          "methods": [
+            "test_favorite_automatically_creates_one_game_subscription_without_an_extra_step",
+            "test_quick_favorite_subscription_is_paused_on_removal_and_resumed_on_readd",
+            "test_edited_favorite_interest_survives_removal",
+            "test_preference_cannot_be_changed_by_another_user"
+          ]
         },
         {
           "path": "tests/Feature/Coordination/CoordinationWorkflowTest.php",
-          "methods": null
+          "methods": [
+            "test_active_user_can_create_poll_and_blocked_user_cannot",
+            "test_event_scheduling_chain_activates_steps_and_filters_occupied_venues",
+            "test_accepted_event_change_moves_booking_and_requires_participant_reconfirmation",
+            "test_typed_option_invariants_reject_invalid_interval_and_unavailable_venue",
+            "test_user_changes_single_choice_ballot_without_duplicate",
+            "test_open_poll_shows_voters_and_anonymous_poll_hides_them",
+            "test_expired_poll_rejects_vote_and_scheduler_closes_it",
+            "test_only_creator_closes_and_accepts_explicit_result",
+            "test_creator_explicitly_creates_event_from_accepted_decision_idempotently",
+            "test_failed_event_invariants_do_not_create_transition"
+          ]
         },
         {
           "path": "tests/Feature/PlayInterest/VenueGroupOffersTest.php",
-          "methods": null
+          "methods": [
+            "test_only_confirmed_commercial_manager_can_issue_and_publish_promo",
+            "test_only_active_subscribers_see_published_codes_not_guests_or_other_venues",
+            "test_pause_revoke_and_foreign_venue_mutations_are_enforced"
+          ]
         }
       ],
       "js": []
@@ -711,7 +879,18 @@
       "php": [
         {
           "path": "tests/Feature/Venue/PublicVenueCreateEntryTest.php",
-          "methods": null
+          "methods": [
+            "test_public_venues_catalog_filters_visible_venues_and_exposes_map_points",
+            "test_catalog_does_not_present_unknown_payment_conditions_as_free",
+            "test_confirmed_user_can_submit_venue_from_public_create_page",
+            "test_guest_cannot_submit_venue",
+            "test_unconfirmed_user_can_submit_venue_from_public_create_page",
+            "test_same_user_cannot_create_second_unconfirmed_duplicate_venue",
+            "test_representative_scenario_preserves_unconfirmed_status_and_offers_existing_verification_flow",
+            "test_manual_address_without_suggestion_selection_is_rejected",
+            "test_create_persists_independent_court_visual_configuration_and_legacy_nulls",
+            "test_create_rejects_unknown_visual_keys_and_invalid_values"
+          ]
         },
         {
           "path": "tests/Feature/Venue/VenueModerationWorkflowTest.php",
@@ -739,7 +918,15 @@
         },
         {
           "path": "tests/Feature/Venue/VenueDuplicateWorkflowTest.php",
-          "methods": null
+          "methods": [
+            "test_admin_can_merge_duplicate_candidate_and_merge_is_written_to_audit_log",
+            "test_admin_cannot_batch_merge_duplicates_from_different_venues",
+            "test_two_confirmed_venues_can_be_linked_and_noncanonical_is_hidden_without_deletion",
+            "test_confirmed_duplicate_with_an_event_is_not_hidden",
+            "test_contract_transfer_to_main_preserves_active_role_and_contract_id",
+            "test_conflicting_primary_managers_abort_transfer_atomically",
+            "test_only_superadmin_can_retire_other_users_active_venue_rights"
+          ]
         },
         {
           "path": "tests/Feature/Venue/VenueMembershipAccessTest.php",
@@ -747,7 +934,15 @@
         },
         {
           "path": "tests/Feature/Venue/VenueScheduleManagementTest.php",
-          "methods": null
+          "methods": [
+            "test_schedule_update_replaces_old_intervals",
+            "test_owner_can_store_and_reuse_time_specific_slot_prices",
+            "test_public_account_allows_exclusive_midnight_end_and_preserves_last_slot",
+            "test_schedule_update_rejects_overlapping_intervals",
+            "test_owner_can_store_closed_and_changed_hours_exceptions",
+            "test_user_cannot_update_another_venue_schedule",
+            "test_schedule_can_be_changed_for_confirmed_venue_but_not_for_blocked_venue"
+          ]
         },
         {
           "path": "tests/Feature/Venue/VenueConditionsTest.php",
@@ -755,11 +950,23 @@
         },
         {
           "path": "tests/Feature/Venue/PublicVenuesApiTest.php",
-          "methods": null
+          "methods": [
+            "test_public_endpoint_lists_only_confirmed_non_deleted_venues",
+            "test_cursor_pagination_exhausts_all_items_without_duplicates",
+            "test_show_returns_404_for_unconfirmed_blocked_deleted_and_missing_venues",
+            "test_filters_are_preserved_across_cursor_pages_without_unrelated_venues",
+            "test_invalid_venue_filter_parameters_return_422"
+          ]
         },
         {
           "path": "tests/Feature/Venue/VenuePhotoManagementTest.php",
-          "methods": null
+          "methods": [
+            "test_only_three_photos_are_kept_and_owner_can_activate_and_delete_them",
+            "test_confirmed_venue_photo_is_published_only_after_revision_approval",
+            "test_rejected_revision_does_not_change_public_venue_and_can_be_edited_again",
+            "test_other_user_cannot_manage_venue_photos",
+            "test_stale_revision_cannot_be_submitted_after_direct_published_change"
+          ]
         },
         {
           "path": "tests/Feature/Venue/VenueReviewWorkflowTest.php",
@@ -784,7 +991,17 @@
         },
         {
           "path": "tests/Feature/Telegram/TelegramMiniAppAuthTest.php",
-          "methods": null
+          "methods": [
+            "test_telegram_mini_app_auth_creates_user_and_logs_him_in",
+            "test_external_invitation_mini_app_defers_registration_and_reuses_full_onboarding_and_cost_consent",
+            "test_external_invitation_wrong_telegram_identity_cannot_claim_addressed_invitation",
+            "test_external_invitation_mini_app_can_sign_in_to_existing_unlinked_portal_account_without_duplication",
+            "test_telegram_mini_app_auth_reuses_existing_telegram_account",
+            "test_repeated_telegram_auth_does_not_repeat_contact_confirmation_notification",
+            "test_telegram_contact_does_not_replace_existing_primary_contact",
+            "test_telegram_auth_restores_deleted_contact_as_verified",
+            "test_telegram_mini_app_auth_rejects_invalid_signature"
+          ]
         },
         {
           "path": "tests/Feature/Telegram/TelegramEventIntegrationTest.php",
@@ -815,6 +1032,18 @@
         },
         {
           "path": "tests/Feature/Vk/VkIdAuthenticationTest.php",
+          "methods": [
+            "test_start_creates_pkce_flow_and_safe_redirect",
+            "test_callback_requires_standalone_consent_before_creating_user",
+            "test_callback_reuses_existing_vk_identity_and_rejects_replayed_state",
+            "test_repeated_vk_login_does_not_overwrite_manually_edited_profile",
+            "test_blocked_vk_user_is_not_authenticated",
+            "test_vk_identity_attached_to_alias_logs_in_canonical_user",
+            "test_linking_vk_owned_by_another_user_creates_duplicate_without_reassigning_it"
+          ]
+        },
+        {
+          "path": "tests/Feature/Telegram/NativeTelegramPollMvpTest.php",
           "methods": null
         }
       ],
@@ -861,11 +1090,24 @@
         },
         {
           "path": "tests/Feature/Backoffice/OperatorConversationsTest.php",
-          "methods": null
+          "methods": [
+            "test_authorized_operator_can_contact_offline_user_and_reuse_conversation",
+            "test_stranger_and_operator_without_permission_cannot_read_or_write",
+            "test_revocation_redacts_old_operator_notification_previews_without_affecting_the_customer",
+            "test_private_conversation_channels_have_callable_authorizers_and_enforce_operator_access"
+          ]
         },
         {
           "path": "tests/Feature/Identity/ProfileRequestThreadPilotTest.php",
-          "methods": null
+          "methods": [
+            "test_new_admin_reviewer_baseline_does_not_expose_requests_before_role_acquisition",
+            "test_lead_invites_late_admin_and_transfers_lead_then_removes_predecessor",
+            "test_revocation_keeps_tombstone_even_after_new_grant",
+            "test_messages_private_and_applicant_can_reply_but_not_manage_members",
+            "test_failed_review_does_not_create_lead_or_membership",
+            "test_emergency_superadmin_takeover_requires_disqualified_lead_and_is_audited",
+            "test_profile_timeline_is_cursor_paginated_and_hidden_after_reviewer_removal"
+          ]
         }
       ],
       "js": [
@@ -883,7 +1125,14 @@
         },
         {
           "path": "tests/Feature/UniformStudioFeatureTest.php",
-          "methods": null
+          "methods": [
+            "test_authenticated_user_can_create_update_list_and_delete_their_own_design",
+            "test_owner_isolation_and_team_logo_validation",
+            "test_custom_logo_is_private_and_deleted_with_the_design",
+            "test_invalid_sizes_colors_and_logo_source_are_rejected",
+            "test_front_and_back_number_and_three_logos_keep_independent_coordinates",
+            "test_new_logo_and_back_number_positions_are_validated"
+          ]
         },
         {
           "path": "tests/Feature/UniformTeamFeatureTest.php",
@@ -930,19 +1179,35 @@
         },
         {
           "path": "tests/Feature/Faq/FaqContentTest.php",
-          "methods": null
+          "methods": [
+            "test_editor_can_create_faq_with_tags_and_search_uses_tags_only",
+            "test_faq_draft_can_be_saved_published_and_archived_without_leaking_into_public_search",
+            "test_faq_seeder_is_idempotent_and_does_not_overwrite_editor_changes"
+          ]
         },
         {
           "path": "tests/Feature/SiteMediaLibraryTest.php",
-          "methods": null
+          "methods": [
+            "test_stable_public_url_versions_and_restore",
+            "test_import_is_idempotent_and_does_not_change_file_bytes",
+            "test_regular_user_cannot_open_media_backoffice"
+          ]
         },
         {
           "path": "tests/Feature/SiteMediaLqipTest.php",
-          "methods": null
+          "methods": [
+            "test_upload_builds_small_transparent_version_specific_preview_without_new_media_record",
+            "test_replace_restore_and_delete_use_previews_for_matching_media_version",
+            "test_no_preview_uses_original_and_missing_lqip_route_returns_404"
+          ]
         },
         {
           "path": "tests/Feature/PageBuilderSaveAndPublishTest.php",
-          "methods": null
+          "methods": [
+            "test_combined_action_saves_current_unsaved_page_form_state_before_publishing",
+            "test_editor_with_edit_but_no_publish_rights_cannot_call_combined_method_directly",
+            "test_invalid_html_prevents_publication_of_unsaved_changes"
+          ]
         },
         {
           "path": "tests/Feature/Content/PageBuilderAgentApiTest.php",
@@ -961,7 +1226,12 @@
         },
         {
           "path": "tests/Feature/Content/VkContentPublicationTest.php",
-          "methods": null
+          "methods": [
+            "test_explicit_selection_posts_once_with_direct_material_url",
+            "test_staging_never_posts_to_live_wall_and_drafts_are_ignored",
+            "test_uncertain_result_is_not_reposted_on_save",
+            "test_photo_preparation_failure_never_posts_text"
+          ]
         },
         {
           "path": "tests/Feature/Reaction/ReactionFeatureTest.php",
@@ -1010,7 +1280,12 @@
         },
         {
           "path": "tests/Feature/Backoffice/OperatorPresenceTest.php",
-          "methods": null
+          "methods": [
+            "test_only_superadmin_can_grant_and_revoke_sensitive_operator_permissions",
+            "test_heartbeat_records_only_safe_paths_and_bounded_history",
+            "test_page_entry_time_is_stable_across_heartbeats_and_presence_recovers_after_idle",
+            "test_filament_users_require_presence_right_and_history_requires_extra_permission"
+          ]
         },
         {
           "path": "tests/Feature/Audit/AuditLogTest.php",
@@ -1018,7 +1293,14 @@
         },
         {
           "path": "tests/Feature/Legal/CookieConsentTest.php",
-          "methods": null
+          "methods": [
+            "test_signed_in_decision_is_persisted_on_account_not_browser_cookie",
+            "test_guest_rejection_and_revocation_survive_new_session",
+            "test_guest_choice_never_grants_analytics_consent_to_an_account",
+            "test_merged_alias_uses_the_canonical_account_consent",
+            "test_only_explicit_current_version_choice_enables_internal_analytics",
+            "test_invalid_choice_is_rejected_without_audit_or_cookie"
+          ]
         },
         {
           "path": "tests/Feature/Privacy/TrackingDataRetentionTest.php",
@@ -1034,7 +1316,13 @@
         },
         {
           "path": "tests/Feature/GraphQL/GraphQLApiTest.php",
-          "methods": null
+          "methods": [
+            "test_public_venues_support_field_selection_and_cursor_pagination",
+            "test_graphql_only_exposes_declared_fields",
+            "test_authenticated_me_uses_existing_sanctum_permissions",
+            "test_revoked_or_insufficient_token_cannot_read_profile",
+            "test_graphql_query_depth_is_bounded"
+          ]
         },
         {
           "path": "tests/Feature/Auth/RouteScopedThrottleTest.php",
