@@ -28,16 +28,17 @@ return [
         in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
-    // Manual Campus preview and native import were accepted on DEV.
-    // Keep production opt-in and retain explicit environment kill switches.
+    // Campus is a supported read-only schedule provider, like FindSport.
+    // Routine activation is per venue/source in Filament. Explicit false
+    // remains an emergency server-side kill switch, not a setup requirement.
     'apply_campus_native_enabled' => (bool) env(
         'VENUE_INTEGRATIONS_APPLY_CAMPUS_NATIVE_ENABLED',
-        env('APP_ENV') === 'staging',
+        in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
     'campus_preview_enabled' => (bool) env(
         'VENUE_INTEGRATIONS_CAMPUS_PREVIEW_ENABLED',
-        env('APP_ENV') === 'staging',
+        in_array(env('APP_ENV'), ['staging', 'production'], true),
     ),
 
     'findsport_preview_enabled' => (bool) env(
