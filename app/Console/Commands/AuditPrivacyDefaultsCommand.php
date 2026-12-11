@@ -112,8 +112,26 @@ final class AuditPrivacyDefaultsCommand extends Command
             'No settings, consents, onboarding flags or other records were modified.',
         ];
 
-        $json = json_encode($report, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
-        $this->line($json);
+        if ($this->option('json')) {
+            $this->line(json_encode($report, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        } else {
+            $this->table(['Metric', 'Count'], [
+                ['Accounts', $report['accounts']],
+                ...collect($report['onboarding'])->map(fn ($count, $state) => ["Onboarding: ".$state, $count])->values()->all(),
+                ['Setting audit', $report['with_setting_audit']],
+                ['Admin audit', $report['with_admin_audit']],
+                ['Consent history', $report['with_consent_history']],
+                ['Pending with legacy notice', $report['pending_with_legacy_notice']],
+                ['Pending with legacy notice, no recorded history', $report['pending_with_legacy_notice_without_recorded_history']],
+            ]);
+            $this->table(
+                ['Type', 'Missing', 'Everyone', 'Nobody', 'Selected users', 'My connections', 'Other'],
+                collect($report['settings'])->map(fn ($counts, $type) => [$type, ...array_values($counts)])->values()->all(),
+            );
+            foreach ($report['limitations'] as $limitation) {
+                $this->comment($limitation);
+            }
+        }
 
         return self::SUCCESS;
     }
