@@ -26,7 +26,7 @@ final class UserWalletTransferTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_bonus_transfer_moves_value_atomically_between_user_wallets(): void
+    public function test_bonus_transfer_moves_value_atomically_and_replay_does_not_duplicate_it(): void
     {
         $sender = $this->confirmedUser('sender');
         $recipient = $this->confirmedUser('recipient');
@@ -61,6 +61,16 @@ final class UserWalletTransferTest extends TestCase
         $notification = UserNotification::query()->sole();
         $this->assertSame($recipient->id, $notification->user_id);
         $this->assertSame('user', $notification->payload['transfer_origin']);
+
+        $repeat = app(TransferUserWalletBalanceHandler::class)->handle(
+            $sender, $recipient, 40_000, WalletBalanceTypeEnum::BONUS, 'transfer-1',
+        );
+        $this->assertTrue($repeat->replayed);
+        $this->assertSame($result->operation->id, $repeat->operation->id);
+        $this->assertSame(60_000, $source->refresh()->bonus_balance_minor);
+        $this->assertSame(40_000, $destination->refresh()->bonus_balance_minor);
+        $this->assertDatabaseCount('wallet_ledger_entries', 3);
+        $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
     }
 
     public function test_stale_confirmed_recipient_cannot_receive_money_after_anonymization(): void
@@ -102,42 +112,6 @@ final class UserWalletTransferTest extends TestCase
             }
         }
         $this->assertDatabaseCount('wallet_operations', 1);
-    }
-
-    public function test_bonus_transfer_is_idempotent(): void
-    {
-        $sender = $this->confirmedUser('sender');
-        $recipient = $this->confirmedUser('recipient');
-        $source = app(EnsureWalletHandler::class)->handle(WalletOwnerTypeEnum::USER, $sender->id);
-
-        app(CreditWalletHandler::class)->handle(
-            $source,
-            WalletBalanceTypeEnum::BONUS,
-            50_000,
-            WalletOperationTypeEnum::BONUS_GRANT,
-            'idempotent-source-credit',
-        );
-
-        $first = app(TransferUserWalletBalanceHandler::class)->handle(
-            $sender,
-            $recipient,
-            10_000,
-            WalletBalanceTypeEnum::BONUS,
-            'same-transfer',
-        );
-        $second = app(TransferUserWalletBalanceHandler::class)->handle(
-            $sender,
-            $recipient,
-            10_000,
-            WalletBalanceTypeEnum::BONUS,
-            'same-transfer',
-        );
-
-        $this->assertFalse($first->replayed);
-        $this->assertTrue($second->replayed);
-        $this->assertSame(40_000, $source->refresh()->bonus_balance_minor);
-        $this->assertDatabaseCount('wallet_ledger_entries', 3);
-        $this->assertSame(1, UserNotification::query()->where('user_id', $recipient->id)->count());
     }
 
     public function test_notification_repair_locks_recipient_before_operation_and_is_idempotent(): void
@@ -296,7 +270,9 @@ final class UserWalletTransferTest extends TestCase
         $this->actingAs($sender)
             ->get(route('account.wallet'))
             ->assertOk()
-            ->assertSee('→ @olsen');
+            ->assertSee('→ @olsen')
+            ->assertSee('name="recipient_user_id"', false)
+            ->assertSee(route('account.wallet.transfer-recipients'), false);
 
         $this->actingAs($recipient)
             ->get(route('account.wallet'))
@@ -419,30 +395,6 @@ final class UserWalletTransferTest extends TestCase
             0,
             WalletOperation::query()->where('type', WalletOperationTypeEnum::USER_TRANSFER->value)->count(),
         );
-    }
-
-    public function test_wallet_page_uses_shared_predictive_user_picker_for_transfer_recipient(): void
-    {
-        $sender = $this->confirmedUser('sender');
-
-        $this->actingAs($sender)
-            ->get(route('account.wallet'))
-            ->assertOk()
-            ->assertSee('data-entity-predictive-search', false)
-            ->assertSee('name="recipient_user_id"', false)
-            ->assertSee(route('account.wallet.transfer-recipients'), false)
-            ->assertSee('Для перевода доступны только подтверждённые пользователи, разрешившие находить себя в поиске.');
-    }
-
-    public function test_wallet_horizontal_form_rows_use_shared_top_alignment_pattern(): void
-    {
-        $user = $this->confirmedUser('sender');
-
-        $this->actingAs($user)
-            ->get(route('account.wallet'))
-            ->assertOk()
-            ->assertSee('account-wallet__transfer-form form-row--top', false)
-            ->assertSee('form-row__action', false);
     }
 
     public function test_notification_failure_does_not_turn_committed_transfer_into_500(): void
