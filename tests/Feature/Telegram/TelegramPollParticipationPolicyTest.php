@@ -13,6 +13,7 @@ use App\Modules\Event\Domain\Enums\GameTimingModeEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Event\Domain\Models\Game;
 use App\Modules\Telegram\Application\Services\TelegramPollParticipationPolicy;
+use App\Modules\Telegram\Application\Services\TelegramPollRsvpEligibility;
 use App\Modules\Telegram\Domain\Enums\TelegramPollParticipationPath as Path;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,9 @@ final class TelegramPollParticipationPolicyTest extends TestCase
     public function test_free_training_and_game_without_standalone_admission_use_event_rsvp(): void
     {
         foreach ([EventTypeEnum::TRAINING, EventTypeEnum::GAME, EventTypeEnum::GAME_TRAINING] as $type) {
-            $this->assertSame(Path::EVENT_RSVP, $this->path($this->event(['type' => $type])));
+            $event = $this->event(['type' => $type]);
+            $this->assertSame(Path::EVENT_RSVP, $this->path($event));
+            $this->assertTrue(app(TelegramPollRsvpEligibility::class)->eligible($event->fresh()));
         }
     }
 
@@ -56,6 +59,7 @@ final class TelegramPollParticipationPolicyTest extends TestCase
         $game = $this->game($event, GameRecruitmentModeEnum::INDIVIDUAL_DRAFT);
         $before = DB::table('event_participants')->count();
         $this->assertSame(Path::INDIVIDUAL_APPLICATION, $this->path($event));
+        $this->assertFalse(app(TelegramPollRsvpEligibility::class)->eligible($event->fresh()));
         $this->assertSame(0, $game->admissions()->count());
         $this->assertSame($before, DB::table('event_participants')->count());
         $game->update(['accepts_applications' => false]);
@@ -68,6 +72,8 @@ final class TelegramPollParticipationPolicyTest extends TestCase
         $event = $this->event(['is_paid' => true]);
         $this->game($event, GameRecruitmentModeEnum::PREFORMED_TEAMS);
         $this->assertSame(Path::TEAM_PORTAL, $this->path($event));
+        $event->update(['is_paid' => false]);
+        $this->assertFalse(app(TelegramPollRsvpEligibility::class)->eligible($event->fresh()));
     }
 
     public function test_event_first_games_do_not_change_event_wide_routing(): void
@@ -75,6 +81,7 @@ final class TelegramPollParticipationPolicyTest extends TestCase
         $event = $this->event();
         $game = $this->game($event, GameRecruitmentModeEnum::PREFORMED_TEAMS, true);
         $this->assertSame(Path::EVENT_RSVP, $this->path($event));
+        $this->assertTrue(app(TelegramPollRsvpEligibility::class)->eligible($event->fresh()));
         $this->assertSame(0, $game->admissions()->count());
     }
 
