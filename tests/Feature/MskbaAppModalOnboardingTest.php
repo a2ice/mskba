@@ -67,7 +67,7 @@ final class MskbaAppModalOnboardingTest extends TestCase
         $this->get(route('personal-data.consent'))->assertOk();
     }
 
-    public function test_incomplete_account_cannot_mutate_even_after_closing_the_modal(): void
+    public function test_modal_onboarding_guards_mutation_until_valid_completion(): void
     {
         $user = $this->pendingUser();
         $this->actingAs($user)
@@ -81,6 +81,24 @@ final class MskbaAppModalOnboardingTest extends TestCase
             ->assertJsonPath('code', 'ONBOARDING_REQUIRED')
             ->assertJsonPath('redirect_url', route('account.privacy.distribution'));
         $this->assertNotSame('should-not-change', $user->fresh()->nickname);
+        $this->actingAs($user)->putJson(route('account.privacy.distribution.update'), [
+            'action' => 'save',
+            'privacy_hierarchy' => '1',
+            'public' => ['profile' => '1'],
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['distribution_consent']);
+
+        $this->assertNull($user->fresh()->personal_data_distribution_setup_completed_at);
+        $this->actingAs($user)->putJson(route('account.privacy.distribution.update'), [
+            'action' => 'private',
+        ])->assertOk()
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('completed', true);
+
+        $this->assertNotNull($user->fresh()->personal_data_distribution_setup_completed_at);
+        $this->patchJson(route('account.nickname.update'), ['nickname' => 'now_allowed'])
+            ->assertStatus(200);
+        $this->assertSame('now_allowed', $user->fresh()->nickname);
     }
 
     public function test_login_and_registration_return_to_account_in_app_theme(): void
@@ -174,33 +192,7 @@ final class MskbaAppModalOnboardingTest extends TestCase
         }
     }
 
-    public function test_json_onboarding_save_completes_setup_and_lifts_mutation_guard(): void
-    {
-        $user = $this->pendingUser();
 
-        $this->actingAs($user)->putJson(route('account.privacy.distribution.update'), [
-            'action' => 'private',
-        ])->assertOk()
-            ->assertJsonPath('status', 'success')
-            ->assertJsonPath('completed', true);
-
-        $this->assertNotNull($user->fresh()->personal_data_distribution_setup_completed_at);
-        $this->patchJson(route('account.nickname.update'), ['nickname' => 'now_allowed'])
-            ->assertStatus(200);
-    }
-
-    public function test_separate_consent_remains_required_for_public_profile_in_modal(): void
-    {
-        $user = $this->pendingUser();
-        $this->actingAs($user)->putJson(route('account.privacy.distribution.update'), [
-            'action' => 'save',
-            'privacy_hierarchy' => '1',
-            'public' => ['profile' => '1'],
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['distribution_consent']);
-
-        $this->assertNull($user->fresh()->personal_data_distribution_setup_completed_at);
-    }
 
     public function test_logout_is_possible_before_finishing(): void
     {

@@ -232,3 +232,14 @@ Removed 5 declared tests: player registration asserts role assignment and persis
 - tests/Feature/Auth/LoginTest.php: 5 → 4
 - tests/Feature/Auth/ContactLoginTest.php: 5 → 4
 - tests/Feature/Identity/MobileAuthApiTest.php: 15 → 14
+
+## D16 — privacy onboarding, contact and account contracts
+
+Removed 12 declared tests: public consent denial+success and completion redirect, private variants, JSON mutation guard+missing consent+completion, HTML contact creation/verification, mailer failure and expiry in existing scenarios. Duplicate app-profile nickname/contact/avatar mutation suites consolidated against AccountNickname/ContactRelations/AccountAvatar and AJAX tests; retained actual app settings nickname link. Removed request-card geometry. Both onboarding transports, legal/privacy gates, profile locks and actual persisted state remain. No runtime executed; browser acceptance for avatar controls and profile layout.
+
+- tests/Feature/MskbaAppAccountProfileTest.php: 20 → 17
+- tests/Feature/MskbaAppPrivacyOnboardingTest.php: 7 → 4
+- tests/Feature/MskbaAppModalOnboardingTest.php: 8 → 6
+- tests/Feature/Identity/AccountConfirmationWizardTest.php: 10 → 9
+- tests/Feature/Identity/AccountConfirmationAndProfileRequestsTest.php: 10 → 9
+- tests/Feature/Identity/AccountContactsDialogTest.php: 20 → 18

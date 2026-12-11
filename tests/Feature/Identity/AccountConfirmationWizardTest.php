@@ -83,7 +83,7 @@ final class AccountConfirmationWizardTest extends TestCase
             ->assertSee($contact->value);
     }
 
-    public function test_confirmation_page_can_add_primary_email_contact_and_start_verification(): void
+    public function test_confirmation_html_contact_creation_and_verification_lifecycle(): void
     {
         config()->set('mail.default', 'smtp');
         Mail::fake();
@@ -98,28 +98,17 @@ final class AccountConfirmationWizardTest extends TestCase
             'is_primary' => true, 'verified_at' => null,
         ]);
         $this->assertDatabaseHas('contact_verifications', ['status' => ContactVerificationStatusEnum::PENDING->value]);
-    }
 
-    public function test_confirmation_page_can_verify_primary_email_contact(): void
-    {
-        $user = $this->makeUser();
-        $contact = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL,
-            'value' => 'pending@example.test', 'is_primary' => true,
-        ]);
-        $verification = $contact->verifications()->create([
-            'channel' => ContactVerificationChannelEnum::EMAIL,
-            'status' => ContactVerificationStatusEnum::PENDING,
-            'code_hash' => bcrypt('123456'),
-            'sent_to' => 'pending@example.test',
-            'expires_at' => now()->addMinutes(10),
-        ]);
-        $this->actingAs($user)->post(route('account.confirmation.contacts.verification.confirm', $contact), [
+        $contact = $user->contacts()->sole();
+        $verification = $contact->verifications()->sole();
+        $verification->forceFill(['code_hash' => bcrypt('123456')])->save();
+        $this->post(route('account.confirmation.contacts.verification.confirm', $contact), [
             'code' => '123456',
         ])->assertRedirect(route('account.confirmation'));
         $this->assertNotNull($contact->fresh()->verified_at);
         $this->assertSame(ContactVerificationStatusEnum::CONFIRMED, $verification->fresh()->status);
     }
+
 
     public function test_contact_wizard_ajax_creates_pending_email_and_returns_verification_step(): void
     {

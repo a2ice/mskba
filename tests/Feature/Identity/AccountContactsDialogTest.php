@@ -93,6 +93,10 @@ final class AccountContactsDialogTest extends TestCase
             'message', 'Отправка писем на этом сервере пока не настроена. Попробуйте позже.',
         );
         $this->assertDatabaseCount('contact_verifications', 0);
+
+        $this->postJson(route('account.contacts.verification.store', $contact))
+            ->assertStatus(503);
+        $this->assertDatabaseCount('contact_verifications', 0);
     }
 
     public function test_email_creation_returns_503_without_phantom_code_when_log_mailer_is_used(): void
@@ -209,21 +213,12 @@ final class AccountContactsDialogTest extends TestCase
 
         $this->postJson($url)->assertStatus(429)
             ->assertJsonPath('seconds_left', 60);
+
+        $this->assertSame(3600.0, now()->diffInSeconds(
+            $contact->verifications()->latest()->firstOrFail()->expires_at, false,
+        ));
     }
 
-    public function test_ajax_email_start_failure_returns_json_without_page_redirect_or_phantom_code(): void
-    {
-        config()->set('mail.default', 'log');
-        $user = $this->user();
-        $contact = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL, 'value' => 'invalid-mailer@example.test',
-        ]);
-
-        $this->actingAs($user)->postJson(route('account.contacts.verification.store', $contact))
-            ->assertStatus(503)
-            ->assertJsonPath('message', 'Отправка писем на этом сервере пока не настроена. Попробуйте позже.');
-        $this->assertDatabaseCount('contact_verifications', 0);
-    }
 
     public function test_cooldown_message_is_scoped_to_its_contact_and_has_real_seconds(): void
     {
@@ -294,21 +289,6 @@ final class AccountContactsDialogTest extends TestCase
 
     }
 
-    public function test_new_email_code_expires_in_sixty_minutes(): void
-    {
-        $this->travelTo(now()->startOfSecond());
-        config()->set('mail.default', 'smtp');
-        \Illuminate\Support\Facades\Mail::fake();
-        $user = $this->user();
-        $contact = $user->contacts()->create([
-            'type' => ContactTypeEnum::EMAIL, 'value' => 'sixty-minutes@example.test',
-        ]);
-        $this->actingAs($user)->postJson(route('account.contacts.verification.store', $contact))->assertOk();
-        $this->assertSame(
-            3600.0,
-            now()->diffInSeconds($contact->verifications()->latest()->firstOrFail()->expires_at, false),
-        );
-    }
 
     public function test_expired_email_code_restores_initial_confirmation_button(): void
     {

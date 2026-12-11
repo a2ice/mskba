@@ -17,8 +17,6 @@ use App\Modules\Identity\Domain\Enums\UserStatusEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Presentation\Theming\ThemeResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Tests\TestCase;
 
@@ -62,17 +60,6 @@ final class MskbaAppAccountProfileTest extends TestCase
         return $user;
     }
 
-    public function test_general_settings_contains_public_nickname_editor(): void
-    {
-        $user = $this->account();
-        $user->forceFill(['nickname' => 'mariq'])->save();
-
-        $this->actingAs($user)->get(route('account.settings'))->assertOk()
-            ->assertSee('Публичный никнейм')
-            ->assertSee('value="mariq"', false)
-            ->assertSee(route('users.show', ['user' => 'mariq']), false)
-            ->assertSee(route('account.nickname.update'), false);
-    }
 
     public function test_confirmation_uses_dynamic_contact_wizard_with_identity_providers(): void
     {
@@ -214,28 +201,6 @@ final class MskbaAppAccountProfileTest extends TestCase
         $this->assertSame(UserSystemRoleEnum::USER, $user->fresh()->system_role);
     }
 
-    public function test_contact_management_screen_lists_contacts_and_allows_switching_primary(): void
-    {
-        $user = $this->account();
-        $first = $user->contacts()->create([
-            'type' => \App\Modules\Contact\Domain\Enums\ContactTypeEnum::EMAIL,
-            'value' => 'first@example.test', 'is_primary' => true, 'verified_at' => now(),
-        ]);
-        $second = $user->contacts()->create([
-            'type' => \App\Modules\Contact\Domain\Enums\ContactTypeEnum::EMAIL,
-            'value' => 'second@example.test', 'is_primary' => false, 'verified_at' => now(),
-        ]);
-
-        $this->actingAs($user)->get(route('account.contacts'))->assertOk()
-            ->assertSee('Мои контакты')
-            ->assertSee('first@example.test')
-            ->assertSee('second@example.test')
-            ->assertSee(route('account.contacts.primary', $second), false);
-
-        $this->patch(route('account.contacts.primary', $second))->assertRedirect(route('account.contacts'));
-        $this->assertFalse((bool) $first->fresh()->is_primary);
-        $this->assertTrue((bool) $second->fresh()->is_primary);
-    }
 
     public function test_confirmation_badge_uses_published_faq_section_and_hides_other_sections(): void
     {
@@ -370,38 +335,11 @@ final class MskbaAppAccountProfileTest extends TestCase
         $other = User::factory()->create(['username' => 'unique_other']);
         $this->patchJson(route('account.nickname.update'), ['nickname' => $other->username])
             ->assertUnprocessable()->assertJsonValidationErrors('nickname');
+        $this->get(route('account.settings'))->assertOk()
+            ->assertSee(route('users.show', ['user' => 'mariq']), false)
+            ->assertSee(route('account.nickname.update'), false);
     }
 
-    public function test_avatar_library_reuses_upload_activate_delete_routes(): void
-    {
-        Storage::fake('public');
-        $user = $this->account();
-        $this->actingAs($user)->post(route('account.avatar.store'), [
-            'avatar' => UploadedFile::fake()->image('face.png', 350, 350),
-        ])->assertRedirect()->assertSessionHas('avatar_status');
-        $avatar = $user->profile->avatars()->firstOrFail();
-        $this->get(route('account.profile'))->assertOk()
-            ->assertSee($avatar->publicUrl(), false)
-            ->assertSee(route('account.avatar.destroy', $avatar->id), false)
-            ->assertSee('class="app-profile__avatar-thumbnail"', false)
-            ->assertSee('class="app-profile__avatar-delete"', false)
-            ->assertSee('aria-label="Удалить аватар 1"', false)
-            ->assertSee('width="112" height="112"', false)
-            ->assertSee('width="38" height="38"', false)
-            ->assertDontSee('class="app-profile__text-action app-profile__text-action--muted"', false)
-            ->assertSee('Основной');
-
-        $this->post(route('account.avatar.store'), [
-            'avatar' => UploadedFile::fake()->image('new.jpg', 400, 400),
-        ])->assertRedirect();
-        $this->get(route('account.profile'))->assertOk()
-            ->assertSee(route('account.avatar.activate', $avatar->id), false)
-            ->assertSee('Сделать основным');
-        $this->patch(route('account.avatar.activate', $avatar->id))->assertRedirect();
-        $this->assertTrue($avatar->fresh()->is_featured);
-        $this->delete(route('account.avatar.destroy', $avatar->id))->assertRedirect();
-        $this->assertSoftDeleted('media', ['id' => $avatar->id]);
-    }
 
     public function test_no_profile_yet_renders_without_writing_on_get_and_can_create_on_patch(): void
     {
