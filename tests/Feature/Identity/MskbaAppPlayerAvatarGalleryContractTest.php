@@ -54,28 +54,6 @@ final class MskbaAppPlayerAvatarGalleryContractTest extends TestCase
         self::assertStringContainsString("stage?.classList.remove('is-height-focused')", $js);
     }
 
-    public function test_avatar_figure_reaches_220cm_without_width_clamp_and_ruler_is_thin(): void
-    {
-        $root = __DIR__.'/../../../resources/themes/mskba_app/';
-        $blade = file_get_contents($root.'views/pages/account/partials/player-profile-workspace.blade.php');
-        $css = file_get_contents($root.'css/player-profile-workspace.css');
-        $js = file_get_contents($root.'js/player-profile-workspace.js');
-
-        preg_match('/\\.app-player-workspace__figure img\\{([^}]+)\\}/', $css, $match);
-        $this->assertNotEmpty($match);
-        $imageRules = $match[1];
-        $this->assertStringContainsString('flex:0 0 auto', $imageRules);
-        $this->assertStringContainsString('height:var(--figure-height', $imageRules);
-        $this->assertStringContainsString('max-width:none', $imageRules);
-        $this->assertStringNotContainsString('max-width:95%', $imageRules);
-
-        $this->assertStringContainsString('scaleHeight / 225 * 100', $js);
-        $this->assertStringContainsString('max="220"', $blade);
-        $this->assertStringContainsString("stage.style.setProperty('--figure-height', (scaleHeight / 225 * 100)", $js);
-        $this->assertStringContainsString("heightMarker.style.bottom = (scaleHeight / 225 * 100)", $js);
-        $this->assertStringContainsString('height:1px;background:var(--accent', $css);
-    }
-
     public function test_ruler_can_be_dragged_on_mouse_or_touch_and_updates_native_height_slider(): void
     {
         $root = __DIR__.'/../../../resources/themes/mskba_app/';
@@ -97,22 +75,4 @@ final class MskbaAppPlayerAvatarGalleryContractTest extends TestCase
         $this->assertStringContainsString('.app-player-workspace__stage.is-height-dragging', $css);
     }
 
-    public function test_height_labels_marker_and_figure_use_a_single_225cm_reference(): void
-    {
-        $root = __DIR__.'/../../../resources/themes/mskba_app/';
-        $blade = file_get_contents($root.'views/pages/account/partials/player-profile-workspace.blade.php');
-        $css = file_get_contents($root.'css/player-profile-workspace.css');
-        $js = file_get_contents($root.'js/player-profile-workspace.js');
-
-        self::assertStringContainsString('[0,50,100,150,200,225]', $blade);
-        self::assertStringContainsString('$height / 225 * 100', $blade);
-        self::assertStringContainsString('$heightValue / 225 * 100', $blade);
-        self::assertStringContainsString('data-player-height-marker', $blade);
-        self::assertStringContainsString('data-player-height-marker-label', $blade);
-        self::assertStringContainsString('scaleHeight / 225 * 100', $js);
-        self::assertStringContainsString('heightMarker.style.bottom', $js);
-        self::assertStringContainsString('.app-player-workspace__scale-tick', $css);
-        self::assertStringContainsString('.app-player-workspace__height-marker span', $css);
-        self::assertStringNotContainsString('[250,200,150,100,50,0]', $blade);
-    }
 }

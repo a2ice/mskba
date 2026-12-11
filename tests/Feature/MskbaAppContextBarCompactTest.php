@@ -54,20 +54,6 @@ final class MskbaAppContextBarCompactTest extends TestCase
         $this->assertStringNotContainsString('href="'.url('/venues/search').'">Площадки</a>', $html);
     }
 
-    public function test_catalog_sidebar_sticky_style_tracks_shared_header_offset(): void
-    {
-        $css = file_get_contents(resource_path('themes/mskba_app/css/catalog-sidebar-sticky.css'));
-        $this->assertIsString($css);
-        $this->assertStringContainsString('.mskba-page-builder .mskba-catalog-sidebar', $css);
-        $this->assertStringContainsString('--app-sticky-offset', $css);
-        $this->assertStringContainsString('+ 15px', $css);
-        $this->assertStringContainsString('prefers-reduced-motion', $css);
-        $this->assertStringContainsString(
-            "@import './catalog-sidebar-sticky.css';",
-            file_get_contents(resource_path('themes/mskba_app/css/app.css')),
-        );
-    }
-
     public function test_compact_path_contains_all_breadcrumb_segments_with_noninteractive_current_page(): void
     {
         $user = User::factory()->create();
@@ -99,44 +85,6 @@ final class MskbaAppContextBarCompactTest extends TestCase
         // Existing actions and fallback navigation remain available.
         $this->assertSame(1, $xpath->query('//button[@data-app-context-share]')->length);
         $this->assertSame(1, $xpath->query('//button[@data-context-help]')->length);
-    }
-
-    public function test_confirmation_action_sits_between_contextual_and_system_actions(): void
-    {
-        $user = User::factory()->create([
-            'status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED,
-        ]);
-        $html = $this->actingAs($user)->get(route('events.index'))->assertOk()->getContent();
-        $document = new \DOMDocument;
-        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($document);
-        $menu = '//details[@data-app-context-actions]/div[contains(@class,"app-unified-menu")]';
-        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Основная навигация в меню"]')->length);
-        $actions = $xpath->query($menu.'/div[@aria-label="Контекстные действия"]/*');
-        $this->assertSame(4, $actions->length);
-        $this->assertSame('Играть', $actions->item(0)->getAttribute('aria-label'));
-        $this->assertSame('Подтвердить аккаунт', $actions->item(1)->getAttribute('aria-label'));
-        $this->assertTrue($actions->item(2)->hasAttribute('data-app-context-share'));
-        $this->assertTrue($actions->item(3)->hasAttribute('data-context-help'));
-        foreach ($actions as $action) {
-            $this->assertSame(1, $xpath->query('.//svg', $action)->length);
-        }
-    }
-
-    public function test_confirmation_is_first_when_there_are_no_contextual_actions(): void
-    {
-        $user = User::factory()->create([
-            'status' => \App\Modules\Identity\Domain\Enums\UserStatusEnum::UNCONFIRMED,
-        ]);
-        $html = $this->actingAs($user)->get(route('account.roles'))->assertOk()->getContent();
-        $document = new \DOMDocument;
-        @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($document);
-        $actions = $xpath->query('//details[@data-app-context-actions]//div[@aria-label="Контекстные действия"]/*');
-        $this->assertSame(3, $actions->length);
-        $this->assertSame('Подтвердить аккаунт', $actions->item(0)->getAttribute('aria-label'));
-        $this->assertTrue($actions->item(1)->hasAttribute('data-app-context-share'));
-        $this->assertTrue($actions->item(2)->hasAttribute('data-context-help'));
     }
 
     public function test_unconfirmed_member_sees_confirmation_action_across_the_portal(): void

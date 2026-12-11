@@ -1,0 +1,34 @@
+# #1350 — Пересборка тестов: журнал реализации
+
+Ветка от dev fc2aa1e8fdbc18d34d003926a51fdf5c782afb5d. Целевой план и предыдущий аудит: chore/1350-test-audit, docs/tasks/1350/business-test-plan.md. Все изменения кандидатные до runtime/CI; продуктовый код не изменяется.
+
+## D1 — отделение визуальной приёмки от автоматических бизнес-тестов
+
+Убрано 24 объявленных тестов из 11 файлов. Список:
+
+| Файл | До | После |
+| --- | ---: | ---: |
+| tests/Feature/Backoffice/ResponsiveTablesAuditTest.php | 4 | 0 |
+| tests/Feature/Backoffice/ContractTablePresentationTest.php | 2 | 0 |
+| tests/Feature/Ui/TooltipPresentationContractTest.php | 2 | 0 |
+| tests/Unit/PageBuilderBackgroundUtilitiesTest.php | 1 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerLogoDialogContractTest.php | 2 | 0 |
+| tests/Feature/MskbaAppAccountLayoutTest.php | 7 | 2 |
+| tests/Feature/MskbaAppContextBarCompactTest.php | 10 | 7 |
+| tests/Feature/Identity/MskbaAppPlayerAvatarGalleryContractTest.php | 5 | 3 |
+| tests/Feature/Identity/MskbaAppPlayerEquipmentDialogContractTest.php | 3 | 2 |
+| tests/Feature/Identity/MskbaAppPlayerUniformInlineEditContractTest.php | 2 | 1 |
+| tests/Feature/Identity/MskbaAppPlayerAvatarSelectionContractTest.php | 2 | 1 |
+
+Сохранены business/privacy проверки, фактические URL/доступность основных действий, реальные backend tests UniformStudioFeatureTest, UniformTeamFeatureTest, PlayerCharacterAiFlowTest и AccountAvatarTest. Удалённые проверки CSS/шаблонов не доказывали runtime. В частности logo source/options проверяются через реальные создание/редактирование формы, изоляцию и AI payload; UI-выбор формы и logo нужно принять в браузере.
+
+### Чек-лист визуальной и функциональной приёмки (не пройден)
+
+- Filament custom tables: desktop и mobile, скролл без обрезания, читаемые подписи ячеек/доступность действий, contract history; без проверки процентов CSS и класса.
+- Tooltip: plain/help/visual, опциональный индикатор, hover/focus/touch, динамически добавленные элементы, доступные подписи. Legacy theme также проверить если поддерживается.
+- Account: заголовок/сайдбар/intro, фото/баннер и адрес в доступных настройках, login/register и legal consent page. Сохранены onboarding и переход к настройкам никнейма. Правильность доступа и согласия защищена отдельными бизнес-тестами.
+- Context bar: подтверждение доступно unconfirmed, отсутствует у guest/confirmed и на странице подтверждения; play/help/share/back и breadcrumbs остаются доступными, без проверки порядка и количества SVG. Sticky sidebar и reduced motion визуально.
+- Player: шкала роста, draggable ruler, отображение primary, equipment apply/cancel и фокус, inline uniform editor и выбор source/owned/team logo; проверить сохранение формы и фактическую генерацию, не фиксировать конкретные классы, размер checkbox или z-index. Source-only проверки с отдельным функциональным риском пока оставлены до замены.
+- Page Builder: варианты фонов и отсутствие утечки стилей между секциями; безопасность CSS/HTML и публикация остаются отдельными тестами.
+
+Не удалять на основании одного названия файла. В этом пакете просмотрены тела выбранных методов; источники проверок в других тестах сверены по конкретным файлам/методам. Отдельно нужна runtime-проверка и ревизия всех оставшихся client state contracts. CI/workflows не изменены.

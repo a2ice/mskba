@@ -34,11 +34,4 @@ final class MskbaAppPlayerUniformInlineEditContractTest extends TestCase
         self::assertStringContainsString('.app-player-workspace__uniform-design-controls', $styles);
     }
 
-    public function test_height_scale_lines_render_below_avatar_silhouette(): void
-    {
-        $css = file_get_contents(__DIR__.'/../../../resources/themes/mskba_app/css/player-profile-workspace.css');
-        self::assertStringContainsString('pointer-events:none;z-index:1;font-size:11px', $css);
-        self::assertStringContainsString('.app-player-workspace__figure{z-index:2;pointer-events:none}', $css);
-        self::assertStringContainsString('.app-player-workspace__scale-tick::after', $css);
-    }
 }
