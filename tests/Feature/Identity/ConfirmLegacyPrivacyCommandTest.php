@@ -70,6 +70,53 @@ final class ConfirmLegacyPrivacyCommandTest extends TestCase
         $this->assertNull($other->refresh()->personal_data_distribution_setup_completed_at);
     }
 
+    public function test_bulk_selection_requires_documented_scope_and_preserves_existing_choices(): void
+    {
+        $first = $this->legacyUser();
+        $second = $this->legacyUser();
+        $chosen = $this->legacyUser();
+        $edited = $this->legacyUser();
+        $migration = require database_path('migrations/2026_09_19_160000_lock_legacy_user_privacy_and_notify.php');
+        $migration->up();
+        $chosen->forceFill(['personal_data_distribution_setup_completed_at' => now()])->save();
+        DB::table('user_privacy_settings')->where('user_id', $edited->id)
+            ->where('type', 'messages')->update(['updated_at' => now()->addSecond()]);
+        $newUser = $this->legacyUser();
+
+        $arguments = [
+            '--accepted-at' => now()->startOfSecond()->toIso8601String(),
+            '--document-version' => (string) config('legal.personal_data_distribution_consent_version'),
+            '--evidence-reference' => 'test-documented-group-confirmation',
+            '--all-public-types' => true,
+            '--open-interactions' => true,
+        ];
+        $this->artisan('identity:privacy-confirm-legacy', $arguments)->assertSuccessful();
+        $this->artisan('identity:privacy-confirm-legacy', [...$arguments, '--apply' => true])->assertFailed();
+        $this->assertNull($first->refresh()->personal_data_distribution_setup_completed_at);
+
+        $this->artisan('identity:privacy-confirm-legacy', [
+            ...$arguments, '--all-confirmed' => true, '--apply' => true,
+        ])->assertSuccessful();
+
+        foreach ([$first, $second] as $user) {
+            $consent = $user->consents()->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)->sole();
+            $this->assertSame('admin_confirmed', $consent->source);
+            $this->assertEqualsCanonicalizing(
+                array_column(\App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::distributionTypes(), 'value'),
+                $consent->payload['allowed_types'],
+            );
+            $this->assertNotNull($user->refresh()->personal_data_distribution_setup_completed_at);
+        }
+        foreach ([$chosen, $edited, $newUser] as $user) {
+            $this->assertFalse($user->consents()->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)->exists());
+        }
+
+        $this->artisan('identity:privacy-confirm-legacy', [
+            ...$arguments, '--all-confirmed' => true, '--apply' => true,
+        ])->assertSuccessful();
+        $this->assertSame(1, $first->consents()->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)->count());
+    }
+
     private function legacyUser(): User
     {
         return User::factory()->create([
