@@ -10,13 +10,24 @@ use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use App\Modules\Telegram\Domain\Models\TelegramAccount;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class NativeTelegramPollMvpTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_draft_native_poll_publication_vote_revote_and_close(): void
+    public static function participationScenarios(): array
+    {
+        return [
+            'training with linked voter' => ['training', true],
+            'game with unknown voter' => ['game', false],
+        ];
+    }
+
+    #[DataProvider('participationScenarios')]
+    public function test_draft_native_poll_publication_vote_revote_and_close(string $type, bool $linked): void
     {
         \Illuminate\Support\Facades\Queue::fake();
         config([
@@ -27,6 +38,7 @@ final class NativeTelegramPollMvpTest extends TestCase
             'telegram.updates_transport' => 'webhook',
             'telegram.api_ip' => null,
             'telegram.http_proxy' => null,
+            'features.telegram.poll_provisional_identity' => ! $linked,
         ]);
         \Illuminate\Support\Facades\Http::fake([
             '*/sendMessage' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => ['message_id' => 501]]),
@@ -35,16 +47,18 @@ final class NativeTelegramPollMvpTest extends TestCase
             '*/stopPoll' => \Illuminate\Support\Facades\Http::response(['ok' => true, 'result' => ['id' => 'mvp-poll', 'is_closed' => true]]),
         ]);
         $owner = $this->verifiedOrganizer();
-        $player = $this->verifiedOrganizer();
-        \App\Modules\Telegram\Domain\Models\TelegramAccount::query()->create([
-            'user_id' => $player->id, 'telegram_user_id' => 777,
-        ]);
+        $player = $linked ? $this->verifiedOrganizer() : null;
+        if ($player !== null) {
+            TelegramAccount::query()->create(['user_id' => $player->id, 'telegram_user_id' => 777]);
+        } else {
+            $this->assertDatabaseMissing('telegram_accounts', ['telegram_user_id' => 777]);
+        }
         $chat = \App\Modules\Telegram\Domain\Models\TelegramChat::query()->create([
             'telegram_chat_id' => -100123, 'title' => 'DEV test', 'type' => 'supergroup',
             'is_active' => true, 'publishes_events' => true, 'publishes_coordination' => false,
         ]);
         $this->actingAs($owner)->postJson(route('events.drafts.store'), [
-            'event_request_id' => (string) Str::uuid(), 'type' => 'training', 'title' => 'Native poll training',
+            'event_request_id' => (string) Str::uuid(), 'type' => $type, 'title' => 'Native poll event',
         ])->assertCreated();
         $draft = Event::query()->sole();
         $this->get(route('events.show', $draft->routeIdentifier()))->assertOk()
@@ -64,6 +78,7 @@ final class NativeTelegramPollMvpTest extends TestCase
             'settings' => $settings,
         ]])->assertOk();
         $event = $draft->fresh();
+        $this->assertSame($type, $event->type->value);
         $publication = $event->telegramPublications()->sole();
         $this->assertSame('card_with_poll', $publication->mode->value);
         $sync = fn () => app()->call([new \App\Modules\Telegram\Infrastructure\Jobs\SyncTelegramEventPublicationJob(
@@ -85,6 +100,14 @@ final class NativeTelegramPollMvpTest extends TestCase
             // test in a transaction so afterCommit dispatch itself is not E2E here.
             app()->call([new \App\Modules\Telegram\Infrastructure\Jobs\ProcessTelegramPollParticipationJob(
                 $event->id, 777), 'handle']);
+            $account = TelegramAccount::query()->where('telegram_user_id', 777)->sole();
+            $player ??= $account->user;
+            $this->assertSame($player->id, $account->user_id);
+            if (! $linked) {
+                $this->assertSame(UserStatusEnum::UNCONFIRMED, $player->status);
+                $this->assertNull($account->last_auth_at);
+                $this->assertFalse($player->consents()->exists());
+            }
             $this->assertDatabaseHas('event_participants', [
                 'event_id' => $event->id, 'user_id' => $player->id, 'status' => $status,
             ]);
