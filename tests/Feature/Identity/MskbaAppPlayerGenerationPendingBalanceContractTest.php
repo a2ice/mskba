@@ -30,22 +30,4 @@ final class MskbaAppPlayerGenerationPendingBalanceContractTest extends TestCase
         self::assertStringContainsString("setGenerationBusy(false);", $client);
     }
 
-    public function test_submit_button_shows_accessible_spinner_only_during_generation(): void
-    {
-        $root = __DIR__.'/../../../resources/themes/mskba_app/';
-        $markup = file_get_contents($root.'views/pages/account/partials/player-generation-fields.blade.php');
-        $client = file_get_contents($root.'js/player-profile-workspace.js');
-        $styles = file_get_contents($root.'css/player-generation-options.css');
-
-        self::assertStringContainsString('data-player-generate aria-busy="false"', $markup);
-        self::assertStringContainsString('data-player-generate-spinner aria-hidden="true" hidden', $markup);
-        self::assertStringContainsString('>Сгенерировать</span>', $markup);
-        self::assertStringContainsString('setGenerationBusy(true);', $client);
-        self::assertStringContainsString("loadingIcon.hidden = !busy;", $client);
-        self::assertStringContainsString("generate.setAttribute('aria-busy', String(busy))", $client);
-        self::assertStringContainsString("generate.disabled = busy || !canGenerate", $client);
-        self::assertStringContainsString('.app-player-workspace__generate-spinner[hidden]', $styles);
-        self::assertStringContainsString('@keyframes app-player-generate-spin', $styles);
-        self::assertStringContainsString('@media(prefers-reduced-motion:reduce)', $styles);
-    }
 }

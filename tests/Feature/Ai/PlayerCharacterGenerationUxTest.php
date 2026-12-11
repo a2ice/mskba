@@ -156,14 +156,6 @@ final class PlayerCharacterGenerationUxTest extends TestCase
         $this->assertArrayNotHasKey('generation_logo_mode', $response->json('character'));
     }
 
-    public function test_avatar_generation_ui_has_no_independent_logo_control(): void
-    {
-        $js = file_get_contents(resource_path('themes/mskba_dark/js/features/player-character-generation-ux.js'));
-
-        $this->assertStringNotContainsString('data-player-generation-logo-choice', $js);
-        $this->assertStringNotContainsString("formData.set('generation_with_team_logo'", $js);
-    }
-
     public function test_generation_start_persists_current_player_and_visual_settings(): void
     {
         $user = $this->player();

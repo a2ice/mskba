@@ -61,14 +61,4 @@ final class ShopCatalogControlsTest extends TestCase
             ->assertDontSee('Форма баскетбольная</a>');
     }
 
-    public function test_venue_catalog_shares_icon_view_controls(): void
-    {
-        $this->get('/venues?view=list')
-            ->assertOk()->assertSee('app-catalog-tools__views')
-            ->assertSee('app-venues-catalog__items--list')
-            ->assertSee('class="select-control"', false)
-            ->assertSee('aria-label="На карте"', false)
-            ->assertDontSee('aria-label="Списком"', false)
-            ->assertDontSee('>Карточки</a>', false);
-    }
 }

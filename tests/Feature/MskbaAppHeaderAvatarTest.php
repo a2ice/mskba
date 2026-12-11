@@ -50,37 +50,6 @@ final class MskbaAppHeaderAvatarTest extends TestCase
         }
     }
 
-    public function test_staff_role_color_is_on_avatar_border_even_without_unread_notifications(): void
-    {
-        foreach ([
-            UserSystemRoleEnum::SUPERADMIN,
-            UserSystemRoleEnum::ADMIN,
-            UserSystemRoleEnum::MODERATOR,
-            UserSystemRoleEnum::EDITOR,
-        ] as $role) {
-            $user = User::factory()->create([
-                'username' => 'test_'.$role->value,
-                'system_role' => $role,
-                'status' => UserStatusEnum::CONFIRMED,
-            ]);
-
-            $response = $this->actingAs($user)->get(route('homepage.original'))->assertOk();
-            $roleColor = $role->avatarBorderColor();
-            $response->assertSee('class="avatar app-user-avatar app-header-avatar"', false)
-                ->assertSee('data-avatar-role="'.$role->value.'"', false)
-                ->assertSee('title="'.$role->label().'"', false)
-                ->assertSee('--app-avatar-role-color: '.$roleColor, false)
-                ->assertSee('class="app-header-account-label">'.$user->username.'</span>', false)
-                ->assertSee('aria-label="Личный кабинет, роль: '.$role->label().'"', false)
-                ->assertDontSee('app-user-avatar__role-letter')
-                ->assertSee('class="app-user-avatar__placeholder"', false)
-                ->assertSee('<use href="#user"/>', false)
-                ->assertSee('data-notification-count', false)
-                ->assertSee('aria-label="Непрочитанных уведомлений: 0"', false);
-            $this->assertSame(1, substr_count($response->getContent(), 'data-avatar-role='));
-        }
-    }
-
     public function test_regular_and_system_accounts_show_unread_count_without_staff_role_color(): void
     {
         foreach ([UserSystemRoleEnum::USER, UserSystemRoleEnum::SYSTEM] as $role) {
@@ -154,65 +123,6 @@ final class MskbaAppHeaderAvatarTest extends TestCase
         $this->assertSame(1, $xpath->query('//*[contains(@class, "app-user-avatar__unread")][@data-unread-count="10" and normalize-space(.)="∞"]')->length);
         $this->assertSame(3, $xpath->query('//*[@data-notification-count][not(contains(@class, "app-user-avatar__unread"))][normalize-space(.)="10"]')->length);
         $this->assertSame(1, $xpath->query('//*[contains(@class, "app-user-avatar__unread")][@aria-label="Непрочитанных уведомлений: 10"]')->length);
-    }
-
-    public function test_header_removes_bell_and_keeps_messages_in_account_navigation_only(): void
-    {
-        $user = User::factory()->create([
-            'username' => 'messages_account',
-            'system_role' => UserSystemRoleEnum::USER,
-            'status' => UserStatusEnum::CONFIRMED,
-        ]);
-
-        $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
-        $dom = new \DOMDocument;
-        @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
-
-        $this->assertSame(0, $xpath->query('//a[contains(@class,"app-header-notifications")]')->length);
-        $this->assertSame(1, $xpath->query('//section[@data-message-toast-region][@hidden][@aria-label="Непрочитанные сообщения"]')->length);
-        // Account links are present in desktop, tablet/mobile accordion and phone dock.
-        $this->assertSame(3, $xpath->query('//nav[@aria-label="Разделы аккаунта"]//a[@href="'.route('account.notifications').'"][span[text()="Сообщения"]]')->length);
-        // The unified site menu must not duplicate account notifications (task 663).
-        $unifiedMenu = '//nav[contains(concat(" ", normalize-space(@class), " "), " app-unified-menu__navigation ")]';
-        $this->assertSame(1, $xpath->query($unifiedMenu)->length);
-        $this->assertSame(0, $xpath->query($unifiedMenu.'//a[@href="'.route('account.notifications').'"]')->length);
-        $this->assertSame(1, $xpath->query($unifiedMenu.'//a[@href="'.route('account').'"]')->length);
-    }
-
-    public function test_mobile_menu_separates_site_navigation_from_account_context(): void
-    {
-        $user = User::factory()->create();
-        $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
-        $dom = new \DOMDocument;
-        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($dom);
-        $menu = '//section[@id="app-mobile-primary-menu"]';
-        $context = '//section[@id="app-mobile-primary-filters"]';
-
-        $this->assertSame('Меню', trim($xpath->query($menu.'/header/h2')->item(0)->textContent));
-        $this->assertSame(0, $xpath->query($menu.'/details')->length);
-        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Разделы сайта"]')->length);
-        $this->assertSame(0, $xpath->query($menu.'//nav[@aria-label="Разделы аккаунта"]')->length);
-        $this->assertSame(1, $xpath->query($menu.'/nav/a[@href="'.route('account').'"]')->length);
-        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation and @aria-label="Разделы аккаунта"]')->length);
-        $this->assertSame(0, $xpath->query($context.'//nav[@aria-label="Разделы сайта"]')->length);
-        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation]//a[@href="'.route('account.roles').'"]')->length);
-        $this->assertSame(1, $xpath->query($context.'//nav[@data-context-account-navigation]//a[@href="'.route('account.notifications').'"]')->length);
-    }
-
-    public function test_mobile_menu_without_context_renders_site_links_directly(): void
-    {
-        $html = $this->get(route('welcome'))->assertOk()->getContent();
-        $dom = new \DOMDocument;
-        @$dom->loadHTML('<?xml encoding="UTF-8">'.$html);
-        $xpath = new \DOMXPath($dom);
-        $menu = '//section[@id="app-mobile-primary-menu"]';
-
-        $this->assertSame('Меню', trim($xpath->query($menu.'/header/h2')->item(0)->textContent));
-        $this->assertSame(0, $xpath->query($menu.'/details')->length);
-        $this->assertSame(1, $xpath->query($menu.'/nav[@aria-label="Разделы сайта"]')->length);
-        $this->assertSame(1, $xpath->query($menu.'/nav/a[@href="'.route('login').'"]')->length);
     }
 
     public function test_guest_does_not_render_account_notification_tracking(): void

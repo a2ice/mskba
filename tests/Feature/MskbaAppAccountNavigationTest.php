@@ -135,76 +135,6 @@ final class MskbaAppAccountNavigationTest extends TestCase
         return collect($profile['children'])->firstWhere('label', 'Роли в проекте');
     }
 
-    public function test_a_single_conditional_destination_is_flat_and_marks_collapsed_mobile_sidebar_when_active(): void
-    {
-        // Today's roles normally expose >=2 destinations. Render a synthetic
-        // single visible destination to cover the future real one-link case.
-        $soleLink = AdaptiveMenuGroup::wrap('Участие', [[
-            'label' => 'Игры',
-            'url' => route('account.my-games'),
-            'active' => true,
-            'visible' => true,
-        ]]);
-        $this->app->instance(MenuResolver::class, new class($soleLink) implements MenuResolver
-        {
-            public function __construct(private readonly array $links) {}
-
-            public function resolve(string $page): array
-            {
-                return $this->links;
-            }
-        });
-
-        $html = view('theme::partials.account.sidebar')->render();
-        self::assertStringNotContainsString('Участие', $html);
-        self::assertStringNotContainsString('app-account-nav__group', $html);
-        self::assertSame(2, substr_count($html, 'href="'.route('account.my-games').'"'));
-
-        $dom = new \DOMDocument;
-        @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
-        self::assertSame(0, $xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " app-account-nav--mobile ")][@open]')->length);
-        self::assertSame(1, $xpath->query('//details[contains(@class,"app-account-nav--mobile")]/summary/span/span[@class="app-account-nav__current-dot"]')->length);
-        // DOMDocument::loadHTML defaults to a legacy encoding for Cyrillic attributes.
-        self::assertStringContainsString('aria-label="Разделы аккаунта, текущий раздел выбран"', $html);
-        self::assertSame(2, $xpath->query('//a[@aria-current="page"]')->length);
-    }
-
-    public function test_mobile_navigation_marks_direct_active_item_and_stays_closed(): void
-    {
-        $user = User::factory()->create();
-        $html = $this->actingAs($user)->get(route('account.profile'))->assertOk()->getContent();
-
-        $dom = new \DOMDocument;
-        @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
-        $mobile = '//details[contains(concat(" ", normalize-space(@class), " "), " app-account-nav--mobile ")]';
-        self::assertSame(1, $xpath->query($mobile)->length);
-        self::assertSame(0, $xpath->query($mobile.'[@open]')->length);
-        self::assertSame(1, $xpath->query($mobile.'/summary/span/span[@class="app-account-nav__current-dot"]')->length);
-        self::assertSame(1, $xpath->query($mobile.'//a[@aria-current="page"]')->length);
-    }
-
-    public function test_mobile_navigation_without_active_item_has_no_indicator(): void
-    {
-        $this->app->instance(MenuResolver::class, new class implements MenuResolver
-        {
-            public function resolve(string $page): array
-            {
-                return [[
-                    'label' => 'Профиль',
-                    'url' => '/account/profile',
-                    'active' => false,
-                    'visible' => true,
-                ]];
-            }
-        });
-
-        $html = view('theme::partials.account.sidebar')->render();
-        self::assertStringNotContainsString('app-account-nav__current-dot', $html);
-        self::assertStringNotContainsString('aria-label="Разделы аккаунта, текущий раздел выбран"', $html);
-    }
-
     public function test_account_without_roles_has_participation_and_nested_settings(): void
     {
         $user = User::factory()->create([
@@ -265,38 +195,6 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->get(route('account.participation'))->assertOk()->assertSee('app-account-section-tile', false);
     }
 
-
-    public function test_subscription_sidebar_stays_flat_with_or_without_subscriptions(): void
-    {
-        $owner = User::factory()->create();
-        $stranger = User::factory()->create();
-        $this->actingAs($owner)->get(route('play-intents.mine'))->assertOk();
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
-        $this->assertArrayNotHasKey('children', $subscriptions);
-
-        PlayIntent::query()->create([
-            'user_id' => $stranger->id,
-            'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
-            'name' => 'Чужая подписка',
-            'cadence' => 'flexible', 'status' => 'active',
-        ]);
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
-        $this->assertArrayNotHasKey('children', $subscriptions);
-
-        PlayIntent::query()->create([
-            'user_id' => $owner->id,
-            'client_request_id' => (string) \Illuminate\Support\Str::uuid(),
-            'name' => 'Игры по условиям',
-            'cadence' => 'flexible', 'status' => 'cancelled',
-        ]);
-        $this->get(route('play-intents.mine', ['type' => 'play']))->assertOk()
-            ->assertDontSee('data-subscription-nav-type="play"', false)
-            ->assertSee('Игровые подписки');
-        $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
-        $this->assertArrayNotHasKey('children', $subscriptions);
-        $this->assertTrue($subscriptions['active']);
-        $this->assertSame(route('play-intents.mine'), $subscriptions['url']);
-    }
 
     public function test_player_role_shows_all_destinations_without_any_team_or_games(): void
     {
@@ -393,57 +291,6 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertSame(3, $xpath->query('//details[summary[@aria-label="Подразделы: Профиль"]][@open]')->length);
     }
 
-    public function test_roles_index_highlights_parent_link_without_duplicate_child(): void
-    {
-        $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
-        $this->giveRole($user, UserParticipationRoleEnum::PLAYER);
-        $html = $this->actingAs($user)->get(route('account.roles'))->assertOk()->getContent();
-        $items = collect(app(MenuResolver::class)->resolve('account'));
-        $roles = $this->roleItem();
-        $this->assertTrue($roles['active']);
-        $this->assertTrue($roles['current']);
-        $this->assertFalse($roles['children'][0]['active']);
-        $this->assertNotContains(route('account.roles'), array_column($roles['children'], 'url'));
-        $dom = new \DOMDocument;
-        @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
-        $this->assertSame(3, $xpath->query('//a[contains(@class,"app-account-nav__parent-link")][@href="'.route('account.roles').'"][@aria-current="page"]')->length);
-        $this->assertSame(0, $xpath->query('//details[summary[@aria-label="Подразделы: Роли в проекте"]]//a[@href="'.route('account.roles').'"]')->length);
-        $this->assertSame(3, $xpath->query('//details[summary[@aria-label="Подразделы: Роли в проекте"]][@open]')->length);
-        $this->get(route('account.roles.overview'))->assertRedirect(route('account.roles'));
-    }
-
-    public function test_role_parameters_have_roles_page_as_breadcrumb_parent(): void
-    {
-        $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
-        $this->giveRole($user, UserParticipationRoleEnum::PLAYER);
-        $this->giveRole($user, UserParticipationRoleEnum::COACH);
-
-        foreach (['player' => 'Игрок', 'coach' => 'Тренер'] as $role => $label) {
-            $html = $this->actingAs($user)
-                ->get(route('account.participation-role', ['role' => $role]))
-                ->assertOk()
-                ->assertSee('Параметры: '.$label)
-                ->getContent();
-
-            $dom = new \DOMDocument;
-            @$dom->loadHTML($html);
-            $xpath = new \DOMXPath($dom);
-            $crumbs = $xpath->query('//nav[@aria-label="Навигационная цепочка"]/ol/li');
-            $this->assertSame(5, $crumbs->length);
-            foreach (['Главная', 'Аккаунт', 'Профиль', 'Роли в проекте', $label] as $index => $expected) {
-                $this->assertSame($expected, trim($crumbs->item($index)->textContent));
-            }
-            $this->assertSame(route('welcome'), $xpath->query('./a', $crumbs->item(0))->item(0)->getAttribute('href'));
-            $this->assertSame(route('account'), $xpath->query('./a', $crumbs->item(1))->item(0)->getAttribute('href'));
-            $this->assertSame(route('account.profile.overview'), $xpath->query('./a', $crumbs->item(2))->item(0)->getAttribute('href'));
-            $this->assertSame(route('account.roles'), $xpath->query('./a', $crumbs->item(3))->item(0)->getAttribute('href'));
-            $this->assertSame(0, $xpath->query('./a', $crumbs->item(4))->length);
-            $this->assertSame(1, $xpath->query('./span[@aria-current="page"]', $crumbs->item(4))->length);
-            $this->assertSame(1, $xpath->query('//button[@data-app-context-back][@data-fallback="'.route('account.roles').'"]')->length);
-        }
-    }
-
     public function test_venue_representative_sees_sections_before_owning_a_venue(): void
     {
         $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
@@ -485,28 +332,6 @@ final class MskbaAppAccountNavigationTest extends TestCase
         $this->assertNull(collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Игрок'));
     }
 
-
-    public function test_settings_group_highlights_nested_pages_and_roles_remain_two_levels_deep(): void
-    {
-        $user = User::factory()->create(['personal_data_distribution_required_at' => now()]);
-        $this->giveRole($user, UserParticipationRoleEnum::PLAYER);
-
-        foreach (['account.settings', 'account.contacts', 'account.settings.privacy'] as $routeName) {
-            $this->actingAs($user)->get(route($routeName))->assertOk();
-            $menu = collect(app(MenuResolver::class)->resolve('account'));
-            $settings = $menu->firstWhere('label', 'Настройки');
-            $this->assertTrue($settings['active']);
-            $this->assertSame(1, collect($settings['children'])->where('active', true)->count());
-        }
-
-        $html = $this->get(route('account.participation-role', ['role' => 'player']))->assertOk()->getContent();
-        $dom = new \DOMDocument;
-        @$dom->loadHTML($html);
-        $xpath = new \DOMXPath($dom);
-        $nestedRoles = '//details[contains(@class,"app-account-nav__group--nested")][summary[@aria-label="Подразделы: Роли в проекте"]]';
-        $this->assertSame(3, $xpath->query($nestedRoles.'[@open]')->length);
-        $this->assertSame(3, $xpath->query($nestedRoles.'//a[@aria-current="page"]')->length);
-    }
 
     public function test_new_role_pages_do_not_change_legacy_theme(): void
     {

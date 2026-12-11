@@ -150,29 +150,6 @@ final class MskbaAppModalOnboardingTest extends TestCase
             ->assertSee('data-privacy-distribution', false);
     }
 
-    public function test_contact_preview_remains_implemented_but_is_not_part_of_final_registration_step(): void
-    {
-        $user = $this->pendingUser();
-
-        $this->actingAs($user)
-            ->get(route('account.privacy.distribution', ['modal' => 1]))
-            ->assertOk()
-            ->assertDontSee('data-onboarding-notification-preview', false)
-            ->assertDontSee('data-notification-workspace', false)
-            ->assertSee('Завершить регистрацию')
-            ->assertDontSee('Оставить всё закрытым')
-            ->assertDontSee('Продолжить позже');
-
-        $this->get(route('account.privacy.distribution'))
-            ->assertOk()
-            ->assertSee('data-notification-workspace hidden', false)
-            ->assertSee('role="tablist"', false)
-            ->assertSee('role="tabpanel"', false)
-            ->assertSee('data-notification-tab="telegram" hidden', false)
-            ->assertSee('data-notification-close="vk"', false)
-            ->assertSee('class="field-group"', false);
-    }
-
     public function test_distribution_consent_link_opens_shared_canonical_document_fragment(): void
     {
         $user = $this->pendingUser();

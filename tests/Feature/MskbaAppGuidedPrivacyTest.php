@@ -61,25 +61,6 @@ final class MskbaAppGuidedPrivacyTest extends TestCase
         $this->assertDatabaseMissing('user_consents', ['user_id' => $user->id, 'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION]);
     }
 
-    public function test_onboarding_has_no_account_sidebar_but_shows_shaking_avatar_notice_and_toast(): void
-    {
-        $user = $this->pendingUser();
-
-        $this->actingAs($user)->get(route('account.privacy.distribution'))
-            ->assertOk()
-            ->assertSee('data-privacy-onboarding-shell', false)
-            ->assertDontSee('class="app-account-layout__aside"', false)
-            ->assertSee('app-header-account--setup-pending')
-            ->assertSee('data-privacy-reminder-toast', false)
-            ->assertSee('Остался последний шаг регистрации')
-            ->assertSee('Видимость профиля')
-            ->assertSee('Видимость в поиске')
-            ->assertSee('data-privacy-profile-children', false)
-            ->assertSee('data-privacy-search-children', false);
-
-        $this->get(route('homepage.original'))->assertSee('app-header-account--setup-pending');
-    }
-
     public function test_closed_profile_does_not_discard_independent_public_choices(): void
     {
         $user = $this->pendingUser();

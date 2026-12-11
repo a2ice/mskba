@@ -62,45 +62,6 @@ final class MskbaAppAccountProfileTest extends TestCase
         return $user;
     }
 
-    public function test_profile_page_links_to_nickname_settings_and_shows_avatar_and_personal_fields(): void
-    {
-        $user = $this->account();
-        $user->forceFill(['nickname' => 'mariq'])->save();
-
-        $this->actingAs($user)->get(route('account.profile'))->assertOk()
-            ->assertDontSee('Логин для входа')
-            ->assertDontSee('id="app-profile-username"', false)
-            ->assertSee(route('account.settings').'#app-profile-address-heading', false)
-            ->assertDontSee('data-profile-nickname-form', false)
-            ->assertSee(route('account.avatar.store'), false)
-            ->assertSee('title="Загрузить аватар"', false)
-            ->assertSee('for="app-profile-avatar-file"', false)
-            ->assertSee('id="app-profile-avatar-file" name="avatar"', false)
-            ->assertSee('class="app-profile__avatar-placeholder"', false)
-            ->assertDontSee('class="app-profile__avatar-upload-icon"', false)
-            ->assertSee('<use href="#user"/>', false)
-            ->assertDontSee('class="button secondary app-profile__upload-control"', false)
-            ->assertSee('Личные данные')
-            ->assertSee('Дата рождения')
-            ->assertSee('2001-05-20')
-            ->assertSee('Мужской')
-            ->assertSee('Женский')
-            ->assertSee('name="first_name"', false)
-            ->assertSee('name="last_name"', false)
-            ->assertSee('name="gender"', false)
-            ->assertSee('app-confirmation__input-wrap select-control', false)
-            ->assertSee('<use href="#chevron-down"/>', false)
-            ->assertSee('name="birth_date"', false)
-            ->assertSee('data-profile-personal-form', false)
-            ->assertSee('data-inline-profile-save', false)
-            ->assertSee('data-inline-profile-save-all', false)
-            ->assertSee('data-inline-profile-loading', false)
-            ->assertDontSee('->age', false)
-            ->assertDontSee('Рассчитывается автоматически по дате рождения.')
-            ->assertDontSee('Возраст:')
-            ->assertDontSee('data-profile-change-request-open', false);
-    }
-
     public function test_general_settings_contains_public_nickname_editor(): void
     {
         $user = $this->account();
@@ -127,30 +88,6 @@ final class MskbaAppAccountProfileTest extends TestCase
             ->assertSee('SMS-подтверждение скоро появится')
             ->assertSee('data-wizard-next', false)
             ->assertDontSee('id="confirmation-contact-email"', false);
-    }
-
-    public function test_confirmation_has_single_profile_card_optional_patrimony_and_ajax_saves(): void
-    {
-        $user = $this->account();
-        $response = $this->actingAs($user)->get(route('account.confirmation'))->assertOk()
-            ->assertSee('id="confirmation-profile-title"', false)
-            ->assertSee('name="middle_name"', false)
-            ->assertSee('data-confirmation-save-field', false)
-            ->assertSee('<use href="#save"/>', false)
-            ->assertSee('data-confirmation-save-all', false)
-            ->assertSee('Сохранить всё')
-            ->assertSee('data-confirm-missing-target="confirmation-complete-form"', false)
-            ->assertSee('form="confirmation-complete-form"', false)
-            ->assertSee('Управлять контактами')
-            ->assertDontSee('Управлять контактами и выбрать основной')
-            ->assertDontSee('confirmation-first-title');
-        $html = $response->getContent();
-        $this->assertLessThan(
-            strpos($html, 'id="confirmation-main-contact"'),
-            strpos($html, 'id="confirmation-profile-title"'),
-        );
-        $this->assertSame(5, substr_count($html, 'data-confirmation-save-field'));
-        $this->assertStringNotContainsString('>Имя</h2>', $html);
     }
 
     public function test_confirmation_can_save_one_field_as_json_and_then_save_all(): void
@@ -277,26 +214,6 @@ final class MskbaAppAccountProfileTest extends TestCase
         $this->assertSame(UserSystemRoleEnum::USER, $user->fresh()->system_role);
     }
 
-    public function test_confirmed_superadmin_player_dialog_has_editable_personal_fields(): void
-    {
-        $super = $this->account(UserStatusEnum::CONFIRMED);
-        $super->forceFill(['system_role' => UserSystemRoleEnum::SUPERADMIN])->save();
-        $super->participationRoles(false)->create([
-            'role' => UserParticipationRoleEnum::PLAYER,
-            'status' => UserParticipationRoleStatusEnum::ACTIVE,
-            'assigned_at' => now(),
-            'assigned_by' => $super->id,
-            'assigner' => UserParticipationRoleAssignerEnum::USER,
-        ]);
-        $this->actingAs($super)
-            ->get(route('account.participation-role', ['role' => 'player']))
-            ->assertOk()->assertSee('data-player-personal-dialog', false)
-            ->assertSee('id="app-player-personal-form"', false)
-            ->assertSee('name="birth_date"', false)
-            ->assertSee('name="gender"', false)
-            ->assertDontSee('data-profile-change-request-open', false);
-    }
-
     public function test_contact_management_screen_lists_contacts_and_allows_switching_primary(): void
     {
         $user = $this->account();
@@ -318,127 +235,6 @@ final class MskbaAppAccountProfileTest extends TestCase
         $this->patch(route('account.contacts.primary', $second))->assertRedirect(route('account.contacts'));
         $this->assertFalse((bool) $first->fresh()->is_primary);
         $this->assertTrue((bool) $second->fresh()->is_primary);
-    }
-
-    public function test_overview_has_status_card_linking_to_confirmation_page(): void
-    {
-        $user = $this->account();
-
-        $this->actingAs($user)->get(route('account'))->assertOk()
-            ->assertSee('Статус пользователя')
-            ->assertSee('app-account-overview__confirmation-action', false)
-            ->assertSee('href="'.route('account.confirmation').'"', false)
-            ->assertDontSee('data-account-confirmation-guide-open', false)
-            ->assertDontSee('app-account-overview__confirmation-badge', false);
-
-        $this->get(route('account.profile'))->assertOk()
-            ->assertSee('href="'.route('account.confirmation').'"', false)
-            ->assertDontSee('data-account-confirmation-guide-open', false);
-    }
-
-    public function test_confirmed_overview_keeps_status_card_without_confirmation_action(): void
-    {
-        $user = $this->account(UserStatusEnum::CONFIRMED);
-
-        $this->actingAs($user)->get(route('account'))->assertOk()
-            ->assertSee('Статус пользователя')
-            ->assertSee('Подтверждён')
-            ->assertSee('app-account-overview__status-label--confirmed', false)
-            ->assertDontSee('Не подтверждён')
-            ->assertDontSee('app-account-overview__confirmation-action', false)
-            ->assertDontSee('app-account-overview__confirmation-dot', false)
-            ->assertDontSee('Подтвердить аккаунт');
-    }
-
-    public function test_unconfirmed_user_sees_confirmation_action_portal_wide_except_confirmation_page(): void
-    {
-        $user = $this->account();
-
-        foreach (['account', 'account.profile', 'account.roles', 'account.settings'] as $routeName) {
-            $response = $this->actingAs($user)->get(route($routeName))->assertOk()
-                ->assertSee('href="'.route('account.confirmation').'"', false)
-                ->assertSee('app-context-actions__attention', false)
-                ->assertSee('Подтвердить аккаунт')
-                ->assertSee('aria-label="Подтвердить аккаунт"', false);
-
-            $this->assertSame(2, substr_count($response->getContent(), 'class="app-context-actions__attention"'));
-            $html = $response->getContent();
-            $document = new \DOMDocument;
-            @$document->loadHTML($html);
-            $xpath = new \DOMXPath($document);
-            $this->assertSame(1, $xpath->query(
-                '//details[@data-app-context-actions]/summary/span[contains(@class,"app-context-quick__label") and normalize-space(.)="Меню"]/following-sibling::span[contains(@class,"app-context-actions__attention")]',
-            )->length);
-
-            if ($routeName !== 'account') {
-                $response->assertDontSee('data-account-confirmation-guide-open', false)
-                    ->assertDontSee('data-account-confirmation-guide-dialog', false);
-            }
-        }
-
-        $overview = $this->get(route('account'))->assertOk()
-            ->assertSee('app-account-overview__confirmation-action', false)
-            ->assertSee('app-account-overview__confirmation-dot', false)
-            ->assertSee('Статус пользователя')
-            ->assertSee('Не подтверждён');
-        $this->assertSame(0, substr_count($overview->getContent(), 'data-account-confirmation-guide-open'));
-
-        $this->get(route('account.profile'))->assertOk()
-            ->assertDontSee('app-account-overview__confirmation-badge', false)
-            ->assertDontSee('app-profile__status', false);
-
-        $this->get(route('account.confirmation'))->assertOk()
-            ->assertDontSee('app-context-actions__attention', false)
-            ->assertDontSee('data-account-confirmation-guide-open', false)
-            ->assertDontSee('data-account-confirmation-guide-dialog', false);
-
-        $this->get(route('faq.index'))->assertOk()
-            ->assertDontSee('data-account-confirmation-guide-open', false)
-            ->assertDontSee('data-account-confirmation-guide-dialog', false)
-            ->assertSee('app-context-actions__attention', false)
-            ->assertSee('Подтвердить аккаунт');
-    }
-
-    public function test_attention_dot_remains_visible_but_stops_pulsing_when_actions_are_open(): void
-    {
-        $css = file_get_contents(resource_path('themes/mskba_app/css/context-bar.css'));
-        $this->assertIsString($css);
-        $this->assertSame(1, preg_match(
-            '/\.app-context-actions\[open\]\s*>\s*summary\s+\.app-context-actions__attention\s*\{([^}]*)\}/',
-            $css,
-            $matches,
-        ));
-        $this->assertStringContainsString('animation:none', $matches[1]);
-        $this->assertStringContainsString('box-shadow:none', $matches[1]);
-        $this->assertStringNotContainsString('opacity:', $matches[1]);
-        $this->assertStringNotContainsString('display:none', $matches[1]);
-        // Dot stays in flex flow after the clipped label. No precomputed
-        // position at the right edge of the entire 126px button.
-        $this->assertMatchesRegularExpression(
-            '/summary \.app-context-actions__attention\s*\{[^}]*position: relative;[^}]*top: -7\.5px;[^}]*left: auto;/s',
-            $css,
-        );
-        $this->assertStringNotContainsString('left:calc(100% - 20px);', $css);
-        $this->assertStringContainsString('max-width: 0;', $css);
-        $this->assertStringContainsString('max-width: 80px;', $css);
-        $this->assertStringContainsString('.app-context-actions[open] > .app-context-quick', $css);
-        $this->assertStringContainsString('.app-context-actions[open] > summary .app-context-quick__label', $css);
-        $this->assertStringContainsString('.app-context-actions[open] > summary .app-context-actions__attention', $css);
-        $this->assertStringNotContainsString('top: auto', $css);
-        $this->assertStringContainsString('@media(prefers-reduced-motion:reduce)', $css);
-    }
-
-    public function test_confirmed_accounts_have_no_confirmation_attention_on_account_pages(): void
-    {
-        $user = $this->account(UserStatusEnum::CONFIRMED);
-
-        foreach (['account', 'account.profile', 'account.roles'] as $routeName) {
-            $this->actingAs($user)->get(route($routeName))->assertOk()
-                ->assertDontSee('data-account-confirmation-guide-open', false)
-                ->assertDontSee('data-account-confirmation-guide-dialog', false)
-                ->assertDontSee('app-context-actions__attention', false)
-                ->assertDontSee('app-account-overview__confirmation-badge', false);
-        }
     }
 
     public function test_confirmation_badge_uses_published_faq_section_and_hides_other_sections(): void

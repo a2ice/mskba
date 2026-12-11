@@ -77,3 +77,40 @@ AcquisitionCampaignEntryTest 7 → 5: три unavailable состояния пр
 ## D5 — крупная пересборка и постоянные правила
 
 По согласованию пользователя прекращаем пометодный микроаудит: группируем проверки по реальным контрактам, сокращаем целыми блоками source-only/визуальных дублей. CaseRule10 дополнен обязательным preflight и критериями тестов для будущих архитектурных внедрений. Актуальная карта 237 контрактов перенесена в реализационную ветку, COM-06 скорректирован по существующим billing tests. Не считать непроверенные клиентские сценарии покрытыми; незаменённые высокорисковые контракты сохранять.
+
+## D6 — пакетная ликвидация низкоценностного контура представления
+
+Снято 73 объявленных тестов из 28 файлов, 20 файлов удалено. Это не число runtime data sets. Удалённые suites по декоративным анимациям/scroll geometry, UI source contracts, style and layout, demo test; реальные бизнес-тесты Identity, Auth, UniformTeam/Studio, PlayerCharacterAiFlow, PlayerCharacterGenerationUx, PlayerGenerationBillingState, acquisition, ACL, notifications и booking сохранены. Навигация: основной smoke и доступность role-dependent routes остаются. Confirmed profile authorization, canonical alias, FAQ draft protection и actual privacy decisions остаются. Убраны только избыточные явные пути удалённых JS файлов в CI (9); jobs/permissions/critical tests не отключены.
+
+| Файл | До | После |
+| --- | ---: | ---: |
+| tests/Feature/Identity/MskbaAppPlayerAvatarGalleryContractTest.php | 3 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerPersonalEditorContractTest.php | 1 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerUniformSelectorContractTest.php | 5 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerUniformInlineEditContractTest.php | 1 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerAvatarSelectionContractTest.php | 1 | 0 |
+| tests/Feature/Identity/MskbaAppPlayerEquipmentDialogContractTest.php | 2 | 0 |
+| tests/Feature/MskbaUnifiedMenuRenderTest.php | 1 | 0 |
+| tests/Unit/UserSystemRoleAvatarBadgeTest.php | 1 | 0 |
+| tests/Unit/ExampleTest.php | 1 | 0 |
+| tests/Unit/VenueCatalogDescriptionTest.php | 1 | 0 |
+| tests/JavaScript/native-datetime-controls.test.mjs | 2 | 0 |
+| tests/JavaScript/account-collection-design.test.mjs | 4 | 0 |
+| tests/JavaScript/page-builder-hero-responsive.test.mjs | 5 | 0 |
+| tests/JavaScript/page-builder-ball-scroll.test.mjs | 4 | 0 |
+| tests/JavaScript/section-scrollspy.test.mjs | 3 | 0 |
+| tests/JavaScript/help-launcher-position.test.mjs | 1 | 0 |
+| tests/JavaScript/mobile-account-scroll-flip.test.mjs | 3 | 0 |
+| tests/JavaScript/venue-creator-r5-scroll.test.mjs | 2 | 0 |
+| tests/JavaScript/venue-creator-scroll.test.mjs | 5 | 0 |
+| tests/JavaScript/venue-cover-parallax.test.mjs | 3 | 0 |
+| tests/Feature/MskbaAppAccountNavigationTest.php | 18 | 11 |
+| tests/Feature/MskbaAppAccountProfileTest.php | 28 | 20 |
+| tests/Feature/MskbaAppHeaderAvatarTest.php | 8 | 4 |
+| tests/Feature/MskbaAppGuidedPrivacyTest.php | 11 | 10 |
+| tests/Feature/MskbaAppModalOnboardingTest.php | 9 | 8 |
+| tests/Feature/Identity/MskbaAppPlayerGenerationPendingBalanceContractTest.php | 2 | 1 |
+| tests/Feature/Ai/PlayerCharacterGenerationUxTest.php | 10 | 9 |
+| tests/Feature/Shop/ShopCatalogControlsTest.php | 2 | 1 |
+
+Приёмка в браузере: hero/parallax/ball/scroll, sticky navigation, date/time sizing, menu, collection filters/restore/pause, avatar gallery and selection, equipment cancel/apply, personal editor/moderation, uniform source and read-only/inline edit. Удалённые source-only проверки не доказывали runtime; клиентские риски paid generation/accidental submit и stale state отмечены отдельно — оставлены исходные проверки pending balance и app-player workspace до функциональной замены. Backend billing защищён существующими тестами. Риск клиенского выбора/preview отдельно проверить до интеграции. Не утверждаем успешную приёмку/CI.
