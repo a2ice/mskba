@@ -130,6 +130,12 @@ final class VenueResource extends Resource
             $actions[] = Action::make('applyRental'.ucfirst($section))
                 ->label('Сохранить и применить для залов')
                 ->color('gray')
+                ->disabled(fn (EditVenue $livewire): bool => $livewire->rentalCourtApplyReason($section) !== null)
+                ->tooltip(fn (EditVenue $livewire): ?string => $livewire->rentalCourtApplyReason($section))
+                ->extraAttributes(fn (EditVenue $livewire): array => [
+                    'data-rental-apply' => $section,
+                    'title' => $livewire->rentalCourtApplyReason($section),
+                ])
                 ->modalHeading('Применение настроек для залов')
                 ->modalDescription('Вы уверены, что хотите применить следующие изменения для залов?')
                 ->modalSubmitActionLabel('Применить')
@@ -360,6 +366,7 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Включает приём заявок на аренду всех залов площадки, если разрешён общий механизм аренды. Выключение площадки имеет приоритет над залами.')
                                     ->default(false)->live(),
                                 Toggle::make('occupancy_requires_confirmation')
+                                    ->live()
                                     ->label('Занятость уточняется')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Включено: занятость требует подтверждения, принимаются запросы без резервирования. Выключено: без активной интеграции свободные по рабочему графику интервалы можно бронировать, если нет явной занятости или конфликта. Данные интеграций и явно неизвестные интервалы сохраняют приоритет.')
                                     ->default(false),
@@ -368,6 +375,7 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Если включено, для каждого оплачиваемого слота применяется тариф. Зал может иметь собственное условие оплаты.')
                                     ->default(false)->live(),
                                 Toggle::make('rental_policy_allows_whole')
+                                    ->live()
                                     ->label('Разрешать аренду целиком')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает бронировать зал целиком. Фактическая доступность зависит от настроек выбранного зала.')
                                     ->default(true),
@@ -383,16 +391,19 @@ final class VenueResource extends Resource
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_currency')
+                                    ->live(debounce: 400)
                                     ->label('Валюта (ISO)')->required()->default('RUB')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Трёхбуквенный код валюты. RUB — российский рубль. Все цены на площадке и в залах используют эту валюту.')
                                     ->maxLength(3)->regex('/\A[A-Za-z]{3}\z/D'),
                                 TextInput::make('rental_policy_whole_price_rub')
+                                    ->live(debounce: 400)
                                     ->label('Весь зал — минимум за шаг, ₽')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Например, 500 ₽ при шаге 30 минут — минимум 500 ₽ за каждый получасовой слот; за 60 минут минимум 1000 ₽. Цена отдельного слота может быть выше.')
                                     ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->numeric()->minValue(0)->default('0'),
                                 TextInput::make('rental_policy_half_price_rub')
+                                    ->live(debounce: 400)
                                     ->label('Половина зала — минимум за шаг, ₽')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Независимый минимальный тариф за аренду одной половины зала. Задайте его, если хотя бы один зал допускает аренду половин.')
                                     ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment')
@@ -413,26 +424,32 @@ final class VenueResource extends Resource
                             ->columns(3)
                             ->schema([
                                 TextInput::make('rental_policy_time_step_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Шаг аренды, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Минимальная единица тарификации и времени начала: например, при шаге 30 минут возможны слоты 10:00–10:30, 10:30–11:00.')
                                     ->integer()->numeric()->required()->minValue(5)->maxValue(240)->default(30),
                                 TextInput::make('rental_policy_minimum_duration_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Минимальная длительность, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут минимум можно забронировать зал за одну заявку. Например, 60 минут — минимум два слота по 30 минут.')
                                     ->integer()->numeric()->required()->minValue(15)->maxValue(1440)->default(60),
                                 TextInput::make('rental_policy_maximum_duration_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Максимальная длительность, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут максимум разрешено забронировать зал одной заявкой. 180 минут — три часа.')
                                     ->integer()->numeric()->required()->minValue(15)->maxValue(1440)->default(180),
                                 TextInput::make('rental_policy_minimum_lead_time_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Минимальное время до начала, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'За сколько минут до начала аренды нужно подать заявку. При 120 минутах в 12:00 можно бронировать начало не раньше 14:00. Поставьте 0, чтобы разрешить ближайшие слоты.')
                                     ->integer()->numeric()->required()->minValue(0)->maxValue(525600)->default(120),
                                 TextInput::make('rental_policy_maximum_advance_days')
+                                    ->live(debounce: 400)
                                     ->label('Горизонт бронирования, дней')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Насколько далеко вперёд можно арендовать зал: 90 дней означает возможность выбирать даты в ближайшие 90 дней.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(730)->default(90),
                                 TextInput::make('rental_policy_quote_validity_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Срок действия расчёта, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут фиксируется рассчитанная сервером цена и условия заявки. После истечения срока стоимость нужно пересчитать. Это не удержание свободного слота.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(120)->default(15),

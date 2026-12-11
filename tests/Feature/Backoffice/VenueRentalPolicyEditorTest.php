@@ -202,6 +202,10 @@ final class VenueRentalPolicyEditorTest extends TestCase
         $fields['rental_policy_whole_price_rub'] = '1000';
         $editor->save($venue, $user, $fields);
         $state = $editor->sectionState($venue);
+        $unchanged = $editor->previewCourts($venue, 'prices', ['rental_policy_whole_price_rub' => '1000.00'],
+            $state['version'], $state['fields']['occupancy_requires_confirmation']);
+        $this->assertSame([], $unchanged['courts']);
+
         $draft = ['rental_policy_whole_price_rub' => '1500'];
         $preview = $editor->previewCourts($venue, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation']);
         $this->assertSame([$override->id], array_column($preview['courts'], 'id'));

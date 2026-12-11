@@ -2,7 +2,13 @@
     @vite('resources/js/backoffice-venue-rental-navigation.js')
 @endunless
 <style>
-    .venue-rental-nav-sticky { position: sticky; top: var(--venue-rental-nav-top, 0px); z-index: 20; min-width: 0; }
+    [data-venue-rental-nav-anchor] { min-width: 0; }
+    .venue-rental-nav.is-fixed {
+        position: fixed; top: var(--venue-rental-nav-top); left: var(--venue-rental-nav-left);
+        width: var(--venue-rental-nav-width); z-index: 20; box-sizing: border-box;
+    }
+    /* Disabled native buttons still expose their explanatory title. */
+    [data-rental-apply][disabled] { pointer-events: auto; cursor: not-allowed; }
     .venue-rental-nav {
         display: flex; align-items: center; gap: .375rem;
         overflow-x: auto; padding: .5rem; border-radius: .75rem;
