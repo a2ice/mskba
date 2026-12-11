@@ -21,6 +21,7 @@ final class ConfirmLegacyPrivacyCommand extends Command
         {--document-version= : Version of the document actually accepted}
         {--evidence-reference= : Reference to retained evidence, not its personal contents}
         {--public-type=* : Explicit categories accepted for public distribution}
+        {--all-public-types : Permission explicitly covers all public categories}
         {--open-interactions : The users also requested open search, messaging and invitations}
         {--apply : Write changes; default is a read-only preview}';
 
@@ -34,6 +35,14 @@ final class ConfirmLegacyPrivacyCommand extends Command
         $rawDate = (string) $this->option('accepted-at');
         $types = array_unique($this->option('public-type'));
         $knownTypes = array_column(Type::distributionTypes(), 'value');
+        if ($this->option('all-public-types')) {
+            if ($types !== []) {
+                $this->error('Use --all-public-types or --public-type, not both.');
+
+                return self::FAILURE;
+            }
+            $types = $knownTypes;
+        }
 
         if (collect($ids)->contains(fn ($id) => ! ctype_digit((string) $id) || (int) $id < 1)
             || $types === [] || array_diff($types, $knownTypes) !== []
