@@ -23,26 +23,6 @@ test('all displayed calendar and slot clock labels go through displayClock', () 
     assert.match(source, /response\.date \+ 'T' \+ response\.slots\[selection\[0\]\]\.starts_at/);
 });
 
-test('both slot-picker templates stay compact and venue offer lives in About', () => {
-    const show = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/show.blade.php', import.meta.url), 'utf8',
-    );
-    const quote = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/rental-quote.blade.php', import.meta.url), 'utf8',
-    );
-    const calendar = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/partials/day-calendar.blade.php', import.meta.url), 'utf8',
-    );
-    assert.match(show, /id="app-venue-about"[\s\S]*?app-venue-about__promotions/);
-    assert.doesNotMatch(quote, /venueSlotPromotions|app-venue-day-dialog__promotion/);
-    assert.doesNotMatch(show, /Рабочие часы площадки и исключения из обычного графика/);
-    assert.doesNotMatch(show, /Часы работы не гарантируют доступность бронирования/);
-    for (const markup of [show, quote]) {
-        const dialog = markup.split('class="app-venue-overlay app-venue-day-dialog"')[1] || '';
-        assert.doesNotMatch(dialog.split('</dialog>')[0], /app-venue-day-dialog__promotion|app-venue-day-dialog__info/);
-    }
-    assert.equal((calendar.match(/\['23:59', '24:00'\]/g) || []).length, 2);
-});
 
 test('legacy venue schedule normalizes displayed end-of-day while keeping raw interval attributes', () => {
     const legacy = readFileSync(

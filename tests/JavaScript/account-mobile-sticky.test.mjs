@@ -74,12 +74,3 @@ test('mobile menu becomes compact at the context bar and returns to normal above
     assert.equal(classes.has('is-stuck'), false, 'releases after account layout ends');
 });
 
-test('mobile sticky bar has full width and does not disturb desktop sidebar style', () => {
-    const css = readFileSync(new URL('css/account-layout.css', root), 'utf8');
-    assert.match(css, /@media\(max-width:900px\)/);
-    assert.match(css, /\.app-account-layout__aside\s*\{[^}]*position:sticky;/);
-    assert.match(css, /\.app-account-layout__aside\.is-stuck\s*\{[^}]*width:calc\(100% \+ 48px\);/);
-    assert.match(css, /width:calc\(100% \+ 32px\);/);
-    assert.match(css, /min-height:35px;/);
-    assert.match(css, /\.app-account-nav--mobile\[open\] \.app-account-nav__links\s*\{[^}]*position:absolute;/);
-});

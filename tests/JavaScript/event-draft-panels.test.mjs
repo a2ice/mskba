@@ -196,12 +196,6 @@ test('date/time placeholder follows device timezone even when server timezone is
     }finally{if(previousTZ===undefined)delete process.env.TZ;else process.env.TZ=previousTZ;}
 });
 
-test('draft footer does not override global FAQ positioning',()=>{
-    const source=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
-    assert.doesNotMatch(source('resources/js/event-draft-panels.js'),/draft-help-clearance|data-help-launcher/);
-    assert.doesNotMatch(source('resources/views/components/event-draft-panel-styles.blade.php'),/draft-help-clearance|app-context-help-launcher/);
-    assert.match(source('resources/themes/mskba_app/css/context-dialogs.css'),/bottom: var\(--app-help-bottom\)/);
-});
 
 test('reapplying an independent section skips the already applied next section',async()=>{
     const f=fixture();

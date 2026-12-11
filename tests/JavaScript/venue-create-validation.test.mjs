@@ -187,17 +187,6 @@ test('accepted address becomes valid, and typing or clearing makes it invalid ag
     assert.match(page.address.validationMessage, /Выберите точный адрес/);
 });
 
-test('app venue and dynamic court selects use the documented UI Kit primitive', () => {
-    const createForm = readFileSync(new URL('../../resources/themes/mskba_app/views/pages/venues/partials/create-form.blade.php', import.meta.url), 'utf8');
-    const courtRow = readFileSync(new URL('../../resources/views/venues/partials/initial-court-row.blade.php', import.meta.url), 'utf8');
-    assert.match(createForm, /class="select-control"[\s\S]*?<select name="type"/);
-    assert.match(createForm, /class="select-control"[\s\S]*?<select name="access_type"/);
-    for (const key of ['environment', 'hoops_count', 'surface_type']) {
-        assert.match(courtRow, new RegExp('class="select-control"[\\s\\S]*?<select name="initial_courts\\[\\{\\{ \\$index \\}\\}\\]\\[' + key + '\\]'));
-    }
-    assert.match(courtRow, /@if\(\$appThemeSelects\)/);
-    assert.match(createForm, /useAppSelects.*true/);
-});
 
 
 test('real validation error clears when address selection programmatically autofills venue name', () => {

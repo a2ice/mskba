@@ -51,3 +51,21 @@
 | tests/Feature/Finance/WalletTransferRequestWorkflowTest.php | 4 | 3 |
 
 В браузерной приёмке дополнительно: catalog mobile filters и result footer, venue anchors/порядок секций, avatar loading/first paint и gender placeholders, uniform drag/reset/metadata retention, role navigation после enable/disable, dashboard layout/countdown, wallet menu и реальные формы wallet/venue creator. Не считать статические source assertions доказательством этих клиентских процессов. Runtime/CI ещё не выполнялись.
+
+## D3 — удаление декоративных JS assertions
+
+Убрано 12 объявленных Node tests из 9 файлов без удаления файлов/изменения CI. Реальные тесты исполнения client handlers (validation, фильтры, контекст, drag/keyboard, запросы и ошибки, draft navigation, sticky state, midnight formatter) сохранены. Сняты exact CSS pixels/classes/заголовки, декоративное размещение и повторные проверки анимаций. В браузерной приёмке: мобильные фильтры и их доступность, offer в нужном разделе, формы создания, help reduced-motion/focus и вариант venue, modal drag indicator, cooldown tooltip, FAQ footer overlap, layout панели группы и sticky sidebar. Эти пункты не считаются автоматически проверенными.
+
+| Файл | До | После |
+| --- | ---: | ---: |
+| tests/JavaScript/mobile-dock-context.test.mjs | 10 | 7 |
+| tests/JavaScript/venue-time-label.test.mjs | 4 | 3 |
+| tests/JavaScript/venue-create-validation.test.mjs | 7 | 6 |
+| tests/JavaScript/help-launcher-intro.test.mjs | 6 | 4 |
+| tests/JavaScript/modal-dragging.test.mjs | 12 | 11 |
+| tests/JavaScript/profile-inline-save.test.mjs | 4 | 3 |
+| tests/JavaScript/event-draft-panels.test.mjs | 13 | 12 |
+| tests/JavaScript/venue-interest-group.test.mjs | 4 | 3 |
+| tests/JavaScript/account-mobile-sticky.test.mjs | 2 | 1 |
+
+Runtime/CI не запускались; main/dev не менялись.

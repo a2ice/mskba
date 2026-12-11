@@ -60,11 +60,6 @@ test('waits for window load plus 2 seconds, then reveals measured Help pill and 
     assert.equal(f.classes.has('is-pending-intro'), false);
 });
 
-test('mobile button expands by exactly the rendered label width', () => {
-    const f = fixture({ readyState: 'complete', size: '46px', labelWidth: 71.4 });
-    assert.equal(f.properties['--app-help-expanded-width'], '118px');
-    assert.equal(f.timers[0].delay, 2000);
-});
 
 test('reduced-motion mode shows the unchanged circular button immediately', () => {
     const f = fixture({ reducedMotion: true });
@@ -94,13 +89,3 @@ test('launcher is a single accessible action, with CSS-only label clipping', () 
     assert.match(css, /prefers-reduced-motion: reduce/);
 });
 
-test('venue create uses the same intro and returns to a circular plus', () => {
-    const f = fixture({ venue: true, readyState: 'complete', labelWidth: 157 });
-    assert.equal(f.properties['--app-help-expanded-width'], '207px');
-    f.timers[0].callback();
-    assert.equal(f.classes.has('is-introducing'), true);
-    f.buttonListeners.animationend({ animationName: 'app-help-intro' });
-    assert.equal(f.classes.has('is-introducing'), false);
-    const blade = readFileSync(new URL('../../resources/themes/mskba_app/views/partials/help-launcher.blade.php', import.meta.url), 'utf8');
-    assert.match(blade, /data-help-intro-label aria-hidden="true">Добавить площадку<\/span>/);
-});

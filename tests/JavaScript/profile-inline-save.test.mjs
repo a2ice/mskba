@@ -187,8 +187,3 @@ test('server validation errors appear immediately without starting cooldown', as
     assert.equal(f.fields[0].button.disabled, false);
 });
 
-test('tooltip is styled on the full input wrapper during cooldown and works on hover/focus', () => {
-    const css = readFileSync(new URL('../../resources/themes/mskba_app/css/account-confirmation.css', import.meta.url), 'utf8');
-    assert.match(css, /\.app-confirmation__input-wrap\[data-cooldown-tooltip\]::after\s*\{/);
-    assert.match(css, /\.app-confirmation__input-wrap\[data-cooldown-tooltip\]:is\(:hover,:focus-within\)::after/);
-});
