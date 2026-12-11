@@ -7,6 +7,7 @@ use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Venue\Application\Services\VenueCommercialAccess;
 use App\Modules\Venue\Domain\Enums\VenuePermissionEnum;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\VenueBooking\Application\Services\MinorAmountParser;
 use App\Modules\VenueBooking\Application\UseCases\PublishVenueBookingPolicyHandler;
 use App\Modules\VenueBooking\Domain\Exceptions\VenueBookingPolicyException;
@@ -71,6 +72,20 @@ final class VenueRentalPolicyEditor
             'rental_policy_agent_portal_postpay_allowed', 'rental_policy_portal_venue_postpay_allowed',
             'rental_policy_agent_portal_self_attestation_allowed',
         ],
+    ];
+
+    private const COURT_FIELDS = [
+        'rental_policy_enabled' => ['rental_enabled', 'Онлайн-бронирование', 'bool'],
+        'rental_policy_requires_payment' => ['requires_payment', 'Платная аренда', 'bool'],
+        'rental_policy_allows_whole' => ['allows_whole', 'Аренда целиком', 'bool'],
+        'rental_policy_allows_halves' => ['allows_halves', 'Аренда половин', 'bool'],
+        'rental_policy_time_step_minutes' => ['time_step_minutes', 'Шаг аренды, мин', 'int'],
+        'rental_policy_minimum_duration_minutes' => ['minimum_duration_minutes', 'Минимальная длительность, мин', 'int'],
+        'rental_policy_maximum_duration_minutes' => ['maximum_duration_minutes', 'Максимальная длительность, мин', 'int'],
+        'rental_policy_minimum_lead_time_minutes' => ['minimum_lead_time_minutes', 'Минимум до начала, мин', 'int'],
+        'rental_policy_maximum_advance_days' => ['maximum_advance_days', 'Горизонт бронирования, дней', 'int'],
+        'rental_policy_whole_price_rub' => ['whole_price_per_step_minor', 'Базовая цена целого зала за шаг', 'price'],
+        'rental_policy_half_price_rub' => ['half_price_per_step_minor', 'Базовая цена половины за шаг', 'price'],
     ];
 
     private const DEFAULTS = [
@@ -186,12 +201,12 @@ final class VenueRentalPolicyEditor
      *
      * @return array{version: ?int, fields: array<string, mixed>}
      */
-    public function saveSection(Venue $venue, User $actor, string $section, array $data, ?int $expectedVersion, bool $expectedOccupancy): array
+    public function saveSection(Venue $venue, User $actor, string $section, array $data, ?int $expectedVersion, bool $expectedOccupancy, ?array $application = null): array
     {
         $allowed = $this->sectionFields($section);
         abort_unless((int) auth('web')->id() === (int) $actor->id && VenueResource::canEdit($venue) && $this->canManage($venue), 403);
 
-        return DB::transaction(function () use ($venue, $actor, $allowed, $data, $expectedVersion, $expectedOccupancy): array {
+        return DB::transaction(function () use ($venue, $actor, $allowed, $data, $expectedVersion, $expectedOccupancy, $application): array {
             $locked = Venue::query()->lockForUpdate()->findOrFail($venue->id);
             $state = $this->sectionState($locked);
             if ($state['version'] !== $expectedVersion || $state['fields']['occupancy_requires_confirmation'] !== $expectedOccupancy) {
@@ -203,6 +218,29 @@ final class VenueRentalPolicyEditor
             $patch = array_intersect_key($data, array_flip($allowed));
             $this->validateSectionPatch($patch);
             $policyPatch = array_diff_key($patch, ['occupancy_requires_confirmation' => true]);
+            if ($application !== null) {
+                $courts = $locked->courts()->orderBy('id')->lockForUpdate()->get();
+                $preview = $this->buildCourtPreview($state, $patch, $courts);
+                $ids = array_values(array_unique(array_map('intval', $application['court_ids'] ?? [])));
+                if ($ids === [] || ! hash_equals($preview['token'], (string) ($application['token'] ?? ''))
+                    || array_diff($ids, array_column($preview['courts'], 'id')) !== []) {
+                    throw ValidationException::withMessages([
+                        'data.rental_policy_enabled' => 'Выберите залы и повторите предпросмотр: данные могли измениться.',
+                    ]);
+                }
+
+                // Apply the selected overrides first, inside the SAME transaction.
+                // The policy publisher then validates the resulting settings of
+                // every court, including the ones excluded by the administrator.
+                foreach ($preview['courts'] as $entry) {
+                    if (! in_array($entry['id'], $ids, true)) {
+                        continue;
+                    }
+                    $court = $courts->firstWhere('id', $entry['id']);
+                    $values = array_column($entry['changes'], 'after', 'field');
+                    $court->update($values);
+                }
+            }
             // Reuse the canonical normalizer/publisher with the persisted
             // values of ALL other sections, not their unsaved form state.
             if ($policyPatch !== [] && ($state['version'] !== null || array_diff_assoc($policyPatch, $state['fields']) !== [])) {
@@ -216,6 +254,101 @@ final class VenueRentalPolicyEditor
 
             return $this->sectionState($locked->refresh());
         });
+    }
+
+    /** Preview is read-only. The same plan is rebuilt under locks on submit. */
+    public function previewCourts(Venue $venue, string $section, array $data, ?int $expectedVersion, bool $expectedOccupancy): array
+    {
+        $state = $this->sectionState($venue->refresh());
+        if ($state['version'] !== $expectedVersion || $state['fields']['occupancy_requires_confirmation'] !== $expectedOccupancy) {
+            throw ValidationException::withMessages([
+                'data.rental_policy_enabled' => 'Условия аренды уже изменены. Обновите страницу.',
+            ]);
+        }
+        $patch = array_intersect_key($data, array_flip($this->sectionFields($section)));
+        $this->validateSectionPatch($patch);
+
+        return $this->buildCourtPreview($state, $patch, $venue->courts()->orderBy('id')->get());
+    }
+
+    private function buildCourtPreview(array $state, array $patch, iterable $courts): array
+    {
+        $old = $state['fields'];
+        $next = array_replace($old, $patch);
+        $venueStep = (int) $next['rental_policy_time_step_minutes'];
+        $currency = strtoupper((string) $next['rental_policy_currency']);
+        $parser = app(MinorAmountParser::class);
+        $changed = [];
+        foreach (self::COURT_FIELDS as $input => [$field, $label, $type]) {
+            if (! array_key_exists($input, $patch)) {
+                continue;
+            }
+            if ($type === 'price') {
+                // Prices are only explicitly applied from a paid policy; a
+                // missing half tariff must not turn a court override into NULL.
+                if (! $next['rental_policy_requires_payment'] || ! filled($next[$input])) {
+                    continue;
+                }
+                try {
+                    $target = $parser->parse((string) $next[$input], $currency);
+                    $previous = filled($old[$input]) ? $parser->parse((string) $old[$input], (string) $old['rental_policy_currency']) : null;
+                } catch (VenueBookingTransitionException $exception) {
+                    throw ValidationException::withMessages(['data.'.$input => $exception->getMessage()]);
+                }
+            } else {
+                $target = $type === 'bool' ? (bool) $next[$input] : (int) $next[$input];
+                $previous = $type === 'bool' ? (bool) $old[$input] : (int) $old[$input];
+            }
+            if ($target !== $previous) {
+                $changed[$field] = compact('target', 'label', 'type');
+            }
+        }
+
+        $entries = [];
+        foreach ($courts as $court) {
+            $changes = [];
+            $targetStep = (int) ($court->time_step_minutes ?? $venueStep);
+            if ($court->time_step_minutes !== null && isset($changed['time_step_minutes'])) {
+                $targetStep = $changed['time_step_minutes']['target'];
+            }
+            foreach ($changed as $field => $change) {
+                $before = $court->{$field};
+                // NULL is inheritance. Explicit false and 0 are overrides.
+                if ($before === null || (in_array($field, ['allows_halves', 'half_price_per_step_minor'], true)
+                    && ! $court->supports_halves)) {
+                    continue;
+                }
+                $after = $change['target'];
+                if ($change['type'] === 'price') {
+                    if ($venueStep < 1 || $targetStep < $venueStep || $targetStep % $venueStep !== 0) {
+                        throw ValidationException::withMessages(['data.rental_policy_time_step_minutes' => 'Неподходящий шаг аренды зала «'.$court->name.'».']);
+                    }
+                    $ratio = intdiv($targetStep, $venueStep);
+                    if ($after > intdiv(PHP_INT_MAX, $ratio)) {
+                        throw ValidationException::withMessages(['data.rental_policy_whole_price_rub' => 'Цена зала превышает допустимую сумму.']);
+                    }
+                    $after *= $ratio;
+                }
+                if ($before === $after) {
+                    continue;
+                }
+                $format = static fn ($value) => match ($change['type']) {
+                    'bool' => $value ? 'Да' : 'Нет',
+                    'price' => $parser->format($value, $currency).' '.$currency,
+                    default => (string) $value,
+                };
+                $changes[] = ['field' => $field, 'label' => $change['label'], 'before' => $before, 'after' => $after,
+                    'before_label' => $format($before), 'after_label' => $format($after)];
+            }
+            if ($changes !== []) {
+                $entries[] = ['id' => (int) $court->id, 'name' => $court->name, 'changes' => $changes];
+            }
+        }
+
+        return [
+            'courts' => $entries,
+            'token' => hash('sha256', json_encode([$state, $patch, $entries], JSON_THROW_ON_ERROR)),
+        ];
     }
 
     private function validateSectionPatch(array $patch): void

@@ -185,6 +185,47 @@ final class VenueRentalPolicyEditorTest extends TestCase
         $this->assertSame($venue->name, $venue->fresh()->name);
     }
 
+    public function test_court_application_preserves_inheritance_and_rejects_changed_preview(): void
+    {
+        $user = $this->superadmin();
+        $venue = Venue::factory()->create(['requires_payment' => true]);
+        $inherited = $venue->primaryCourt()->firstOrFail();
+        $inherited->update(['requires_payment' => null, 'whole_price_per_step_minor' => null, 'minimum_duration_minutes' => null]);
+        $override = $venue->courts()->create([
+            'name' => 'Индивидуальный', 'alias' => 'individual', 'environment' => $inherited->environment->value,
+            'time_step_minutes' => 60, 'minimum_duration_minutes' => 60,
+            'whole_price_per_step_minor' => 0, 'requires_payment' => false,
+        ]);
+        $editor = app(VenueRentalPolicyEditor::class);
+        $fields = $editor->fields($venue);
+        $fields['rental_policy_enabled'] = true;
+        $fields['rental_policy_whole_price_rub'] = '1000';
+        $editor->save($venue, $user, $fields);
+        $state = $editor->sectionState($venue);
+        $draft = ['rental_policy_whole_price_rub' => '1500'];
+        $preview = $editor->previewCourts($venue, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation']);
+        $this->assertSame([$override->id], array_column($preview['courts'], 'id'));
+        $this->assertSame(300000, $preview['courts'][0]['changes'][0]['after']);
+
+        $override->update(['whole_price_per_step_minor' => 100]);
+        try {
+            $editor->saveSection($venue, $user, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation'], [
+                'token' => $preview['token'], 'court_ids' => [$override->id],
+            ]);
+            $this->fail('A changed court must invalidate the preview.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('data.rental_policy_enabled', $exception->errors());
+        }
+        $this->assertSame($state['version'], $editor->sectionState($venue)['version']);
+        $preview = $editor->previewCourts($venue, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation']);
+        $editor->saveSection($venue, $user, 'prices', $draft, $state['version'], $state['fields']['occupancy_requires_confirmation'], [
+            'token' => $preview['token'], 'court_ids' => [$override->id],
+        ]);
+        $this->assertNull($inherited->fresh()->whole_price_per_step_minor);
+        $this->assertSame(300000, $override->fresh()->whole_price_per_step_minor);
+        $this->assertFalse($override->fresh()->requires_payment);
+    }
+
     public function test_inline_rental_rejects_paid_zero_price_without_creating_policy(): void
     {
         $user = $this->superadmin();
