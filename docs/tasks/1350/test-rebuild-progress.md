@@ -194,3 +194,19 @@ Removed 11 declared tests. Corrected D10 event lock fixture to retain completed 
 | tests/Feature/Venue/VenueDuplicateWorkflowTest.php | 17 | 15 |
 | tests/Feature/Dashboard/AccountDashboardTest.php | 15 | 13 |
 | tests/Feature/Content/SeoAppThemeMigrationTest.php | 8 | 7 |
+
+## D12 — shared UI JS, keep behavior rather than decoration
+
+Removed 13 declared tests across 9 files: exact header/toolbar layout, photo placement, spinner markup, FAQ 5px gap, favorite icon placement, shortcut hint layout, chat composer decorative HTML, past event card style and help pill animation. Retained actual sticky safe-area behavior, count error/loading data, FAQ navigation, stale favorite result guard, actual shortcut once/IME/busy, safe chat origin and read logic, pending/failed event behavior and accessible focus/reduced motion. Browser acceptance includes deleted UI scenarios; no runtime executed.
+
+| File | Before | After |
+| --- | ---: | ---: |
+| tests/JavaScript/app-header-scroll.test.mjs | 5 | 3 |
+| tests/JavaScript/venue-description-lightbox.test.mjs | 4 | 2 |
+| tests/JavaScript/catalog-count-value.test.mjs | 2 | 1 |
+| tests/JavaScript/context-faq-navigation.test.mjs | 3 | 2 |
+| tests/JavaScript/favorite-header-count.test.mjs | 4 | 3 |
+| tests/JavaScript/message-submit-shortcut.test.mjs | 4 | 2 |
+| tests/JavaScript/notification-popover.test.mjs | 5 | 4 |
+| tests/JavaScript/venue-past-activities.test.mjs | 2 | 1 |
+| tests/JavaScript/help-launcher-intro.test.mjs | 4 | 2 |

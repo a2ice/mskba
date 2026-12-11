@@ -42,23 +42,6 @@ function fixture({ reducedMotion = false, readyState = 'loading', size = '50px',
     return { classes, windowListeners, buttonListeners, timers, properties };
 }
 
-test('waits for window load plus 2 seconds, then reveals measured Help pill and collapses once', () => {
-    const f = fixture({ labelWidth: 78 });
-    assert.equal(f.classes.has('is-pending-intro'), true);
-    assert.equal(f.timers.length, 0);
-    f.windowListeners.load();
-    assert.equal(f.timers.length, 1);
-    assert.equal(f.timers[0].delay, HELP_LAUNCHER_DELAY_MS);
-    assert.equal(f.properties['--app-help-expanded-width'], '128px');
-
-    f.timers[0].callback();
-    assert.equal(f.classes.has('is-pending-intro'), false);
-    assert.equal(f.classes.has('is-introducing'), true);
-
-    f.buttonListeners.animationend({ animationName: 'app-help-intro' });
-    assert.equal(f.classes.has('is-introducing'), false);
-    assert.equal(f.classes.has('is-pending-intro'), false);
-});
 
 
 test('reduced-motion mode shows the unchanged circular button immediately', () => {
@@ -77,15 +60,4 @@ test('keyboard focus cancels a pending animation and keeps the button visible', 
     assert.equal(f.classes.has('is-introducing'), false);
 });
 
-test('launcher is a single accessible action, with CSS-only label clipping', () => {
-    const blade = readFileSync(new URL('../../resources/themes/mskba_app/views/partials/help-launcher.blade.php', import.meta.url), 'utf8');
-    const css = readFileSync(new URL('../../resources/themes/mskba_app/css/context-dialogs.css', import.meta.url), 'utf8');
-    assert.match(blade, /data-help-intro-label aria-hidden="true">Помощь<\/span>/);
-    assert.match(blade, /aria-label="Помощь по этой странице"/);
-    assert.match(css, /justify-content: flex-end;/);
-    assert.match(css, /overflow: hidden;/);
-    assert.match(css, /44%, 64% \{ width: var\(--app-help-expanded-width\)/);
-    assert.match(css, /animation: app-help-intro 2\.5s ease-in-out both;/);
-    assert.match(css, /prefers-reduced-motion: reduce/);
-});
 

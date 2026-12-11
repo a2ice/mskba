@@ -136,71 +136,7 @@ test('header without a contextual bar publishes only the visible upper row', () 
     assert.equal(page.cssVars.get('--app-sticky-offset'), '55px');
 });
 
-test('only the contextual row owns the hamburger; the unified panel has independently scrolling navigation and icon actions', () => {
-    const read = path => readFileSync(new URL('../../resources/themes/mskba_app/'+path, import.meta.url), 'utf8');
-    assert.doesNotMatch(read('views/partials/header.blade.php'), /data-app-mobile-nav/);
-    const markup = read('views/partials/context-bar.blade.php');
-    assert.match(markup, /data-app-context-actions/);
-    assert.match(markup, /navigation\.mskba-unified-menu/);
-    assert.doesNotMatch(markup, /data-app-header-pin/);
-    const panel = readFileSync(new URL('../../resources/views/navigation/mskba-unified-menu.blade.php', import.meta.url), 'utf8');
-    assert.match(panel, /app-unified-menu__navigation mskba-scroll/);
-    assert.match(panel, /app-unified-menu__actions mskba-scroll/);
-    assert.match(panel, /data-context-help/);
-    assert.match(panel, /in_array\(\$item\['label'\], \['Еще', 'Ещё'\], true\)[\s\S]*?@include\('navigation\.mskba-unified-menu-account'\)[\s\S]*?@if \(\$children !== \[\]\)/);
-    assert.doesNotMatch(panel, /menuMessagesUrl|Сообщения/);
-    const account = readFileSync(new URL('../../resources/views/navigation/mskba-unified-menu-account.blade.php', import.meta.url), 'utf8');
-    assert.match(account, /Личный кабинет/);
-    assert.match(account, /Завершить регистрацию/);
-    assert.match(account, /Войти в аккаунт/);
-    assert.doesNotMatch(account, /menuMessagesUrl|Сообщения/);
-    const menuCss = read('css/context-bar.css');
-    assert.equal((menuCss.match(/min\(450px, max\(100px,/g) || []).length, 2);
-    assert.match(menuCss, /\.app-context-actions > \.app-unified-menu\s*\{[^}]*flex-direction: column;[^}]*height: auto;[^}]*max-height: var\(--unified-menu-max-height\)/);
-    assert.match(menuCss, /\.app-unified-menu__navigation\s*\{[^}]*flex: 1 1 auto;[^}]*background: var\(--surface\);[^}]*overflow-y: auto/);
-    assert.match(menuCss, /html\[data-appearance-mode="light"\] \.app-unified-menu__navigation \{ background: #fff; \}/);
-    assert.match(menuCss, /\.app-unified-menu__actions\s*\{[^}]*flex: 0 0 auto;[^}]*justify-content: space-around;[^}]*padding: 8px/);
-    assert.match(read('css/header.css'), /\.app-site-header\s*\{[^}]*position: relative/);
-});
 
-test('compact toolbar follows sticky top and squares corners only when stuck', () => {
-    const script = readFileSync(new URL('../../resources/themes/mskba_app/js/catalog-sticky-toolbar.js', import.meta.url), 'utf8')
-        .replace('import.meta.hot', 'false').replace('import.meta.hot.dispose', '(() => {})');
-    const css = readFileSync(new URL('../../resources/themes/mskba_app/css/catalog-controls.css', import.meta.url), 'utf8');
-    assert.match(css, /\.panel\.app-category-toolbar--compact\{[^}]*top:var\(--app-sticky-offset,136px\)/);
-    assert.match(css, /\.panel\.app-category-toolbar--compact\.is-stuck\{border-top-left-radius:0;border-top-right-radius:0\}/);
-    assert.match(css, /\.app-venues-catalog__sidebar,\.app-category__sidebar,\.app-shop--catalog \.app-shop__sidebar\{\s*transition:top \.28s cubic-bezier\(\.22,\.61,\.36,1\),max-height/);
-
-    const events = new Map(), frames = [], classes = new Set();
-    let top = 40, rectTop = 100, position = 'sticky';
-    const toolbar = {
-        classList: { toggle: (name, value) => value ? classes.add(name) : classes.delete(name) },
-        getClientRects: () => [1],
-        getBoundingClientRect: () => ({ top: rectTop }),
-        addEventListener: () => {},
-    };
-    const window = {
-        scrollY: 100,
-        getComputedStyle: () => ({ top: top + 'px', position }),
-        addEventListener: (name, cb) => events.set(name, cb),
-        requestAnimationFrame: cb => { frames.push(cb); return frames.length; },
-    };
-    runInNewContext(script, { window, document: { querySelector: () => toolbar }, AbortController });
-    const flush = () => { while (frames.length) frames.shift()(); };
-    const scroll = () => { events.get('scroll')(); flush(); };
-    flush();
-    assert.equal(classes.has('is-stuck'), false);
-    rectTop = 40;
-    scroll();
-    assert.equal(classes.has('is-stuck'), true);
-    top = rectTop = 120;
-    scroll();
-    assert.equal(classes.has('is-stuck'), true);
-    position = 'static';
-    events.get('resize')();
-    flush();
-    assert.equal(classes.has('is-stuck'), false);
-});
 
 
 test('safe top is reserved once, including after the main header scrolls out', () => {

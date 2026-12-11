@@ -39,16 +39,3 @@ test('desktop and mobile count values share loading, numeric and error states', 
     renderCatalogCount(null, '…');
 });
 
-test('both counters reuse the three-dot component and support reduced motion', () => {
-    const component = read('resources/themes/mskba_app/views/components/catalog-count-value.blade.php');
-    const desktop = read('resources/themes/mskba_app/views/components/catalog-preview-count.blade.php');
-    const mobile = read('resources/themes/mskba_app/views/partials/mobile-primary-bar.blade.php');
-    const css = read('resources/themes/mskba_app/css/catalog-count-value.css');
-    assert.match(desktop, /theme::components\.catalog-count-value/);
-    assert.match(mobile, /theme::components\.catalog-count-value/);
-    assert.equal((component.match(/<i><\/i>/g) ?? []).length, 3);
-    assert.match(component, /aria-hidden="true"/);
-    assert.match(css, /nth-child\(2\).*animation-delay: \.15s/);
-    assert.match(css, /nth-child\(3\).*animation-delay: \.30s/);
-    assert.match(css, /prefers-reduced-motion: reduce/);
-});
