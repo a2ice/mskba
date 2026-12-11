@@ -3,7 +3,12 @@
             <div class="account-contracts-workspace__card-head">
                 <div>
                     <p class="account-contracts-workspace__eyebrow">{{ $types[$selected->purpose] }}</p>
-                    <h2>{{ $selected->isExternalRentalEventLink() ? 'Привязка аренды к мероприятию' : ($selected->isPersonalFriend() ? ($peerLabel ?: 'Приглашение в друзья') : ($selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие'))) }}</h2>
+                    @php
+                        $eventPageAccessible = $event && $selected->isEventParticipation()
+                            && app(\App\Modules\Event\Application\UseCases\ShowEventHandler::class)->canView($event, app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request()))
+                            && (!$event->isPreparationDraft() || auth()->user()?->canonical()->id === $event->organizerActor?->user?->canonical()->id);
+                    @endphp
+                    <h2>@if($eventPageAccessible)<a class="account-contracts-workspace__text-link" href="{{ route('events.show', $event->routeIdentifier()) }}">{{ $event->title ?: 'Мероприятие' }}</a>@else{{ $selected->isExternalRentalEventLink() ? 'Привязка аренды к мероприятию' : ($selected->isPersonalFriend() ? ($peerLabel ?: 'Приглашение в друзья') : ($selected->isSectionTrainee() ? ($section?->name ?: 'Приглашение в секцию') : ($event?->title ?: 'Приглашение на мероприятие'))) }}@endif</h2>
                 </div>
                 <span class="account-contracts-workspace__status {{ $selected->status === 'completed' ? 'is-active' : '' }}">{{ $selected->invitationStatusLabel() }}</span>
             </div>
@@ -11,7 +16,7 @@
             @if(isset($invitationPeer))<x-invitation-peer :peer="$invitationPeer" :incoming="$incoming" />@endif
             <p>Создано: {{ $selected->created_at?->format('d.m.Y H:i') }} · {{ $selected->expires_at ? 'Действует до '.$selected->expiryLabel() : $selected->expiryLabel() }}</p>
             @if($selected->isEventParticipation() && $event)
-                @if($event->hasEnded())<p>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}. <a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a></p>@endif
+                @if($event->hasEnded())<p>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}. @if($eventPageAccessible)<a href="{{ route('events.show', $event->routeIdentifier()) }}">Подробнее</a>@endif</p>@endif
                 <p>{{ $event->starts_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i') ?? 'Дата и время уточняются' }}{{ $event->ends_at ? '–'.$event->ends_at->setTimezone(config('app.timezone'))->format('H:i') : '' }}</p>
                 <p>{{ $event->venue?->name ?? 'Место уточняется' }}@if($event->court) · {{ $event->court->name }}@endif</p>
                 @if($event->description)<p>{{ $event->description }}</p>@endif

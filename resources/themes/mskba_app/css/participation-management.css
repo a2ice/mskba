@@ -35,9 +35,12 @@
 .invitation-workspace .account-contracts-workspace__card-head h2,.invitation-workspace .account-contracts-workspace__text-link{color:var(--text)}
 .invitation-workspace .account-contracts-workspace__eyebrow,.invitation-workspace .account-contracts-workspace__count{color:var(--muted)}
 .invitation-workspace .account-contracts-workspace__text-link{color:var(--accent);justify-self:start}
-.invitation-workspace .account-contracts-workspace__card form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
+.invitation-workspace .account-contracts-workspace__card form:not([data-chat-composer]){display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
 .invitation-workspace .account-contracts-workspace__card form>p,.invitation-workspace__conversation form>.field-group{flex:1 1 100%;min-width:0}
 .invitation-workspace__conversation form textarea{width:100%;min-width:0}
+.invitation-workspace__conversation .invitation-workspace__composer{border:0;padding:0;min-width:0}
+.invitation-workspace__composer [data-chat-composer]{width:100%;max-width:100%}
+.invitation-workspace__composer [data-chat-composer] textarea{font-size:16px}
 .invitation-workspace__message{display:grid;gap:5px;border-bottom:1px solid var(--line);padding-block:12px}
 .invitation-workspace .account-contracts-workspace__primary,.invitation-workspace .account-contracts-workspace__secondary{border-radius:var(--radius-control,12px);min-height:44px}
 .invitation-workspace .account-contracts-workspace__primary{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast,#fff)}
