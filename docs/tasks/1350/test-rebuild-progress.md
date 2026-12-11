@@ -258,3 +258,7 @@ Removed 10 declared tests: subscription idempotency, paused edits and validation
 - tests/Feature/Telegram/TelegramEventPollPublisherTest.php: 6 → 4
 - tests/Feature/Telegram/TelegramBotLoginTest.php: 7 → 6
 - tests/Feature/Event/EventFirstFunnelTest.php: 27 → 27
+
+## D19 — смена стратегии: исполняемый кандидат BusinessCore
+
+Created `docs/tasks/1350/business-core.json`, `tests/business-core.php` and `docs/tasks/1350/business-core.md`. Selected 157 PHP files (253 explicit methods, 118 whole suites) and 27 JS files in 16 risk families. Historical estimated size 998+126; actual discovery/runtime not run. Candidate selection deliberately does not remove, hide or disable the remaining full tests. Group labels do not establish coverage of all 237 contracts; explicit gaps and release gate documented. No product/CI changes.
