@@ -82,6 +82,13 @@ final class ConfirmLegacyPrivacyCommandTest extends TestCase
         DB::table('user_privacy_settings')->where('user_id', $edited->id)
             ->where('type', 'messages')->update(['updated_at' => now()->addSecond()]);
         $newUser = $this->legacyUser();
+        // An unfinished account with no privacy rows or historical notification
+        // is equally eligible; notification delivery is not a selection rule.
+        $withoutNotice = $this->legacyUser();
+        $withoutNotice->forceFill(['personal_data_distribution_required_at' => now()])->save();
+        DB::table('user_privacy_settings')->where('user_id', $withoutNotice->id)->delete();
+        DB::table('user_notifications')->where('user_id', $withoutNotice->id)
+            ->where('payload->source', 'identity.privacy_review_required')->delete();
 
         $arguments = [
             '--accepted-at' => now()->startOfSecond()->toIso8601String(),
@@ -98,7 +105,7 @@ final class ConfirmLegacyPrivacyCommandTest extends TestCase
             ...$arguments, '--all-confirmed' => true, '--apply' => true,
         ])->assertSuccessful();
 
-        foreach ([$first, $second] as $user) {
+        foreach ([$first, $second, $withoutNotice] as $user) {
             $consent = $user->consents()->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)->sole();
             $this->assertSame('admin_confirmed', $consent->source);
             $this->assertEqualsCanonicalizing(
