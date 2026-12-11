@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
 final class ConfirmLegacyPrivacyCommand extends Command
 {
     protected $signature = 'identity:privacy-confirm-legacy
-        {--user-id=* : Explicit IDs of users covered by the same documented permission}
+        {--user-id=* : Optional restriction to a subset of accounts}
+        {--all-confirmed : Attest that the retained permission covers every account selected in bulk}
         {--accepted-at= : Actual acceptance time in ISO 8601 with timezone}
         {--document-version= : Version of the document actually accepted}
         {--evidence-reference= : Reference to retained evidence, not its personal contents}
@@ -34,12 +35,12 @@ final class ConfirmLegacyPrivacyCommand extends Command
         $types = array_unique($this->option('public-type'));
         $knownTypes = array_column(Type::distributionTypes(), 'value');
 
-        if ($ids === [] || collect($ids)->contains(fn ($id) => ! ctype_digit((string) $id) || (int) $id < 1)
+        if (collect($ids)->contains(fn ($id) => ! ctype_digit((string) $id) || (int) $id < 1)
             || $types === [] || array_diff($types, $knownTypes) !== []
             || $reference === '' || strlen($reference) > 255
             || $version === '' || $version !== (string) config('legal.personal_data_distribution_consent_version')
             || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/D', $rawDate)) {
-            $this->error('Provide explicit IDs, accepted public categories, current document version, actual acceptance timestamp and retained evidence reference.');
+            $this->error('Provide accepted public categories, current document version, actual acceptance timestamp and retained evidence reference; IDs are optional.');
 
             return self::FAILURE;
         }
@@ -65,10 +66,33 @@ final class ConfirmLegacyPrivacyCommand extends Command
             Type::GROUP_INVITATIONS->value => 'everyone',
         ] : [];
         $apply = (bool) $this->option('apply');
+        $bulk = $ids === [];
+        if ($bulk && $apply && ! $this->option('all-confirmed')) {
+            $this->error('Bulk apply requires --all-confirmed: retained evidence must cover every selected account.');
+
+            return self::FAILURE;
+        }
+
+        $candidates = $bulk
+            ? User::query()
+                ->whereNull('canonical_user_id')
+                ->whereNull('anonymized_at')
+                ->where('status', '!=', 'blocked')
+                ->where('system_role', '!=', 'system')
+                ->whereNotNull('personal_data_distribution_required_at')
+                ->whereNull('personal_data_distribution_setup_completed_at')
+                ->where('created_at', '<=', $acceptedAt)
+                ->whereExists(fn ($query) => $query->selectRaw('1')->from('user_notifications')
+                    ->whereColumn('user_notifications.user_id', 'users.id')
+                    ->where('payload->source', 'identity.privacy_review_required'))
+                ->select('users.id')
+                ->lazyById(200)
+                ->pluck('id')
+            : $ids;
         $eligible = 0;
         $skipped = 0;
 
-        foreach ($ids as $id) {
+        foreach ($candidates as $id) {
             $processed = DB::transaction(function () use ($id, $handler, $selected, $options, $acceptedAt, $version, $reference, $apply): bool {
                 $user = User::query()->whereKey((int) $id)
                     ->whereNull('canonical_user_id')
@@ -135,6 +159,6 @@ final class ConfirmLegacyPrivacyCommand extends Command
 
         $this->info(($apply ? 'Updated' : 'Eligible (preview only)').": {$eligible}; skipped: {$skipped}.");
 
-        return $skipped === 0 ? self::SUCCESS : self::FAILURE;
+        return $bulk || $skipped === 0 ? self::SUCCESS : self::FAILURE;
     }
 }
