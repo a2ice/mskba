@@ -9,6 +9,7 @@
 .event-draft-panel__body,.event-draft-panel__body .field-group,.event-draft-panel__body .select-control{min-width:0;max-width:100%}
 .event-draft-panel__body :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){box-sizing:border-box;min-width:0;max-width:100%;width:100%}
 .event-draft-panel__body textarea.form-control{font-size:14px;font-weight:400;line-height:1.5}
+@media (max-width:1023px), (pointer:coarse){.event-draft-panels[data-app-draft] .event-draft-panel__body textarea.form-control{font-size:16px}}
 .event-draft-panel__body :is(label,.check-label):has(>input[type=checkbox]){display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:44px;font-size:14px;font-weight:500;line-height:20px;cursor:pointer}
 .event-draft-panel__body :is(label,.check-label)>input[type=checkbox]{box-sizing:border-box;width:20px;min-width:20px;max-width:20px;height:20px;min-height:20px;max-height:20px;flex:0 0 20px;padding:0;margin:0;accent-color:var(--accent)}
 .event-draft-panel__body :is(label,.check-label)>input[type=checkbox]+span{min-width:0;flex:0 1 auto}
@@ -49,7 +50,8 @@
 .event-draft-panels__footer>[role=alert],.event-draft-panels__footer>[role=status]{grid-column:1/-1;grid-row:2;min-width:0;margin:0;text-align:center;overflow-wrap:anywhere}
 .event-draft-panels__footer :is(.button,.btn){flex-shrink:0}
 @media(max-width:768px){
-.event-draft-panels[data-app-draft]{--event-draft-bottom-offset:calc(var(--app-mobile-dock-reserve,94px) + 1px + max(var(--app-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)),var(--app-mobile-keyboard-offset,0px)))}
+.event-draft-panels[data-app-draft]{--event-draft-bottom-offset:calc(var(--app-mobile-primary-height,72px) + 23px + var(--app-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+html[data-app-keyboard-open] .event-draft-panels[data-app-draft] .event-draft-panel :is(input,select,textarea){scroll-margin-bottom:24px}
 .event-draft-panels:not([data-app-draft]){--event-draft-bottom-offset:calc(var(--mobile-primary-actions-height,72px) + var(--mobile-primary-stats-height,43px) + var(--modal-tray-height,0px) + var(--app-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) + 12px)}
 }
 @media(prefers-reduced-motion:reduce){.event-draft-nav{transition:none}}

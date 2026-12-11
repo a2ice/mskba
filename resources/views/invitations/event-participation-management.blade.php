@@ -30,7 +30,7 @@
             <button type="button" class="invitation-composer-tab" role="tab" id="invite-link-tab" aria-controls="create-invite-link" aria-selected="{{ $linkTab ? 'true' : 'false' }}" data-invite-tab="link">Пригласить по ссылке</button>
         </div>
         <div id="invite-user-panel" role="tabpanel" aria-labelledby="invite-user-tab" data-invite-panel="user">
-            <form class="participation-management__user-form app-event-invitation-picker" method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
+            <form class="participation-management__user-form app-event-invitation-picker" data-personal-event-invite method="POST" action="{{ route('events.participation-invitations.store', $event->routeIdentifier()) }}">
                 @csrf
                 <div class="field-group" data-entity-predictive-search data-minimum-length="2" data-required="1"
                     data-search-url="{{ route('events.participation-invitations.index', $event->routeIdentifier()) }}"

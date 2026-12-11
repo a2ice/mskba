@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createKeyboardTracker, isKeyboardEditable} from '../../resources/themes/mskba_app/js/mobile-keyboard.js';
+import {createKeyboardTracker, isKeyboardEditable, syncKeyboardHiddenActions} from '../../resources/themes/mskba_app/js/mobile-keyboard.js';
 
 const viewport = {mobile:true, layoutWidth:390, layoutHeight:740, visualHeight:740, visualTop:0, scale:1, editable:false};
 const run = () => {
@@ -54,4 +54,23 @@ test('keyboard dismissal restores dock even if Safari browser chrome returns', (
     assert.equal(track({editable:true,visualHeight:400}).open,true);
     assert.deepEqual(track({editable:true,visualHeight:620}),{open:false,offset:0});
     assert.equal(track({editable:true,visualHeight:620}).open,false);
+});
+
+test('keyboard makes only registered sticky actions inert and restores them without disabling controls', () => {
+    const control = {disabled: true, value: 'draft'};
+    const footer = {inert:false, control};
+    const privacy = {inert:false};
+    const localApply = {inert:false};
+    const doc = {querySelectorAll: selector => {
+        assert.equal(selector, '[data-app-keyboard-hide]');
+        return [footer, privacy];
+    }};
+    syncKeyboardHiddenActions(doc,true);
+    assert.equal(footer.inert,true);
+    assert.equal(privacy.inert,true);
+    assert.equal(localApply.inert,false);
+    assert.deepEqual(control,{disabled:true,value:'draft'});
+    syncKeyboardHiddenActions(doc,false);
+    assert.equal(footer.inert,false);
+    assert.equal(privacy.inert,false);
 });

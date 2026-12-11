@@ -168,6 +168,13 @@ final class EventParticipationManagementController
         abort_unless($recipient !== null, 403);
         [$invitation] = $this->invitations->issue($record, $issuer, $recipient, $amount, $unit);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'invitation_id' => $invitation->public_id,
+                'message' => 'Приглашение отправлено.',
+            ], 201)->withHeaders(self::HEADERS);
+        }
+
         return redirect()->route('account.invitations.show', $invitation->public_id)
             ->with('status', 'Приглашение отправлено. Получатель увидит его в личном кабинете.')
             ->withHeaders(self::HEADERS);

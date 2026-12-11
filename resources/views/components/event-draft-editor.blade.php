@@ -94,7 +94,7 @@
             @include('components.event-feedback-fields',['feedbackEvent'=>$event])
             @include('components.event-social-publication-fields',['socialEvent'=>$event])
         </x-event-draft-panel>
-        <footer class="panel event-draft-panels__footer" data-draft-footer>
+        <footer class="panel event-draft-panels__footer" data-draft-footer @if($quickApp) data-app-keyboard-hide @endif>
             <p class="error" data-draft-global-error role="alert" hidden></p>
             <div class="event-draft-footer-actions">
                 @if($creating)<button type="button" class="{{ $quickSecondary }}" data-draft-save-all>Сохранить черновик</button>@endif
