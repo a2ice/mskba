@@ -243,3 +243,7 @@ Removed 12 declared tests: public consent denial+success and completion redirect
 - tests/Feature/Identity/AccountConfirmationWizardTest.php: 10 → 9
 - tests/Feature/Identity/AccountConfirmationAndProfileRequestsTest.php: 10 → 9
 - tests/Feature/Identity/AccountContactsDialogTest.php: 20 → 18
+
+## D17 — event creation contracts
+
+EventFirstFunnelTest 32 → 27. Four rejected payloads share organizer/venue and assert no partial event/game/booking/interest after each request. Explicit empty child choices and omitted default share fixture and assert each newly created event independently. Retained all invitation reconfirmation, independent game lifecycle, roster, result and QR flows. No runtime executed; verify combined request state and separate event request IDs in CI.

@@ -398,18 +398,31 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertCount(3, $event->telegramPublications()->get());
     }
 
-    public function test_retired_game_training_type_cannot_create_new_event(): void
+    public function test_invalid_event_and_child_game_requests_never_persist_partial_records(): void
     {
         $user = $this->verifiedOrganizer();
         $venue = $this->venue();
-        $payload = $this->payload($venue);
-        $payload['type'] = 'game_training';
+        $slot = $this->slots()[0];
+        $this->actingAs($user);
 
-        $this->actingAs($user)
-            ->postJson(route('events.funnel.store'), $payload)
-            ->assertUnprocessable()->assertJsonValidationErrors('type');
-
-        $this->assertDatabaseCount('events', 0);
+        foreach ([
+            [[...$this->payload($venue), 'type' => 'game_training'], ['type']],
+            [$this->payload($venue, [$slot, $slot]), ['slots']],
+            [[...$this->payload($venue), 'type' => 'game', 'games' => [
+                ['title' => 'Игра', 'format' => null, 'scoring_type' => 'basketball'],
+            ]], ['games.0.scoring_type']],
+            [[...$this->payload($venue), 'type' => 'game', 'games' => [
+                ['title' => 'Первый матч', 'format' => 'streetball_3x3'],
+                ['title' => 'Второй матч', 'format' => 'basketball_5x5', 'recruitment_mode' => 'preformed_teams'],
+            ]], ['games.1.team_a_id', 'games.1.team_b_id']],
+        ] as [$payload, $errors]) {
+            $this->postJson(route('events.funnel.store'), $payload)
+                ->assertUnprocessable()->assertJsonValidationErrors($errors);
+            $this->assertDatabaseCount('events', 0);
+            $this->assertDatabaseCount('games', 0);
+            $this->assertDatabaseCount('venue_bookings', 0);
+            $this->assertDatabaseCount('event_venue_interests', 0);
+        }
     }
 
     public function test_guest_cannot_create_event_but_can_fill_public_wizard(): void
@@ -473,23 +486,45 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertDatabaseCount('event_venue_interests', 2);
     }
 
-    public function test_game_type_is_an_event_container_and_can_have_no_game(): void
+    public function test_game_event_creation_respects_explicit_empty_and_default_child_game_choices(): void
     {
         $user = $this->verifiedOrganizer();
         $venue = $this->venue();
-        $input = $this->payload($venue, $this->slots());
-        $input['type'] = 'game';
-        $input['create_game'] = false;
+        $this->actingAs($user);
 
-        $this->actingAs($user)->postJson(route('events.funnel.store'), $input)
+        foreach ([
+            ['create_game' => false],
+            ['games' => []],
+        ] as $choice) {
+            $input = [...$this->payload($venue), 'type' => 'game', ...$choice];
+            $previous = Event::query()->pluck('id')->all();
+            $this->postJson(route('events.funnel.store'), $input)
+                ->assertCreated()->assertJsonPath('created_count', 1);
+            $event = Event::query()->whereNotIn('id', $previous)->sole();
+            $this->assertSame('game', $event->type->value);
+            $this->assertNull($event->primary_game_id);
+            $this->assertSame(0, $event->games()->count());
+            $this->get(route('events.show', $event->routeIdentifier()))->assertOk()->assertSee($event->title);
+        }
+
+        $input = [
+            ...$this->payload($venue, $this->slots()),
+            'type' => 'game',
+            'game_format' => 'streetball_3x3',
+            'game_recruitment_mode' => 'individual_draft',
+            'side_a_size' => 3,
+            'side_b_size' => 3,
+            'scoring_type' => 'streetball',
+            'timing_mode' => 'whole_game',
+        ];
+        $previous = Event::query()->pluck('id')->all();
+        $this->postJson(route('events.funnel.store'), $input)
             ->assertCreated()->assertJsonPath('created_count', 1);
-
-        $event = Event::query()->sole();
-        $this->assertSame('game', $event->type->value);
-        $this->assertNull($event->primary_game_id);
-        $this->assertSame(0, $event->games()->count());
-        $this->actingAs($user)->get(route('events.show', $event->routeIdentifier()))
-            ->assertOk()->assertSee($event->title);
+        $event = Event::query()->whereNotIn('id', $previous)->sole();
+        $this->assertSame($event->games()->sole()->id, $event->primary_game_id);
+        $this->assertDatabaseCount('events', 3);
+        $this->assertDatabaseCount('games', 1);
+        $this->assertDatabaseCount('venue_bookings', 0);
     }
 
     public function test_native_event_hero_uses_published_court_gallery_when_no_hall_selected(): void
@@ -513,38 +548,7 @@ final class EventFirstFunnelTest extends TestCase
             ->assertDontSee($photo->publicUrl(), false);
     }
 
-    public function test_game_type_can_create_an_initial_child_game_by_default(): void
-    {
-        $user = $this->verifiedOrganizer();
-        $venue = $this->venue();
-        $input = $this->payload($venue, $this->slots());
-        $input['type'] = 'game';
-        $input['game_format'] = 'streetball_3x3';
-        $input['game_recruitment_mode'] = 'individual_draft';
-        $input['side_a_size'] = 3;
-        $input['side_b_size'] = 3;
-        $input['scoring_type'] = 'streetball';
-        $input['timing_mode'] = 'whole_game';
-        // Checkbox is enabled by default: omitting the optional flag must not
-        // change the original quick-create behavior.
-        $this->actingAs($user)->postJson(route('events.funnel.store'), $input)
-            ->assertCreated()->assertJsonPath('created_count', 1);
 
-        $event = Event::query()->sole();
-        $this->assertNotNull($event->primary_game_id);
-        $this->assertSame(1, $event->games()->count());
-        $this->assertDatabaseCount('venue_bookings', 0);
-    }
-
-    public function test_explicit_game_list_overrides_legacy_default_and_can_be_empty(): void
-    {
-        $user = $this->verifiedOrganizer();
-        $input = [...$this->payload($this->venue()), 'type' => 'game', 'games' => []];
-        $this->actingAs($user)->postJson(route('events.funnel.store'), $input)->assertCreated();
-        $event = Event::query()->sole();
-        $this->assertNull($event->primary_game_id);
-        $this->assertSame(0, $event->games()->count());
-    }
 
     public function test_multiple_planned_games_keep_first_primary_and_do_not_invite_teams(): void
     {
@@ -604,29 +608,7 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertNull($game->fresh()->actual_started_at);
     }
 
-    public function test_unconfigured_game_rejects_stale_sport_fields(): void
-    {
-        $user = $this->verifiedOrganizer();
-        $input = [...$this->payload($this->venue()), 'type' => 'game', 'games' => [
-            ['title' => 'Игра', 'format' => null, 'scoring_type' => 'basketball'],
-        ]];
-        $this->actingAs($user)->postJson(route('events.funnel.store'), $input)
-            ->assertUnprocessable()->assertJsonValidationErrors(['games.0.scoring_type']);
-        $this->assertDatabaseCount('events', 0);
-    }
 
-    public function test_invalid_planned_team_selection_rolls_back_entire_event(): void
-    {
-        $user = $this->verifiedOrganizer();
-        $input = [...$this->payload($this->venue()), 'type' => 'game', 'games' => [
-            ['title' => 'Первый матч', 'format' => 'streetball_3x3'],
-            ['title' => 'Второй матч', 'format' => 'basketball_5x5', 'recruitment_mode' => 'preformed_teams'],
-        ]];
-        $this->actingAs($user)->postJson(route('events.funnel.store'), $input)
-            ->assertUnprocessable()->assertJsonValidationErrors(['games.1.team_a_id', 'games.1.team_b_id']);
-        $this->assertDatabaseCount('events', 0);
-        $this->assertDatabaseCount('games', 0);
-    }
 
     public function test_planned_game_management_configures_and_removes_games_without_losing_event(): void
     {
@@ -1027,17 +1009,6 @@ final class EventFirstFunnelTest extends TestCase
         $this->assertSame(2, $first->rosterEntries()->count());
     }
 
-    public function test_duplicate_time_options_are_rejected(): void
-    {
-        $user = $this->verifiedOrganizer();
-        $venue = $this->venue();
-        $slot = $this->slots()[0];
-
-        $this->actingAs($user)->postJson(route('events.funnel.store'),
-            $this->payload($venue, [$slot, $slot]))
-            ->assertUnprocessable()->assertJsonValidationErrors('slots');
-        $this->assertDatabaseCount('events', 0);
-    }
     public function test_organizer_role_is_opt_in_preserves_other_roles_and_is_idempotent(): void
     {
         $user = $this->verifiedOrganizer();
