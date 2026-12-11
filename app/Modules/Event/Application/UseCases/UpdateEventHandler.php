@@ -76,6 +76,10 @@ final class UpdateEventHandler
             } else {
                 $this->assertBackofficeEventManage($actor);
             }
+            if (filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                || ($data['telegram_chat_ids'] ?? []) !== [] || array_filter($data['telegram_publication_actions'] ?? []) !== []) {
+                $this->access->assertAllows($event, $actor, EventResponsibilityPermissionEnum::MANAGE_TELEGRAM_PUBLICATIONS);
+            }
             if ($event->trainingSession()->exists()) {
                 throw new InvalidArgumentException('Связанное с секцией мероприятие редактируется через занятие.');
             }

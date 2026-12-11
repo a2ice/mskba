@@ -131,7 +131,6 @@
             @if($event->canManageFeedback(auth()->user()))
                 @include('components.event-participant-invitation-policy', ['policyEvent' => $event])
             @endif
-            @include('components.event-social-publication-fields', ['socialEvent' => $event])
             @if($event->canManageFeedback(auth()->user())) @include('components.event-feedback-fields', ['feedbackEvent'=>$event]) @endif
             </section>
             <div class="panel app-event-edit__actions">

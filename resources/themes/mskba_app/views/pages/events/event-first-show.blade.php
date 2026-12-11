@@ -21,6 +21,7 @@
     $canManage = $effectivePermissions->isNotEmpty();
     $editable = !$event->isClosed() && !in_array($event->status, [EventStatusEnum::CANCELLED, EventStatusEnum::COMPLETED], true) && (!$event->ends_at || $event->ends_at->isFuture());
     $canEdit = $editable && $effectivePermissions->contains(Permission::UPDATE_EVENT->value);
+    $canPublishTelegram = $effectivePermissions->contains(Permission::MANAGE_TELEGRAM_PUBLICATIONS->value);
     $canInvite = $editable && $event->status === EventStatusEnum::PUBLISHED && $effectivePermissions->contains(Permission::MANAGE_PARTICIPANTS->value);
     $canPersonalInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->canIssue($event, auth()->user());
     $canInvite = $canInvite || ($event->hasEnded() && $canPersonalInvite);
@@ -260,10 +261,11 @@
             @endif
             @include('theme::pages.events.partials.event-revision-history')
         </div>
-        @if($canEdit || $canInvite || $interest || $feedbackManager || $owner || $canSetClosure)
+        @if($canEdit || $canPublishTelegram || $canInvite || $interest || $feedbackManager || $owner || $canSetClosure)
         <aside class="app-venue-page__aside panel app-event-aside" id="event-management" aria-labelledby="event-management-title">
                 <header class="app-venue-block__header"><h2 id="event-management-title">Управление</h2></header>
                 @if($canEdit)<a class="button secondary" href="{{ route('events.edit', $event->routeIdentifier()) }}"><svg aria-hidden="true"><use href="#context-edit"/></svg>Редактировать</a>@endif
+                @if($canPublishTelegram)<a class="button secondary" href="{{ route('events.publications.show', $event->routeIdentifier()) }}">Публикации</a>@endif
                 @if($feedbackManager)<button class="button secondary" data-event-dialog-open="event-feedback-settings"><svg aria-hidden="true"><use href="#sliders"/></svg>Обсуждение и комментарии</button>@endif
                 @if($canInvite)<button type="button" class="button secondary" data-event-dialog-open="event-invite"><svg aria-hidden="true"><use href="#people"/></svg>Пригласить участников</button>@endif
                 @if($interest)<a class="button secondary" href="{{ route('events.interests.show', [$event->routeIdentifier(), $interest->id]) }}"><svg aria-hidden="true"><use href="#message"/></svg>Переписка с площадкой</a>@endif
