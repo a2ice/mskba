@@ -1,6 +1,6 @@
 # 1350 — Целевой тестовый план: бизнес-процессы и риски
 
-Статус: рабочий проект, пакет A, 11.12.2026. Срез dev `0f359536e5e5320e86e3afd575d993df9fb31fe0`. Это не перечень уже реализованных тестов. Исходная карта строится от документации, маршрутов и production-кода, не от старых тестов. Для части инвариантов проверены controllers/handlers; остальные явно требуют уточнения до реализации. Отдельно проверять фактическое runtime состояние feature flags и исторические/планируемые варианты.
+Статус: рабочий проект, пакеты A+B, 11.12.2026. Срез dev `0f359536e5e5320e86e3afd575d993df9fb31fe0`. Это не перечень уже реализованных тестов. Исходная карта строится от документации, маршрутов и production-кода, не от старых тестов. Для части инвариантов проверены controllers/handlers; остальные явно требуют уточнения до реализации. Отдельно проверять фактическое runtime состояние feature flags и исторические/планируемые варианты.
 
 ## Правила
 
@@ -152,8 +152,196 @@ F = feature/business на реальном приложенческом HTTP/use
 | FIN-11 | F | Ledger integrity | Записи append-only, операция и остатки согласованы, rollback не оставляет частичного движения; refund/compensation только если реально реализованы. |
 | FIN-12 | U | Денежный парсинг | Minor units, границы/допустимая точность без float-rounding и экспоненциальных/невалидных значений; один параметризованный компактный набор, если feature не покрывает границы. |
 
+## Пакет B: остальные продуктовые направления
+
+Срез dev `afc4dd759ec22990915223ac7c4b58d541a85581`. Сравнение с пакетом A: два новых коммита, изменения TelegramPollRsvpEligibility/PrepareTelegramEventPublicationsHandler и #1388 учтены. Источники ниже — документация и production routes/controllers; отдельные формулировки отмечены для сверки с use cases, не утверждать runtime completion. F+J = feature и при необходимости отдельная проверка существенной клиентской state machine, а не верстки.
+
+### Привлечение, контекстная регистрация и связи (8)
+
+Источники: docs/project.md, registration-and-login.md, invitations-connections-onboarding-adr.md; ReferralEntryController, AdminAcquisitionController; routes contextual.*, account-invitations.*, account.connections.*, event-invitations.*, attendance-invitations.*.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| ACQ-01 | F | Кампания | Активность, даты, допустимая landing и атрибуция; неактивная/неизвестная кампания не создаёт ложную атрибуцию. |
+| ACQ-02 | F | Регистрация из кампании | Возобновление выбранного сценария после auth, сохранение атрибуции без дублей; открытый redirect запрещён. |
+| ACQ-03 | F | Контекстное действие | Приватный intent принадлежит инициатору/сессии, ограничен сроком, версией и целевым действием; POST перед переходом, не повторять mutation. |
+| ACQ-04 | F | Приглашение аккаунта | Административная выдача с фиксированным получателем и scope, статус, expiry/revoke; чужой verified контакт не даёт акцепт. |
+| ACQ-05 | F | Акцепт приглашения гостем | Регистрация или вход восстанавливает ровно исходный context, проверка контакта и revision binding; повтор не создаёт второй аккаунт/связь. |
+| ACQ-06 | F | Decline/undo | Отказ/разрешённая отмена отказа только адресатом, устаревшие формы и отозванное приглашение не восстанавливают полномочия. |
+| ACQ-07 | F | Связи пользователей | Приглашение/акцепт и прекращение связи действуют для canonical identities; блокировка подавляет предусмотренные операции, не выдаёт новые права. |
+| ACQ-08 | F | QR и attendance | Публичный/персональный QR и приглашение посещения сохраняют конкретную игру/бронь/recipient, не подменяют admission или платёж; повтор безопасен. |
+
+### Роли участия, профиль, заметки и избранное (6)
+
+Источники: docs/project/user-roles.md; docs/specification/identity-participation-profiles.md, identity-privacy.md; FavoritesController; routes account.roles.*, account.player.*, personal-notes.*, favorites.*.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| PRO-01 | F | Роли участия | Назначение, активность/отзыв/подтверждение роли не повышают системную роль; недопустимый статус не открывает действия. |
+| PRO-02 | F | Профиль игрока | Одна запись на identity, допустимые физические параметры, амплуа и самооценки; объективная статистика не заменяется самооценкой. |
+| PRO-03 | F | Подтверждение роли | Предметное основание, уполномоченный reviewer, отсутствие самовольного подтверждения; сверить действующие handlers. |
+| PRO-04 | F | Личные заметки | Чтение/запись только владельцем, scope сущности, tags/status и удаление; чужие заметки не появляются в поиске/проекции. |
+| PRO-05 | F | Избранное | Toggle/add/remove/restore по видимой сущности и identity, уникальность и верный total; guest не создаёт серверную запись без auth. |
+| PRO-06 | F+J | Счётчики и синхронизация | Личный total не равен публичному total объекта; stale response не затирает более новое действие/Reverb update; восстановление после reconnect. |
+
+### Команды, лиги и секции (16)
+
+Источники: TeamController, TeamInvitationController, TeamRosterController, TeamHiringController, LeagueManagementController, AccountSportsSectionController, SportsSectionPeopleController, TrainingSessionController; docs/project.md, docs/specification/contracts.md.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| TEAM-01 | F | Создание команды | Авторизованная допустимая identity создаёт команду и owner membership; уникальность имени по текущим правилам, rollback при отказе. |
+| TEAM-02 | F | Управление и статус | Предметные permissions ограничивают изменение/удаление, обычный владелец не меняет модерируемый статус самовольно. |
+| TEAM-03 | F | Приглашение в команду | Поиск и выдача проверяют discoverability/права, адресат принимает/отклоняет, pending не даёт roster access; без дублей. |
+| TEAM-04 | F | Капитан и членство | Нельзя удалить owner, действующего captain или себя запрещённым способом; смена капитана и разрешённое исключение согласованы. |
+| TEAM-05 | F | Состав команды | Roster update допускается только с permission; чужой/неактивный member не добавляется, уникальность и допустимые позиции. |
+| TEAM-06 | F | Набор игроков | Вакансии только активной постоянной команды; reopen требует свободные места, scopes и статусы соблюдаются. |
+| TEAM-07 | F | Команда и площадки | Добавление/удаление связи scoped, недоступная чужая сущность не привязывается; logo upload/delete с ACL. |
+| TEAM-08 | F | Лига | Создание с глобальным разрешением и owner contract, редактура scoped, archived/deleted не редактируется/не публикуется. |
+| TEAM-09 | F | Сезон лиги | Создание требует права create + manage seasons, ownership и привязка к parent; чужой сезон нельзя редактировать через другой league. |
+| TEAM-10 | F | Публичные лиги/сезоны | Только видимые записи, корректные route links/фильтры и принадлежность; draft/archived не выдаются. |
+| TEAM-11 | F | Создание секции | Gate, авторизация, владелец, валидные возраст/цена/capacity; rollback и публичность согласно статусу. |
+| TEAM-12 | F | Тренеры секции | Добавление/принятие, scoped permissions и head coach; отзыв не оставляет недопустимую конфигурацию. |
+| TEAM-13 | F | Занимающиеся | Добавление/приглашение/деактивация с ACL и ограничениями; чужая membership не изменяется. |
+| TEAM-14 | F | Абонементы и ресурсы | План/цена и включение, контакты, галерея принадлежат секции; закрытая секция не принимает недопустимые операции. |
+| TEAM-15 | F | Занятие | Создание снимка состава/тренеров, изменение только разрешённых snapshot entries, переходы статусов и причина. |
+| TEAM-16 | F | Публикация занятия | Связь TrainingSession → Event без дублей и чужой сущности; публичная карточка не раскрывает закрытые данные и корректно показывает возможность набора. |
+
+### Игровой интерес, подписки и согласования (8)
+
+Источники: docs/project/play-intent.md; docs/specification/play-intent-program.md (проект); PlayIntentController, VenueSubscriptionController, CoordinationController; routes play-intents.*, coordination.*, venue-rental-coordinations.*.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| PLAY-01 | F | Игровая подписка | Создание/изменение/пауза/возобновление/удаление только владельцем, валидные время и география; не создаёт Event/booking. |
+| PLAY-02 | F | Рекомендации | Сопоставление активного интереса с доступной площадкой/временем и ограничениями; отсутствие совпадения не выдаётся за бронь. |
+| PLAY-03 | F | Избранное и прямой интерес | Favorite, VenueSubscription и PlayIntent имеют независимый lifecycle; удаление одной связи не удаляет другую, canonical demand без дублей. |
+| PLAY-04 | F | Проекция спроса | Группы интересов и агрегаты доступны в соответствующем scope, не раскрывают закрытые персональные данные. |
+| PLAY-05 | F | Опрос | Создание контекстного Coordination/Poll и допустимых options; только уполномоченный actor управляет. |
+| PLAY-06 | F | Голосование | Допустимый участник голосует/меняет выбор в открытом опросе, чужие options и закрытый poll не принимаются. |
+| PLAY-07 | F | Решение | Закрытие/выбор/отмена авторизованы; принятие решения не создаёт событие/бронь до отдельного штатного действия. |
+| PLAY-08 | F | Применение решения | Создание Event или изменение связанного Event по актуальному решению, повтор/устаревший context безопасен; обычные инварианты аренды сохраняются. |
+
+### Площадки, география, владение и модерация вне аренды (14)
+
+Источники: docs/project/venue-creation-wizard.md; docs/specification/venue-ownership-drafts.md, venue-team-creation.md, venue-conditions.md, location.md; VenueController, VenueOwnershipClaimController, VenuePhotoController, AdminVenueDuplicatesController, AdminVenueOwnershipClaimsController.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| VEN-01 | F | Добавление площадки | Contributor создаёт unconfirmed venue без owner claim; representative создаёт тот же venue и один постоянный draft, не получает коммерческие права. |
+| VEN-02 | F | Гостевой черновик | Возврат после авторизации восстанавливает данные/файлы только своего draft и срока; не сохраняет старый CSRF; уникальность залов/связей. |
+| VEN-03 | F | География | Канонический город/район/metro, координаты и ручной адрес согласованы; неизвестная территория не блокирует допустимый адрес и не создаёт справочник автоматически. |
+| VEN-04 | F+J | Геолокация и фильтр | Данные местоположения обрабатываются только по действующей policy; отказ/отмена/сбой не меняют сортировку, подтверждённая точка сохраняет прочие фильтры. Уточнить исторический конфликт auto vs explicit. |
+| VEN-05 | F | Поиск площадок | Видимость, фильтры city/type/amenities/availability, distance sort и границы пагинации без дублей/пропусков. |
+| VEN-06 | F | Дубли площадок | Допустимая близость/идентификатор предупреждает о дубле; merge только reviewer, перенос связей и истории без потери брони/контрактов, rollback конфликта. |
+| VEN-07 | F | Карточка и залы | Scoped edit, наследуемые/индивидуальные свойства, публичные контакты и private original; чужой court/venue не меняется. |
+| VEN-08 | F | Модерация изменений | Draft/review/public version разделены; одобрение атомарно применяет согласованное изменение, отказ сохраняет прежнюю публикацию. |
+| VEN-09 | F | Документы ownership | Черновик и файлы видит заявитель, reviewer только после submit; MIME/размер/квота, чужой download/delete запрещены. |
+| VEN-10 | F | Подача ownership | Тот же draft UUID и документы → pending, проверка eligible account/отсутствия owner и другой pending; notification только после submit. |
+| VEN-11 | F | Решение ownership | Reviewer approve создаёт проверенное основание и commercial owner один раз, reject/block/unblock сохраняют историю и scope. |
+| VEN-12 | F | Фотографии и баннеры | Разрешённые upload/feature/delete и crop по entity scope, ошибочная замена не теряет прежний файл; original остаётся private. |
+| VEN-13 | F | Отзывы | Допустимый автор, один актуальный отзыв по предметному контракту, изменение/модерация, рейтинг не учитывает скрытое/удалённое; детали сверить. |
+| VEN-14 | F | Условия и контакты | Публичное раскрытие по правилам contact/venue, условия изменяются с version/ACL; не выдавать изменение за опубликованное до принятия. |
+
+### Telegram, VK и внешние социальные интеграции (12)
+
+Источники: docs/project.md, docs/tasks/1388/description.md; TelegramMiniAppController, TelegramWebLoginController, StartTelegramBotLoginController, TelegramPollRsvpEligibility, PrepareTelegramEventPublicationsHandler; routes integrations.*, auth.telegram.*, API webhook.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| TG-01 | F+I | Доверенный вход | Валидные signed initData/Login Widget, свежесть, signature и стабильный Telegram user ID; неверный proof не создаёт session/account. |
+| TG-02 | F | Bot login | Одноразовый challenge scoped к сессии, expiration/consume, повтор не авторизует чужую сессию. |
+| TG-03 | F | Привязка и обновление | Стабильный provider ID и confirmed contact, смена username не создаёт identity; конфликт/отвязка/блокировка не обходят auth. |
+| TG-04 | F+J | Mini App context | Same-origin и exact event/invite context, ошибка/timeout сохраняют retry, не перенаправляют приглашение на unrelated homepage. |
+| TG-05 | F+I | Telegram webhook | Подлинность, routing/allowed chat, повтор update и out-of-order не создают повторный side effect, ошибки транспорта не становятся успехом. |
+| TG-06 | F | Публикация события | Разрешённый чат/actor и EVENT_RSVP policy: свободные публичные игры, тренировки и legacy game-training допускаются; платное/closed/standalone admission/team/rental/section исключаются согласно policy. |
+| TG-07 | F | Известный голосующий | RSVP соответствует актуальному vote и событию, revote/retraction обновляют один participation, capacity и существующие ограничения сохраняются. |
+| TG-08 | F+PG | Неизвестный голосующий | Default-off flag; при включении создаётся одна private provisional unconfirmed identity и scoped RSVP под locks, без auth/verified contact/выдуманного consent/широких прав. |
+| TG-09 | F | Приватность голосующего | До самостоятельного consent/настройки публичный roster/timeline/card/API не раскрывают закрытые имя/аватар/возраст/пол/ID; authenticated claim переиспользует identity. |
+| TG-10 | F | Удаление provisional identity | Retained-vote markers предотвращают воскрешение через старые receipts других polls; новый vote после удаления всех receipts — отдельный запрос согласно текущей DEV policy, production gate открыт не автоматически. |
+| TG-11 | F+I | VK OAuth и синхронизация | Подлинность OAuth/token/state, привязка к canonical identity, сбои и недоступность provider не меняют подтверждённые данные. |
+| TG-12 | F+I | Публикация и повтор доставки | Точный destination, права, status pending/awaiting_auth/published/failed и external post id; retry не дублирует или не считает pending доставленным. |
+
+### Уведомления, переписки, операторский центр и модерация (14)
+
+Источники: docs/specification/notification.md, request-permissions-and-threads.md, request-moderation-pattern.md, operator-center-rollout.md; DirectMessagesController, SupportTicketsController, ProfileRequestThreadController, OperatorConversationsController.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| MSG-01 | F | In-app уведомление | Правильный получатель и событие, запись сохраняется при сбое Reverb; приватный channel не доступен чужому пользователю. |
+| MSG-02 | F | Чтение и действия | Read/read-all ограничены canonical viewer, action повторно авторизует pending предметную операцию; неизвестный source/unsafe URL не исполняется. |
+| MSG-03 | F+J | Восстановление уведомлений | Reconnect/cross-tab обновляют unread без потери или повторного ack; неуспешный read не скрывает сообщение как прочитанное. |
+| MSG-04 | F | Настройки доставки | Email/messenger preferences не меняют privacy и не отключают in-app; system category учитывается правильно. |
+| MSG-05 | F+I | Внешняя доставка | Verified email/Telegram private chat canonical identity, preferences и delivery receipt; retries/failures не создают дубль и не раскрывают чужие данные. |
+| MSG-06 | F | Личные сообщения | Право recipient и active identity, отсутствие self/alias и block, проверяются при send; чужой conversation/history недоступны. |
+| MSG-07 | F | Блокировка сообщений | Block/unblock по действующему scope не выдаёт лишние права; повтор send после изменения политики перепроверяет доступ. |
+| MSG-08 | F | Идемпотентность переписки | Сообщение/вложение и client ID принадлежат thread/actor; повтор/ошибка не дублируют; read markers и история ограничены viewer. |
+| MSG-09 | F | Техподдержка | Создание ticket и thread, claim/transfer/close/reopen только eligible agent/lead; закрытая ветка не принимает запрещённые записи. |
+| MSG-10 | F | Операторские диалоги | backoffice.access + handle capability + назначение; чужой оператор не видит thread и не пишет; marketing stage не считать действующим. |
+| MSG-11 | F | Модерируемые заявки | Approve/reject/block — разные решения; snapshot/revalidation и atomic apply; unblock только снимает запрет, не одобряет. |
+| MSG-12 | F | Очередь проверяющих | Permission cursor не открывает старые заявки автоматически; claim и явное членство lead дают только нужный thread. |
+| MSG-13 | F | Отзыв и аварийная передача | Removed/revoked member теряет history/write и уведомления; видит только разрешённую заглушку, superadmin rescue аудируется. |
+| MSG-14 | F | Присутствие | Redis heartbeat TTL и safePath/entered_at/at различаются; приватные URL не раскрываются, отсутствие heartbeat не означает активность. |
+
+### Каталог, форма и AI (10)
+
+Источники: docs/project/shop.md, player-character-and-uniform-commerce.md; docs/specification/shop.md, ai-services.md, player-character-and-uniform-assets.md; ShopController, UniformDesignController.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| COM-01 | F | Каталог магазина | Только published товар с видимой категорией, фильтры типа/характеристик и публичные медиа; checkout отсутствует. |
+| COM-02 | F | Администрирование каталога | Права на товар/категорию и актуальные характеристики, draft не публикуется сам; точные операции сверить в Filament. |
+| COM-03 | F | Личный дизайн формы | Сохранение/чтение/изменение/удаление собственных проектов, чужой logo/private project недоступен. |
+| COM-04 | F | Командная форма | Разрешённый team member/editor читает/сохраняет соответствующую конфигурацию, чужая команда не подставляется; custom logo scope. |
+| COM-05 | F | AI face reference | Валидация формата/размера и ракурса до storage, прежний подтверждённый файл сохраняется при ошибке; private preview только owner. |
+| COM-06 | F | AI generation preflight | Прайс, подтверждённые references, доступная команда и достаточный баланс; иначе provider не вызывается, списание пока не считать реализованным. |
+| COM-07 | F | AI batch | Pending references проверяются/сохраняются атомарно, подтверждённые используются повторно; ошибочный batch не заменяет прежний. |
+| COM-08 | F+I | AI async provider | Авторизованный signed manifest/callback, корректная job identity/status и private PNG; неверный/повторный callback не меняет чужую генерацию. |
+| COM-09 | F | AI failure | Null/unavailable/timeout/invalid response сохраняют прошлую визуализацию и выдаются стабильным машинным кодом; не утверждать успешную генерацию. |
+| COM-10 | F | Личные логотипы | Загрузка/удаление/выбор только принадлежащего logo, fallback при удалении, private route и допустимый формат. |
+
+### Контент, медиа, документы, Page Builder (12)
+
+Источники: app/Modules/Content/README.md; docs/specification/site-media-library.md, page-builder-agent-api.md, document-templates.md; AdminContentController, EntityBannerController; routes page-builder.*, site-media.*, design-themes.*, api.internal.*.
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| CMS-01 | F | Публикация контента | Draft/published/status/time/type и scoped связанные сущности; публичные news/FAQ/search/SEO не раскрывают draft или закрытые связанные данные. |
+| CMS-02 | F | Rich HTML и медиа | Санитизация пользовательского HTML/shortcode/URLs, безопасные gallery/actions; private файлы и запрещённый executable markup не выдаются. |
+| CMS-03 | F | FAQ | Раздел/материал и поиск доступны согласно статусу; контекстная ссылка ведёт к правильной инструкции, не к произвольной закрытой записи. |
+| CMS-04 | F | Редакционные публикации | Сайт/Telegram/VK destination, разрешения и корректные статусы доставки; объединить transport cases с TG-12 без дублирования. |
+| CMS-05 | F | Site Media | Права upload/edit/delete/restore/folder, формат/размер, stable UUID; удаление папки не удаляет ассеты. |
+| CMS-06 | F | Версии медиа | Replace/restore current/previous атомарны, максимум две версии, ошибка не теряет прежний blob; публичный URL отдаёт фактическую версию. |
+| CMS-07 | F | LQIP и cache | Дериватив не раскрывает private/original, сбой не ломает публикацию, корректная версия/ETag после replace; не проверять декоративный blur. |
+| CMS-08 | F | Page Builder публикация | Draft и published разделены, nested component references и cycle/unknown/sanitization, public preview не выдаёт draft. |
+| CMS-09 | F | Page Builder agent | DEV-only expiring scoped token + подтверждённый superadmin; mobile/session/revoked token и production запрещены. |
+| CMS-10 | F | Конкурентное редактирование | Expected draft/published SHA под lock, 409 без изменений; publish одного поля не публикует чужие pending edits, rollback ограничен разрешённым полем. |
+| CMS-11 | F | Theme/editor | ACL, draft/revision/published isolation, preview no-store/noindex; не закреплять CSS, конкретную тему/список шрифтов визуальным тестом. |
+| CMS-12 | F+I | Документы и PDF | Поддерживаемый шаблон и валидные данные, корректная сумма/срок/actor в документе, private download scoped; ошибка рендера не подтверждает выдачу. |
+
+### Администрирование, дашборд, инфраструктурные гарантии (13)
+
+Источники: docs/specification/manager-rbac.md, dashboard-data.md, identity-tracking-retention.md; docs/architecture/actors.md, audit.md; AccountDashboardWidgetDataController; routes/admin, middleware, CI (детальная сверка далее).
+
+| ID | Уровень | Процесс | Наблюдаемый результат / инвариант |
+| --- | --- | --- | --- |
+| SYS-01 | F | Системные роли | Иерархия manager/staff/admin/superadmin, разрешённые переходы и подтверждение, недопустимое повышение и self-edit запрещены. |
+| SYS-02 | F | Доступ backoffice | Active confirmed user с нужной capability получает ровно соответствующую операцию; выдача глобального права не создаёт ownership. |
+| SYS-03 | F | Actor attribution | Гостевой fingerprint не авторизует и не передаёт ownership; authenticated actor canonical и правильный инициатор системной операции. |
+| SYS-04 | F | Audit | Чувствительные операции фиксируют actor/target/reason и before/after без секретов; отказ не создаёт ложного успешного audit. |
+| SYS-05 | F | Consent аналитики | Выбор/отзыв и актуальная policy влияют на запись tracking, retention удаляет только допустимые записи, не историю юридически значимых операций. |
+| SYS-06 | F | Dashboard data | Только зарегистрированный источник, targeting не заменяет ACL, данные canonical viewer; чужие balances/requests не выдаются. |
+| SYS-07 | F+J | Обновление дашборда | Invalidation затрагивает нужные источники, reconnect/full reconcile и сохранение допустимых настроек; late response не перезаписывает новые данные. |
+| SYS-08 | F | Настройки дашборда | Сохранение порядка/видимости только допустимых widgets, locked card остаётся защищённой; отсутствие декоративных assertions. |
+| SYS-09 | F+I | Очереди/outbox | Dispatch after commit, повтор обработки не дублирует финансовую/предметную мутацию; failed job диагностируется, rollback не отправляет ложное событие. |
+| SYS-10 | F+I | Realtime access | Private channel authorization и canonical scope, revoked/blocked viewer не получает новые приватные данные; не считать WS источником истины. |
+| SYS-11 | I | Миграции и backfill | Реальная БД: обязательные FK/unique/constraints, сохранение исторических данных и повторяемость критичных миграционных операций; выделить только реальные риски. |
+| SYS-12 | I | Release smoke | Поднимаются приложение и обязательные зависимости, health/queue/scheduler/WS, route/assets build; не дублировать все feature тесты отдельным smoke. |
+| SYS-13 | F | Защита HTTP boundaries | CSRF для web mutations, scoped tokens/API, throttling критичных endpoints, безопасный отказ без side effects; конкретные риски покрывать в предметных сценариях, общий тест только для общего уникального контракта. |
+
 ## Границы и следующий пакет
 
-- Это 102 строк проекта плана, не оценка итогового числа методов или доказанное покрытие. Крупные строки (privacy, игровые форматы, платежи) нужно разделить только там, где различаются существенные независимые риски. Не сжимать тесты искусственно ради 90%.
-- Документация contract-management и contracts содержит исторические и новые разделы; актуальный Event ACL — поставка #557. Campus документация включает планируемый direct payment, не считать его действующим без проверки merge/кода. Окончательное обезличивание #1190 имеет отдельный PII/media gate; не считать открытую функцию реализованной без сверки.
-- Следующие направления: Acquisition, roles/profiles/notes/relations, команды/лиги/секции, «Хочу играть», площадки/география/модерация вне аренды, Telegram/VK, notifications/messages, commerce/AI, media/content/Page Builder, admin, platform/CI. После изучения источников дополнить этот же план. Отдельно сверить обработчики merge/privacy/игровых/турнирных/платёжных переходов и новые dev delta, затем провести gap-check исторических тестов по группам риска. Не изменять тесты/CI до достаточной карты.
+- Пакеты A+B: 215 кандидатных контрактов, не количество методов и не измеренное покрытие. Один контракт может потребовать несколько независимых сценариев; общие контракты не повторять на каждом экране. F+PG/F+I/F+J не считать одним обязательным методом. Цель 90% остаётся ориентиром.
+- Следом: сверка конкретных use cases и актуальных feature flags, reconciliation по всем production routes/командам/CI и gap-check исторических тестов по группам риска. Особое внимание: identity merge/deletion, privacy, игровые форматы, платежи/счета/участие, external rentals, приглашения, admin/Filament, Telegram vote lifecycle, PostgreSQL, миграции. Не считать текущий список окончательной картой покрытия.
+- Документация contract-management и contracts историческая и актуальная: Event ACL #557. Campus direct payment, checkout, AI debit, automated PlayAssembly, marketing, inactive directed-trust storage и окончательное обезличивание с PII/media gate не считать полностью работающими до подтверждения кодом/flags. Provisional Telegram feature default-off; production требует отдельного решения. Не менять feature flags и runtime в рамках #1350.
+- Сопоставить новый план с историческим аудитом и найденными уникальными рисками, затем выбрать существующие качественные тесты/fixtures и создать недостающие. Не удалять старый контур до подтверждения замены; выполнить профильные проверки и полный CI перед централизованной интеграцией.
