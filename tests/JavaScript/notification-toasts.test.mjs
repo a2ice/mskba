@@ -118,20 +118,6 @@ const setup = () => {
     };
 };
 
-test('shortens the body to at most 50 characters with three dots', () => {
-    const fifty = 'а'.repeat(50);
-    assert.equal(truncateToastMessage(fifty), fifty);
-    assert.equal(truncateToastMessage(fifty + 'б'), 'а'.repeat(47) + '...');
-    assert.equal([...truncateToastMessage('😀'.repeat(51))].length, 50);
-    assert.equal(truncateToastMessage('  текст  '), 'текст');
-
-    const { dock, region } = setup();
-    dock.add(notification(1, { body: fifty + 'б' }));
-    const body = region.children[0].querySelector('.app-message-toast__body');
-    assert.equal(body.textContent, 'а'.repeat(47) + '...');
-    assert.equal(body.attributes['aria-label'], fifty + 'б');
-    assert.equal(body.title, fifty + 'б');
-});
 
 test('displays only three items and fills the freed slot without reading pending items', async () => {
     const { dock, region, counts, requests } = setup();

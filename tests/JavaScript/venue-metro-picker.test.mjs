@@ -90,14 +90,6 @@ test('station and line queries match; choosing a station hides list and preserve
     assert.equal(h.chips.childElementCount, 2);
 });
 
-test('actual input CSS preserves the 16px iOS contract in the component and the more specific catalog rule', () => {
-    const editor = read('resources/themes/mskba_app/css/venue-editor.css');
-    const catalog = read('resources/themes/mskba_app/css/venue-catalog.css');
-    const legacy = read('resources/themes/mskba_dark/css/tom-select.css');
-    assert.match(editor, /\.app-venue-metro__search>input\{[^}]*font-size:16px/);
-    assert.match(catalog, /\.app-venues-catalog__filters \[data-venue-catalog-metro\] \.app-venue-metro__search>input\{font-size:16px\}/);
-    assert.match(legacy, /\.metro_select\[data-venue-geography-metro\] \+ \.ts-wrapper \.ts-control input\{font-size:16px/);
-});
 
 test('suggestions show station and line as separate text without parentheses; selected label stays unchanged', () => {
     const h = fixture();

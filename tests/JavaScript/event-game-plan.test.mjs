@@ -34,18 +34,3 @@ test('server errors reopen the corresponding game and keep field messages separa
     assert.equal(gamePlanValidation(null),null);
 });
 
-test('modal help floats above the anchor or below at the top edge and clamps to dialog bounds',()=> {
-    const bounds={left:100,top:50,width:320,height:400}, bubble={width:240,height:56};
-    assert.deepEqual(modalHelpPosition({left:110,top:170,bottom:194,width:24},bubble,bounds),{left:12,top:56});
-    assert.deepEqual(modalHelpPosition({left:390,top:60,bottom:84,width:24},bubble,bounds),{left:68,top:42});
-});
-test('game plan uses a dedicated accessible modal help trigger, not an inline expanding paragraph',()=> {
-    const template=readFileSync(new URL('../../resources/views/components/event-game-plan-list.blade.php',import.meta.url),'utf8');
-    assert.match(template,/class="modal-help-trigger"/);
-    assert.match(template,/aria-describedby="[^"]+-help"/);
-    assert.match(template,/class="modal-help-tooltip" role="tooltip"/);
-    assert.doesNotMatch(template,/title="Можете сразу запланировать/);
-    const script=readFileSync(new URL('../../resources/js/event-game-plan.js',import.meta.url),'utf8');
-    assert.match(script,/mountModalHelpTooltip\(root\.closest\('dialog'\),help,helpText\)/);
-    assert.doesNotMatch(script,/helpText\.hidden\s*=/);
-});

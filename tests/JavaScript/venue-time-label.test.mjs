@@ -24,16 +24,3 @@ test('all displayed calendar and slot clock labels go through displayClock', () 
 });
 
 
-test('legacy venue schedule normalizes displayed end-of-day while keeping raw interval attributes', () => {
-    const legacy = readFileSync(
-        new URL('../../resources/themes/mskba_dark/views/pages/venues/show.blade.php', import.meta.url), 'utf8',
-    );
-    const legacyJs = readFileSync(
-        new URL('../../resources/themes/mskba_dark/js/features/venue-show.js', import.meta.url), 'utf8',
-    );
-    assert.equal((legacy.match(/in_array\(\$timelineItem\['endsAt'\], \['23:59', '24:00'\]/g) || []).length, 2);
-    const legacySchedule = readFileSync(new URL('../../resources/themes/mskba_dark/views/pages/venues/schedule-fragment.blade.php', import.meta.url), 'utf8');
-    assert.match(legacySchedule, /in_array\(\$interval\['endsAt'\], \['23:59', '24:00'\]/);
-    assert.match(legacy, /data-end="{{ \$timelineItem\['endsAt'\] }}"/);
-    assert.match(legacyJs, /\['23:59', '24:00'\]\.includes\(interval\.endsAt\)/);
-});

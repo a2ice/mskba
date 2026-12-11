@@ -214,39 +214,7 @@ test('stale FindSport data explains why free slots are not bookable', async () =
     assert.equal(page.bookingButton.disabled, true);
 });
 
-test('schedule dialog remains fixed to viewport center on iOS Safari', () => {
-    const css = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/venue-detail.css', import.meta.url), 'utf8',
-    );
-    const shared = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/design-system.css', import.meta.url), 'utf8',
-    );
-    assert.match(shared, /dialog\s*\{/);
-    // Override the global 50% + transform centering with fixed insets and
-    // auto margins, so scrolling the page or changing Safari chrome does not
-    // send the schedule (including its booking footer) offscreen.
-    assert.match(css, /dialog\.app-venue-day-dialog\s*\{[^}]*position:fixed;[^}]*inset:0;[^}]*margin:auto;[^}]*transform:none;[^}]*height:min\(86dvh,860px\)/s);
-    assert.match(css, /dialog\.app-venue-day-dialog\{[^}]*height:91dvh;max-height:91dvh/s);
-});
 
-test('event details stay hidden outside an explicitly opened event modal', () => {
-    const css = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/venue-detail.css', import.meta.url), 'utf8',
-    );
-    const template = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/partials/day-event-dialog.blade.php', import.meta.url), 'utf8',
-    );
-    // A closed native dialog must not render as a large visible block above the schedule.
-    assert.match(css, /dialog\.app-venue-day-event-dialog:not\(\[open\]\)\s*\{\s*display:none!important\s*\}/);
-    assert.match(css, /dialog\.app-venue-day-event-dialog\[open\]\s*\{\s*display:flex/);
-    assert.match(template, /<dialog\b[^>]*data-venue-day-event-dialog/);
-    assert.doesNotMatch(template, /<dialog\b[^>]*\sopen(?:\s|=|>)/);
-    assert.match(template, /data-venue-overlay-close[^>]*autofocus/);
-    assert.match(dayBookingModule, /\?\.focus\?\.\(\{ preventScroll: true \}\)/);
-    assert.match(dayBookingModule, /const eventInfo = slot\.booking_group\?\.event \|\| null;/);
-    assert.match(dayBookingModule, /if \(slot\.status === 'booked'\) \{/);
-    assert.match(dayBookingModule, /eventInfoDialog\.showModal\(\);/);
-});
 
 test('occupied MSKBA booking without event opens truthful booking details', async () => {
     const page = mountDayBooking({ customSlots: [
@@ -427,18 +395,6 @@ test('guest login reopens selected booking after fresh authenticated schedule fe
     assert.equal(storage.size, 0, 'resume marker must be consumed after reopening');
 });
 
-test('booking popup inline type label has a colon and shared row alignment', () => {
-    const template = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/partials/day-event-dialog.blade.php', import.meta.url), 'utf8',
-    );
-    const css = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/venue-detail.css', import.meta.url), 'utf8',
-    );
-    assert.match(template, /class="app-venue-day-event-dialog__type-row"><dt>Тип:<\/dt>/);
-    assert.match(css, /\.app-venue-day-event-dialog__type-row\s*\{\s*display:flex/);
-    assert.match(template, /class="app-venue-day-event-dialog__requester-row" data-venue-day-booking-requester-row hidden>\s*<dt>Заказчик:<\/dt><dd><span data-venue-day-booking-requester><\/span><span class="app-venue-day-event-dialog__requester-self" data-venue-day-booking-self hidden> \(это Вы\)<\/span><\/dd>/);
-    assert.match(css, /\.app-venue-day-event-dialog__requester-row\s*\{\s*display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;/);
-});
 
 test('private attached event opens minimal popup without leaking details or actions', async () => {
     const event = {
@@ -758,66 +714,9 @@ test('venue popup retains minimal event list and opens full inline event details
     assert.match(shared, /querySelectorAll\('\[data-venue-play-rsvp\]'\)\.forEach\(button=>button\.addEventListener\('click'/);
 });
 
-test('event creation select controls reuse the branded native select, not custom compact fields', () => {
-    const tpl = readFileSync(
-        new URL('../../resources/views/components/event-quick-create.blade.php', import.meta.url), 'utf8',
-    ) + readFileSync(new URL('../../resources/views/components/event-quick-create-styles.blade.php', import.meta.url), 'utf8');
-    assert.match(tpl, /mskba-modal quick-event-dialog/);
-    assert.match(tpl, /mskba-modal__footer quick-event-dialog__actions/);
-    assert.match(tpl, /min-height:48px/);
-    assert.match(tpl, /border-radius:12px/);
-    assert.match(tpl, /font-size:16px;line-height:24px/);
-    const editor = readFileSync(
-        new URL('../../resources/views/components/event-game-editor.blade.php', import.meta.url), 'utf8',
-    );
-    // The format moved out of the parent wizard. All four editor selects
-    // (format, recruitment, scoring and periods) must use the same primitive.
-    assert.equal((tpl.match(/<select\b/g) || []).length, 1);
-    assert.equal((tpl.match(/<use href="#chevron-down"\/>/g) || []).length, 1);
-    assert.equal((editor.match(/<select\b/g) || []).length, 4);
-    assert.equal((editor.match(/<use href="#chevron-down"\/>/g) || []).length, 4);
-    for (const [source, expected] of [[tpl, 1], [editor, 4]]) {
-        const controls = [...source.matchAll(/<span class="select-control"><select\b[\s\S]*?<\/select><svg\b[\s\S]*?<use href="#chevron-down"\/>[\s\S]*?<\/svg><\/span>/g)];
-        assert.equal(controls.length, expected);
-    }
-    assert.match(editor, /min-height:48px/);
-    assert.match(editor, /border-radius:12px/);
-    assert.match(editor, /font-size:16px;line-height:24px/);
-    assert.match(editor, /padding-inline-end:48px/);
-    assert.match(editor, /@media\(forced-colors:active\)/);
-    assert.doesNotMatch(tpl, /min-height:43px|quick-event-dialog__eyebrow/);
-});
 
 
-test('favorite modals preserve exact acceptance copy, one action and approved close icon', () => {
-    const tpl = readFileSync(
-        new URL('../../resources/views/components/venue-main-favorite-dialog.blade.php', import.meta.url), 'utf8',
-    );
-    const source = readFileSync(
-        new URL('../../resources/themes/mskba_app/js/venue-favorite-main.js', import.meta.url), 'utf8',
-    );
-    assert.match(tpl, /data-venue-favorite-title>Избранное/);
-    assert.match(tpl, /Площадка добавлена в избранное\./);
-    assert.match(source, /title\.textContent='Избранное'/);
-    assert.match(source, /Вы уверены, что хотите убрать площадку из избранного\?/);
-    assert.match(source, /'Убрать'/);
-    assert.doesNotMatch(tpl, /data-venue-favorite-cancel/);
-    assert.equal((tpl.match(/data-venue-favorite-submit/g) || []).length, 1);
-    assert.match(tpl, /M18 6l-12 12/);
-});
 
-test('rental court selection is a semantic standard select with branded arrow', () => {
-    const tpl = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/show.blade.php', import.meta.url), 'utf8',
-    );
-    assert.match(tpl, /<label for="app-venue-choice-court">Зал или корт<\/label>/);
-    assert.match(tpl, /data-venue-choice-court required aria-describedby="app-venue-choice-error"/);
-    assert.match(tpl, /<use href="#chevron-down"\/>/);
-    const css = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/design-system.css', import.meta.url), 'utf8',
-    );
-    assert.match(css, /\.select-control>svg\{[^}]*width:20px;height:20px/);
-});
 
 
 test('event creation uses predictive venue search, map selection, and location-based title', () => {
@@ -941,67 +840,8 @@ test('nearby venue bounds include the user at their center and only closest pins
 });
 
 
-test('homepage and wizard map cards share one renderer and visual contract', () => {
-    const shared = readFileSync(
-        new URL('../../resources/js/components/venue-map-info-card.js', import.meta.url), 'utf8',
-    );
-    const homepage = readFileSync(
-        new URL('../../resources/js/page-builder.js', import.meta.url), 'utf8',
-    );
-    const wizard = readFileSync(
-        new URL('../../resources/themes/mskba_app/js/quick-event-venue-selector.js', import.meta.url), 'utf8',
-    );
-    const pageCss = readFileSync(
-        new URL('../../resources/css/page-builder.css', import.meta.url), 'utf8',
-    );
-    const appCss = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/app.css', import.meta.url), 'utf8',
-    );
-    const darkCss = readFileSync(
-        new URL('../../resources/themes/mskba_dark/css/app.css', import.meta.url), 'utf8',
-    );
-    const sharedCss = readFileSync(
-        new URL('../../resources/css/venue-map-info-card.css', import.meta.url), 'utf8',
-    );
-    assert.match(shared, /export function renderVenueMapInfoCard\(/);
-    assert.match(shared, /export function attachSharedHomeVenueCards\(/);
-    assert.match(shared, /mskba-venue-map-card--compact/);
-    assert.match(shared, /venue\.image_url/);
-    assert.match(shared, /mskba-venues-map__card-address/);
-    assert.match(shared, /mskba-venues-map__card-tags/);
-    assert.match(shared, /mskba-venues-map__card-link/);
-    assert.match(shared, /data\.venueMapChoose|dataset\.venueMapChoose/);
-    assert.match(homepage, /attachSharedHomeVenueCards/);
-    assert.match(wizard, /renderVenueMapInfoCard/);
-    assert.match(wizard, /item\.preview_url/);
-    assert.match(wizard, /payload\?\.venue/);
-    assert.match(pageCss, /venue-map-info-card\.css/);
-    assert.match(appCss, /venue-map-info-card\.css/);
-    assert.match(darkCss, /venue-map-info-card\.css/);
-    assert.match(sharedCss, /--venue-map-card-scale:\.9/);
-    assert.match(sharedCss, /\.mskba-venues-map__venue-card\.mskba-venue-map-card--compact\s*\{\s*--venue-map-card-scale:\.9/);
-    assert.match(sharedCss, /font-size:calc\(16px \* var\(--venue-map-card-scale\)\)/);
-});
 
 
-test('one-finger drag is standard on touch maps while homepage remains cooperative', () => {
-    const core = readFileSync(
-        new URL('../../resources/themes/mskba_dark/js/core/yandex-maps.js', import.meta.url), 'utf8',
-    );
-    const home = readFileSync(
-        new URL('../../resources/themes/mskba_dark/js/features/home-venue-section.js', import.meta.url), 'utf8',
-    );
-    const pageBuilder = readFileSync(
-        new URL('../../resources/page-builder/venues-map.js', import.meta.url), 'utf8',
-    );
-    assert.match(core, /const touchMode = element\.dataset\.mapTouchMode \|\| 'default'/);
-    assert.match(core, /if \(touchMode === 'cooperative'\)/);
-    assert.match(core, /map\.behaviors\.enable\('drag'\)/);
-    assert.match(core, /map\.behaviors\.enable\('multiTouch'\)/);
-    assert.match(core, /touchMode === 'static'/);
-    assert.match(home, /canvas\.dataset\.mapTouchMode = 'cooperative'/);
-    assert.match(pageBuilder, /map\.behaviors\.disable\('drag'\)/);
-});
 
 test('venue preview uses existing loader and reuses fetched details and loaded card images', () => {
     const shared = readFileSync(
@@ -1211,17 +1051,6 @@ test('unknown occupancy inquiry keeps its own CTA and does not request a price-o
     assert.ok(page.requests.every(url=>!url.searchParams.has('price_preview_only') && !url.searchParams.has('preview_start')));
 });
 
-test('map wheel zoom defaults to native, with explicit homepage exception',()=>{
-    const core=readFileSync(new URL('../../resources/themes/mskba_dark/js/core/yandex-maps.js',import.meta.url),'utf8');
-    const home=readFileSync(new URL('../../resources/themes/mskba_dark/js/features/home-venue-section.js',import.meta.url),'utf8');
-    const builder=readFileSync(new URL('../../resources/page-builder/venues-map.js',import.meta.url),'utf8');
-    assert.match(core,/element\.dataset\.mapWheelMode === 'cooperative'/);
-    assert.match(core,/element\.id === 'mskba-venues-map-canvas'/);
-    assert.match(core,/if \(preservePageScroll\) map\.behaviors\.disable\('scrollZoom'\);\s*else map\.behaviors\.enable\('scrollZoom'\);/);
-    assert.match(core,/if \(preservePageScroll\) element\.addEventListener\('wheel'/);
-    assert.match(home,/canvas\.dataset\.mapWheelMode = 'cooperative'/);
-    assert.match(builder,/map\.behaviors\.disable\('scrollZoom'\)/);
-});
 
 test('Schedule Studio overview forwards an exact slot to the existing fresh quote flow', async () => {
     const page = mountDayBooking();
@@ -1267,11 +1096,3 @@ test('unknown slot plus adjacent known slot opens inquiry preparation without re
     assert(!page.requests.some(url=>url.searchParams.has('preview_start')));
 });
 
-test('shared calendar footer keeps both event price actions visible without crushing the summary',()=>{
-    const css=readFileSync(new URL('../../resources/themes/mskba_app/css/venue-detail.css',import.meta.url),'utf8');
-    const template=readFileSync(new URL('../../resources/themes/mskba_app/views/pages/venues/partials/rental-day-dialog.blade.php',import.meta.url),'utf8');
-    assert.match(css,/@media\(min-width:1000px\)\{[\s\S]*?\.app-venue-day-dialog__selection\{flex:1 1 0;min-width:0;text-align:start\}[\s\S]*?\.button\{flex:0 0 auto;width:auto;min-width:130px/);
-    assert.match(css,/\.app-venue-day-dialog__footer>\[hidden\]\{display:none!important\}/);
-    assert.match(template,/data-rental-result-back hidden/);
-    assert.match(template,/data-venue-day-book disabled>[\s\S]*?Применить цену и время/);
-});

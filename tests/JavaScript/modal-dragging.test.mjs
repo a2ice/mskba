@@ -147,59 +147,8 @@ test('legacy overlay shell uses the same controller and retains backdrop ownersh
     h.controller.destroy();
 });
 
-test('both themes avoid focus outlines on inert modal headers and do not tab-stop static bodies',()=>{
-    const light=readFileSync(new URL('../../resources/themes/mskba_app/css/modal.css',import.meta.url),'utf8');
-    const dark=readFileSync(new URL('../../resources/themes/mskba_dark/css/modal.css',import.meta.url),'utf8');
-    const template=readFileSync(new URL('../../resources/themes/mskba_dark/views/partials/modal/layout.blade.php',import.meta.url),'utf8');
-    const location=readFileSync(new URL('../../resources/themes/mskba_dark/js/features/home-event-location-v2.js',import.meta.url),'utf8');
-    const handlers=readFileSync(new URL('../../resources/themes/mskba_dark/js/core/ui-handlers.js',import.meta.url),'utf8');
-    const dragging=readFileSync(new URL('../../resources/themes/mskba_app/js/modal-dragging.js',import.meta.url),'utf8');
-    assert.doesNotMatch(light,/data-mskba-drag-handle\]:focus-visible/);
-    assert.doesNotMatch(dark,/data-mskba-drag-handle\]:focus-visible/);
-    assert.doesNotMatch(template,/data-modal-body tabindex="0"/);
-    assert.doesNotMatch(location,/data-modal-body tabindex="0"/);
-    assert.doesNotMatch(dragging,/handle\.tabIndex\s*=\s*0/);
-    assert.doesNotMatch(handlers,/^\s*'\[tabindex\]:not\(\[tabindex="-1"\]\)',/m);
-    assert.match(handlers,/\(autofocus \|\| control\)\?\.focus/);
-});
 
-test('global focus rings only target interactive controls; static tooltips cannot create tab stops',()=>{
-    const lightBase=readFileSync(new URL('../../resources/themes/mskba_app/css/design-system.css',import.meta.url),'utf8');
-    const darkBase=readFileSync(new URL('../../resources/themes/mskba_dark/css/default.css',import.meta.url),'utf8');
-    const tooltip=readFileSync(new URL('../../resources/themes/mskba_dark/js/features/tooltips.js',import.meta.url),'utf8');
-    const summary=readFileSync(new URL('../../resources/themes/mskba_dark/js/features/site-summary.js',import.meta.url),'utf8');
-    const tooltipCss=readFileSync(new URL('../../resources/themes/mskba_dark/css/tooltip.css',import.meta.url),'utf8');
-    const tournament=readFileSync(new URL('../../resources/themes/mskba_dark/views/pages/tournaments/show.blade.php',import.meta.url),'utf8');
-    const venue=readFileSync(new URL('../../resources/themes/mskba_dark/views/pages/venues/show.blade.php',import.meta.url),'utf8');
-    const event=readFileSync(new URL('../../resources/themes/mskba_dark/views/pages/events/show.blade.php',import.meta.url),'utf8');
-    assert.doesNotMatch(lightBase,/(?:^|\})\s*:focus-visible\s*\{/m);
-    assert.doesNotMatch(darkBase,/^:focus-visible\s*\{/m);
-    for (const css of [lightBase,darkBase]) {
-        assert.match(css,/\[role="button"\][^}]*:focus-visible/s);
-    }
-    assert.doesNotMatch(tooltip,/\.attr\('tabindex',\s*'0'\)/);
-    assert.doesNotMatch(tooltipCss,/\.ui-tooltip-source:focus-visible/);
-    assert.match(tooltipCss,/\.ui-tooltip-source:is\(button,a\[href\],\[role="button"\]\):focus-visible/);
-    assert.doesNotMatch(summary,/target\.setAttribute\('tabindex',\s*'0'\)/);
-    assert.doesNotMatch(tournament,/data-tooltip-visual tabindex="0"/);
-    assert.doesNotMatch(venue,/data-tooltip-icon\s+tabindex="0"/);
-    assert.doesNotMatch(event,/data-tooltip-variant="title"\s+tabindex="0"/);
-});
 
-test('both themes and native map/price overlays import the shared controller and backdrop CSS',()=>{
-    const app=readFileSync(new URL('../../resources/themes/mskba_app/js/app.js',import.meta.url),'utf8');
-    const dark=readFileSync(new URL('../../resources/themes/mskba_dark/js/app.js',import.meta.url),'utf8');
-    const lightCss=readFileSync(new URL('../../resources/themes/mskba_app/css/modal.css',import.meta.url),'utf8');
-    const darkCss=readFileSync(new URL('../../resources/themes/mskba_dark/css/modal.css',import.meta.url),'utf8');
-    const module=readFileSync(new URL('../../resources/themes/mskba_app/js/modal-dragging.js',import.meta.url),'utf8');
-    assert.match(app,/initModalDragging\(\)/);
-    assert.match(dark,/initModalDragging\(\)/);
-    assert.match(module,/dialog\.app-venue-overlay/);
-    assert.match(module,/dialog\.account-venue-price-dialog/);
-    assert.match(lightCss,/data-mskba-modal-dragging="true"[^{}]*::backdrop\s*\{/);
-    assert.match(darkCss,/data-mskba-modal-dragging="true"[^{}]*\.modal:not/);
-    assert.match(module,/win\.visualViewport\?\.addEventListener\('resize'/);
-});
 
 
 
@@ -231,26 +180,3 @@ test('native dialog features never focus static headings or alerts when opened',
     assert.match(distribution, /\[data-legal-close\]'\)\?\.focus/);
 });
 
-test('all app-theme headings remain inert: never tabindex or programmatically focus static modal text', () => {
-    const root = fileURLToPath(new URL('../../resources/themes/mskba_app/', import.meta.url));
-    const problems = [];
-    function walk(folder) {
-        for (const entry of readdirSync(folder, { withFileTypes: true })) {
-            const path = join(folder, entry.name);
-            if (entry.isDirectory()) { walk(path); continue; }
-            if (!/\.(?:js|vue|blade\.php)$/.test(entry.name)) continue;
-            const source = readFileSync(path, 'utf8');
-            if (/<h[1-6]\b[^>]*\btabindex\s*=/is.test(source)) {
-                problems.push(path.replace(root, '') + ': focusable informational heading');
-            }
-            if (/(?:heading|Heading|stepTitle|equipmentTitle)\.value\?\.focus\s*\(|(?:heading|Heading|stepTitle|equipmentTitle)\.focus\s*\(/.test(source)) {
-                problems.push(path.replace(root, '') + ': script focusing static title');
-            }
-            if (/querySelector\(['"][^'"]*(?:h[1-6]\[tabindex|#\S*-title)[^'"]*['"]\)\?\.focus\s*\(/.test(source)) {
-                problems.push(path.replace(root, '') + ': scripted heading selector');
-            }
-        }
-    }
-    walk(root);
-    assert.deepEqual(problems, [], problems.join('\n'));
-});

@@ -114,3 +114,19 @@ AcquisitionCampaignEntryTest 7 → 5: три unavailable состояния пр
 | tests/Feature/Shop/ShopCatalogControlsTest.php | 2 | 1 |
 
 Приёмка в браузере: hero/parallax/ball/scroll, sticky navigation, date/time sizing, menu, collection filters/restore/pause, avatar gallery and selection, equipment cancel/apply, personal editor/moderation, uniform source and read-only/inline edit. Удалённые source-only проверки не доказывали runtime; клиентские риски paid generation/accidental submit и stale state отмечены отдельно — оставлены исходные проверки pending balance и app-player workspace до функциональной замены. Backend billing защищён существующими тестами. Риск клиенского выбора/preview отдельно проверить до интеграции. Не утверждаем успешную приёмку/CI.
+
+## D7 — группы JS в крупных функциональных suites
+
+Удалено 26 объявленных тестов из 9 файлов. Сохранили runtime: stale/unknown availability, exact court/date/scope, quote/booking distinction, private booking/event details, ACL, actual calendar selection, midnight payload, failure recovery, game draft and auth, toast acknowledgement/queue, modal pointercancel/keyboard/focus, avatar paid generation source checks and billing backend, metro multi-select. Убраны exact CSS, SVG, copy, modal geometry and redundant source-only UI wiring. Проверки theme-specific presentation не доказывают поведение; в browser acceptance отдельно подтвердить iOS calendar/modal footer, map touch/wheel/preview, favorite dialog, dropdown labels, mobile field sizing, avatar tabs/errors and accessibility, notification contact actions. No CI changes, no runtime claims.
+
+| Файл | До | После |
+| --- | ---: | ---: |
+| tests/JavaScript/venue-day-booking.test.mjs | 46 | 36 |
+| tests/JavaScript/venue-rental-search.test.mjs | 18 | 17 |
+| tests/JavaScript/event-game-plan.test.mjs | 6 | 4 |
+| tests/JavaScript/notification-toasts.test.mjs | 15 | 14 |
+| tests/JavaScript/notification-topic-panels.test.mjs | 9 | 7 |
+| tests/JavaScript/modal-dragging.test.mjs | 11 | 7 |
+| tests/JavaScript/app-player-workspace.test.mjs | 6 | 2 |
+| tests/JavaScript/venue-time-label.test.mjs | 3 | 2 |
+| tests/JavaScript/venue-metro-picker.test.mjs | 4 | 3 |
