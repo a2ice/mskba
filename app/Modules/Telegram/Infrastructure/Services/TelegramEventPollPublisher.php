@@ -72,6 +72,7 @@ final class TelegramEventPollPublisher
 
         if ($publication === null || $event === null
             || $publication->mode !== TelegramEventPublicationMode::CARD_WITH_POLL
+            || in_array($publication->pending_action, ['delete', 'republish', 'restart_poll'], true)
             || $publication->message_id === null || $publication->status !== 'published'
             || $event->visibility !== EventVisibilityEnum::PUBLIC
             || $event->status !== EventStatusEnum::PUBLISHED
