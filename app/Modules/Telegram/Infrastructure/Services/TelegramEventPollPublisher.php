@@ -56,7 +56,8 @@ final class TelegramEventPollPublisher
                 'chat_id' => $publication->chat_id, 'message_id' => $poll->message_id,
             ]);
         } catch (TelegramBotApiException $exception) {
-            if (! $exception->definitelyRejected || ! str_contains($exception->getMessage(), 'poll has already been closed')) {
+            if (! $exception->definitelyRejected || (! str_contains($exception->getMessage(), 'poll has already been closed')
+                && ! str_contains($exception->getMessage(), 'message to stop not found'))) {
                 throw $exception;
             }
         }
@@ -83,8 +84,9 @@ final class TelegramEventPollPublisher
             throw new TelegramBotApiException('Telegram bot identity is invalid.', definitelyRejected: true);
         }
 
-        // Generation 1 only: later lifecycle work must explicitly authorize replacement.
-        $poll = $publication->polls()->firstOrCreate(['generation' => 1], ['bot_id' => $botId]);
+        // A new generation is created only by the explicit lifecycle action.
+        $poll = $publication->polls()->latest('generation')->first()
+            ?? $publication->polls()->firstOrCreate(['generation' => 1], ['bot_id' => $botId]);
         if ($poll->bot_id !== $botId) {
             throw new TelegramBotApiException('Telegram poll belongs to another bot.', definitelyRejected: true);
         }

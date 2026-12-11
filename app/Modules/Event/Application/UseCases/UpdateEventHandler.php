@@ -325,6 +325,9 @@ final class UpdateEventHandler
                     ->handle($event, $data['telegram_chat_ids'] ?? [], $data['telegram_publication_mode'] ?? 'card');
             }
 
+            app(\App\Modules\Telegram\Application\UseCases\PrepareTelegramEventPublicationsHandler::class)
+                ->queueActions($event, $data['telegram_publication_actions'] ?? []);
+
             return $event->refresh()->load(['venue.schedule', 'court', 'booking']);
         });
 
