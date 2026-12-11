@@ -45,9 +45,9 @@ final class PersonalCatalogFilterTest extends TestCase
         $store = app(PersonalNotesStore::class);
         $store->replace($owner, 'user', $subject->id, ['Моя команда 100%'], null);
         $store->replace($other, 'user', $subject->id, ['Чужой тег'], null);
-        $directory = app(\\App\\Modules\\Identity\\Application\\Services\\SearchDiscoverableUsers::class);
-        $access = \\App\\Modules\\Identity\\Domain\\Enums\\UserPrivacySettingTypeEnum::GROUP_INVITATIONS;
-        $status = \\App\\Modules\\Identity\\Domain\\Enums\\UserStatusEnum::CONFIRMED;
+        $directory = app(\App\Modules\Identity\Application\Services\SearchDiscoverableUsers::class);
+        $access = \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::GROUP_INVITATIONS;
+        $status = \App\Modules\Identity\Domain\Enums\UserStatusEnum::CONFIRMED;
         foreach (['unique_login', 'unique_nick', 'Alex', 'Hooper', 'Alex Hooper', 'Hooper Alex', 'КОМАНДА 100%'] as $query) {
             $this->assertSame([$subject->id], $directory->handle($owner, $query, requiredAccess: $access, requiredStatus: $status)->pluck('id')->all());
             $this->actingAs($owner)->getJson(route('participants.index', ['fragment' => 'count', 'q' => $query]))
