@@ -1,6 +1,6 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
-export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive}){
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,setDefense,defending}){
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
@@ -154,6 +154,14 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             roster.append(row);
         }
         if(!expanded)return;
+        if(!game||practice){
+            const toggle=button('',()=>{setDefense(!defending());refreshToggle();});
+            function refreshToggle(){
+                toggle.textContent=defending()?'Защита 1×1 · вкл':'Защита 1×1 · выкл';
+                toggle.setAttribute('aria-pressed',String(defending()));
+            }
+            refreshToggle();actions.append(toggle);
+        }
         if(practice){actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));return;}
         if(game&&!member&&!viewer)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
         if(!game){
