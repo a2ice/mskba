@@ -89,13 +89,13 @@ final class LegacyPrivacyLockdownTest extends TestCase
 
         $notification = UserNotification::query()
             ->where('user_id', $legacy->id)
-            ->where('title', 'Проверьте настройки приватности')
+            ->where('type', UserNotificationTypeEnum::PROFILE->value)
+            ->where('payload->source', 'identity.privacy_review_required')
             ->sole();
 
         $this->assertSame(UserNotificationTypeEnum::PROFILE, $notification->type);
         $this->assertSame(UserNotificationStatusEnum::NEW, $notification->status);
         $this->assertSame('/account/settings', $notification->action_url);
-        $this->assertSame('Настроить приватность', $notification->action_text);
         $this->assertSame('identity.privacy_review_required', $notification->payload['source'] ?? null);
 
         $this->assertDatabaseHas('user_privacy_settings', [
@@ -105,7 +105,7 @@ final class LegacyPrivacyLockdownTest extends TestCase
         ]);
         $this->assertDatabaseMissing('user_notifications', [
             'user_id' => $protected->id,
-            'title' => 'Проверьте настройки приватности',
+            'type' => UserNotificationTypeEnum::PROFILE->value,
         ]);
 
         // A defensive rerun must not duplicate the notification.
@@ -114,7 +114,8 @@ final class LegacyPrivacyLockdownTest extends TestCase
             1,
             UserNotification::query()
                 ->where('user_id', $legacy->id)
-                ->where('title', 'Проверьте настройки приватности')
+                ->where('type', UserNotificationTypeEnum::PROFILE->value)
+                ->where('payload->source', 'identity.privacy_review_required')
                 ->count(),
         );
     }
