@@ -144,6 +144,16 @@ final class VenueCourtController extends Controller
             ->with('status', 'Зал / корт добавлен.');
     }
 
+    public function visualEditor(string $venue, string $court): Response
+    {
+        $venue = Venue::query()->whereRouteIdentifier($venue)->firstOrFail();
+        abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venue), 403);
+        $court = $this->courtForVenue($venue, $court);
+
+        return response()->view('filament.backoffice.resources.venues.court-visual-embedded', compact('venue', 'court'))
+            ->header('X-Frame-Options', 'SAMEORIGIN')->header('Cache-Control', 'private, no-store');
+    }
+
     public function update(
         Request $request,
         string $venue,
@@ -154,7 +164,19 @@ final class VenueCourtController extends Controller
         $venueModel = Venue::query()->with('creatorActor')
             ->whereRouteIdentifier($venue)->firstOrFail();
         $courtModel = $this->courtForVenue($venueModel, $court);
-        abort_unless($access->canManageCourt($request->user(), $courtModel, $actors->resolveForRequest($request)), 403);
+        $backoffice = $request->routeIs('backoffice.venues.courts.visual.update');
+        if ($backoffice) {
+            abort_unless(\App\Filament\Backoffice\Resources\Venues\VenueResource::canEdit($venueModel), 403);
+            // The visual editor does not edit aliases, order, rental options or descriptions.
+            $request->merge([
+                'alias' => $courtModel->alias,
+                'sort_order' => $courtModel->sort_order,
+            ]);
+            $request->request->remove('short_description');
+            $request->request->remove('full_description');
+        } else {
+            abort_unless($access->canManageCourt($request->user(), $courtModel, $actors->resolveForRequest($request)), 403);
+        }
         // The shared configurator posts one nested row; older clients keep their flat contract.
         $visualRow = $request->input('initial_courts.0');
         $visualAttributes = [];
@@ -182,13 +204,19 @@ final class VenueCourtController extends Controller
         $rules = $this->courtRules($venueModel, $courtModel);
         $rules['sort_order'] = ['required', 'integer', 'min:0', 'max:65535'];
         $validated = $request->validate($rules);
-        DB::transaction(function () use ($venueModel, $courtModel, $validated, $request, $visualAttributes): void {
+        DB::transaction(function () use ($venueModel, $courtModel, $validated, $request, $visualAttributes, $backoffice): void {
             Venue::query()->whereKey($venueModel->id)->lockForUpdate()->firstOrFail();
             $lockedCourt = VenueCourt::query()
                 ->where('venue_id', $venueModel->id)
                 ->whereKey($courtModel->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            if ($backoffice) {
+                $version = $request->input('court_edit_version');
+                if (! is_string($version) || ! hash_equals(\App\Filament\Backoffice\Resources\Venues\Support\VenueCourtConditionFormState::version($lockedCourt), $version)) {
+                    throw ValidationException::withMessages(['court_edit_version' => 'Зал изменён после открытия редактора. Обновите редактор и повторите изменение.']);
+                }
+            }
             $hoopsCount = (int) ($validated['hoops_count'] ?? $lockedCourt->hoops_count ?? 1);
             $supportsHalves = $hoopsCount >= 2;
 
@@ -213,8 +241,8 @@ final class VenueCourtController extends Controller
                 'environment' => $validated['environment'] ?? null,
                 ...array_intersect_key($validated, array_flip(['short_description', 'full_description'])),
                 'supports_halves' => $supportsHalves,
-                'allows_whole' => $request->boolean('allows_whole'),
-                'allows_halves' => $supportsHalves && $request->boolean('allows_halves'),
+                'allows_whole' => $backoffice ? $lockedCourt->allows_whole : $request->boolean('allows_whole'),
+                'allows_halves' => $supportsHalves && ($backoffice ? $lockedCourt->allows_halves : $request->boolean('allows_halves')),
             ]);
             app(VenueCourtFacilitiesSynchronizer::class)->sync(
                 $lockedCourt, (array) ($validated['amenity_ids'] ?? []),
@@ -231,8 +259,13 @@ final class VenueCourtController extends Controller
                 $warnings[] = 'Не удалось сохранить изображение: '.$collection.'. Повторите загрузку.';
             }
         }
-        return redirect()
-            ->route('account.venues.courts.index', $venueModel->routeIdentifier())
+        return ($backoffice && $request->boolean('embedded')
+            ? redirect()->route('backoffice.venues.courts.visual.edit', [$venueModel->routeIdentifier(), $courtModel->routeIdentifier()])
+            : ($backoffice
+            ? redirect(\App\Filament\Backoffice\Resources\Venues\VenueResource::getUrl('court-visual', [
+                'record' => $venueModel->id, 'court' => $courtModel->id,
+            ], panel: 'backoffice'))
+            : redirect()->route('account.venues.courts.index', $venueModel->routeIdentifier())))
             ->with('status', 'Зал / корт обновлён.')
             ->with('error', $warnings === [] ? null : implode(' ', $warnings));
     }

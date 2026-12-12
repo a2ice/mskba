@@ -91,6 +91,13 @@ final class VenueMembershipAccess
             ->map(fn ($id): int => (int) $id)->all();
     }
 
+    /** The appointment can still be awaiting the recipient's acceptance. */
+    public function primaryManagerMembership(Venue $venue): ?ContractMembership
+    {
+        return $this->primaryManagerQuery()->where('scope_id', $venue->id)
+            ->with('user')->latest('id')->first();
+    }
+
     private function primaryManagerQuery(): Builder
     {
         $now = now();

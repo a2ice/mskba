@@ -6,6 +6,7 @@ use App\Filament\Backoffice\Resources\Venues\Pages\CreateVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueTariffs;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueScheduleStudio;
+use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueCourtVisual;
 use App\Filament\Backoffice\Resources\Venues\Pages\ListVenues;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueRentalPolicyEditor;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueTariffModal;
@@ -174,6 +175,14 @@ final class VenueResource extends Resource
                 Tab::make('Основное')->schema([
                     Section::make('Карточка площадки')->columns(2)->schema([
                         TextInput::make('name')->label('Название')->required()->minLength(3)->maxLength(255),
+                        TextEntry::make('created_by_actor_id')->label('Кем добавлена')
+                            ->state(fn (?Venue $record): string => self::creatorLabel($record))
+                            ->visible(fn (?Venue $record): bool => $record !== null),
+                        TextEntry::make('created_at')->label('Дата добавления')->dateTime('d.m.Y H:i')
+                            ->visible(fn (?Venue $record): bool => $record !== null),
+                        TextEntry::make('primary_manager_summary')->label('Главный ответственный')
+                            ->state(fn (?Venue $record): string => self::primaryManagerLabel($record))
+                            ->visible(fn (?Venue $record): bool => $record !== null),
                         Select::make('owner_user_id')->label('Ответственный за площадку')
                             ->default(fn (): ?int => auth('web')->user()?->canonical()->id)
                             ->visible(fn (?Venue $record): bool => $record === null)
@@ -549,8 +558,68 @@ final class VenueResource extends Resource
                 Tab::make('Контракты')->icon('heroicon-o-document-text')
                     ->visible(fn (?Venue $record): bool => $record !== null
                         && \App\Filament\Backoffice\Resources\Contracts\ContractResource::canViewAny())
-                    ->schema([View::make('filament.backoffice.related-contracts')
-                        ->viewData(['contractScope' => 'venue'])]),
+                    ->schema([
+                        Section::make('Ответственные и авторство')->columns(2)->schema([
+                            TextEntry::make('contracts_creator_summary')->label('Кем добавлена')
+                                ->state(fn (?Venue $record): string => self::creatorLabel($record)),
+                            TextEntry::make('contracts_primary_manager_summary')->label('Главный ответственный')
+                                ->state(fn (?Venue $record): string => self::primaryManagerLabel($record)),
+                        ]),
+                        SchemaActions::make([
+                            \Filament\Actions\Action::make('createVenueContract')->label('Добавить контракт')
+                                ->icon('heroicon-o-plus')->modalHeading('Новый контракт площадки')
+                                ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record)
+                                    && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate())
+                                ->schema(fn (Venue $record): array => \App\Filament\Backoffice\Resources\Contracts\ContractResource::creationFields($record->id))
+                                ->action(function (Venue $record, array $data): void {
+                                    abort_unless(self::canEdit($record), 403);
+                                    app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->create([
+                                        ...$data, 'scope_type' => 'venue', 'scope_id' => $record->id,
+                                    ]);
+                                    \Filament\Notifications\Notification::make()->success()->title('Контракт создан')->send();
+                                }),
+                            \Filament\Actions\Action::make('assignPrimaryManager')->label('Назначить главного ответственного')
+                                ->icon('heroicon-o-user-plus')
+                                ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record)
+                                    && $record->canonical_venue_id === null && $record->allowsOperationalChanges()
+                                    && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate()
+                                    && ! app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)->hasActivePrimaryManager($record))
+                                ->modalDescription('Назначение не подтверждает юридическое владение площадкой. Другому пользователю будет отправлено приглашение.')
+                                ->schema([
+                                    Select::make('user_id')->label('Подтверждённый пользователь')->required()->searchable()
+                                        ->getSearchResultsUsing(fn (string $search): array => \App\Modules\Identity\Domain\Models\User::query()
+                                            ->whereNull('canonical_user_id')->where('status', 'confirmed')
+                                            ->whereLike('username', '%'.$search.'%')->limit(30)->pluck('username', 'id')->all())
+                                        ->getOptionLabelUsing(fn ($value): ?string => \App\Modules\Identity\Domain\Models\User::query()->find($value)?->username),
+                                    Textarea::make('change_reason')->label('Основание назначения')->required()->minLength(5)->maxLength(2000),
+                                ])
+                                ->action(function (Venue $record, array $data): void {
+                                    abort_unless(self::canEdit($record)
+                                        && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate(), 403);
+                                    \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data): void {
+                                        $venue = Venue::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+                                        abort_unless(self::canEdit($venue) && $venue->canonical_venue_id === null && $venue->allowsOperationalChanges(), 403);
+                                        $issuer = auth('web')->user()->canonical();
+                                        $target = \App\Modules\Identity\Domain\Models\User::query()->findOrFail($data['user_id']);
+                                        $member = app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                                            ->grantOwner(\App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+                                                $venue->id, $target, $issuer, 'Главный ответственный за площадку «'.$venue->name.'»');
+                                        \Illuminate\Support\Facades\DB::table('contract_change_logs')->insert([
+                                            'contract_id' => $member->contract_id, 'changed_by_user_id' => $issuer->id,
+                                            'action' => 'created', 'reason' => trim($data['change_reason']),
+                                            'before' => json_encode([]),
+                                            'after' => json_encode(['scope_type' => 'venue', 'scope_id' => $venue->id,
+                                                'user_id' => $member->user_id, 'access_level' => $member->access_level,
+                                                'invitation_status' => $member->invitation_status?->value], JSON_UNESCAPED_UNICODE),
+                                            'created_at' => now(),
+                                        ]);
+                                    });
+                                    \Filament\Notifications\Notification::make()->success()->title('Назначение оформлено')->send();
+                                }),
+                        ]),
+                        View::make('filament.backoffice.related-contracts')
+                            ->viewData(['contractScope' => 'venue']),
+                    ]),
                 Tab::make('Адрес и метро')->schema([
                     Section::make('Адрес')
                         ->description('Адрес создаётся как отдельная Location/Address. Изменение адреса не переписывает адреса других объектов.')
@@ -712,9 +781,49 @@ final class VenueResource extends Resource
         ]);
     }
 
+    private static function primaryManagerLabel(?Venue $venue): string
+    {
+        if ($venue === null) {
+            return 'Не назначен';
+        }
+        $membership = app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)
+            ->primaryManagerMembership($venue);
+        if ($membership === null) {
+            return 'Не назначен';
+        }
+        $user = $membership->user;
+        $name = $user?->username ?: 'Пользователь #'.$membership->user_id;
+        $status = match ($membership->invitation_status?->value) {
+            'accepted' => $user !== null && app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                ->isOwner($user, \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE, $venue->id)
+                    ? null : 'нет действующих полномочий',
+            'pending' => 'ожидает подтверждения',
+            'declined' => 'приглашение отклонено',
+            'revoked' => 'приглашение отозвано',
+            default => 'статус подтверждения не указан',
+        };
+
+        return $name.($status ? ' · '.$status : '');
+    }
+
+    private static function creatorLabel(?Venue $venue): string
+    {
+        $actor = $venue?->creatorActor;
+        if ($actor === null) {
+            return 'Не указан';
+        }
+
+        return match ($actor->type) {
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::USER => $actor->user?->username
+                ?: ('Пользователь #'.($actor->user_id ?? '—')),
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::GUEST => 'Гость',
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::SYSTEM => 'Система',
+        };
+    }
+
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->with('creatorActor.user'))->columns([
             TextColumn::make('id')->label('ID')->sortable(),
             TextColumn::make('name')->label('Площадка')->searchable()->sortable(),
             TextColumn::make('type')->label('Тип')->formatStateUsing(
@@ -725,6 +834,9 @@ final class VenueResource extends Resource
                 ->formatStateUsing(fn ($state): string => $state ? 'Опубликована' : 'Скрыта')
                 ->color(fn ($state): string => $state ? 'success' : 'gray'),
             TextColumn::make('raw_address')->label('Адрес')->limit(65)->searchable(),
+            TextColumn::make('creatorActor.user.username')->label('Кем добавлена')
+                ->state(fn (Venue $record): string => self::creatorLabel($record)),
+            TextColumn::make('created_at')->label('Добавлена')->dateTime('d.m.Y H:i')->sortable()->toggleable(),
             TextColumn::make('updated_at')->label('Изменена')->dateTime('d.m.Y H:i')->sortable(),
         ])->filters([
             SelectFilter::make('type')->label('Тип')->options(self::options(VenueTypeEnum::class)),
@@ -856,6 +968,7 @@ final class VenueResource extends Resource
             'edit' => EditVenue::route('/{record}/edit'),
             'tariffs' => EditVenueTariffs::route('/{record}/tariffs'),
             'schedule-studio' => EditVenueScheduleStudio::route('/{record}/schedule-studio'),
+            'court-visual' => EditVenueCourtVisual::route('/{record}/court-visual'),
         ];
     }
 }

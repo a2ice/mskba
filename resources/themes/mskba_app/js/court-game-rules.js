@@ -1,0 +1,107 @@
+// Local game rules; the same calculation can later be shared with a session authority.
+export function shotProfile(origin,ring,scoring,length,skills) {
+    const forward=(origin.x-ring.x)*scoring.inside;
+    const distance=forward>=0?Math.hypot(forward,origin.z-ring.z):Math.abs(origin.z-ring.z);
+    const radius=scoring.threePointRadius;
+    let key,zone=null,maximum;
+    if(Math.abs(origin.x-scoring.freeThrowX)<=.35&&Math.abs(origin.z-ring.z)<=scoring.keyHalfWidth){
+        key='freeThrow';maximum=.95-.05*Math.min(1,Math.abs(origin.z-ring.z)/scoring.keyHalfWidth);
+    }else if(distance>radius+.0275){
+        key='three';
+        // Four longitudinal bands, mirrored for each basket. Corner threes
+        // beside the basket belong to the nearest band, not the opposite half.
+        const x=origin.x*scoring.inside,boundary=scoring.zoneBoundary??length/6;
+        zone=x<-boundary?1:x<0?2:x<boundary?3:4;
+        maximum=[.95,.90,.80,.70][zone-1];
+    }else{
+        key='mid';maximum=.95-.05*Math.min(1,Math.hypot(origin.x-ring.x,origin.z-ring.z)/Math.max(.01,radius));
+    }
+    const skill=skills?.[key];
+    return {key,zone,maximum,probability:skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10};
+}
+export function dribbleSpeed(vectorLength,maxVectorLength,skill){
+    const ratio=Math.max(0,Math.min(1,vectorLength/Math.max(1,maxVectorLength)));
+    return 2.28*(1+ratio*(Number(skill)>5?3:1));
+}
+
+// Only a trajectory directed into the ring or the painted backboard target
+// qualifies. A completely mis-aimed shot keeps its original velocity.
+export function intendedTarget(origin,velocity,rings,gravity=9.81){
+    let best=null;
+    for(const entry of rings){
+        const {center,scoring}=entry;
+        const dy=center.y-origin.y,disc=velocity.y**2-2*gravity*dy;
+        const hit=(time,kind)=>{if(time>0&&(!best||time<best.time))best={entry,time,kind};};
+        if(disc>=0){
+            const t=(velocity.y+Math.sqrt(disc))/gravity;
+            if(t>0&&Math.hypot(origin.x+velocity.x*t-center.x,origin.z+velocity.z*t-center.z)<=.23)hit(t,'rim');
+        }
+        // A ball that grazes the torus is aimed at the rim too. Check the
+        // swept ball volume, not just its centre at the descending plane.
+        const rimRadius=.23, contactRadius=.12+.025;
+        const horizontalSpeed2=velocity.x**2+velocity.z**2;
+        if(horizontalSpeed2>1e-8){
+            const ox=origin.x-center.x,oz=origin.z-center.z;
+            const nearest=-(ox*velocity.x+oz*velocity.z)/horizontalSpeed2;
+            const closest2=(ox+velocity.x*nearest)**2+(oz+velocity.z*nearest)**2;
+            const reach=rimRadius+contactRadius;
+            if(closest2<=reach**2){
+                const window=Math.sqrt(Math.max(0,reach**2-closest2)/horizontalSpeed2);
+                const from=Math.max(0,nearest-window),to=nearest+window;
+                if(to>from){
+                    const count=Math.max(1,Math.ceil((to-from)*480));
+                    for(let i=0;i<=count;i++){
+                        const t=from+(to-from)*i/count;
+                        const radial=Math.hypot(ox+velocity.x*t,oz+velocity.z*t);
+                        const y=origin.y+velocity.y*t-gravity*t*t/2-center.y;
+                        if(Math.hypot(radial-rimRadius,y)<=contactRadius){hit(t,'rim');break;}
+                    }
+                }
+            }
+        }
+        // Actual target is 59 x 45 cm, facing the playing area.
+        if(velocity.x*scoring.inside<0){
+            const boardX=center.x-scoring.inside*.376;
+            const t=(boardX-origin.x)/velocity.x;
+            const y=origin.y+velocity.y*t-gravity*t*t/2;
+            if(t>0&&y>=3.075&&y<=3.525&&Math.abs(origin.z+velocity.z*t-center.z)<=.295)hit(t,'board');
+        }
+    }
+    return best;
+}
+
+export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{}){
+    const target=intendedTarget(origin,velocity,rings,gravity);
+    if(!target){report({qualified:false,reason:'off_target'});return velocity;}
+    const {center,scoring}=target.entry;
+    const profile=shotProfile(origin,center,scoring,length,skills);
+    const {probability}=profile;
+    if(probability===null){report({qualified:true,...profile,reason:'no_skill'});return velocity;}
+    const roll=random(),success=roll<probability;
+    if(target.kind==='board'){
+        // Plan the incoming arc to the actual ball/board contact plane.
+        // The rebound itself is applied only by the physical board collider.
+        const x=center.x-scoring.inside*(.38-.12);
+        const y=3.50;
+        const z=center.z+Math.max(-.12,Math.min(.12,origin.z+velocity.z*target.time-center.z));
+        const time=Math.max(target.time,Math.sqrt(2*Math.max(0,y-origin.y)/gravity)+.14);
+        const bank={x:center.x,y:center.y,z:center.z,inside:scoring.inside,success,missSide:success?0:(random()<.5?-1:1)};
+        report({qualified:true,...profile,target:target.kind,roll,success,bank});
+        return velocity.clone().set((x-origin.x)/time,(y-origin.y+.5*gravity*time*time)/time,(z-origin.z)/time);
+    }
+    report({qualified:true,...profile,target:target.kind,roll,success});
+    // Keep a physical trajectory: successful attempts get a clean descending
+    // arc; misses are displaced sideways beyond the rim. Collisions still apply.
+    let x=center.x-origin.x,z=center.z-origin.z;
+    const distance=Math.hypot(x,z);
+    if(distance<.05)return velocity;
+    if(!success){
+        const offset=(random()<.5?-1:1)*.52;
+        x-=z/distance*offset;z+= (center.x-origin.x)/distance*offset;
+    }
+    const d=Math.hypot(x,z),h=center.y-origin.y;
+    const tangent=Math.max(Math.sqrt(3),1.25+2*h/d);
+    const time=Math.sqrt(2*(d*tangent-h)/gravity);
+    if(!Number.isFinite(time)||time<=0)return velocity;
+    return velocity.clone().set(x/time,d*tangent/time,z/time);
+}

@@ -5,6 +5,7 @@
         </summary>
         <div role="note" style="position:absolute;z-index:10;left:0;top:100%;width:min(280px,100%);box-sizing:border-box;padding:12px;background:var(--surface,#fff);color:var(--text,#181c23);border:1px solid var(--line,#ccc);border-radius:12px;box-shadow:0 8px 28px #0002;font-size:14px;font-weight:normal;white-space:pre-line;overflow-wrap:anywhere">{{ $commentText }}</div>
     </details>
+    @unless($deferredTooltip ?? false)
     <script>
     (()=>{
         const details=document.currentScript.previousElementSibling;
@@ -12,4 +13,5 @@
         details.addEventListener('keydown',event=>{if(event.key==='Escape'&&details.open){event.preventDefault();details.open=false;details.querySelector('summary').focus();}});
     })();
     </script>
+    @endunless
 @endif

@@ -110,9 +110,12 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->assertSame('long_1', $config['entrance']['wall']);
         $this->assertEquals(1.2, $config['entrance']['width']);
         $this->assertSame(75, $config['entrance']['position']);
-        $response->assertSee('data-public-scene-expand', false);
+        $response->assertSee('data-public-scene-expand', false)
+            ->assertSee('data-court-game-id="'.$court->id.'"', false);
         $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
-            ->assertDontSee('data-public-court-scene', false)->assertDontSee('selected-logo.webp');
+            ->assertSee('data-public-scene-static', false)
+            ->assertDontSee('data-court-game-id=', false)
+            ->assertDontSee('data-court-game-players', false);
         $this->get(route('venues.courts.show', [$venue->routeIdentifier(), $other->routeIdentifier()]))->assertOk()
             ->assertSee('data-public-court-scene', false)->assertDontSee('Схематичная модель')
             ->assertDontSee('selected-logo.webp')->assertDontSee('other-logo.webp');
@@ -318,6 +321,22 @@ final class VenueCourtPublicContextTest extends TestCase
             ->assertJsonFragment(['title' => $legacyEvent->title])
             ->assertJsonMissing(['title' => $otherCourtEvent->title])
             ->assertJsonMissing(['title' => $privateEvent->title]);
+
+        config()->set('themes.active', 'mskba_app');
+        app()->forgetInstance(\App\Presentation\Theming\ThemeResolver::class);
+        \Illuminate\Support\Facades\View::replaceNamespace('theme', resource_path('themes/mskba_app/views'));
+        \Illuminate\Support\Facades\View::getFinder()->flush();
+        $past = $this->futureEvent($venue, 'Completed activity fixture', $second->id);
+        $past->update(['starts_at' => now()->subDay(), 'ends_at' => now()->subHour()]);
+        $this->get(route('venues.courts.show', [
+            $venue->routeIdentifier(), $second->routeIdentifier(), 'venue_events_fragment' => 1,
+        ]))->assertOk()
+            ->assertSee($selectedEvent->title)
+            ->assertSee($legacyEvent->title)
+            ->assertSee(route('events.show', $selectedEvent->routeIdentifier()))
+            ->assertDontSee($otherCourtEvent->title)
+            ->assertDontSee($privateEvent->title)
+            ->assertDontSee($past->title);
     }
 
     public function test_mixed_indoor_and_outdoor_courts_are_reflected_in_venue_eyebrow(): void

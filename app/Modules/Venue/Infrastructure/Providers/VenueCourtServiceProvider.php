@@ -21,6 +21,12 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
             Route::middleware('web')->group(function (): void {
                 Route::get('/venues/{venue}/courts/{court}', VenueCourtPublicController::class)
                     ->name('venues.courts.show');
+                Route::prefix('/court-games/{court}')->whereNumber('court')->group(function (): void {
+                    Route::get('/', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'show'])->middleware('throttle:600,1')->name('court-games.show');
+                    Route::post('/command', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'command'])->middleware('throttle:600,1')->name('court-games.command');
+                    Route::post('/register', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'register'])->middleware('throttle:5,1')->name('court-games.register');
+                });
+
             });
 
             Route::middleware(['web', 'auth'])->prefix('backoffice/venues/{venue}/schedule-studio-data')
@@ -35,6 +41,12 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                     Route::post('/integration-preview', [ManagementScheduleController::class, 'previewIntegration'])->middleware('throttle:10,1')->name('integration-preview');
                     Route::post('/integration-apply', [ManagementScheduleController::class, 'applyIntegration'])->middleware('throttle:10,1')->name('integration-apply');
                 });
+
+            Route::middleware(['web', 'auth'])->get('/backoffice/venues/{venue}/courts/{court}/visual', [VenueCourtController::class, 'visualEditor'])
+                ->name('backoffice.venues.courts.visual.edit');
+
+            Route::middleware(['web', 'auth'])->put('/backoffice/venues/{venue}/courts/{court}/visual', [VenueCourtController::class, 'update'])
+                ->name('backoffice.venues.courts.visual.update');
 
             Route::middleware(['web', 'auth'])->group(function (): void {
                 Route::get('/account/venues/{venue}/booking-schedule', [ManagementScheduleController::class, 'bookingWorkspace'])

@@ -12,7 +12,7 @@ final class VenueCourtVisualConfiguration
 {
     private const COLORS = [
         'surface_color', 'line_color', 'key_color', 'center_color', 'mount_color', 'wall_color',
-        'three_point_color', 'key_line_color', 'inner_marking_color',
+        'three_point_color', 'key_line_color', 'inner_marking_color', 'backboard_target_color',
     ];
 
     private const FLAGS = ['key_fill', 'center_fill', 'padding', 'windows', 'wall_pads', 'three_point', 'key_marking'];
@@ -21,14 +21,15 @@ final class VenueCourtVisualConfiguration
 
     public static function rules(string $prefix = ''): array
     {
-        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'walls', 'banner', 'center_logo', 'center_circle', 'bench_position',
-            'three_point_color_mode', 'key_line_color_mode', 'free_throw_inner', 'inner_marking', 'inner_marking_length', 'inner_marking_width', 'entrance'];
+        $keys = [...self::COLORS, ...self::FLAGS, 'mount', 'board', 'net_type', 'walls', 'banner', 'center_logo', 'center_circle', 'bench_position',
+            'three_point_color_mode', 'key_line_color_mode', 'free_throw_inner', 'inner_marking', 'inner_marking_length', 'inner_marking_width', 'entrance', 'window_sides', 'window_sill', 'window_height', 'bench_sides'];
         $rules = [
             $prefix.'ceiling_height_meters' => ['nullable', 'numeric', 'between:2,30'],
             $prefix.'marking_condition' => ['nullable', Rule::enum(VenueMarkingConditionEnum::class)],
             $prefix.'visual_settings' => ['nullable', 'array:'.implode(',', $keys)],
             $prefix.'visual_settings.mount' => ['nullable', Rule::in(['fixed', 'mobile', 'ceiling', 'wall'])],
             $prefix.'visual_settings.board' => ['nullable', Rule::in(['glass', 'opaque'])],
+            $prefix.'visual_settings.net_type' => ['nullable', Rule::in(['rope', 'metal'])],
         ];
 
         foreach (self::COLORS as $key) {
@@ -38,8 +39,22 @@ final class VenueCourtVisualConfiguration
             $rules[$prefix.'visual_settings.'.$key] = ['nullable', 'boolean'];
         }
 
+        $rules[$prefix.'visual_settings.window_sides'] = ['nullable', 'array:long_1,long_2'];
+        foreach (['long_1', 'long_2'] as $side) {
+            $rules[$prefix.'visual_settings.window_sides.'.$side] = ['boolean'];
+        }
+        $rules[$prefix.'visual_settings.window_sill'] = ['nullable', 'numeric', 'between:0,29'];
+        $rules[$prefix.'visual_settings.window_height'] = ['nullable', 'numeric', 'between:0.3,30'];
+        $rules[$prefix.'visual_settings.bench_sides'] = ['nullable', 'array:'.implode(',', self::WALLS)];
+        foreach (self::WALLS as $side) {
+            $key = $prefix.'visual_settings.bench_sides.'.$side;
+            $rules[$key] = ['array:enabled,count'];
+            $rules[$key.'.enabled'] = ['required_with:'.$key, 'boolean'];
+            $rules[$key.'.count'] = ['required_with:'.$key, 'integer', 'in:1,2'];
+        }
+
         $rules[$prefix.'visual_settings.center_circle'] = ['nullable', Rule::in(['none', 'outline', 'filled'])];
-        $rules[$prefix.'visual_settings.bench_position'] = ['nullable', Rule::in(['long', 'short', 'both', 'short_end_1_left', 'short_end_1_right', 'short_end_2_left', 'short_end_2_right'])];
+        $rules[$prefix.'visual_settings.bench_position'] = ['nullable', Rule::in(['long', 'short', 'both', 'short_end_1', 'short_end_2', 'short_end_1_left', 'short_end_1_right', 'short_end_2_left', 'short_end_2_right'])];
         foreach (['three_point_color', 'key_line_color'] as $color) {
             $rules[$prefix.'visual_settings.'.$color.'_mode'] = ['nullable', Rule::in(['inherit', 'custom'])];
             $rules[$prefix.'visual_settings.'.$color][] = 'required_if:'.$prefix.'visual_settings.'.$color.'_mode,custom';
@@ -114,7 +129,21 @@ final class VenueCourtVisualConfiguration
             }
             // Inapplicable indoor controls may remain in an old client draft.
             $ceiling = null;
-            unset($visual['wall_color'], $visual['windows'], $visual['wall_pads'], $visual['walls'], $visual['banner']);
+            unset($visual['wall_color'], $visual['windows'], $visual['wall_pads'], $visual['walls'], $visual['banner'], $visual['window_sides'], $visual['window_sill'], $visual['window_height']);
+        }
+
+        if (isset($visual['window_sides'])) {
+            $visual['window_sides'] = array_map(fn ($value) => (bool) $value, $visual['window_sides']);
+            $visual['windows'] = in_array(true, $visual['window_sides'], true);
+            if ($visual['windows'] && $ceiling !== null && (float) ($visual['window_sill'] ?? 0) + (float) ($visual['window_height'] ?? 1.5) > (float) $ceiling) {
+                throw ValidationException::withMessages([$prefix.'visual_settings.window_height' => 'Окна выходят за высоту стены.']);
+            }
+        }
+        if (isset($visual['bench_sides'])) {
+            foreach ($visual['bench_sides'] as &$side) {
+                $side = ['enabled' => (bool) $side['enabled'], 'count' => (int) $side['count']];
+            }
+            unset($side);
         }
 
         foreach (self::COLORS as $key) {
@@ -200,8 +229,8 @@ final class VenueCourtVisualConfiguration
             $long = str_starts_with($banner['wall'], 'long_');
             $wallWidth = $row[$long ? 'length_meters' : 'width_meters'] ?? null;
             $wallHeight = $ceiling;
-            if ($long && $wallHeight !== null && ($visual['windows'] ?? false)) {
-                $wallHeight = (float) $wallHeight * .85 - min(1.5, (float) $wallHeight * .25);
+            if ($long && $wallHeight !== null && ($visual['window_sides'][$banner['wall']] ?? $visual['windows'] ?? false)) {
+                $wallHeight = (float) ($visual['window_sill'] ?? ((float) $wallHeight * .85 - min(1.5, (float) $wallHeight * .25)));
             }
             $errors = [];
             if (is_numeric($wallWidth) && (float) $banner['width_meters'] > (float) $wallWidth) {

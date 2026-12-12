@@ -621,6 +621,14 @@ class VenueController extends Controller
             return $backofficePreview ? $response->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow') : $response;
         }
 
+        if ($request->boolean('venue_events_fragment')) {
+            abort_unless(! $backofficePreview && app(ThemeResolver::class)->active() === 'mskba_app', 404);
+            $venueUpcomingEvents = app(\App\Modules\Venue\Application\Queries\VenueUpcomingEvents::class)->page($venue);
+
+            return response()->view('theme::pages.venues.partials.upcoming-event-items', compact('venueUpcomingEvents'))
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+        }
+
         if ($request->boolean('event_rental_preview')) {
             // Reuse the two public rental dialogs without rendering an entire venue page.
             // This branch has no booking, hold or pre-request action.

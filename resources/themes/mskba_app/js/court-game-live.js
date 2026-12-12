@@ -1,0 +1,211 @@
+import {subscribePublic,realtimeState} from '../../../js/realtime.js';
+
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive}){
+    const base='/court-games/'+courtId;
+    const tabKey='mskba:court-game:tab:'+courtId;
+    let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
+    let game=null,joined=false,expanded=false,disposed=false,sending=false,reading=false,dirty=false,sequence=0,lastSent='',lastTime=0;
+    let pending=[],lastCapture=0,lastCaptured='',lastFrameTime=0;
+    function clearCapture(){pending=[];lastCapture=0;lastCaptured='';lastFrameTime=0;}
+    const url=new URL(location.href);
+    const invitation=url.searchParams.get('game_invite'),invitedGame=url.searchParams.get('game_id');
+    let invitationPrompt=!!invitedGame,credentialShown=false,practice=false,epoch=0;
+    const panel=document.createElement('section');panel.className='app-court-live-panel';
+    const title=document.createElement('strong');title.textContent='Игра';
+    const status=document.createElement('div');status.className='app-court-live-status';
+    const roster=document.createElement('div');roster.className='app-court-live-roster';
+    const actions=document.createElement('div');actions.className='app-court-live-actions';
+    const error=document.createElement('div');error.setAttribute('role','status');error.className='app-court-live-error';
+    panel.append(title,status,roster,actions,error);stage.append(panel);
+    function button(text,handler){
+        const node=document.createElement('button');node.type='button';node.textContent=text;node.className='app-court-live-button';
+        node.addEventListener('click',async()=>{error.textContent='';try{await handler();}catch(e){error.textContent=e.message;}});return node;
+    }
+    function field(tag,options={}){const node=document.createElement(tag);Object.assign(node,options);return node;}
+    async function api(path='',data=null){
+        const response=await fetch(base+path,{cache:'no-store',credentials:'same-origin',headers:{
+            Accept:'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||'',
+            ...(data?{'Content-Type':'application/json'}:{})},...(data?{method:'POST',body:JSON.stringify(data)}:{})});
+        const body=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(Object.values(body.errors||{}).flat()[0]||body.message||'Не удалось выполнить действие.');
+        return body;
+    }
+    const command=(action,extra={})=>api('/command',{action,tab,id:game?.id,...extra});
+    function own(){return !practice&&joined&&expanded?game?.players.find(p=>p.own):null;}
+    function accept(next){
+        if(disposed)return;
+        if(next&&game&&next.id===game.id&&next.revision<game.revision)return;
+        if(game?.id!==next?.id){joined=false;sequence=0;lastSent='';clearCapture();balls.forEach(ball=>ball.resetLocal(true));}
+        if(next&&game?.id===next.id)for(const player of next.players){
+            const previous=game.players.find(p=>p.ballId===player.ballId&&p.membership===player.membership);
+            if(!previous)balls[player.ballId-1]?.resetLocal(true);
+            if(previous?.state&&(!player.state||previous.state.sequence>player.state.sequence))player.state=previous.state;
+        }
+        game=next;
+        if(joined&&!game?.players.some(p=>p.own))joined=false;
+        const member=own();
+        setLive(game&&!practice?{capacity:game.capacity,ownBall:member?.ballId??null,players:game.players}:null);
+        for(const player of practice?[]:game?.players??[]){
+            if(player.ballId===member?.ballId)continue;
+            if(player.frames?.length)balls[player.ballId-1]?.applyRemoteBatch(player.frames);
+            if(player.state)balls[player.ballId-1]?.applyRemote(player.state);
+        }
+        render();request();
+    }
+    async function refresh(){
+        if(disposed||reading){dirty=true;return;}
+        reading=true;dirty=false;const generation=epoch;
+        try{const data=await api();if(generation===epoch)accept(data.game);}
+        catch(e){if(!game)error.textContent=e.message;}
+        finally{reading=false;if(dirty&&!disposed)queueMicrotask(refresh);}
+    }
+    function invitationData(){return {id:game?.id,token:invitedGame===game?.id?invitation:null};}
+    async function join(){
+        epoch++;const data=await command('join',invitationData());epoch++;joined=true;practice=false;game=data.game;
+        const member=game.players.find(p=>p.own);
+        sequence=member?.state?.sequence??0;clearCapture();lastFrameTime=member?.state?.time??0;
+        if(member?.state){balls[member.ballId-1]?.applyRemote(member.state,true);balls[member.ballId-1]?.resetLocal(false);}
+        else balls[member.ballId-1]?.resetLocal(true);
+        invitationPrompt=false;accept(data.game);send(true);
+        if(invitedGame===game.id){url.searchParams.delete('game_invite');url.searchParams.delete('game_id');history.replaceState(history.state,'',url.pathname+url.search+'#game');}
+    }
+    async function start(mode,capacity){
+        epoch++;const data=await command('start',{mode,capacity});epoch++;joined=true;practice=false;game=data.game;sequence=0;lastSent='';clearCapture();
+        balls[0].resetLocal(true);accept(data.game);send(true);
+    }
+    function capture(force=false){
+        updateScores();
+        const member=own();if(!member||disposed)return;
+        const now=performance.now();
+        if(!force&&now-lastCapture<32)return;
+        lastCapture=now;
+        const ball=balls[member.ballId-1]?.snapshot();if(!ball)return;
+        // Millimetre precision is enough for the 3D model and keeps batches small.
+        const round=n=>Math.round(n*1000)/1000;
+        const sample={...ball,position:ball.position.map(round),velocity:ball.velocity.map(round),spin:round(ball.spin),dribbleClock:round(ball.dribbleClock)};
+        const serialized=JSON.stringify(sample);
+        if(!force&&serialized===lastCaptured&&Date.now()-lastTime<10000)return;
+        lastCaptured=serialized;
+        lastFrameTime=Math.max(lastFrameTime+1,Math.floor(performance.timeOrigin+now));
+        pending.push({...sample,time:lastFrameTime,sequence:++sequence});
+        // Keep at most six seconds if the network is stalled.
+        if(pending.length>180)pending.splice(0,pending.length-180);
+    }
+    async function send(force=false){
+        const member=own();if(!member||sending||disposed)return;
+        capture(force);
+        if(!pending.length)return;
+        const frames=pending.splice(0,24);
+        sending=true;const id=game.id;
+        try{
+            await command('update',{ball:frames.at(-1),frames});
+            lastTime=Date.now();lastSent=JSON.stringify(frames.at(-1));
+        }catch(e){error.textContent=e.message;if(game?.id===id){joined=false;clearCapture();setLive({capacity:game.capacity,ownBall:null,players:game.players});render();}}
+        finally{sending=false;if(pending.length>=12&&own()&&game?.id===id)queueMicrotask(()=>send());}
+    }
+    function auth(){
+        // Reuse the site's full login dialog with a same-page return.
+        if(game&&invitedGame===game.id)try{sessionStorage.setItem('mskba:court-game:join:'+courtId,game.id);}catch{}
+        const trigger=field('button',{type:'button',hidden:true});
+        trigger.dataset.authTrigger='';trigger.dataset.authRedirect=location.pathname+location.search+'#game';
+        document.body.append(trigger);trigger.click();trigger.remove();
+    }
+    function signup(){
+        const form=field('form');form.className='app-court-live-signup';
+        const nick=field('input',{type:'text',placeholder:'Никнейм',required:true,minLength:3,maxLength:30,autocomplete:'username',pattern:'[a-z][a-z0-9_]{1,28}[a-z0-9]'});
+        const consent=field('input',{type:'checkbox',required:true});
+        const label=field('label');const link=field('a',{href:'/personal-data-consent',target:'_blank',textContent:'Согласие на обработку данных'});
+        label.append(consent,link,document.createTextNode(' · Никнейм будет виден игрокам и зрителям.'));
+        const submit=field('button',{type:'submit',textContent:'Создать аккаунт и играть',className:'app-court-live-button'});
+        form.append(nick,label,submit);
+        form.addEventListener('submit',async e=>{
+            e.preventDefault();submit.disabled=true;
+            try{
+                const data=await api('/register',{nickname:nick.value,privacy_consent:consent.checked,game_id:game.id,token:invitationData().token});
+                document.querySelector('meta[name=csrf-token]')?.setAttribute('content',data.csrf_token);
+                // No contact exists yet. Show the temporary credential once;
+                // do not store it in localStorage, URLs or the live channel.
+                credentialShown=true;form.replaceChildren(field('p',{textContent:'Аккаунт создан. Сохраните временный пароль, затем добавьте подтверждённый контакт в кабинете.'}),
+                    field('input',{type:'text',readOnly:true,value:data.username}),field('input',{type:'text',readOnly:true,value:data.password}),
+                    button('Сохранено — войти в игру',()=>{try{sessionStorage.setItem('mskba:court-game:join:'+courtId,game.id);}catch{}location.reload();}));
+                actions.replaceChildren(form);
+            }catch(e){error.textContent=e.message;submit.disabled=false;}
+        });
+        actions.append(form);
+    }
+    function displayedScore(p){return practice?String(p.state?.score??0):String(balls[p.ballId-1]?.score()??p.state?.score??0);}
+    function updateScores(){roster.querySelectorAll('b').forEach((node,i)=>{
+        const p=game?.players[i];if(p){const value=displayedScore(p);if(node.textContent!==value)node.textContent=value;}
+    });}
+    let rendered='';
+    function render(){
+        if(credentialShown)return;
+        const member=own(),isMember=game?.players.some(p=>p.own);
+        const key=JSON.stringify([expanded,practice,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        if(rendered===key){updateScores();return;}rendered=key;
+        panel.hidden=!expanded&&!game;
+        status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
+        roster.replaceChildren();actions.replaceChildren();
+        for(const p of game?.players??[]){
+            const row=field('div',{className:'app-court-live-player'});
+            if(p.avatar)row.append(field('img',{src:p.avatar,alt:''}));
+            else row.append(field('span',{textContent:'♙'}));
+            row.append(field('span',{textContent:p.name+(p.own?' (вы)':'')+(p.online?'':' · офлайн')}),field('b',{textContent:displayedScore(p)}));
+            roster.append(row);
+        }
+        if(!expanded)return;
+        if(practice){actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));return;}
+        if(game&&!member&&!viewer)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
+        if(!game){
+            if(invitationPrompt){status.textContent='Приглашение больше не действует';invitationPrompt=false;}
+            if(viewer){
+                const mode=field('select');mode.append(field('option',{value:'shared',textContent:'Общая ссылка · 2 игрока'}),field('option',{value:'individual',textContent:'Индивидуальные ссылки'}));
+                const cap=field('select');cap.append(field('option',{value:'2',textContent:'2 игрока'}),field('option',{value:'3',textContent:'3 игрока'}));cap.hidden=true;
+                mode.addEventListener('change',()=>cap.hidden=mode.value==='shared');
+                actions.append(mode,cap,button('Начать онлайн-игру',()=>start(mode.value,Number(cap.value))));
+            }else actions.append(button('Войти для онлайн-игры',auth));
+            return;
+        }
+        if(member){
+            if(game.owner&&game.players.length<game.capacity)actions.append(button('Пригласить',async()=>{
+                const result=await command('invite');accept(result.game);
+                const input=field('input',{readOnly:true,value:result.url});input.setAttribute('aria-label','Ссылка приглашения');actions.append(input);input.select();
+                try{await navigator.clipboard.writeText(result.url);error.textContent='Ссылка скопирована';}catch{error.textContent='Скопируйте ссылку';}
+            }));
+            actions.append(button(game.owner?'Завершить игру':'Выйти из игры',async()=>{epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);}));
+        }else if(viewer&&(isMember||game.players.length<game.capacity&&(game.mode==='shared'||invitedGame===game.id&&invitation))){
+            actions.append(button(isMember?'Вернуться в игру':'Присоединиться',join));
+        }else if(!viewer&&game.players.length<game.capacity&&(game.mode==='shared'||invitedGame===game.id&&invitation)){
+            actions.append(button('Войти в аккаунт',auth));signup();
+        }else status.textContent+=' · '+(game.players.length>=game.capacity?'Все места заняты':'По приглашению');
+    }
+    let refreshTimer=null;
+    const unsubscribe=subscribePublic('court-game.'+courtId,'.court.game.changed',event=>{
+        if(event.frame&&game?.id===event.id){
+            const player=game.players.find(p=>p.ballId===event.frame.ballId&&(!event.membership||p.membership===event.membership));
+            if(player){
+                if(!player.state||event.frame.sequence>player.state.sequence)player.state=event.frame;
+                if(!practice&&own()?.ballId!==player.ballId){
+                    if(event.frames?.length)balls[player.ballId-1]?.applyRemoteBatch(event.frames);
+                    else balls[player.ballId-1]?.applyRemote(event.frame);
+                }
+                render();request();return;
+            }
+        }
+        if(!refreshTimer)refreshTimer=setTimeout(()=>{refreshTimer=null;refresh();},150);
+    });
+    let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?700:5000)){lastPoll=now;refresh();}},350);
+    const stream=setInterval(()=>send(),125);
+    const observer=new MutationObserver(()=>{
+        const next=root.classList.contains('is-expanded')&&location.hash==='#game';
+        if(next===expanded)return;
+        expanded=next;
+        if(!expanded){practice=false;}
+        if(!expanded&&joined){joined=false;clearCapture();}
+        setLive(game?{capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);render();refresh();
+    });
+    observer.observe(root,{attributes:true,attributeFilter:['class']});
+    expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
+    render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
+    return {capture,dispose(){disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();panel.remove();}};
+}

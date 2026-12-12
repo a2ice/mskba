@@ -1,4 +1,5 @@
 <form id="events-category-filter-{{ $scope ?? 'desktop' }}" class="app-category__filters" method="GET" action="{{ route('events.index') }}" @isset($categoryResultTotal) data-catalog-preview-endpoint @endisset>
+    @if($venueCourt ?? null)<input type="hidden" name="venue_court_id" value="{{ $venueCourt->id }}">@endif
     @if(filled($typeFilter))<input type="hidden" name="type" value="{{ $typeFilter }}">@endif
     @if(($categoryView ?? 'cards') === 'list')<input type="hidden" name="view" value="list">@endif
     @if(($scope ?? 'desktop') === 'mobile')

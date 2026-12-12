@@ -115,7 +115,7 @@ final class StaffPermissionProfiles
 
         if ($role === Role::MANAGER) {
             return in_array($permission, [
-                Permission::CONTENT_MANAGE,
+                Permission::CONTENT_MANAGE, Permission::OVERRIDE_COURT_GAME_SKILLS,
                 Permission::CREATE_COORDINATION, Permission::CREATE_TEAM,
                 Permission::CREATE_EVENT, Permission::CREATE_TOURNAMENT,
                 Permission::CREATE_LEAGUE, Permission::CREATE_SEASON, Permission::CREATE_VENUE,

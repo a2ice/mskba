@@ -335,6 +335,14 @@ const dayBookingDialog = document.querySelector('[data-venue-day-dialog]');
 if (dayBookingDialog && !('eventRentalPricePreview' in dayBookingDialog.dataset)) mountVenueDayBooking(dayBookingDialog);
 
 function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
+    const inlineHost = !previewOnly && document.querySelector('[data-venue-inline-calendar-host] [data-schedule-overview-host]');
+    const inline = !!inlineHost;
+    if(inline){
+        inlineHost.replaceChildren(dayBookingDialog);
+        dayBookingDialog.setAttribute('data-venue-inline-calendar','');
+        dayBookingDialog.setAttribute('role','region');
+        dayBookingDialog.setAttribute('open','');
+    }
     const status = dayBookingDialog.querySelector('[data-venue-day-status]');
     const heading = dayBookingDialog.querySelector('[data-venue-day-title]');
     const grid = dayBookingDialog.querySelector('[data-venue-day-slots]');
@@ -1144,14 +1152,18 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         detailLoading?.abort();detailLoading=null;
         loading?.abort();
         loading = null;
-        if (dayBookingDialog.open) dayBookingDialog.close();
+        if (inline) {
+            resetSearch();
+            setStudioView('full');
+            void showDay(activeDate || dateValues[0]);
+        } else if (dayBookingDialog.open) dayBookingDialog.close();
     };
     dayBookingDialog.querySelectorAll('[data-venue-overlay-close]').forEach(button =>
         button.addEventListener('click', close));
     let dayOutside = false;
     dayBookingDialog.addEventListener('pointerdown', event => { dayOutside = event.target === dayBookingDialog; });
     dayBookingDialog.addEventListener('pointerup', event => {
-        if (dayOutside && event.target === dayBookingDialog) close();
+        if (!inline && dayOutside && event.target === dayBookingDialog) close();
         dayOutside = false;
     });
     dayBookingDialog.addEventListener('pointercancel', () => {dayOutside = false;});
@@ -1327,7 +1339,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
             + label;
         status.hidden = false;
         status.textContent = 'Проверяем расписание…';
-        if (!dayBookingDialog.open) dayBookingDialog.showModal();
+        if (!dayBookingDialog.open) {
+            if(inline)dayBookingDialog.setAttribute('open','');
+            else dayBookingDialog.showModal();
+        }
         if (shouldAlign) alignDates(date, preferredGroup);
         try {
             const context=calendarContext(date);
@@ -1509,6 +1524,10 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
         void showDay(pendingResume.date, pendingResume);
     }
 
+    if(inline && !pendingClaim && !pendingResume && dateValues.length){
+        void showDay(dateValues[0]);
+    }
+
     function selectRentalCourt(court,date){
         if(!court||!rentalSearch)return;
         if(String(court.id)!==String(dayBookingDialog.dataset.courtId)){
@@ -1579,20 +1598,55 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
 }
 
 
-// Public read-only court model: load Three.js only near the visible about section.
-document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
-    const observer=new IntersectionObserver(entries=>{
-        if(!entries.some(entry=>entry.isIntersecting))return;
+// Public read-only models: load Three.js only near the visible scene.
+const publicCourtScenes=new Map();
+const gameHash='#game';
+function gameSceneRoot(){
+    for(const [root,state] of publicCourtScenes)if(state.dialog?.open&&state.hashManaged)return root;
+    return document.querySelector('[data-public-court-scene]:not([data-public-scene-static])')
+        || null;
+}
+function setGameHash(open){
+    if(open && location.hash!==gameHash)history.replaceState(history.state,'',location.pathname+location.search+gameHash);
+    else if(!open && location.hash===gameHash)history.replaceState(history.state,'',location.pathname+location.search);
+}
+function syncGameHash(){
+    if(location.hash===gameHash){
+        const root=gameSceneRoot();
+        if(root)publicCourtScenes.get(root)?.load();
+    }else{
+        for(const state of publicCourtScenes.values())if(state.dialog?.open && state.hashManaged)state.dialog.close();
+    }
+}
+function initPublicCourtScenes(){
+ for(const [root,state] of publicCourtScenes){
+    if(!root.isConnected || (state.scope && !state.scope.isConnected)){
+        state.observer.disconnect();
+        if(state.dialog?.open){state.removing=true;state.dialog.close();}
+        state.scene?.dispose();
+        publicCourtScenes.delete(root);
+    }
+ }
+ document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
+    if(publicCourtScenes.has(root))return;
+    const state={scope:root.closest('[data-venue-schedule-court]')};
+    const load=()=>{
+        if(state.open){if(location.hash===gameHash && root===gameSceneRoot())state.open();return;}
+        if(state.loading)return;
+        state.loading=true;
         observer.disconnect();
         const config=JSON.parse(root.querySelector('[data-court-scene-config]').textContent);
         import('./venue-creator-scene.js').then(({mountCourtScene})=>{
-            const scene=mountCourtScene(root,()=>config,()=>true,{compact:true});
+            if(!root.isConnected || !publicCourtScenes.has(root))return;
+            const scene=mountCourtScene(root,()=>config,()=>!root.hasAttribute('data-public-scene-static'),{compact:true,play:root.hasAttribute('data-court-game-id'),courtId:root.dataset.courtGameId||null,players:JSON.parse(root.querySelector('[data-court-game-players]')?.textContent||'[]')});
+            state.scene=scene;
             if(!scene){root.hidden=true;return;}
             scene.setView(1);
             const expand=root.querySelector('[data-public-scene-expand]');
             if(!expand)return;
             expand.hidden=false;
             const dialog=document.createElement('dialog');
+            state.dialog=dialog;
             dialog.className='app-venue-court-scene-dialog';
             dialog.setAttribute('aria-label','3D-модель игровой зоны');
             const anchor=document.createComment('public court scene');
@@ -1606,11 +1660,16 @@ document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
                 expand.setAttribute('aria-expanded','false');
                 dialog.remove();
                 scene.request();
-                expand.focus({preventScroll:true});
+                if(state.hashManaged&&!state.removing)setGameHash(false);
+                state.hashManaged=false;
+                if(!state.removing)expand.focus({preventScroll:true});
             }
             dialog.addEventListener('close',restore);
-            expand.addEventListener('click',()=>{
-                if(dialog.open){dialog.close();return;}
+            function open(){
+                if(dialog.open)return;
+                if(!root.isConnected)return;
+                if([...publicCourtScenes.values()].some(other=>other!==state&&other.dialog?.open))return;
+                const managesHash=root===gameSceneRoot();
                 root.before(anchor);
                 document.body.append(dialog);
                 dialog.append(root);
@@ -1618,14 +1677,31 @@ document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
                 expand.textContent='×';
                 expand.setAttribute('aria-label','Закрыть полноэкранный просмотр');
                 expand.setAttribute('aria-expanded','true');
-                try{dialog.showModal();scene.request();}
-                catch{restore();}
-            });
-        }).catch(()=>{root.hidden=true;});
+                try{
+                    dialog.showModal();
+                    state.hashManaged=managesHash;
+                    if(state.hashManaged)setGameHash(true);
+                    scene.request();
+                }catch{restore();}
+            }
+            state.open=open;
+            expand.addEventListener('click',()=>{if(dialog.open)dialog.close();else open();});
+            if(location.hash===gameHash && root===gameSceneRoot())open();
+        }).catch(()=>{root.hidden=true;}).finally(()=>{state.loading=false;});
+    };
+    state.load=load;
+    const observer=new IntersectionObserver(entries=>{
+        if(entries.some(entry=>entry.isIntersecting))load();
     },{rootMargin:'160px'});
+    state.observer=observer;
+    publicCourtScenes.set(root,state);
     observer.observe(root);
-});
-
+ });
+ syncGameHash();
+}
+initPublicCourtScenes();
+document.addEventListener('mskba:venue-schedule-replaced',initPublicCourtScenes);
+window.addEventListener('hashchange',syncGameHash);
 
 // Acknowledge the cashback offer per venue, including anonymous visitors.
 const cashbackDialog = document.querySelector('[data-venue-cashback]');
@@ -1635,7 +1711,7 @@ if (cashbackDialog) {
     try { acknowledged = localStorage.getItem(key) === '1'; } catch { /* storage unavailable */ }
     if (!acknowledged) {
         window.setTimeout(() => {
-            if (!document.querySelector('dialog[open]') && !cashbackDialog.open) cashbackDialog.showModal();
+            if (location.hash!==gameHash && !document.querySelector('dialog[open]:not([data-venue-inline-calendar])') && !cashbackDialog.open) cashbackDialog.showModal();
         }, 700);
     }
     // Dismissal is not acknowledgement: the offer may appear on the next visit.

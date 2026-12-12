@@ -1,0 +1,73 @@
+<?php
+
+namespace Tests\Feature\Venue;
+
+use App\Modules\Identity\Domain\Models\User;
+use App\Modules\Venue\Application\Services\CourtGameSession;
+use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
+use App\Modules\Venue\Domain\Enums\VenueTypeEnum;
+use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Infrastructure\Broadcasting\CourtGameChanged;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class CourtGameSessionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_invitation_capacity_and_ball_ownership_are_enforced_by_server(): void
+    {
+        config(['cache.stores.redis' => ['driver' => 'array']]);
+        Cache::forgetDriver('redis');
+        Event::fake([CourtGameChanged::class]);
+        $venue = Venue::factory()->create(['type' => VenueTypeEnum::SPORTS_HALL,
+            'status' => VenueStatusEnum::CONFIRMED, 'is_published' => true]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $users = User::factory()->count(4)->create();
+        $tabs = array_map(fn () => (string) Str::uuid(), range(0, 3));
+        $url = route('court-games.command', $court->id);
+        $command = function (int $index, array $data) use ($users, $tabs, $url) {
+            return $this->actingAs($users[$index])->postJson($url, ['tab' => $tabs[$index], ...$data]);
+        };
+
+        $this->postJson($url, ['action' => 'start', 'tab' => $tabs[0], 'capacity' => 3, 'mode' => 'individual'])->assertForbidden();
+        $id = $command(0, ['action' => 'start', 'capacity' => 3, 'mode' => 'individual'])->assertOk()->json('game.id');
+        $command(1, ['action' => 'join', 'id' => $id])->assertForbidden();
+        $invite = function () use ($command, $id): string {
+            $link = $command(0, ['action' => 'invite', 'id' => $id])->assertOk()->json('url');
+            parse_str(parse_url($link, PHP_URL_QUERY), $params);
+            return $params['game_invite'];
+        };
+        $first = $invite();
+        $second = $invite();
+        $command(0, ['action' => 'invite', 'id' => $id])->assertConflict();
+        $command(1, ['action' => 'join', 'id' => $id, 'token' => $first])->assertOk();
+        $command(2, ['action' => 'join', 'id' => $id, 'token' => $first])->assertForbidden();
+        $command(2, ['action' => 'join', 'id' => $id, 'token' => $second])->assertOk();
+        $command(3, ['action' => 'join', 'id' => $id])->assertConflict();
+
+        $frame = ['ballId' => 2, 'position' => [0, 0.12, 0], 'velocity' => [0, 0, 0],
+            'flying' => false, 'dribbling' => false, 'held' => false, 'spin' => 0,
+            'score' => 3, 'sequence' => 1, 'ring' => 0, 'time' => 1000, 'resetSerial' => 1, 'dribbleClock' => 0];
+        $update = ['action' => 'update', 'id' => $id, 'ball' => $frame, 'frames' => [$frame]];
+        $command(0, $update)->assertForbidden();
+        $command(1, $update)->assertOk();
+        $command(1, $update)->assertConflict();
+        $service = app(CourtGameSession::class);
+        $spectator = $service->projection($service->read($court), null);
+        $this->assertSame([1, 2, 3], array_column($spectator['players'], 'ballId'));
+        $this->assertSame(3, $spectator['players'][1]['state']['score']);
+        $this->assertArrayNotHasKey('links', $spectator);
+        $this->assertArrayNotHasKey('userId', $spectator['players'][1]);
+        $command(0, ['action' => 'leave', 'id' => $id])->assertOk()->assertJsonPath('game', null);
+
+        $shared = $command(0, ['action' => 'start', 'capacity' => 3, 'mode' => 'shared'])
+            ->assertOk()->assertJsonPath('game.capacity', 2)->json('game.id');
+        $command(1, ['action' => 'join', 'id' => $shared])->assertOk();
+        $command(2, ['action' => 'join', 'id' => $shared])->assertConflict();
+        $command(0, ['action' => 'leave', 'id' => $shared])->assertOk();
+    }
+}

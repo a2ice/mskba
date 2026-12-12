@@ -264,6 +264,11 @@ final class ShowVenueHandler
                 'exceptions' => $exceptions,
                 'bookingEnabled' => $publicSchedule->bookingEnabled($venue, $court),
                 'calendarMaxDate' => $publicSchedule->maximumDisplayDate($venue, $court)->toDateString(),
+                'scenePreview' => $courtIdentifier !== null ? null : \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
+                    $court,
+                    $this->courtPayload($court, $parentHoops)['hoopsCount'],
+                    $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
+                ),
             ];
         }
         $openingState = $this->openingState($venue, $scheduleContextCourt, $importedExceptionDates[$scheduleContextCourt?->id] ?? []);

@@ -70,6 +70,7 @@ import './play-interest-continuation.js';
 import './play-interest-mine.js';
 import './venue-interest-summary.js';
 import './venue-detail.js';
+import './venue-upcoming-events.js';
 import './venue-reviews.js';
 import './news-engagement.js';
 import '../../../js/venue-visit-schedule-refresh.js';
