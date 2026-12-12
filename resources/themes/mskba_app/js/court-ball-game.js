@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {assistedVelocity,dribbleSpeed,intendedTarget,shotProfile} from './court-game-rules.js';
+import {assistedVelocity,dribbleSpeed,intendedTarget,shotProfile,attemptProfile} from './court-game-rules.js';
 import {createCourtPlayerPanel} from './court-game-players.js';
 import {createCourtLive} from './court-game-live.js';
 import {createBallPlayback} from './court-game-playback.js';
@@ -40,7 +40,7 @@ export function pointsForShot(origin,ringX,{freeThrowX,keyHalfWidth,threePointRa
     return distance>threePointRadius+.0275?3:2;
 }
 
-export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore=()=>{},atlasUrl=defaultAtlas,ballId=1,getSkills=()=>null,isSelected=()=>true,onSelect=()=>{},onAimChange=active=>{orbit.enabled=!active;}}) {
+export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore=()=>{},atlasUrl=defaultAtlas,ballId=1,getSkills=()=>null,startAttempt=()=>null,isSelected=()=>true,onSelect=()=>{},onAimChange=active=>{orbit.enabled=!active;}}) {
     const accent=ballId===1?'#e98a32':ballId===2?'#428eea':'#48aa6d';
     const group=new THREE.Group();scene.add(group);
     const texture=new THREE.TextureLoader().load(atlasUrl,request,undefined,()=>request());
@@ -120,7 +120,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(captured){if(target.hasPointerCapture(captured.id))target.releasePointerCapture(captured.id);onAimChange(false);}guide.visible=false;aimRim.visible=false;vector.style.display='none';target.style.cursor='grab';
     }
     function retrieve(){
-        resetSerial++;bankPlan=null;cancelAim();flying=false;dribbling=false;held=false;target.setAttribute('aria-label','Баскетбольный мяч. Потяните для броска. Двойное касание — дриблинг');moveLeft=0;lastTap=-Infinity;vel.set(0,0,0);pos.copy(home);elapsed=0;accumulator=0;spin=0;lastScore=-1;if(everTouched)scheduleHint();request();
+        finishAttempt(false);resetSerial++;bankPlan=null;cancelAim();flying=false;dribbling=false;held=false;target.setAttribute('aria-label','Баскетбольный мяч. Потяните для броска. Двойное касание — дриблинг');moveLeft=0;lastTap=-Infinity;vel.set(0,0,0);pos.copy(home);elapsed=0;accumulator=0;spin=0;lastScore=-1;if(everTouched)scheduleHint();request();
     }
     reset.addEventListener('click',e=>{e?.stopPropagation();if(controllable){selectBall();retrieve();}});
     function rebuild(config,model){
@@ -146,10 +146,19 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         home.set(config.half?config.L*.14:0,R,(ballId===1?1:ballId===2?-1:0)*Math.min(config.W*.13,2));
         retrieve();
     }
-    let lastShot=null,bankPlan=null;
+    let lastShot=null,bankPlan=null,attempt=null;
+    function finishAttempt(made,ring=null,scoring=null){
+        if(!attempt)return;
+        const current=attempt;attempt=null;
+        const profile=ring?shotProfile(shotOrigin,ring,scoring,cfg.L,null):current.profile;
+        current.record({kind:profile.key,aimedKind:current.profile.key,cap:Math.round(profile.maximum*1000),made});
+    }
     function launch(dx,dy){
-        bankPlan=null;const velocity=assistedVelocity(pos,shotVelocity(dx,dy,camera,cfg.L),rings,cfg.L,getSkills(),Math.random,G,result=>{lastShot=result;bankPlan=result.bank??null;});
+        bankPlan=null;const raw=shotVelocity(dx,dy,camera,cfg.L);
+        const velocity=assistedVelocity(pos,raw,rings,cfg.L,getSkills(),Math.random,G,result=>{lastShot=result;bankPlan=result.bank??null;});
         if(velocity.length()<.45)return;
+        const record=startAttempt(),profile=attemptProfile(pos,raw,rings,cfg.L);
+        attempt=record&&profile?{record,profile}:null;
         hideHint();held=false;shotOrigin.copy(pos);vel.copy(velocity);flying=true;elapsed=0;accumulator=0;lastScore=-1;
         request();
     }
@@ -295,7 +304,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(lastScore!==index&&vel.y<0&&prev.y>ring.y&&pos.y<=ring.y){
             const t=(prev.y-ring.y)/(prev.y-pos.y);
             const x=THREE.MathUtils.lerp(prev.x,pos.x,t)-ring.x,z=THREE.MathUtils.lerp(prev.z,pos.z,t)-ring.z;
-            if(Math.hypot(x,z)<.23-.025-R){lastScore=index;const earned=pointsForShot(shotOrigin,ring.x,scoring);points+=earned;displayScore();onScore(index,vel.clone(),earned);}
+            if(Math.hypot(x,z)<.23-.025-R){lastScore=index;const earned=pointsForShot(shotOrigin,ring.x,scoring);points+=earned;displayScore();finishAttempt(true,ring,scoring);onScore(index,vel.clone(),earned);}
         }
     }
     function step(){
@@ -313,7 +322,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         const settled=pos.y<=R+.01&&vel.length()<.12;
         if(settled||elapsed>16){
             if(settled)pos.y=R;
-            flying=false;vel.set(0,0,0);scheduleHint();
+            finishAttempt(false);flying=false;vel.set(0,0,0);scheduleHint();
         }
         if(Math.abs(pos.x)>cfg.L/2+1.6||Math.abs(pos.z)>cfg.W/2+1.6||pos.y>Math.max(30,cfg.ceiling||0)+5)retrieve();
     }
@@ -432,7 +441,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     function setMode(control,visible){
         if(control===controllable&&visible===visibleBall)return;
         clearRemoteContact();
-        if(controllable&&!control){cancelAim();moveLeft=0;}
+        if(controllable&&!control){attempt=null;cancelAim();moveLeft=0;}
         if(control&&!controllable){remote=null;remoteSeq=-1;playback.clear();playbackActive=false;}
         controllable=control;visibleBall=visible;group.visible=visible;hud.hidden=!visible;
         // Inline display was set on the original HUD; hidden must override it.
@@ -460,6 +469,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         vel.fromArray(state.velocity);spin=state.spin;displayScore();request();
     }
     function resetLocal(clearScore=false){
+        attempt=null;
         remote=null;remoteSeq=-1;playback.clear();playbackActive=false;clearRemoteContact();if(clearScore){points=0;displayScore();}
         retrieve();
     }
@@ -500,11 +510,11 @@ export function createCourtBalls(options) {
     const aiming=new Set();let selected=0,panel=null,live=null,controller=null,gameState=null;
     const atlases=[defaultAtlas,'/images/court-ball-striped-16.webp'];if(options.courtId)atlases.push(defaultAtlas);
     const balls=atlases.map((atlasUrl,index)=>
-        createCourtBall({...options,atlasUrl,ballId:index+1,getSkills:()=>panel?.skills(index)??null,isSelected:()=>selected===index,onSelect:()=>{selected=index;panel?.select(index);options.request();},onAimChange:active=>{
+        createCourtBall({...options,atlasUrl,ballId:index+1,getSkills:()=>panel?.skills(index)??null,startAttempt:()=>panel?.shotRecorder(index),isSelected:()=>selected===index,onSelect:()=>{selected=index;panel?.select(index);options.request();},onAimChange:active=>{
             if(active)aiming.add(index);else aiming.delete(index);
             options.orbit.enabled=aiming.size===0;
         }}));
-    if(options.players?.length)panel=createCourtPlayerPanel(options.stage,options.players,balls,options.request);
+    if(options.players?.length)panel=createCourtPlayerPanel(options.stage,options.players,balls,options.request,options.courtId);
     let modeKey=null;
     function setLive(state){
         const previous=gameState;gameState=state;

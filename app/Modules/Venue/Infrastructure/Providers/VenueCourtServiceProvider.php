@@ -24,6 +24,7 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
                 Route::prefix('/court-games/{court}')->whereNumber('court')->group(function (): void {
                     Route::get('/', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'show'])->middleware('throttle:600,1')->name('court-games.show');
                     Route::post('/command', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'command'])->middleware('throttle:600,1')->name('court-games.command');
+                    Route::post('/shots', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'shots'])->middleware('throttle:30,1')->name('court-games.shots');
                     Route::post('/register', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'register'])->middleware('throttle:5,1')->name('court-games.register');
                 });
 

@@ -1126,7 +1126,7 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-court-player-avatar svg{width:20px;height:20px}
 .app-court-player-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .app-court-player-skills{display:grid;gap:3px;margin-bottom:6px}
-.app-court-player-skill{display:grid;grid-template-columns:74px minmax(32px,1fr) 25px;align-items:center;gap:4px;font-size:10px}
+.app-court-player-skill{display:grid;grid-template-columns:74px minmax(32px,1fr) 41px;align-items:center;gap:4px;font-size:10px}
 .app-court-player-skill input[type=range],.app-court-player-skill meter{min-width:0;width:100%;height:13px;margin:0;accent-color:#e98a32}
 .app-court-player-value{text-align:right;font-variant-numeric:tabular-nums;grid-column:3}
 .app-court-player-slot,.app-court-player-pool{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:26px;border:1px dashed #9ca3af88;border-radius:5px;padding:3px}
@@ -1140,7 +1140,7 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-venue-court-scene:not(.is-expanded) .app-court-player-card{padding:4px}
 .app-venue-court-scene:not(.is-expanded) .app-court-player-header{margin-bottom:3px}
 .app-venue-court-scene:not(.is-expanded) .app-court-player-avatar{width:20px;height:20px}
-@media(max-width:600px){.app-court-player-panel{max-width:min(190px,52%);left:5px;bottom:5px}.app-court-player-card{padding:5px}.app-court-player-skill{grid-template-columns:65px minmax(25px,1fr) 23px;font-size:9px}}
+@media(max-width:600px){.app-court-player-panel{max-width:min(190px,52%);left:5px;bottom:5px}.app-court-player-card{padding:5px}.app-court-player-skill{grid-template-columns:65px minmax(25px,1fr) 38px;font-size:9px}}
 
 .app-court-player-note{font-size:9px;opacity:.75}
 .app-court-player-value.is-overridden{color:#d97706;font-weight:600}

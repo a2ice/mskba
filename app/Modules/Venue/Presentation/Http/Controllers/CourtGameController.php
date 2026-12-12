@@ -94,6 +94,28 @@ final class CourtGameController
         return $this->response($state,$request);
     }
 
+    public function shots(Request $request, int $court): JsonResponse
+    {
+        $this->court($request, $court);
+        $user = $request->user()?->canonical();
+        abort_unless($user && ! $user->isBlocked() && ! $user->trashed(), 403);
+        $data = $request->validate([
+            'attempts' => 'required|array|list|min:1|max:20',
+            'attempts.*' => 'required|array:id,kind,cap,made',
+            'attempts.*.id' => 'required|uuid',
+            'attempts.*.kind' => 'required|in:three,mid,freeThrow',
+            'attempts.*.cap' => 'required|integer|between:700,950',
+            'attempts.*.made' => 'required|boolean',
+        ]);
+        foreach ($data['attempts'] as $attempt) {
+            $cap = (int) $attempt['cap'];
+            abort_unless($attempt['kind'] === 'three' ? in_array($cap, [700, 800, 900, 950], true) : $cap >= 900, 422);
+        }
+        // Client-reported practice results are not authoritative sports statistics.
+        $skills = app(\App\Modules\Venue\Application\Services\CourtGameShotProgress::class)->record($user, $data['attempts']);
+        return response()->json(['skills' => $skills])->header('Cache-Control', 'private, no-store');
+    }
+
     public function register(Request $request, int $court): JsonResponse
     {
         $item = $this->court($request,$court);
