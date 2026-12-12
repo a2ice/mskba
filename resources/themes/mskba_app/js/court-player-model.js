@@ -303,38 +303,26 @@ export function createPlayer(number,trim) {
     extend = 0,
     dip = 0,
     follow = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, dunk = false, contest = 0,
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
-    const lean =
-      0.08 +
-      0.21 * reach -
-      0.1 * extend +
-      0.1 * dip +
-      0.76 * bend +
-      0.06 * walking +
-      0.045 * beat;
-    const hip =
-      0.977 -
-      0.115 * dip -
-      0.136 * reach -
-      0.312 * bend -
-      0.042 * walking -
-      0.022 * walking * Math.cos(2 * cycle) -
-      0.038 * beat +
-      0.005 * breath;
+    const lean=.035+.04*reach+.12*run+.06*dip+.89*bend+.016*beat+.16*transfer+.1*contest;
+    const hip=.977-.115*dip-.043*reach-.405*bend-.027*walking
+      -.018*walking*Math.cos(2*cycle)-.016*beat+.004*breath-.05*run
+      -.105*transfer-.062*contest;
     body.position.set(
-      0.024 * walking * Math.sin(cycle) - 0.044 * reach,
+      0.024 * walking * Math.sin(cycle) + side*.026*reach,
       hip,
-      -0.092 * reach - 0.119 * bend,
+      -.043*reach-.168*bend,
     );
     body.rotation.set(
       lean,
-      -0.17 * walking * Math.cos(cycle) + 0.16 * reach,
+      -0.17 * walking * Math.cos(cycle) - side*.06*reach,
       0,
       "YXZ",
     );
-    head.rotation.x = -lean * 0.75 + 0.13 * reach + 0.28 * bend - 0.33 * gather;
+    head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
     for (const { s, thigh, shin, shoe, arm, fore, hand } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
       const swing = Math.max(0, -Math.sin(step * tau));
@@ -342,39 +330,38 @@ export function createPlayer(number,trim) {
         step < 0.5
           ? 0.335 - 1.34 * step
           : -0.335 * Math.cos((step - 0.5) * tau);
+      // Sprint stance occupies less than half a cycle. The rear heel folds up
+      // before the knee drives forward and both feet leave the floor.
+      const recovery=T.MathUtils.clamp((step-.32)/.68,0,1);
+      const runningZ=step<.32?.34-step*2.15:-.35*Math.cos(recovery*Math.PI);
+      const lift=Math.sin(recovery*Math.PI);
+      const highKnee=(s<0?1:0)*drive;
+      const split=(s===leg?1:-1)*transfer;
       const foot = V(
-        s * (0.139 + 0.083 * reach - 0.048 * walking),
-        0.095 + 0.135 * swing * walking,
-        offset * walking + s * 0.074 * reach,
+        s*(.127+.047*reach-.041*walking+.095*transfer+.066*contest),
+        .095+walking*T.MathUtils.lerp(.112*swing,lift*(.29+.126*Math.cos(recovery*Math.PI)),run)
+          +.34*highKnee+.093*Math.max(0,split),
+        T.MathUtils.lerp(offset,runningZ,run)*walking+s*.055*reach
+          +.255*split+.23*highKnee-.16*drive*(s>0?1:0)
       );
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(0.21 * s, 0, 1), 0.46, 0.46),
       );
-      shoe.rotation.set(0.38 * swing * walking, 0.135 * s, 0);
+      shoe.rotation.set(walking*((1-run)*.38*swing+run*lift*.83)+.39*highKnee, 0.135 * s, 0);
       const shoulder = V(s * 0.206, 0.496, 0)
         .applyQuaternion(body.quaternion)
         .add(body.position);
-      const target = shoulder
-        .clone()
-        .add(
-          V(
-            s * 0.095,
-            -0.588 + 0.07 * walking,
-            -offset * 0.87 * walking + 0.075,
-          ),
-        );
-      if (s < 0) {
-        // Hand follows the upper envelope of the bounce, releasing on the way down.
-        target.lerp(
-          V(
-            ball.x,
-            Math.max(ball.y + 0.142, 0.908 - 0.12 * beat - 0.705 * bend),
-            ball.z - 0.066,
-          ),
-          reach,
-        );
-      } else target.lerp(V(0.416, hip + 0.315, 0.427), reach);
+      const target=shoulder.clone().add(V(
+        s*(.064+.03*walking),-.584+.032*walking+.243*run,
+        .059-offset*.91*walking+.152*run));
+      const control=s===side?reach:0;
+      if(control){
+        target.lerp(V(ball.x, Math.max(ball.y+.142,.982-.085*beat-.78*bend-.45*transfer),ball.z-.066),control);
+      }else{
+        target.lerp(V(s*.438,hip+.314,.389),shield*reach);
+        target.lerp(V(s*.36,hip+.24,.34+.21*contest),contest);
+      }
       if (gather > 0) {
         const guide = s > 0;
         const grip = V(
@@ -382,7 +369,8 @@ export function createPlayer(number,trim) {
           ball.y - (guide ? 0.055 : 0.143),
           ball.z - 0.078,
         );
-        const wrist = guide ? V(0.22, 1.81, 0.37) : V(-0.065, 2.071, 0.249);
+        const wrist = guide ? V(.22,1.81-.44*drive,.37) :
+          V(-.065,2.071+(dunk?.035:0),.249+.035*drive);
         grip.lerp(wrist, extend);
         target.lerp(grip, gather);
       }
@@ -392,13 +380,13 @@ export function createPlayer(number,trim) {
           fore,
           shoulder,
           target,
-          V(s * 0.36, -0.48 - 0.48 * gather, -1 + 1.55 * gather),
+          V(s*.36,-.48-.48*gather,-1+1.55*gather),
           0.33,
           0.28,
         ),
       );
       hand.rotation.x =
-        1.4 * (1 - reach) + (s < 0 ? 0.08 + 0.3 * beat : 0.13) * reach;
+        T.MathUtils.lerp(1.38-.9*run-.92*shield-.85*contest,.08+.26*beat,control);
       hand.rotation.x = T.MathUtils.lerp(
         hand.rotation.x,
         -0.77 + follow * (s < 0 ? 1.76 : 0.59),
