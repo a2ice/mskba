@@ -1,0 +1,411 @@
+// Orthographic or perspective. Local +Z is forward, units are metres.
+import * as T from "three";
+const V = (...xyz) => new T.Vector3(...xyz),
+  up = V(0, 1, 0),
+  tau = Math.PI * 2;
+const skin = 0x9c5336,
+  white = 0xf7f4e9,
+  hair = 0x201c22;
+export function createPlayer(number,trim) {
+  const cloth=[0x172842,0x2455ab,0x16734c][number-1];
+  const root = new T.Group(),
+    materials = new Map();
+  function add(parent, obj, x = 0, y = 0, z = 0) {
+    parent.add(obj);
+    obj.position.set(x, y, z);
+    return obj;
+  }
+  function mesh(parent, g, color, ...xyz) {
+    if (!materials.has(color))
+      materials.set(
+        color,
+        new T.MeshStandardMaterial({
+          color,
+          roughness: 0.82,
+          side: T.DoubleSide,
+        }),
+      );
+    return add(parent, new T.Mesh(g, materials.get(color)), ...xyz);
+  }
+  const sphere = new T.SphereGeometry(1, 12, 8);
+  function oval(parent, color, x, y, z, w, h, d) {
+    const o = mesh(parent, sphere, color, x, y, z);
+    o.scale.set(w, h, d);
+    return o;
+  }
+  // Elliptical sections [height, half width, half depth, forward offset].
+  function form(parent, color, rows) {
+    const pos = [],
+      idx = [],
+      N = 16;
+    for (let [j, [y, w, d, z = 0]] of rows.entries()) {
+      for (let i = 0; i < N; i++) {
+        const a = (tau * i) / N;
+        pos.push(w * Math.sin(a), y, z + d * Math.cos(a));
+        const m = j * N + i,
+          n = j * N + ((i + 1) % N);
+        if (j) idx.push(m - N, n - N, m, m, n - N, n);
+      }
+    }
+    for (let i = 1, b = (rows.length - 1) * N; i < N - 1; i++)
+      idx.push(0, i + 1, i, b, b + i, b + i + 1);
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return mesh(parent, g, color);
+  }
+  const body = add(root, new T.Group());
+  form(body, cloth, [
+    [-0.04, 0.176, 0.129],
+    [0.06, 0.169, 0.124],
+    [0.1, 0.174, 0.132],
+    [0.16, 0.155, 0.112],
+    [0.26, 0.17, 0.12],
+    [0.4, 0.212, 0.143, 0.01],
+    [0.467, 0.213, 0.136, 0.01],
+    [0.525, 0.19, 0.107],
+    [0.561, 0.11, 0.088],
+    [0.566, 0.076, 0.073],
+  ]);
+  form(body, trim, [
+    [0.048, 0.173, 0.13],
+    [0.064, 0.172, 0.13],
+  ]);
+  form(body, white, [
+    [0.543, 0.152, 0.1],
+    [0.552, 0.14, 0.098],
+    [0.568, 0.08, 0.075],
+  ]);
+  form(body, skin, [
+    [0.551, 0.077, 0.074],
+    [0.636, 0.067, 0.067, 0.018],
+    [0.68, 0.083, 0.074, 0.022],
+  ]);
+  const head = add(body, new T.Group(), 0, 0.624, 0.026);
+  form(head, skin, [
+    [-0.003, 0.039, 0.045, 0.066],
+    [0.02, 0.067, 0.077, 0.039],
+    [0.067, 0.088, 0.1, 0.016],
+    [0.115, 0.094, 0.108, 0.006],
+    [0.163, 0.09, 0.104],
+    [0.203, 0.069, 0.081],
+    [0.22, 0.024, 0.038],
+  ]);
+  oval(head, hair, 0, 0.175, -0.012, 0.101, 0.072, 0.118);
+  oval(head, hair, 0, 0.124, -0.054, 0.097, 0.083, 0.072);
+  oval(head, skin, 0, 0.087, 0.114, 0.017, 0.024, 0.019);
+  oval(head, 0x522d27, 0, 0.043, 0.115, 0.029, 0.004, 0.004);
+  for (let s of [-1, 1]) {
+    oval(head, skin, s * 0.091, 0.086, -0.002, 0.016, 0.03, 0.021);
+    oval(head, hair, s * 0.037, 0.106, 0.106, 0.014, 0.005, 0.006);
+    oval(head, hair, s * 0.038, 0.12, 0.105, 0.023, 0.005, 0.006).rotation.z =
+      s * 0.13;
+  }
+  const curls = add(
+    head,
+    new T.InstancedMesh(
+      new T.SphereGeometry(1, 10, 7),
+      materials.get(hair),
+      42,
+    ),
+  );
+  for (let i = 0; i < 42; i++) {
+    const a = i * 2.4,
+      r = Math.sqrt(i / 42);
+    curls.setMatrixAt(
+      i,
+      new T.Matrix4()
+        .makeScale(0.023, 0.02 + 0.005 * Math.cos(i), 0.024)
+        .setPosition(
+          0.086 * r * Math.sin(a),
+          0.183 + 0.05 * Math.sqrt(1 - r * r),
+          0.098 * r * Math.cos(a) - 0.009,
+        ),
+    );
+  }
+  for (let s of [-1, 1]) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff9eb";
+    ctx.textAlign = "center";
+    ctx.font = "bold 42px Arial";
+    ctx.fillText("MSKBA", 128, 46);
+    ctx.font = "bold 189px Arial";
+    ctx.fillText(String(number), 128, 211);
+    const tex = new T.CanvasTexture(canvas);
+    tex.colorSpace = T.SRGBColorSpace;
+    const patch = new T.PlaneGeometry(0.178, 0.192, 16, 16);
+    const vertices = patch.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      const x = vertices.getX(i),
+        y = vertices.getY(i) + 0.355;
+      const f = Math.min(1, (y - 0.26) / 0.14);
+      const depth = 0.12 + 0.023 * f - 0.007 * Math.max(0, (y - 0.4) / 0.067);
+      vertices.setXYZ(
+        i,
+        s * x,
+        y,
+        0.01 * f +
+          s * (depth * Math.sqrt(1 - (x / (0.17 + 0.042 * f)) ** 2) + 0.003),
+      );
+    }
+    patch.computeVertexNormals();
+    add(
+      body,
+      new T.Mesh(
+        patch,
+        new T.MeshStandardMaterial({
+          map: tex,
+          transparent: true,
+          depthWrite: false,
+        }),
+      ),
+    );
+  }
+  const limbs = [-1, 1].map((s) => {
+    const segment = () => add(root, new T.Group());
+    const thigh = segment(),
+      shin = segment(),
+      shoe = segment(),
+      arm = segment(),
+      fore = segment(),
+      hand = segment();
+    // Segments run from proximal joint down local Y.
+    form(thigh, skin, [
+      [-0.47, 0.062, 0.065],
+      [-0.37, 0.078, 0.084],
+      [-0.18, 0.098, 0.11],
+      [0, 0.089, 0.092],
+    ]);
+    form(thigh, cloth, [
+      [-0.362, 0.108, 0.117],
+      [-0.31, 0.109, 0.123],
+      [-0.12, 0.113, 0.126],
+      [0.031, 0.105, 0.123],
+      [0.07, 0.08, 0.104],
+    ]);
+    form(thigh, trim, [
+      [-0.36, 0.109, 0.118],
+      [-0.34, 0.111, 0.121],
+    ]);
+    form(thigh, white, [
+      [-0.333, 0.111, 0.122],
+      [-0.326, 0.111, 0.123],
+    ]);
+    oval(shin, skin, 0, 0, 0, 0.067, 0.071, 0.074);
+    form(shin, skin, [
+      [-0.46, 0.036, 0.042],
+      [-0.35, 0.04, 0.045],
+      [-0.21, 0.061, 0.071, -0.014],
+      [-0.145, 0.066, 0.074, -0.012],
+      [-0.07, 0.052, 0.059],
+      [0, 0.059, 0.067],
+    ]);
+    form(shin, white, [
+      [-0.47, 0.046, 0.054],
+      [-0.264, 0.058, 0.068, -0.011],
+    ]);
+    form(shin, cloth, [
+      [-0.302, 0.057, 0.066, -0.01],
+      [-0.288, 0.058, 0.069, -0.01],
+    ]);
+    form(shoe, white, [
+      [-0.087, 0.064, 0.149, 0.062],
+      [-0.052, 0.065, 0.148, 0.062],
+      [-0.031, 0.059, 0.134, 0.05],
+      [0.012, 0.054, 0.084, 0.003],
+      [0.034, 0.049, 0.063, -0.018],
+    ]);
+    form(shoe, trim, [
+      [-0.094, 0.063, 0.149, 0.061],
+      [-0.074, 0.065, 0.151, 0.061],
+      [-0.067, 0.066, 0.15, 0.061],
+    ]);
+    oval(shoe, cloth, 0, -0.013, 0.079, 0.04, 0.018, 0.062).rotation.x = 0.44;
+    oval(arm, skin, 0, -0.027, 0, 0.081, 0.09, 0.085);
+    form(arm, skin, [
+      [-0.329, 0.045, 0.045],
+      [-0.26, 0.048, 0.052],
+      [-0.177, 0.062, 0.071],
+      [-0.1, 0.063, 0.068],
+      [-0.04, 0.075, 0.075],
+    ]);
+    oval(fore, skin, 0, 0, 0, 0.046, 0.05, 0.05);
+    form(fore, skin, [
+      [-0.28, 0.031, 0.034],
+      [-0.216, 0.034, 0.038],
+      [-0.105, 0.048, 0.054],
+      [-0.062, 0.05, 0.053],
+      [0, 0.042, 0.044],
+    ]);
+    if (s < 0)
+      form(fore, white, [
+        [-0.254, 0.036, 0.039],
+        [-0.213, 0.038, 0.043],
+      ]);
+    oval(hand, skin, 0, 0, 0.044, 0.048, 0.025, 0.069);
+    for (let i = -1.5; i < 2; i++)
+      oval(
+        hand,
+        skin,
+        0.023 * i,
+        -0.023,
+        0.119 - Math.abs(i) * 0.009,
+        0.011,
+        0.014,
+        0.047,
+      ).rotation.x = 0.56;
+    oval(hand, skin, -s * 0.05, -0.012, 0.056, 0.016, 0.018, 0.048).rotation.y =
+      -s * 0.51;
+    return { s, thigh, shin, shoe, arm, fore, hand };
+  });
+  // Two-link inverse kinematics with a pole vector to choose the bend plane.
+  function solve(first, second, start, end, pole, a, b) {
+    const axis = end.clone().sub(start),
+      d = T.MathUtils.clamp(
+        axis.length(),
+        Math.abs(a - b) + 0.001,
+        a + b - 0.0001,
+      );
+    axis.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const mid = start
+      .clone()
+      .addScaledVector(axis, along)
+      .addScaledVector(
+        pole.addScaledVector(axis, -pole.dot(axis)).normalize(),
+        Math.sqrt(Math.max(0, a * a - along * along)),
+      );
+    const tip = start.clone().addScaledVector(axis, d);
+    for (const [bone, p, q] of [
+      [first, start, mid],
+      [second, mid, tip],
+    ]) {
+      bone.position.copy(p);
+      bone.quaternion.setFromUnitVectors(
+        up.clone().negate(),
+        q.clone().sub(p).normalize(),
+      );
+    }
+    return tip;
+  }
+  function pose({
+    time,
+    stride = 0,
+    walking = 0,
+    reach = 0,
+    bend = 0,
+    ball,
+    beat = 0,
+    gather = 0,
+    extend = 0,
+    dip = 0,
+    follow = 0,
+  }) {
+    const cycle = tau * stride,
+      breath = Math.sin(time * 3);
+    const lean =
+      0.08 +
+      0.21 * reach -
+      0.1 * extend +
+      0.1 * dip +
+      0.76 * bend +
+      0.06 * walking +
+      0.045 * beat;
+    const hip =
+      0.977 -
+      0.115 * dip -
+      0.136 * reach -
+      0.312 * bend -
+      0.042 * walking -
+      0.022 * walking * Math.cos(2 * cycle) -
+      0.038 * beat +
+      0.005 * breath;
+    body.position.set(
+      0.024 * walking * Math.sin(cycle) - 0.044 * reach,
+      hip,
+      -0.092 * reach - 0.119 * bend,
+    );
+    body.rotation.set(
+      lean,
+      -0.17 * walking * Math.cos(cycle) + 0.16 * reach,
+      0,
+      "YXZ",
+    );
+    head.rotation.x = -lean * 0.75 + 0.13 * reach + 0.28 * bend - 0.33 * gather;
+    for (const { s, thigh, shin, shoe, arm, fore, hand } of limbs) {
+      const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
+      const swing = Math.max(0, -Math.sin(step * tau));
+      const offset =
+        step < 0.5
+          ? 0.335 - 1.34 * step
+          : -0.335 * Math.cos((step - 0.5) * tau);
+      const foot = V(
+        s * (0.139 + 0.083 * reach - 0.048 * walking),
+        0.095 + 0.135 * swing * walking,
+        offset * walking + s * 0.074 * reach,
+      );
+      const base = V(s * 0.092, hip, body.position.z);
+      shoe.position.copy(
+        solve(thigh, shin, base, foot, V(0.21 * s, 0, 1), 0.46, 0.46),
+      );
+      shoe.rotation.set(0.38 * swing * walking, 0.135 * s, 0);
+      const shoulder = V(s * 0.206, 0.496, 0)
+        .applyQuaternion(body.quaternion)
+        .add(body.position);
+      const target = shoulder
+        .clone()
+        .add(
+          V(
+            s * 0.095,
+            -0.588 + 0.07 * walking,
+            -offset * 0.87 * walking + 0.075,
+          ),
+        );
+      if (s < 0) {
+        // Hand follows the upper envelope of the bounce, releasing on the way down.
+        target.lerp(
+          V(
+            ball.x,
+            Math.max(ball.y + 0.142, 0.908 - 0.12 * beat - 0.705 * bend),
+            ball.z - 0.066,
+          ),
+          reach,
+        );
+      } else target.lerp(V(0.416, hip + 0.315, 0.427), reach);
+      if (gather > 0) {
+        const guide = s > 0;
+        const grip = V(
+          ball.x + s * (guide ? 0.139 : 0.055),
+          ball.y - (guide ? 0.055 : 0.143),
+          ball.z - 0.078,
+        );
+        const wrist = guide ? V(0.22, 1.81, 0.37) : V(-0.065, 2.071, 0.249);
+        grip.lerp(wrist, extend);
+        target.lerp(grip, gather);
+      }
+      hand.position.copy(
+        solve(
+          arm,
+          fore,
+          shoulder,
+          target,
+          V(s * 0.36, -0.48 - 0.48 * gather, -1 + 1.55 * gather),
+          0.33,
+          0.28,
+        ),
+      );
+      hand.rotation.x =
+        1.4 * (1 - reach) + (s < 0 ? 0.08 + 0.3 * beat : 0.13) * reach;
+      hand.rotation.x = T.MathUtils.lerp(
+        hand.rotation.x,
+        -0.77 + follow * (s < 0 ? 1.76 : 0.59),
+        gather,
+      );
+      hand.rotation.y = -s * (0.14 + gather * 0.31);
+    }
+  }
+  return { root, pose };
+}

@@ -525,7 +525,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
  if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId});
- rebuild();status.textContent=play?'Потяните мяч для броска · два касания — дриблинг · одно касание при дриблинге — прицеливание':'Интерактивный предпросмотр';
+ rebuild();status.textContent=play?'Потяните игрока к мячу · касание выбранного игрока переключает ведение и бросок · коснитесь площадки для поворота':'Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
   viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-(compact?20:10)*Math.PI/180,p);
