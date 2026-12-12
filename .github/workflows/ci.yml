@@ -247,7 +247,7 @@ jobs:
 
       - name: Verify venue favorite follow state, event action and synchronized dialogs
         if: steps.change_scope.outputs.full_suite == 'true'
-        run: node --test tests/JavaScript/venue-favorite-follow-dialogs.test.mjs tests/JavaScript/venue-cover-parallax.test.mjs
+        run: node --test tests/JavaScript/venue-favorite-follow-dialogs.test.mjs tests/JavaScript/venue-cover-parallax.test.mjs tests/JavaScript/court-game-shot-progress.test.mjs
 
       - name: Verify native date/time and shared sticky section navigation
         if: steps.change_scope.outputs.full_suite == 'true'

@@ -19,6 +19,24 @@ export function shotProfile(origin,ring,scoring,length,skills) {
     const skill=skills?.[key];
     return {key,zone,maximum,probability:skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10};
 }
+// For a miss that did not touch the target, classify the basket toward
+// which the player actually aimed. Do not silently drop inaccurate throws.
+export function attemptProfile(origin,velocity,rings,length){
+    const intended=intendedTarget(origin,velocity,rings);
+    let entry=intended?.entry;
+    if(!entry){
+        let best=-Infinity;
+        const speed=Math.hypot(velocity.x,velocity.z);
+        for(const candidate of rings){
+            const x=candidate.center.x-origin.x,z=candidate.center.z-origin.z;
+            const distance=Math.hypot(x,z);
+            const alignment=speed>1e-8&&distance>1e-8?(x*velocity.x+z*velocity.z)/(speed*distance):0;
+            const rank=alignment-distance*.000001;
+            if(rank>best){best=rank;entry=candidate;}
+        }
+    }
+    return entry?shotProfile(origin,entry.center,entry.scoring,length,null):null;
+}
 export function dribbleSpeed(vectorLength,maxVectorLength,skill){
     const ratio=Math.max(0,Math.min(1,vectorLength/Math.max(1,maxVectorLength)));
     return 2.28*(1+ratio*(Number(skill)>5?3:1));

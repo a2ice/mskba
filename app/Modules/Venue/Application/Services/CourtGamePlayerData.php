@@ -32,14 +32,14 @@ final class CourtGamePlayerData
             'avatar' => $user->profile?->avatarUrl(),
             'canOverride' => $user->isConfirmed() && app(UserOperationalPermissionChecker::class)
                 ->allows($user, UserOperationalPermissionEnum::OVERRIDE_COURT_GAME_SKILLS),
-            'skills' => [
+            'skills' => app(CourtGameShotProgress::class)->skills($user, [
                 'three' => $assessment?->long_range_shooting === null ? null : (float) $assessment->long_range_shooting,
                 'mid' => $assessment?->mid_range_shooting === null ? null : (float) $assessment->mid_range_shooting,
                 'freeThrow' => (int) $freeThrow->attempted > 0
                     ? round(min(10, max(0, 10 * $freeThrow->made / $freeThrow->attempted)), 2) : null,
                 // Objective speed is not measured by the existing match statistics.
                 'speed' => null,
-            ],
+            ]),
         ];
     }
 }

@@ -1,3 +1,4 @@
+import {createShotProgress} from './court-game-shot-progress.js';
 const labels={three:'Трёхочковые',mid:'Средние',freeThrow:'Штрафные',speed:'Скорость'};
 function element(tag,className,text){
     const node=document.createElement(tag);node.className=className;
@@ -16,8 +17,20 @@ function avatar(player){
 }
 
 // Holds only local game-session data. No player profile writes, no camera state.
-export function createCourtPlayerPanel(stage,players,balls,request){
+export function createCourtPlayerPanel(stage,players,balls,request,courtId=null){
     const cards=new Map(),assignments=new Map(),snapshots=new Map();
+    const overridden=new Set(),controls=new Map();
+    let progressStatus=null;
+    const progress=courtId&&players[0]?.id?createShotProgress(courtId,players[0].skills,values=>{
+        const current=snapshots.get(players[0].id);
+        for(const key of ['three','mid','freeThrow']){
+            if(overridden.has(key)||values[key]==null)continue;
+            current[key]=values[key];
+            const control=controls.get(key);
+            if(control){control.input.value=String(values[key]);control.value.textContent=String(values[key]);}
+        }
+        request();
+    },message=>{if(progressStatus)progressStatus.textContent=message;}):null;
     const panel=element('div','app-court-player-panel');
     const pool=element('div','app-court-player-pool');
     pool.setAttribute('aria-label','Свободные мячи');
@@ -72,10 +85,12 @@ export function createCourtPlayerPanel(stage,players,balls,request){
             const caption=element('span','app-court-player-caption',label);
             const value=element('output','app-court-player-value',skills[key]??'—');
             if(player.canOverride){
-                const range=document.createElement('input');range.type='range';range.min='0';range.max='10';range.step='.1';
+                const range=document.createElement('input');range.type='range';range.min='0';range.max='10';range.step='.001';
                 range.value=skills[key]??5;range.setAttribute('aria-label',label);
                 if(skills[key]==null)range.title='Нет объективных данных. Изменение действует только в этой игре.';
+                if(player.id===players[0]?.id)controls.set(key,{input:range,value});
                 range.addEventListener('input',()=>{
+                    if(player.id===players[0]?.id)overridden.add(key);
                     skills[key]=Number(range.value);value.textContent=String(skills[key]);value.classList.add('is-overridden');
                     value.title='Временная настройка текущей игры';range.title=value.title;
                 });
@@ -83,6 +98,7 @@ export function createCourtPlayerPanel(stage,players,balls,request){
             }else{
                 const meter=document.createElement('meter');meter.min=0;meter.max=10;meter.value=skills[key]??0;
                 meter.hidden=skills[key]==null;meter.setAttribute('aria-label',label);
+                if(player.id===players[0]?.id)controls.set(key,{input:meter,value});
                 field.append(caption,meter,value);
             }
             if(skills[key]==null)value.title='Нет объективных данных';
@@ -91,6 +107,10 @@ export function createCourtPlayerPanel(stage,players,balls,request){
         if(Object.values(skills).some(value=>value==null))fields.append(element('small','app-court-player-note','— нет объективных данных'));
         if(player.canOverride)fields.append(element('small','app-court-player-note','Изменения только для этой игры'));
         const assignmentNote=element('small','app-court-player-note','Характеристики действуют на все ваши броски и дриблинг');fields.append(assignmentNote);
+        if(progress&&player.id===players[0]?.id){
+            progressStatus=element('small','app-court-player-note','');progressStatus.setAttribute('role','status');
+            fields.append(element('small','app-court-player-note','Навыки броска растут в виртуальной игре. Ручная настройка не учитывается в прокачке.'),progressStatus);
+        }
         card.append(fields);
         const slot=element('div','app-court-player-slot');
         const prompt=element('button','app-court-player-assign','Выбрать мяч');prompt.type='button';
@@ -126,6 +146,13 @@ export function createCourtPlayerPanel(stage,players,balls,request){
             for(const [id,n] of assignments)if(n===index)return snapshots.get(id);
             return null;
         },
+        shotRecorder:index=>{
+            if(!progress)return null;
+            const id=players[0]?.id;
+            if(live&&assignments.get(id)!==index)return null;
+            const excluded=new Set(overridden);
+            return attempt=>{if(!excluded.has(attempt.kind)&&!excluded.has(attempt.aimedKind))progress.record({kind:attempt.kind,cap:attempt.cap,made:attempt.made});};
+        },
         setLive:(state,expanded)=>{
             if(state&&!live)savedAssignments=new Map(assignments);
             if(!state&&live){assignments.clear();for(const [id,index] of savedAssignments??[])assignments.set(id,index);}
@@ -142,7 +169,7 @@ export function createCourtPlayerPanel(stage,players,balls,request){
             for(const card of cards.values()){card.release.hidden=live||!assignments.size;card.prompt.hidden=live||assignments.size>0;}
             balls.forEach(ball=>ball.hud.draggable=!live);
         },
-        dispose:()=>panel.remove(),
+        dispose:()=>{progress?.dispose();panel.remove();},
         inspect:()=>[...assignments].map(([playerId,index])=>({playerId,ballId:index+1,skills:{...snapshots.get(playerId)}}))
     };
 }
