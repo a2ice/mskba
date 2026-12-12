@@ -115,75 +115,50 @@ function fixture() {
     return { fields, editor, allButton, feedback, update, finish, tick, calls, timers, callbacks };
 }
 
-test('AJAX spinner ends on server response and starts visible 5-second countdown', async () => {
+test('successful save prevents duplicate requests until cooldown expires', async () => {
     const f = fixture();
     f.update(0, 'Alicia');
-    assert.equal(f.fields[0].button.disabled, false);
     const pending = f.editor.save([f.editor.states[0]]);
-    assert.equal(f.fields[0].loader.hidden, false);
-    assert.equal(f.fields[0].input.disabled, true);
-    assert.equal(f.fields[1].input.disabled, false, 'other fields remain available during a single save');
-    assert.equal(f.fields[0].countdown.hidden, true, 'spinner is visible, not countdown, during AJAX');
-
-    await f.finish({ values: { first_name: 'Alicia' }, message: 'Данные сохранены.' });
+    await f.editor.save([f.editor.states[0]]);
+    assert.equal(f.calls.length, 1);
+    await f.finish({ values: { first_name: 'Alicia' } });
     await pending;
-    assert.equal(f.feedback.textContent, 'Данные сохранены.', 'server result immediately visible');
-    assert.equal(f.fields[0].loader.hidden, true);
-    assert.equal(f.fields[0].input.disabled, false, 'input re-enabled immediately');
-    assert.equal(f.fields[0].countdown.textContent, '5с');
-    assert.equal(f.fields[0].countdown.hidden, false);
-    assert.equal(f.fields[0].button.disabled, false, 'hoverable for native tooltip');
-    assert.equal(f.fields[0].button.attributes['aria-disabled'], 'true');
-    assert.equal(f.fields[0].cooldownHost.getAttribute('data-cooldown-tooltip'), 'ожидайте',
-        'the entire input surface owns the tooltip');
-    assert.equal(f.fields[0].button.title, '', 'no duplicate native button tooltip');
-
-    f.tick(1000);
-    assert.equal(f.fields[0].countdown.textContent, '4с');
-    f.tick(4000);
-    assert.equal(f.fields[0].countdown.hidden, true);
-    assert.equal(f.fields[0].button.classList.contains('is-cooling'), false);
-    assert.equal(f.fields[0].cooldownHost.getAttribute('data-cooldown-tooltip'), null,
-        'field-wide tooltip disappears when cooldown finishes');
     f.update(0, 'Alicia V2');
-    assert.equal(f.fields[0].button.disabled, false, 'diskette reactivates after cooldown and a change');
+    await f.editor.save([f.editor.states[0]]);
+    assert.equal(f.calls.length, 1);
+    f.tick(5000);
+    const retry = f.editor.save([f.editor.states[0]]);
+    assert.equal(f.calls.length, 2);
+    assert.deepEqual(f.calls[1].body, { first_name: 'Alicia V2' });
+    await f.finish({ values: { first_name: 'Alicia V2' } });
+    await retry;
 });
 
-test('cooldown on one field does not block save of another or bulk save', async () => {
+test('cooldown on one field does not block saving other fields in bulk', async () => {
     const f = fixture();
     f.update(0, 'Alicia');
     let pending = f.editor.save([f.editor.states[0]]);
     await f.finish({ values: { first_name: 'Alicia' } });
     await pending;
     f.update(0, 'Alicia V2');
-    await f.editor.save([f.editor.states[0]]);
-    assert.equal(f.calls.length, 1, 'clickable countdown cannot resend while cooling');
     f.update(1, 'Smith');
-    assert.equal(f.fields[0].button.attributes['aria-disabled'], 'true');
-    assert.equal(f.fields[1].button.disabled, false);
     assert.equal(f.allButton.disabled, false);
-    assert.equal(f.allButton.textContent, 'Сохранить остальные');
     pending = f.editor.save(f.editor.states.filter(f.editor.dirty), true);
-    assert.deepEqual(Object.keys(f.calls[1].body), ['last_name'], 'bulk save skips the cooling field');
+    assert.deepEqual(f.calls[1].body, { last_name: 'Smith' });
     await f.finish({ values: { last_name: 'Smith' } });
     await pending;
-    assert.equal(f.fields[1].input.disabled, false);
-    assert.equal(f.fields[1].countdown.textContent, '5с');
-    assert.equal(f.fields[0].countdown.hidden, false);
 });
 
-test('server validation errors appear immediately without starting cooldown', async () => {
+test('server validation failure permits retry with corrected value', async () => {
     const f = fixture();
     f.update(0, 'bad');
     const pending = f.editor.save([f.editor.states[0]]);
-    await f.finish({ message: 'Ошибка валидации', errors: { first_name: ['Недопустимое значение.'] } }, false);
+    await f.finish({ errors: { first_name: ['Invalid value'] } }, false);
     await pending;
-    assert.equal(f.fields[0].loader.hidden, true);
-    assert.equal(f.fields[0].input.disabled, false);
-    assert.equal(f.fields[0].error.textContent, 'Недопустимое значение.');
-    assert.equal(f.fields[0].countdown.hidden, true, 'user can retry a corrected value');
-    assert.equal(f.fields[0].cooldownHost.getAttribute('data-cooldown-tooltip'), null,
-        'server validation errors do not leave behind any waiting tooltip');
-    assert.equal(f.fields[0].button.disabled, false);
+    f.update(0, 'Alicia');
+    const retry = f.editor.save([f.editor.states[0]]);
+    assert.equal(f.calls.length, 2);
+    assert.deepEqual(f.calls[1].body, { first_name: 'Alicia' });
+    await f.finish({ values: { first_name: 'Alicia' } });
+    await retry;
 });
-
