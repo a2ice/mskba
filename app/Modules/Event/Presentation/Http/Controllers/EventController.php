@@ -84,6 +84,7 @@ final class EventController extends Controller
             'outcome' => ['nullable', Rule::in(['completed', 'cancelled', 'unmarked'])],
             'status' => ['nullable', Rule::in(['all', 'not_cancelled', 'cancelled'])],
             'venue_id' => ['nullable', 'integer', 'exists:venues,id'],
+            'venue_court_id' => ['nullable', 'integer', 'min:1'],
             'has_mini_games' => ['nullable', 'boolean'],
         ]);
         // The old aggregate is no longer a public category. Keep old links
@@ -122,6 +123,13 @@ final class EventController extends Controller
             $outcome = null;
         }
         $venueId = isset($validated['venue_id']) ? (int) $validated['venue_id'] : null;
+        $venueCourt = isset($validated['venue_court_id'])
+            ? \App\Modules\Venue\Domain\Models\VenueCourt::query()->published()->findOrFail((int) $validated['venue_court_id'])
+            : null;
+        if ($venueCourt && $venueId !== null && (int) $venueCourt->venue_id !== $venueId) {
+            $venueCourt = null; // A changed venue filter clears the previous court.
+        }
+        if ($venueCourt) $venueId = (int) $venueCourt->venue_id;
         // The catalog filter is retired. Both game and training events can
         // contain zero or more planned games. Do not silently filter old URLs.
         $hasMiniGames = false;
@@ -141,6 +149,7 @@ final class EventController extends Controller
                 $search,
                 $personalTagFilter->entityIds('event'),
                 $personalTagFilter->searchEntityIds('event', $search),
+                $venueCourt?->id,
             );
         if (\App\Presentation\Http\CatalogPreviewCount::requested($request)) {
             return \App\Presentation\Http\CatalogPreviewCount::response($eventItems->total());
@@ -176,6 +185,7 @@ final class EventController extends Controller
             'outcome' => $outcome,
             'statusFilter' => $statusFilter,
             'venueId' => $venueId,
+            'venueCourt' => $venueCourt,
             'search' => $search,
             'filterVenues' => Venue::query()
                 ->whereHas('events')

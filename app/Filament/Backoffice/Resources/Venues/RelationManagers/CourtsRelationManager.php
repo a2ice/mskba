@@ -62,6 +62,7 @@ final class CourtsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
+            \Filament\Forms\Components\Hidden::make('court_edit_version')->dehydrated(fn (?VenueCourt $record): bool => $record !== null),
             Tabs::make('court_editor')
                 ->tabs([
                     Tab::make('Игровая зона')
@@ -138,6 +139,13 @@ final class CourtsRelationManager extends RelationManager
                                         ->label('Бронирование половин')->default(false),
                                 ]),
                         ]),
+                    Tab::make('3D-модель')
+                        ->schema([
+                            \Filament\Schemas\Components\View::make('filament.backoffice.resources.venues.court-visual-tab')
+                                ->viewData(fn (?VenueCourt $record): array => ['court' => $record])
+                                ->columnSpanFull(),
+                        ])->visible(fn (?VenueCourt $record): bool => $record !== null
+                            && VenueResource::canEdit($this->getOwnerRecord())),
                     Tab::make('Доступ и бронирование')
                         ->schema([
                             Section::make('Условия площадки и зала')
@@ -319,12 +327,18 @@ final class CourtsRelationManager extends RelationManager
                 ->stickyModalHeader()->stickyModalFooter()
                 ->mutateRecordDataUsing(fn (array $data, VenueCourt $record): array => VenueCourtConditionFormState::forForm([
                     ...$data, 'amenity_ids' => $record->amenities()->pluck('amenities.id')->all(),
+                    'court_edit_version' => VenueCourtConditionFormState::version($record),
                 ]))
                 ->using(function (VenueCourt $record, array $data): VenueCourt {
                     $amenityIds = (array) ($data['amenity_ids'] ?? []);
-                    unset($data['amenity_ids']);
+                    $version = $data['court_edit_version'] ?? null;
+                    unset($data['amenity_ids'], $data['court_edit_version']);
 
-                    return DB::transaction(function () use ($record, $data, $amenityIds): VenueCourt {
+                    return DB::transaction(function () use ($record, $data, $amenityIds, $version): VenueCourt {
+                        $record = $this->getOwnerRecord()->courts()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+                        if (! is_string($version) || ! hash_equals(VenueCourtConditionFormState::version($record), $version)) {
+                            throw ValidationException::withMessages(['name' => 'Зал изменён после открытия формы. Закройте окно и откройте его заново.']);
+                        }
                         $record->update(VenueCourtConditionFormState::forDatabase($data));
                         app(VenueCourtFacilitiesSynchronizer::class)->sync($record, $amenityIds);
 

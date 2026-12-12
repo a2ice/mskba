@@ -22,7 +22,6 @@
     aria-labelledby="venue-play-title">
     <header class="mskba-modal__header venue-play-dialog__header">
         <h2 id="venue-play-title" data-venue-play-title>Хочу здесь играть</h2>
-        <button type="button" class="icon-button venue-play-dialog__messages-jump" data-venue-play-messages-jump aria-label="Перейти к сообщениям" title="К сообщениям" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8M8 13h5M5 19l1-4a8 8 0 1 1 4 4z"/></svg></button>
         <button type="button" class="icon-button venue-play-dialog__close" data-venue-play-close aria-label="Закрыть">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
         </button>
@@ -48,8 +47,8 @@
                 <button type="button" class="venue-play-dialog__event" data-venue-play-preview="{{ $upcoming->id }}">
                     <strong>{{ $upcoming->title }}</strong>
                     <span class="venue-play-dialog__event-meta">{{ $upcoming->type->label() }}
-                        @if($venueEventStart) · {{ $venueEventStart->translatedFormat($venueEventStart->year === now()->year ? 'j M H:i' : 'j M Y H:i') }}@endif
-                        @if($upcoming->starts_at && !$upcoming->time_confirmed) · время предварительное @endif
+                        @if($venueEventStart) · {{ $venueEventStart->locale('ru')->isoFormat($venueEventStart->month === 5 ? 'D MMMM HH:mm' : 'D MMM[.] HH:mm') }}@endif
+                        @if($upcoming->starts_at && !$upcoming->time_confirmed) · <span class="venue-play-dialog__time-tentative">время предварительное</span> @endif
                     </span>
                     <small data-venue-play-card-count>{{ $upcoming->participants->where('status', \App\Modules\Event\Domain\Enums\EventParticipantStatusEnum::CONFIRMED)->count() }} пойдут · Подробнее</small>
                 </button>
@@ -93,7 +92,7 @@
                 hidden>
                 <div class="venue-play-dialog__summary">
                     <h3>{{ $upcoming->title }}</h3>
-                    <p class="venue-play-dialog__event-meta">{{ $upcoming->type->label() }} · {{ $venueEventStart?->format('d.m.Y H:i') ?? 'Время уточняется' }}@if($upcoming->starts_at && !$upcoming->time_confirmed) · время предварительное @endif</p>
+                    <p class="venue-play-dialog__event-meta">{{ $upcoming->type->label() }} · {{ $venueEventStart?->locale('ru')->isoFormat($venueEventStart->month === 5 ? 'D MMMM HH:mm' : 'D MMM[.] HH:mm') ?? 'Время уточняется' }}@if($upcoming->starts_at && !$upcoming->time_confirmed) · <span class="venue-play-dialog__time-tentative">время предварительное</span> @endif</p>
                     <p><strong>Описание:</strong> {{ $upcoming->description ?: 'Описание пока не добавлено.' }}</p>
                 </div>
                 @include('components.event-discussion', ['chatEvent' => $upcoming, 'chatCanRespond' => true])

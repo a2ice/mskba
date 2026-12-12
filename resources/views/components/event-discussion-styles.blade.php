@@ -46,6 +46,7 @@
     border-color:var(--accent,#ea7628);
 }
 .venue-play-dialog__event-meta{font-size:13px;color:var(--muted,#929aa4)}
+.venue-play-dialog__time-tentative{color:#2563eb;color:light-dark(#2563eb,#8ccbff)}
 .venue-play-dialog__event strong{line-height:1.35}
 .venue-play-dialog__event small{color:var(--muted,#929aa4)}
 .venue-play-dialog__empty{margin:0;padding:24px 14px;text-align:center;color:var(--muted,#929aa4)}
@@ -182,14 +183,6 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
         inset:0 0 -9px;
     }
 }
-/* Candidate: header shortcut, participation before roster, date grouping. */
-.venue-play-dialog > .venue-play-dialog__header:has([data-venue-play-messages-jump]:not([hidden])) {
-    grid-template-columns:16px minmax(0,1fr) 44px 44px;
-}
-.venue-play-dialog .venue-play-dialog__messages-jump {
-    width:44px;height:44px;justify-self:end;
-    display:grid;place-items:center;
-}
 .venue-play-dialog__messages li.venue-play-dialog__date {
     display:flex;justify-content:center;
     background:transparent;padding:2px 0;
@@ -221,7 +214,6 @@ html[data-appearance-mode="light"] .venue-play-dialog__messages li[data-rsvp-sta
 .venue-play-participant-dialog h3{margin:0 0 8px;font-size:16px}
 .venue-play-participant-dialog dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
 .venue-play-participant-dialog dd{margin:0;text-align:right;overflow-wrap:anywhere}
-[data-venue-play-messages-jump] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .venue-play-dialog__participation-link{color:var(--accent);text-decoration:none}
 .venue-play-dialog__participation-link:hover{text-decoration:underline}
 .venue-play-dialog__messages li[data-reaction] .event-report-rating-message{display:flex;align-items:flex-start;gap:8px;color:inherit}

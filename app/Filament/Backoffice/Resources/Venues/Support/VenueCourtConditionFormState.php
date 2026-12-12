@@ -10,6 +10,14 @@ use App\Modules\Venue\Domain\Enums\VenueOperationalStatusEnum;
  */
 final class VenueCourtConditionFormState
 {
+    public static function version(\App\Modules\Venue\Domain\Models\VenueCourt $court): string
+    {
+        $attributes = $court->getRawOriginal();
+        ksort($attributes);
+
+        return hash('sha256', serialize([$attributes, $court->amenities()->orderBy('amenities.id')->pluck('amenities.id')->all()]));
+    }
+
     private const BOOLEAN_FIELDS = [
         'is_published',
         'requires_payment',

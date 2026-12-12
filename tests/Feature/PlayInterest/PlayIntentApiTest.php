@@ -547,18 +547,17 @@ final class PlayIntentApiTest extends TestCase
             ->handle($venue->routeIdentifier(), null)->occupancyDays;
         $this->assertSame('22:00–01:00 (+1 день)', $occupied[0]['slots'][0]['timeLabel'] ?? '(missing first-day slot)');
         $this->assertSame('00:00–01:00 (продолжение)', $occupied[1]['slots'][0]['timeLabel'] ?? '(missing next-day slot)');
+        // The schedule still splits the overnight booking into its two
+        // calendar days; the upcoming rail lists the event itself once.
         $this->get(route('venues.show', $venue->routeIdentifier()))
             ->assertOk()
-            ->assertSee('<h2>Расписание</h2>', false)
-            ->assertSee('<h2>Игры и мероприятия</h2>', false)
-            ->assertDontSee('app-venue-schedule__slots', false)
-            ->assertSee('22:00–01:00 (+1 день)')
-            ->assertSee('00:00–01:00 (продолжение)')
-            ->assertSee('data-venue-slot-open', false)
-            ->assertSee('data-slot-time="22:00–01:00 (+1 день)"', false)
-            ->assertSee('data-event-url="'.route('events.show', $event->routeIdentifier()).'"', false)
-            ->assertSee('data-venue-slot-dialog', false)
-            ->assertDontSee('Нет опубликованных занятых слотов');
+            ->assertSee('data-venue-upcoming-item="'.$event->id.'"', false)
+            ->assertSee(route('events.show', $event->routeIdentifier()))
+            ->assertDontSee('app-venue-schedule__slots', false);
+        $fragment = $this->get(route('venues.show', [
+            $venue->routeIdentifier(), 'venue_events_fragment' => 1,
+        ]))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($fragment, 'data-venue-upcoming-item="'.$event->id.'"'));
         $this->travelBack();
     }
 

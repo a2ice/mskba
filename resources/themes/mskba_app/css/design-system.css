@@ -75,7 +75,7 @@ dialog {
 }
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:var(--shadow-modal);backdrop-filter:blur(6px)}
-html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
+html:has(dialog[open]:not([data-venue-inline-calendar])){overflow:hidden;scrollbar-gutter:stable}
 .dialog-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:24px var(--dialog-padding);flex-shrink:0}
 .dialog-body{padding:0 var(--dialog-padding) 24px;min-height:0;overflow-y:auto;overscroll-behavior:contain;flex:1 1 auto;scrollbar-gutter:stable}
 .dialog-body:focus-visible{outline-offset:-3px}

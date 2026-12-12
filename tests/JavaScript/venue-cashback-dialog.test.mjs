@@ -15,6 +15,7 @@ function mount(storage = new Map(), venueId = '26') {
     runInNewContext(source.slice(source.indexOf(marker)), {
         document:{querySelector:selector=>selector==='[data-venue-cashback]'?dialog:null},
         window:{setTimeout:fn=>fn()},
+        location:{hash:''}, gameHash:'#game',
         localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
     });
     return {dialog,close,understood,rent,storage};

@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { materials } from './court-materials.js';
+import { createCourtBalls } from './court-ball-game.js';
 
 // Geometry adapted from preview/1245-venue-court-scene (7486f0bb).
-export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) {
+export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=false,players=[],courtId=null}={}) {
  const stage = root.querySelector('[data-stage]');
  const status = root.querySelector('[data-scene-status]');
  const fallback = root.querySelector('[data-fallback]');
  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
  let renderer;
- try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:'low-power'}); } catch { status.textContent='3D недоступно на этом устройстве'; }
+ try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:play?'high-performance':'low-power'}); } catch { status.textContent='3D недоступно на этом устройстве'; }
  if (renderer) {
  renderer.setPixelRatio(1); // fit() sizes the drawing buffer in physical pixels.
  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ if(play)renderer.shadowMap.autoUpdate=false;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
  renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.25;
  renderer.domElement.tabIndex=0;
@@ -40,8 +43,32 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  sun.shadow.mapSize.set(1024,1024); sun.shadow.normalBias=.035; scene.add(sun);
  const fill=new THREE.DirectionalLight(0xbad7ff,.9); fill.position.set(12,9,-14); scene.add(fill);
  const platform=new THREE.Group(); scene.add(platform);
- const shadow=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.ShadowMaterial({opacity:.16}));
- shadow.rotation.x=-Math.PI/2; shadow.position.y=-1.85; shadow.receiveShadow=true; scene.add(shadow);
+ let ballGame=null;
+ let hoopNets=[];
+ // Only the loose ends move: the upper rim attachments remain fixed.
+ const swayNet=(index,velocity)=>{
+  const net=hoopNets[index];if(!net||reduce)return;
+  net.age=0;net.dx=THREE.MathUtils.clamp(velocity.x*.025,-.18,.18);net.dz=THREE.MathUtils.clamp(velocity.z*.025,-.18,.18);
+  request();
+ };
+ const updateNets=dt=>{
+  let active=false;
+  for(const net of hoopNets){
+   if(!net||net.age===null)continue;
+   net.age+=dt/1000;
+   const a=net.age, attr=net.mesh.geometry.attributes.position,rest=net.rest;
+   const decay=a<1.6?Math.exp(-4*a):0;
+   const wave=Math.sin(a*(net.chain?23:19))*decay*(net.chain ? .65:1),flare=Math.sin(a*15)*decay*(net.chain ? .035:.075);
+   for(let i=0;i<attr.count;i++){
+    const j=i*3,weight=THREE.MathUtils.clamp((3.05-rest[j+1])/.37,0,1);
+    const x=rest[j]-net.x,z=rest[j+2];
+    attr.setXYZ(i,rest[j]+weight*(net.dx*wave+x/.16*flare),rest[j+1]+weight*.055*wave,rest[j+2]+weight*(net.dz*wave+z/.16*flare));
+   }
+   attr.needsUpdate=true;
+   if(a>=1.6)net.age=null;else active=true;
+  }
+  return active;
+ };
  let model=null, walls=[], frame=0, visible=true, disposed=false, animUntil=0;
  let bufferWidth=0,bufferHeight=0,bounds=null;
  const boundsCenter=new THREE.Vector3(),cameraCenter=new THREE.Vector3();
@@ -49,7 +76,19 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  // Painted markings are matte color swatches, not reflective flooring.
  const markingMat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
  const addBox=(g,w,h,d,x,y,z,m)=>{const a=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); a.position.set(x,y,z); a.castShadow=true;a.receiveShadow=true;g.add(a);return a;};
- const line=(g,points,m,width=.055)=>{for(let i=1;i<points.length;i++){const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a); if(v.length()<.001)continue;const mesh=new THREE.Mesh(new THREE.BoxGeometry(v.length(),.012,width),m);mesh.position.copy(a.add(b).multiplyScalar(.5));mesh.rotation.y=-Math.atan2(v.z,v.x);g.add(mesh);}};
+ const line=(g,points,m,width=.055)=>{
+  const pieces=[];
+  for(let i=1;i<points.length;i++){
+   const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a);
+   if(v.length()<.001)continue;
+   const geo=new THREE.BoxGeometry(v.length(),.012,width);
+   geo.rotateY(-Math.atan2(v.z,v.x));geo.translate(...a.add(b).multiplyScalar(.5).toArray());pieces.push(geo);
+  }
+  if(!pieces.length)return;
+  const geometry=pieces.length===1?pieces[0]:mergeGeometries(pieces);
+  if(pieces.length>1)pieces.forEach(g=>g.dispose());
+  if(geometry){const mesh=new THREE.Mesh(geometry,m);mesh.userData.markingSegments=pieces.length;g.add(mesh);}
+ };
  const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.042,z+Math.sin(start+(end-start)*i/steps)*r]),m);
  let colorMaterials={};
  const bannerTextures=new Set();
@@ -69,14 +108,13 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  // reallocates it, and that resize is immediately followed by render in the same RAF.
  const gl=renderer.getContext();
  const maxBufferSide=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),4096);
- const fit=()=>{
+ const fit=(w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight))=>{
   if(!bounds)return;
-  const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight);
 
   // Match the actual stage, including fullscreen. Cap physical pixels, not CSS width.
   const dpr=Math.min(window.devicePixelRatio||1,2);
   const maxSide=maxBufferSide;
-  const scale=Math.min(dpr,maxSide/w,maxSide/h,Math.sqrt(6000000/(w*h)));
+  const scale=Math.min(dpr,maxSide/w,maxSide/h,Math.sqrt((play?2500000:6000000)/(w*h)));
   const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
   if(bw!==bufferWidth||bh!==bufferHeight){
    renderer.setSize(bw,bh,false);bufferWidth=bw;bufferHeight=bh;
@@ -98,24 +136,28 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
-  const auto=isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&t>=touchResume;
-  const dt=lastTime?Math.min(50,t-lastTime):0;lastTime=t;
+  const auto=isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
+  const physicsDt=lastTime?Math.min(150,t-lastTime):0;
+  const dt=Math.min(50,physicsDt);lastTime=t;
   if(auto&&dt){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dt*0.000075);camera.position.copy(orbit.target).add(p);}
   orbit.minPolarAngle=viewPolar; orbit.maxPolarAngle=viewPolar;
-  const changing=orbit.update(); const fade=animUntil>t&&!reduce;
-  if(model){model.position.y=fade?-.14*Math.pow((animUntil-t)/220,2):0;}
+  const changing=ballGame?.aiming()?false:orbit.update(); const fade=animUntil>t&&!reduce;
+  if(model){const y=fade?-.14*Math.pow((animUntil-t)/220,2):0;if(model.position.y!==y){model.position.y=y;renderer.shadowMap.needsUpdate=true;}}
   // Architectural cutaway: keep only walls facing away from the viewer.
   const c=camera.position.clone().sub(orbit.target);
-  for(const w of walls)w.group.visible=c.dot(w.normal)<0;
-  fit();
+  for(const w of walls){const visible=c.dot(w.normal)<0;if(w.group.visible!==visible){w.group.visible=visible;renderer.shadowMap.needsUpdate=true;}}
+  const width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight);
+  fit(width,height);
+  const playing=ballGame?.update(physicsDt,{width,height});
+  const netMoving=updateNets(physicsDt);
   renderer.render(scene,camera);
   fallback.hidden=true;
-  if(changing||fade||auto||(isPinned()&&!reduce&&t<touchResume))request();else lastTime=0;
+  if(playing||netMoving||changing||fade||auto||(isPinned()&&!reduce&&t<touchResume))request();else lastTime=0;
  }
  function rebuild(){
   const cfg=readConfig();
   if(!cfg.valid)return;
-  clear(); model=new THREE.Group();platform.add(model);
+  clear(); hoopNets=[]; model=new THREE.Group();platform.add(model);
   const {L,W,half,indoor,net,fence,lights,bench}=cfg;
   // Indoor lighting is a lighting state, not suspended fixture geometry.
   const lightLevel=indoor && !lights ? .68 : 1;
@@ -127,7 +169,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const marking=cfg.marking||"good";
   const base=mat(0x697b83), rim=mat(0xb7c5c6), floor=new THREE.MeshBasicMaterial({color:cfg.surfaceColor,toneMapped:false}), paint=markingMat(cfg.keyColor), center=markingMat(cfg.centerColor), white=markingMat(cfg.lineColor), metal=mat(cfg.mountColor,.35,.25), orange=mat(0xe57924,.45,.2);
   const threePointLine=markingMat(cfg.threePointColor||cfg.lineColor),keyLine=markingMat(cfg.keyLineColor||cfg.lineColor),innerLine=markingMat(cfg.innerMarkingColor||'#d63b35');
-  colorMaterials={surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal,threePointColor:threePointLine,keyLineColor:keyLine,innerMarkingColor:innerLine};
+  const backboardTarget=markingMat(cfg.backboardTargetColor||'#ffffff');
+  colorMaterials={backboardTargetColor:backboardTarget,surfaceColor:floor,lineColor:white,keyColor:paint,centerColor:center,mountColor:metal,threePointColor:threePointLine,keyLineColor:keyLine,innerMarkingColor:innerLine};
   floor.map=textureFor(cfg.surface,L,W);
   floor.color.multiplyScalar(indoor && !lights ? .85 : 1);
   const glass=cfg.board==='opaque'?mat(0xf5f3ed,.6):new THREE.MeshStandardMaterial({color:0xc2dce2,transparent:true,opacity:.76,roughness:.22});
@@ -154,7 +197,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     bannerTextures.add(texture);
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005,toneMapped:false}));
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.name='court-center-logo';model.add(mesh);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.renderOrder=-1;mesh.name='court-center-logo';model.add(mesh);
     if(logo.url){
      const img=new Image();
      img.onload=()=>{
@@ -190,6 +233,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,threePointLine);
     for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],threePointLine);
    }
+   const colliderStart=model.children.length;
    const stand=edge+side*.37, boardX=hoopX+side*.42;
    const mount=cfg.mount;
    const pad=cfg.padding?mat(0x29496b,.92):null;
@@ -212,10 +256,41 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     if(pad)addBox(model,.45,1.8,.45,stand,.9,0,pad);
    }
    addBox(model,.08,1.05,1.8,boardX,3.58,0,glass).name='backboard';
+   // Shooter's target: 59 x 45 cm outline, facing the playing area.
+   const targetX=boardX-side*.044;
+   for(const y of [3.10,3.50])addBox(model,.006,.05,.59,targetX,y,0,backboardTarget).name='backboard-target';
+   for(const z of [-.27,.27])addBox(model,.006,.35,.05,targetX,3.30,z,backboardTarget).name='backboard-target';
    for(const zz of [-.9,.9])addBox(model,.1,1.08,.04,boardX,3.58,zz,metal);
    for(const yy of [3.05,4.11])addBox(model,.1,.04,1.8,boardX,yy,0,metal);
-   const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.025,10,40),orange);ring.rotation.x=Math.PI/2;ring.position.set(hoopX,3.05,0);ring.castShadow=true;model.add(ring);
-   if(net){const nmat=new THREE.LineBasicMaterial({color:0xf4f0e2,transparent:true,opacity:.9});const p=[];for(let i=0;i<16;i++){const a=i*Math.PI/8,b=a+Math.PI/8;for(const q of [-1,1]){p.push(hoopX+Math.cos(a)*.23,3.05,Math.sin(a)*.23,hoopX+Math.cos(a+q*Math.PI/8)*.16,2.68,Math.sin(a+q*Math.PI/8)*.16);}p.push(hoopX+Math.cos(a)*.16,2.68,Math.sin(a)*.16,hoopX+Math.cos(b)*.16,2.68,Math.sin(b)*.16);}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));model.add(new THREE.LineSegments(geo,nmat));}
+   for(const object of model.children.slice(colliderStart))if(object.geometry?.type==='BoxGeometry'&&object.name!=='backboard-target')object.userData.ballCollider=true;
+   const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.025,10,40),orange);ring.userData.ballRim=true;ring.userData.ballScoring={freeThrowX:ft,keyHalfWidth:keyW/2,threePointRadius:radius,inside};ring.rotation.x=Math.PI/2;ring.position.set(hoopX,3.05,0);ring.castShadow=true;model.add(ring);
+   if(net){
+    const chain=cfg.netType==='metal';
+    const nmat=new THREE.LineBasicMaterial({color:chain?0xc1c8cc:0xf4f0e2,transparent:true,opacity:chain?1:.9,vertexColors:chain});
+    const p=[],colors=[];
+    if(chain){
+     // Twelve tapered chains of interlocking oval links. Alternating
+     // link planes make the metal construction distinguishable at close range.
+     for(let i=0;i<12;i++){
+      const a=i*Math.PI/6,radial=new THREE.Vector3(Math.cos(a),0,Math.sin(a)),tangent=new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
+      for(let j=0;j<5;j++){
+       const y=3.012-j*.074,r=.222-j*.014;
+       const axis=j%2?radial:tangent;
+       const point=t=>[hoopX+radial.x*r+axis.x*.024*Math.cos(t),y+.041*Math.sin(t),radial.z*r+axis.z*.024*Math.cos(t)];
+       for(let k=0;k<12;k++){
+        p.push(...point(k*Math.PI/6),...point((k+1)*Math.PI/6));
+        const shade=k<6?.95:.53;
+        colors.push(shade,shade,shade,shade,shade,shade);
+       }
+      }
+     }
+    }else{for(let i=0;i<16;i++){const a=i*Math.PI/8,b=a+Math.PI/8;for(const q of [-1,1]){p.push(hoopX+Math.cos(a)*.23,3.05,Math.sin(a)*.23,hoopX+Math.cos(a+q*Math.PI/8)*.16,2.68,Math.sin(a+q*Math.PI/8)*.16);}p.push(hoopX+Math.cos(a)*.16,2.68,Math.sin(a)*.16,hoopX+Math.cos(b)*.16,2.68,Math.sin(b)*.16);}}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    if(chain)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const mesh=new THREE.LineSegments(geo,nmat);geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    mesh.name='basket-net';mesh.userData.netType=chain?'metal':'rope';model.add(mesh);
+    hoopNets.push({mesh,rest:geo.attributes.position.array.slice(),x:hoopX,age:null,dx:0,dz:0,chain});
+   }else hoopNets.push(null);
   }
   if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
   if(!half&&marking!=="none"&&(marking==="good"||cfg.keyMarking!=null||centerCircle!=="none")){
@@ -276,7 +351,9 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
      part(bottom,Math.min(top,split),bottomMat);
      part(Math.max(bottom,split),top,topMat);
     };
-    const hasWindows=axis==='z'&&cfg.windows;
+    const hasWindows=axis==='z'&&(cfg.windowSides?.[wallId]??cfg.windows);
+    const windowBottom=Math.max(0,Math.min(ceiling-.3,cfg.windowSill??(ceiling*.85-Math.min(1.5,ceiling*.25))));
+    const windowHeight=Math.max(.3,Math.min(ceiling-windowBottom,cfg.windowHeight??Math.min(1.5,ceiling*.25)));
     if(!hasWindows){
      wallBox(len,ceiling,0,ceiling/2);
     }else{
@@ -284,7 +361,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
      // Build actual openings so the translucent panes have no opaque backing.
      const count=Math.max(1,Math.floor(len/4));
      const spacing=len/(count+1), width=Math.min(2.15,spacing*.7);
-     const top=ceiling*.85, height=Math.min(1.5,ceiling*.25), bottom=top-height;
+     const bottom=windowBottom,height=windowHeight,top=bottom+height;
      wallBox(len,bottom,0,bottom/2);
      wallBox(len,ceiling-top,0,(ceiling+top)/2);
      let cursor=-len/2;
@@ -307,7 +384,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     }
     const banner=cfg.banner;
     if(banner?.wall===wallId){
-     const available=hasWindows?ceiling*.85-Math.min(1.5,ceiling*.25):ceiling;
+     const available=hasWindows?windowBottom:ceiling;
      const bw=Math.min(len-.1,Math.max(.1,banner.width||.1)),bh=Math.min(available,Math.max(.1,banner.height||.1));
      let bannerX=0,bannerY=available/2,placeBanner=true;
      if(opening&&bannerY-bh/2<opening.height&&-bw/2<opening.right&&bw/2>opening.left){
@@ -349,6 +426,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
      }
     }
     if(cfg.wallPads)for(let a=-len/2+.6;a<len/2-.3;a+=1.2){if(!opening||a+.575<=opening.left||a-.575>=opening.right)addBox(group,1.15,1.65,.24,a,.9,-sign*.10,mat(0x426b91));}
+    group.traverse(o=>{if(o.geometry?.type==='BoxGeometry')o.userData.ballCollider=true;});
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
   } else if(fence){
@@ -359,6 +437,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
     group.name=wallId;
     const opening=entranceFor(wallId,len,2.6,sign);
     if(opening)group.userData.entrance=opening;
+    group.userData.ballFence={length:len,height:2.6,opening};
+    group.traverse(o=>{if(o.geometry?.type==='BoxGeometry')o.userData.ballCollider=true;});
     const points=[];
     for(let u=-len/2;u<=len/2+.05;u+=.4){
      const bottom=opening&&u>opening.left&&u<opening.right?opening.height:0;
@@ -379,6 +459,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    const wood=mat(0x9f7753,.65);
    const position=cfg.benchPosition||'long';
    const seat=(cx,cz,length,short)=>{
+    const colliderStart=model.children.length;
     const mesh=addBox(model,short?.42:length,.12,short?length:.42,cx,.49,cz,wood);
     mesh.name='bench-seat';mesh.userData.orientation=short?'short':'long';
     const supports=Math.max(2,Math.ceil(length/1.8)+1);
@@ -386,17 +467,33 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
      const offset=-length/2+.18+(length-.36)*i/(supports-1);
      addBox(model,short?.32:.10,.43,short?.10:.32,cx+(short?0:offset),.215,cz+(short?offset:0),metal);
     }
+    for(const object of model.children.slice(colliderStart))object.userData.ballCollider=true;
    };
-   if(position==='long'||position==='both'){
+   if(cfg.benchSides){
+    for(const side of ['long_1','long_2','end_1','end_2']){
+     const setting=cfg.benchSides[side];if(!setting?.enabled)continue;
+     const short=side.startsWith('end_'),sign=side.endsWith('_1')?1:-1,count=Number(setting.count)===2?2:1;
+     const span=short?W:L;
+     const length=Math.max(.4,Math.min(short?W*.35:W*.75,short?W/2-.6:span/(count===2?2:1)-.4));
+     const oldRight=position==='short_end_'+side.slice(-1)+'_right';
+     const offsets=count===2?[-span/4,span/4]:[short?(oldRight?sign:-sign)*span/4:0];
+     for(const offset of offsets)seat(short?sign*(x+.39):offset,short?offset:sign*(z+.39),length,short);
+    }
+   }else if(position==='long'||position==='both'){
     const length=Math.max(.4,Math.min(W*.75,(half?L:L/2)-.4));
     for(const cx of (half?[0]:[-L/4,L/4]))seat(cx,z+.39,length,false);
    }
-   if(/^short_end_[12]_(left|right)$/.test(position)){
+   if(!cfg.benchSides&&(/^short_end_[12]_(left|right)$/.test(position))){
     const side=position.includes('_1_')?1:-1;
     const cz=(position.endsWith('_left')?-side:side)*W/4;
     seat(side*(x+.39),cz,Math.max(.4,Math.min(W*.35,W/2-.6)),true);
    }
-   if(position==='short'||position==='both'){
+   if(!cfg.benchSides&&(/^short_end_[12]$/.test(position))){
+    const side=position==='short_end_1'?1:-1;
+    const length=Math.max(.4,Math.min(W*.35,W/2-.6));
+    for(const cz of [-W/4,W/4])seat(side*(x+.39),cz,length,true);
+   }
+   if(!cfg.benchSides&&(position==='short'||position==='both')){
     // Keep the central hoop support clear: a bench to each side of the hoop.
     const length=Math.max(.4,Math.min(W*.35,W/2-.6));
     for(const side of (half?[1]:[-1,1]))for(const cz of [-W/4,W/4])seat(side*(x+.39),cz,length,true);
@@ -405,7 +502,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
   const box=new THREE.Box3().setFromObject(model);
   bounds=box.getSize(new THREE.Vector3());
   box.getCenter(boundsCenter);
-  animUntil=performance.now()+220;request();
+  ballGame?.rebuild(cfg,model);
+  renderer.shadowMap.needsUpdate=true;animUntil=performance.now()+220;request();
  }
  orbit.addEventListener('change',request);
  renderer.domElement.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')hovering=true;});
@@ -416,17 +514,18 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
  renderer.domElement.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
  // Touch input: allow page scrolling on vertical gestures, horizontal drag turns model.
  let touchStart=null;
- renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){touchStart={x:e.clientX,y:e.clientY};interacting=true;orbit.enabled=false;}},{capture:true});
+ renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!ballGame?.aiming()){touchStart={x:e.clientX,y:e.clientY};interacting=true;orbit.enabled=false;}},{capture:true});
  renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&touchStart){const dx=e.clientX-touchStart.x,dy=e.clientY-touchStart.y;if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>5){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),-dx*.009);camera.position.copy(orbit.target).add(p);orbit.update();request();touchStart={x:e.clientX,y:e.clientY};}}});
- for(const type of ['pointerup','pointercancel','pointerleave'])renderer.domElement.addEventListener(type,e=>{if(e.pointerType==='touch')touchResume=performance.now()+900;touchStart=null;interacting=false;orbit.enabled=true;request();});
+ for(const type of ['pointerup','pointercancel','pointerleave'])renderer.domElement.addEventListener(type,e=>{if(e.pointerType==='touch')touchResume=performance.now()+900;touchStart=null;interacting=false;if(!ballGame?.aiming())orbit.enabled=true;request();});
  // OrbitControls sets touch-action:none; restore vertical scrolling after construction.
  renderer.domElement.style.touchAction='pan-y';
  const ro=new ResizeObserver(request);ro.observe(stage);
  const io=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)request();else if(frame){cancelAnimationFrame(frame);frame=0;}});io.observe(root);
- const dispose=()=>{textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();shadow.geometry.dispose();shadow.material.dispose();renderer.dispose();};
+ const dispose=()=>{if(disposed)return;ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
- rebuild();status.textContent='Интерактивный предпросмотр';
+ if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId});
+ rebuild();status.textContent=play?'Потяните мяч для броска · два касания — дриблинг · одно касание при дриблинге — прицеливание':'Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
   viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-(compact?20:10)*Math.PI/180,p);
@@ -447,9 +546,9 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false}={}) 
    if(o.name==='outdoor-light')outdoorLights++;
    if(o.name==='backboard')boards++;
   });
-  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).length||0,benches,windows,wallPanels,banners,entrances,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
+  return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).reduce((n,o)=>n+(o.userData.markingSegments||1),0)||0,benches,windows,wallPanels,banners,entrances,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
- return {rebuild, request, dispose, setView, setColor, inspect, getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
+ return {rebuild, request, dispose, setView, setColor, inspect, inspectBall:()=>ballGame?.inspect(),inspectBalls:()=>ballGame?.inspectAll(),inspectPlayers:()=>ballGame?.inspectPlayers(),inspectNets:()=>hoopNets.map(n=>n?{type:n.chain?'metal':'rope',moving:n.age!==null,age:n.age,displacement:Math.max(...n.mesh.geometry.attributes.position.array.map((x,i)=>Math.abs(x-n.rest[i])))}:null), getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }
  return null;
 }

@@ -186,7 +186,7 @@ function mountDayBooking({
         constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
     }
     runInNewContext(dayBookingModule + (pricePreview ? '\nmountVenueDayBooking(dayBookingDialog, {previewOnly:true});' : ''), {
-        document, window, CustomEvent,
+        document, window, location: window.location, CustomEvent,
         AbortController, URL, fetch, displayClock, groupDayBookingSlots, inquiryPayload, sameOriginUrl, reconcileSlotPrices,
         mountInquiryDrawer:()=>null,
     }, { filename: 'venue-detail.js' });
@@ -344,21 +344,7 @@ test('occupied imported interval opens generic details but not a fabricated even
     assert.equal(page.eventFields['[data-venue-day-event-link]'].hidden, true);
 });
 
-test('venue event section excludes booking-only days and disappears without linked events', () => {
-    const page = readFileSync(
-        new URL('../../resources/themes/mskba_app/views/pages/venues/show.blade.php', import.meta.url), 'utf8',
-    );
-    const handler = readFileSync(
-        new URL('../../app/Modules/Venue/Application/UseCases/ShowVenueHandler.php', import.meta.url), 'utf8',
-    );
-    const styles = readFileSync(
-        new URL('../../resources/themes/mskba_app/css/venue-detail.css', import.meta.url), 'utf8',
-    );
-    assert.match(handler, /'hasEvent'\s*=>\s*\$event\s*!==\s*null/);
-    assert.match(page, /->filter\(fn \(array \$slot\): bool => !empty\(\$slot\['hasEvent'\]\)\)/);
-    assert.match(page, /@if\(\$activityDays->isNotEmpty\(\)\)[\s\S]*?<section class="panel app-venue-block" id="app-venue-activities">/);
-    assert.match(styles, /\.app-venue-day-dialog__calendar\s*\{[^}]*padding-top:5px/s);
-});
+
 
 test('booking popup shows owner-only create event action, not an invented event', async () => {
     const page = mountDayBooking({viewerAuthenticated: true, customSlots: [
@@ -1094,20 +1080,7 @@ test('rental search shows unverified and unavailable intervals as disabled calen
     assert.equal(stalePage.bookingButton.disabled,true);
 });
 
-test('upcoming venue card opens existing event detail with shared chat before page navigation', () => {
-    const page = readFileSync(new URL('../../resources/themes/mskba_app/views/pages/venues/show.blade.php', import.meta.url), 'utf8');
-    const popup = readFileSync(new URL('../../resources/views/components/venue-play-funnel.blade.php', import.meta.url), 'utf8');
-    const js = readFileSync(new URL('../../resources/themes/mskba_app/js/venue-play-funnel.js', import.meta.url), 'utf8');
-    assert.match(page, /data-venue-play-open-event="{{ \$planned->id }}"/);
-    assert.match(page, /'venuePlayDirectEvents' => \$plannedVenueEvents/);
-    assert.doesNotMatch(page, /аренда ещё не оформлена|Площадка для них пока не забронирована|Открытые мероприятия, на которые можно записаться/);
-    assert.match(popup, /concat\(\$venuePlayDirectEvents/);
-    assert.match(popup, /@foreach\(\$venuePlayDetailEvents as \$upcoming\)/);
-    assert.match(popup, /data-venue-play-event-link/);
-    assert.match(js, /direct\.dataset\.venuePlayOpenEvent/);
-    assert.match(js, /if\(!getPane\(id\)\)return;/);
-    assert.match(js, /if\(!dialog\.open\)dialog\.showModal\(\);\s*showEvent\(id\);/);
-});
+
 
 
 test('message action menu stays visible but inactive without actions; only editing exposes deletion', async () => {

@@ -29,6 +29,7 @@ final class ListEventsHandler
         string $search = '',
         ?\Illuminate\Database\Query\Builder $personalEventIds = null,
         ?\Illuminate\Database\Query\Builder $personalSearchIds = null,
+        ?int $venueCourtId = null,
     ): LengthAwarePaginator {
         $timezone = (string) config('app.timezone', 'Europe/Moscow');
         $startsFrom = $dateFrom === null
@@ -92,6 +93,7 @@ final class ListEventsHandler
             ->when($startsFrom, fn ($query) => $query->where('starts_at', '>=', $startsFrom))
             ->when($startsTo, fn ($query) => $query->where('starts_at', '<=', $startsTo))
             ->when($venueId !== null, fn ($query) => $query->where('venue_id', $venueId))
+            ->when($venueCourtId !== null, fn ($query) => $query->where('venue_court_id', $venueCourtId))
             ->when($hasMiniGames, fn ($query) => $query
                 ->where('type', '!=', EventTypeEnum::GAME->value)
                 ->whereHas('games'))

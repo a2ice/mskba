@@ -28,7 +28,7 @@ function mountVenueCreator(root) {
     const placeholder = root.querySelector('[data-court-placeholder]');
     const bonus = root.querySelector('[data-hero-bonus]');
     const surfaceTints = {parquet:'#ffffff',sports_pvc:'#7eafbd',rubber:'#728f8e',rubber_crumb:'#aa6654',asphalt:'#6e7278',concrete:'#c0c0c0',acrylic:'#438c80',other:'#bdbdbd'};
-    const colorKeys = ['surfaceColor','lineColor','keyColor','centerColor','mountColor','wallColor','threePointColor','keyLineColor','innerMarkingColor'];
+    const colorKeys = ['surfaceColor','lineColor','keyColor','centerColor','mountColor','backboardTargetColor','wallColor','threePointColor','keyLineColor','innerMarkingColor'];
     let expanded = false, manualCamera = false;
 
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -169,7 +169,7 @@ function mountVenueCreator(root) {
         const d=dimensions(entry);
         const width=long?d.L:d.W;
         let height=Number(courtField('ceiling_height_meters',entry)?.value)||0;
-        if(long&&height&&visualFlag('windows',entry))height=height*.85-Math.min(1.5,height*.25);
+        if(long&&height&&entry.querySelector('input[type=checkbox][name$="[window_sides]['+nestedValue(entry,'[banner][wall]','long_1')+']"]')?.checked)height=Number(visualValue('window_sill',entry,0));
         if(bw){
             bw.required=indoor&&bannerMode!=='none';
             bw.setCustomValidity(d.valid&&Number(bw.value)>width?'Ширина баннера превышает длину стены.':'');
@@ -185,6 +185,7 @@ function mountVenueCreator(root) {
                 label.querySelector('input').disabled=!valid;
             }
         }
+        conditional('[data-net-type]',amenity('hoop-nets',entry));
         conditional('[data-bench-position]',amenity('benches',entry)||amenity('team-benches',entry));
         for(const [color,flag] of [['three_point_color','three_point'],['key_line_color','key_marking']]){
             const enabled=marking!=='none'&&visualFlag(flag,entry);
@@ -256,7 +257,7 @@ function mountVenueCreator(root) {
             innerMarkingColor:visualValue('inner_marking_color',entry,'#d63b35'),
             innerMarkingLength:(Number(visualValue('inner_marking_length',entry,18))||18)*factor,
             innerMarkingWidth:(Number(visualValue('inner_marking_width',entry,9))||9)*factor,
-            centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),
+            centerColor:visualValue('center_color',entry,'#a96a42'),mountColor:visualValue('mount_color',entry,'#40525c'),backboardTargetColor:visualValue('backboard_target_color',entry,'#ffffff'),
             wallColor:visualValue('wall_color',entry,'#b9c6c7'),walls:indoor?wallConfig(entry):null,banner:indoor?bannerConfig(entry,factor):null,mount:visualValue('mount',entry,'fixed'),
             board:visualValue('board',entry,'glass'),padding:visualFlag('padding',entry),
             keyFill:marking!=='none'&&visualFlag('key_marking',entry)&&visualFlag('key_fill',entry),
@@ -264,8 +265,14 @@ function mountVenueCreator(root) {
             threePoint:marking!=='none'&&visualFlag('three_point',entry),
             centerCircle:half||marking==='none'?'none':visualValue('center_circle',entry,'outline'),
             benchPosition:visualValue('bench_position',entry,'long'),
-            windows:indoor&&visualFlag('windows',entry),wallPads:indoor&&visualFlag('wall_pads',entry),
-            net:amenity('hoop-nets',entry),fence:amenity('fence',entry),
+            benchSides:Object.fromEntries(['long_1','long_2','end_1','end_2'].map(side=>[side,{
+                enabled:!!entry.querySelector('input[type=checkbox][name$="[bench_sides]['+side+'][enabled]"]')?.checked,
+                count:Number(nestedValue(entry,'[bench_sides]['+side+'][count]',1))
+            }])),
+            windowSides:Object.fromEntries(['long_1','long_2'].map(side=>[side,indoor&&!!entry.querySelector('input[type=checkbox][name$="[window_sides]['+side+']"]')?.checked])),
+            windowSill:Number(visualValue('window_sill',entry,0)),windowHeight:Number(visualValue('window_height',entry,1.5)),
+            windows:false,wallPads:indoor&&visualFlag('wall_pads',entry),
+            net:amenity('hoop-nets',entry),netType:visualValue('net_type',entry,'rope'),fence:amenity('fence',entry),
             lights:amenity('lighting',entry),bench:amenity('benches',entry)||amenity('team-benches',entry)};
     }
     function syncDimensions(entry, changed = false) {

@@ -14,6 +14,7 @@ enum UserOperationalPermissionEnum: string
     case CREATE_VENUE = 'venue.create';
     case EDIT_VENUES = 'venue.edit';
     case EDIT_VENUE_BANNERS = 'venue.edit.banner';
+    case OVERRIDE_COURT_GAME_SKILLS = 'court_game.skills.override';
     case MANAGE_SYSTEM_ROLES = 'user.system_role.manage';
     case REVIEW_PROFILE_CHANGES = 'identity.profile_change.review';
     case EDIT_OWN_PROFILE = 'identity.profile.self_edit';
@@ -165,6 +166,7 @@ enum UserOperationalPermissionEnum: string
             self::CREATE_VENUE => 'Добавление площадок',
             self::EDIT_VENUES => 'Редактировать параметры всех площадок',
             self::EDIT_VENUE_BANNERS => 'Управлять баннерами всех площадок',
+            self::OVERRIDE_COURT_GAME_SKILLS => 'Изменять характеристики игроков только в текущей виртуальной игре',
             self::MANAGE_SYSTEM_ROLES => 'Управление системными ролями',
             self::REVIEW_PROFILE_CHANGES => 'Модерировать заявки на изменение подтверждённых данных пользователей',
             self::EDIT_OWN_PROFILE => 'Изменять данные собственного профиля',
@@ -237,7 +239,7 @@ enum UserOperationalPermissionEnum: string
 
     public function defaultAllowed(): bool
     {
-        if (in_array($this, [self::CONTENT_MANAGE, self::EDIT_VENUES, self::EDIT_VENUE_BANNERS], true)) {
+        if (in_array($this, [self::CONTENT_MANAGE, self::EDIT_VENUES, self::EDIT_VENUE_BANNERS, self::OVERRIDE_COURT_GAME_SKILLS], true)) {
             return false;
         }
 
@@ -257,7 +259,7 @@ enum UserOperationalPermissionEnum: string
 
     public function defaultAllowedFor(UserSystemRoleEnum $systemRole): bool
     {
-        if (in_array($this, [self::EDIT_VENUES, self::EDIT_VENUE_BANNERS], true)) {
+        if (in_array($this, [self::EDIT_VENUES, self::EDIT_VENUE_BANNERS, self::OVERRIDE_COURT_GAME_SKILLS], true)) {
             return $systemRole === UserSystemRoleEnum::SUPERADMIN;
         }
 

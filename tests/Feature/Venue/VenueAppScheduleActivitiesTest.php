@@ -108,10 +108,9 @@ final class VenueAppScheduleActivitiesTest extends TestCase
         $this->assertStringNotContainsString('data-day-occupancy', $scheduleSection);
         $this->assertStringNotContainsString('Слоты', $scheduleSection);
         $response->assertSee('Открытая тренировка');
-        $sidebar = explode('class="app-venue-page__side-stack"', $html, 2)[1] ?? '';
-        $this->assertStringContainsString('Ближайшие мероприятия', $sidebar);
-        $this->assertStringContainsString('Открытая тренировка', $sidebar);
-        $this->assertStringContainsString(route('events.index', ['venue_id' => $venue->id]), $sidebar);
+        // Overview events are in the main rail, not duplicated in the sidebar.
+        $response->assertSee('data-venue-upcoming-rail', false)
+            ->assertSee('Открытая тренировка');
         $this->assertStringContainsString('и работает согласно', $html);
     }
 
@@ -207,7 +206,7 @@ final class VenueAppScheduleActivitiesTest extends TestCase
             ->assertSee('Все игровые зоны временно не работают.');
     }
 
-    public function test_public_booked_event_card_shows_type_description_and_canonical_status_counts(): void
+    public function test_public_booked_event_card_links_to_event_and_excludes_stale_and_left_participants(): void
     {
         [$venue, $booking, $actorId] = $this->venueAndBooking();
         $event = Event::factory()->create([
@@ -242,18 +241,19 @@ final class VenueAppScheduleActivitiesTest extends TestCase
 
         $response = $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk();
         $html = $response->getContent();
-        $activitySection = explode('<section class="panel app-venue-block" id="app-venue-activities">', $html, 2)[1] ?? '';
-        $activitySection = explode('<section class="panel app-venue-block" id="app-venue-interest">', $activitySection, 2)[0];
+        $fragment = $this->get(route('venues.show', [
+            $venue->routeIdentifier(), 'venue_events_fragment' => 1,
+        ]))->assertOk()->getContent();
 
-        $this->assertStringContainsString('Баскетбольная тренировка', $activitySection);
-        $this->assertStringContainsString('Тренировка', $activitySection);
-        $this->assertStringContainsString('Игровая практика и бросковая техника.', $activitySection);
-        $this->assertStringNotContainsString('<p>Игровая практика', $activitySection);
-        $this->assertStringContainsString('19:00–21:00', $activitySection);
-        $this->assertStringContainsString('Подтвердили: <b>1</b>', $activitySection);
-        $this->assertStringContainsString('Думают: <b>1</b>', $activitySection);
-        $this->assertStringContainsString('data-venue-slot-open', $activitySection);
-        $this->assertStringContainsString(route('events.show', $event->routeIdentifier()), $activitySection);
+        $this->assertStringContainsString('data-venue-upcoming-item="'.$event->id.'"', $fragment);
+        $this->assertStringContainsString('Баскетбольная тренировка', $fragment);
+        $this->assertStringContainsString(route('events.show', $event->routeIdentifier()), $fragment);
+        $this->assertStringContainsString('data-status="confirmed"', $fragment);
+        $this->assertStringContainsString('data-status="tentative"', $fragment);
+        // Organizer is included in the audience, even without an RSVP row.
+        // Old confirmation versions and participants who left are excluded.
+        $this->assertMatchesRegularExpression('/data-event-audience-count>3\s/', $fragment);
+        $this->assertStringContainsString('data-venue-upcoming-item="'.$event->id.'"', $html);
     }
 
     public function test_private_event_booking_is_listed_without_private_title_description_or_counts(): void

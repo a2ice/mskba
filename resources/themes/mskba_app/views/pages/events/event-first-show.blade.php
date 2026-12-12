@@ -109,10 +109,7 @@
             @endif
             @if(filled($event->description))<p class="app-venue-intro__copy app-event-description">{{ $event->description }}</p>@endif
             @if($eventWallCanView)
-            <div class="app-venue-interest-summary__profiles app-event-audience">
-                <div class="app-venue-interest-summary__avatars" data-event-audience-avatars aria-hidden="true"></div>
-                <a class="app-event-audience-count" href="#event-participants" data-event-audience-count>{{ $confirmedCount }} · Участники</a>
-            </div>
+            @include('theme::components.event-audience', ['audienceCount' => $confirmedCount, 'audienceHref' => '#event-participants'])
             @endif
             <div class="app-venue-intro__actions">
                 @if(!$finished && !$event->isClosed() && auth()->check() && ($reconfirmationInvite = app(\App\Modules\Invitation\Application\Services\EventParticipationInvitationService::class)->pendingReconfirmationInvitation($event, auth()->user())))
@@ -397,11 +394,7 @@
 .app-event-chat-layout{display:contents}.app-event-chat-layout>.app-venue-block{scroll-margin-top:calc(var(--app-sticky-offset,124px) + var(--app-venue-nav-height,58px) + 15px)}
 .app-event-page .app-venue-block{min-width:0;align-items:stretch}.app-event-page .venue-play-dialog__wall{border:0;padding:0}.app-event-page .venue-play-dialog__messages{max-height:420px}
 .app-event-page .app-venue-block p{margin:0}.app-event-where .app-venue-intro__address{align-self:flex-start}
-.app-event-audience{display:flex;align-items:center;gap:12px}.app-event-audience .app-venue-interest-summary__avatar{position:relative;overflow:visible;border-color:var(--surface)}
-.app-event-audience .app-venue-interest-summary__avatar img{border-radius:50%}.app-event-audience .app-venue-interest-summary__avatar svg{width:24px;height:24px}
-.app-event-audience .app-venue-interest-summary__avatar::after{content:"";position:absolute;right:0;bottom:0;width:10px;height:10px;border:2px solid var(--surface);border-radius:50%;background:var(--success)}
-.app-event-audience .app-venue-interest-summary__avatar[data-status="tentative"]::after{background:var(--warning)}.app-event-audience .app-venue-interest-summary__avatar[data-status="left"]::after{background:var(--danger)}
-.app-event-audience-count{color:var(--accent);font-weight:650}.app-event-completed,.app-event-like-tally{display:inline-flex;align-items:center;gap:6px}.app-event-like-tally svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-event-completed,.app-event-like-tally{display:inline-flex;align-items:center;gap:6px}.app-event-like-tally svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .app-event-rental-card{position:relative;min-width:0;isolation:isolate}.app-event-rental-card>.app-venue-activity{width:100%}
 .app-event-rental-pending{display:grid;gap:8px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
 .app-event-rental-pending__heading{display:flex;align-items:center;justify-content:space-between;gap:8px}

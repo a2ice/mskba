@@ -80,6 +80,9 @@ function initVisitScheduleRefresh() {
                 const oldModal = section.querySelector('[data-venue-day-modal]');
                 const newModal = next.querySelector('[data-venue-day-modal]');
                 if (oldModal && newModal) newModal.replaceWith(oldModal);
+                const inlineCalendar = section.querySelector('[data-venue-inline-calendar]');
+                const nextCalendarHost = next.querySelector('[data-venue-inline-calendar-host] [data-schedule-overview-host]');
+                if (inlineCalendar && nextCalendarHost) nextCalendarHost.replaceChildren(inlineCalendar);
                 section.replaceWith(next);
                 section = next;
                 document.dispatchEvent(new CustomEvent('mskba:venue-schedule-replaced'));

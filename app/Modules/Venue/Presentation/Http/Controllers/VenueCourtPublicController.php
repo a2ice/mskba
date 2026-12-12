@@ -36,6 +36,14 @@ final class VenueCourtPublicController extends Controller
             ]]);
         }
 
+        if ($request->boolean('venue_events_fragment')) {
+            abort_unless(app(ThemeResolver::class)->active() === 'mskba_app', 404);
+            $venueUpcomingEvents = app(\App\Modules\Venue\Application\Queries\VenueUpcomingEvents::class)->page($details);
+
+            return response()->view('theme::pages.venues.partials.upcoming-event-items', compact('venueUpcomingEvents'))
+                ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex');
+        }
+
         $refreshFragment = $request->boolean('schedule_refresh_fragment');
         $scheduleRefresh = app(\App\Modules\VenueIntegration\Application\Services\VisitScheduleRefresh::class)
             ->forVenue($details->id, (int) $details->selectedCourt['id'], ! $refreshFragment && $request->isMethod('GET'));
@@ -56,7 +64,7 @@ final class VenueCourtPublicController extends Controller
             .'. Характеристики, расписание и условия доступа на MSKBA.';
         $seoDescription = $details->shortDescription ?: $generatedDescription;
 
-        return ThemeResolver::page('venues.show', [
+        $response = ThemeResolver::page('venues.show', [
             'venue' => $details,
             'scheduleRefresh' => $scheduleRefresh,
             ...$pageSeo->resolve(
@@ -67,5 +75,9 @@ final class VenueCourtPublicController extends Controller
                 $canonicalUrl,
             ),
         ]);
+        if ($request->has('game_invite') || $request->has('game_id')) {
+            $response->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'private, no-store');
+        }
+        return $response;
     }
 }
