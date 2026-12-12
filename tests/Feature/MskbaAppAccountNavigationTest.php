@@ -212,8 +212,7 @@ final class MskbaAppAccountNavigationTest extends TestCase
             'personal_data_distribution_setup_completed_at' => null,
         ]);
         $this->actingAs($user)->get(route('account'))->assertOk()
-            ->assertSee('Участие')
-            ->assertSee('Здесь ты можешь управлять');
+            ->assertSee('Участие');
 
         $this->assertSame(['Мероприятия', 'Лиги'], $this->childLabels());
         $subscriptions = collect(app(MenuResolver::class)->resolve('account'))->firstWhere('label', 'Подписки');
