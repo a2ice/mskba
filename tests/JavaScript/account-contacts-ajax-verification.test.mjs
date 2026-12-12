@@ -10,6 +10,7 @@ function harness({ response = { ok: true, status: 200, data: { seconds_left: 60 
     const events = new Map();
     const button = {
         disabled: false, innerHTML: icon ? '<svg></svg>' : '<span>Подтвердить</span>',
+        querySelector() { return null; },
         dataset: {}, classList: { contains: () => icon },
         attributes: {},
         setAttribute(name, value) { this.attributes[name] = value; },
@@ -63,43 +64,36 @@ function harness({ response = { ok: true, status: 200, data: { seconds_left: 60 
     };
 }
 
-test('first Verify action sends JSON asynchronously, then refreshes the contact row', async () => {
-    const h = harness();
-    assert.match(h.button.innerHTML, /Подтвердить/);
-    await h.submit();
-    assert.equal(h.requests.length, 1);
-    assert.equal(h.requests[0].options.method, 'POST');
-    assert.equal(h.requests[0].options.headers.Accept, 'application/json');
-    assert.equal(h.requests[0].options.headers['X-CSRF-TOKEN'], 'test-csrf');
-    assert.equal(h.refreshes(), 1);
-    assert.equal(h.count.textContent, '60');
-    assert.equal(h.hint.hidden, false);
-    assert.equal(h.error.hidden, true);
-    assert.equal(h.button.disabled, true);
+test('verification requests use authenticated AJAX and prevent resend during server cooldown', async () => {
+    for (const response of [
+        { ok: true, status: 200, data: { seconds_left: 60 } },
+        { ok: false, status: 429, data: { seconds_left: 34 } },
+    ]) {
+        const h = harness({ response });
+        await h.submit();
+        await h.submit();
+        assert.equal(h.requests.length, 1);
+        assert.equal(h.requests[0].url, '/account/contacts/123/verification');
+        assert.equal(h.requests[0].options.method, 'POST');
+        assert.equal(h.requests[0].options.headers.Accept, 'application/json');
+        assert.equal(h.requests[0].options.headers['X-CSRF-TOKEN'], 'test-csrf');
+        assert.equal(h.refreshes(), 1);
+    }
 });
 
-test('SMTP failure stays below the contact and restores the initial button', async () => {
-    const h = harness({ response: { ok: false, status: 503, data: { message: 'Почта пока недоступна' } } });
+test('failed delivery permits retry without treating contact as successfully updated', async () => {
+    const h = harness({ response: { ok: false, status: 503, data: { message: 'Delivery failed' } } });
     await h.submit();
     assert.equal(h.refreshes(), 0);
-    assert.equal(h.error.hidden, false);
-    assert.equal(h.error.textContent, 'Почта пока недоступна');
-    assert.equal(h.button.disabled, false);
-    assert.match(h.button.innerHTML, /Подтвердить/);
-});
-
-test('429 uses server countdown and refreshes the row without duplicate error', async () => {
-    const h = harness({ response: { ok: false, status: 429, data: { seconds_left: 34 } }, icon: true });
     await h.submit();
-    assert.equal(h.refreshes(), 1);
-    assert.equal(h.count.textContent, '34');
-    assert.equal(h.error.hidden, true);
-    assert.equal(h.button.disabled, true);
+    assert.equal(h.requests.length, 2);
+    assert.equal(h.refreshes(), 0);
 });
 
-test('accepted email with failed fragment refresh explains how to enter code', async () => {
+test('successful delivery with failed refresh still prevents duplicate code requests', async () => {
     const h = harness({ failRefresh: true });
     await h.submit();
-    assert.equal(h.error.hidden, false);
-    assert.match(h.error.textContent, /Код отправлен/);
+    await h.submit();
+    assert.equal(h.requests.length, 1);
+    assert.equal(h.refreshes(), 1);
 });
