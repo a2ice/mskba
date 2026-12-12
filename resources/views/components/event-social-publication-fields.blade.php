@@ -29,7 +29,7 @@
                         <option value="card" @selected(old('telegram_publication_mode', $socialEvent?->draft_telegram_publication_mode ?? 'card') === 'card')>Карточка мероприятия</option>
                         <option value="card_with_poll" @selected(old('telegram_publication_mode', $socialEvent?->draft_telegram_publication_mode ?? 'card') === 'card_with_poll')>Карточка + опрос Telegram</option>
                     </select>
-                    <small>Опрос с записью на портале доступен для бесплатной открытой тренировки с подтверждённым временем, без аренды. Для остальных мероприятий выберите карточку.</small>
+                    <small>Опрос с записью на портале доступен для бесплатных открытых игр и тренировок с подтверждённым временем, без аренды и отдельного допуска к игре. Для остальных мероприятий выберите карточку.</small>
                     @error('telegram_publication_mode') <p class="text-danger">{{ $message }}</p> @enderror
                     @foreach($availableSocialChats as $socialChat)
                         <label class="check-label quick-event-dialog__game-toggle">

@@ -185,8 +185,8 @@ final class EventSocialWallController extends Controller
         SocialWallService $wall,
         ?bool $canPost = null,
     ): array {
-        $payload = $wall->present($entry);
         $viewer = $request->user()?->canonical();
+        $payload = $wall->present($entry, $viewer);
         $report = $entry->scope_type === 'event_report';
         $canPost ??= $wall->canCommentOnEvent($event, $viewer, $report)
             || ($viewer !== null && $this->invitationQuestion($request)($event, $viewer));

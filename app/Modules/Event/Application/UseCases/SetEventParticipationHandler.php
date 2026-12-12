@@ -30,19 +30,42 @@ final class SetEventParticipationHandler
         bool $contextual = false,
         bool $deferEventChanged = false,
     ): Event {
+        return $this->perform($identifier, $user, $status, $contextual, $deferEventChanged, false);
+    }
+
+    /** Internal poll writer only; not an HTTP permission or general onboarding bypass. */
+    public function handleProvisionalTelegramPoll(
+        string $identifier,
+        User $user,
+        EventParticipantStatusEnum $status,
+    ): Event {
+        return $this->perform($identifier, $user, $status, true, true, true);
+    }
+
+    private function perform(
+        string $identifier,
+        User $user,
+        EventParticipantStatusEnum $status,
+        bool $contextual,
+        bool $deferEventChanged,
+        bool $provisionalTelegramPoll,
+    ): Event {
         $user = $user->canonical();
 
         $eventId = Event::query()->whereRouteIdentifier($identifier)->firstOrFail()->id;
         $changed = false;
         $event = $this->socialActions->run($user, 'event', $eventId, 'rsvp', function () use (
-            $identifier, $user, $status, $contextual, &$changed
+            $identifier, $user, $status, $contextual, $provisionalTelegramPoll, &$changed
         ): array {
             $event = Event::query()
                 ->whereRouteIdentifier($identifier)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($contextual) {
+            if ($provisionalTelegramPoll) {
+                $policy = app(\App\Modules\Telegram\Application\Services\TelegramPollRsvpEligibility::class);
+                abort_unless($policy->provisional($user->fresh()) && $policy->eligible($event), 403);
+            } elseif ($contextual) {
                 abort_unless($event->visibility === EventVisibilityEnum::PUBLIC
                     && $event->status === EventStatusEnum::PUBLISHED
                     && app(\App\Modules\Identity\Application\Services\ContextualActionIntents::class)->ready($user->fresh()), 403);

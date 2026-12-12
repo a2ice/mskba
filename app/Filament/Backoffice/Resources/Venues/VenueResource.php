@@ -6,6 +6,7 @@ use App\Filament\Backoffice\Resources\Venues\Pages\CreateVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenue;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueTariffs;
 use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueScheduleStudio;
+use App\Filament\Backoffice\Resources\Venues\Pages\EditVenueCourtVisual;
 use App\Filament\Backoffice\Resources\Venues\Pages\ListVenues;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueRentalPolicyEditor;
 use App\Filament\Backoffice\Resources\Venues\Support\VenueTariffModal;
@@ -118,6 +119,55 @@ final class VenueResource extends Resource
         return collect($enum::cases())->mapWithKeys(fn ($case): array => [$case->value => $case->label()])->all();
     }
 
+    private static function rentalSaveAction(string $section): SchemaActions
+    {
+        $actions = [
+            Action::make('saveRental'.ucfirst($section))
+                ->label($section === 'all' ? 'Сохранить всё по аренде' : 'Сохранить')
+                ->action(fn (EditVenue $livewire) => $livewire->saveRentalSection($section)),
+        ];
+
+        if (in_array($section, ['access', 'prices', 'limits', 'all'], true)) {
+            $actions[] = Action::make('applyRental'.ucfirst($section))
+                ->label('Сохранить и применить для залов')
+                ->color('gray')
+                ->disabled(fn (EditVenue $livewire): bool => $livewire->rentalCourtApplyReason($section) !== null)
+                ->tooltip(fn (EditVenue $livewire): ?string => $livewire->rentalCourtApplyReason($section))
+                ->extraAttributes(fn (EditVenue $livewire): array => [
+                    'data-rental-apply' => $section,
+                    'title' => $livewire->rentalCourtApplyReason($section),
+                ])
+                ->modalHeading('Применение настроек для залов')
+                ->modalDescription('Вы уверены, что хотите применить следующие изменения для залов?')
+                ->modalSubmitActionLabel('Применить')
+                ->stickyModalHeader()
+                ->stickyModalFooter()
+                ->fillForm(fn (EditVenue $livewire): array => $livewire->prepareRentalCourtPreview($section))
+                ->schema([
+                    CheckboxList::make('court_ids')
+                        ->label('Залы и изменения')
+                        ->options(fn (EditVenue $livewire): array => array_column($livewire->rentalCourtPreview['courts'] ?? [], 'name', 'id'))
+                        ->descriptions(fn (EditVenue $livewire): array => collect($livewire->rentalCourtPreview['courts'] ?? [])
+                            ->mapWithKeys(fn (array $court): array => [$court['id'] => collect($court['changes'])
+                                ->map(fn (array $change): string => $change['label'].': '.$change['before_label'].' → '.$change['after_label'])
+                                ->implode(' · ')])->all())
+                        ->bulkToggleable()
+                        ->live()
+                        ->required()
+                        ->minItems(1)
+                        ->extraAttributes(['style' => 'max-height:300px;overflow-y:auto'])
+                        ->helperText(fn (EditVenue $livewire): string => empty($livewire->rentalCourtPreview['courts'])
+                            ? 'Нет индивидуальных параметров для применения. Используйте обычное сохранение.'
+                            : 'Наследуемые настройки обновляются автоматически; они не включены в этот список.'),
+                ])
+                ->modalSubmitAction(fn (Action $action, EditVenue $livewire): Action => $action
+                    ->disabled(fn (): bool => ! $livewire->hasRentalCourtSelection()))
+                ->action(fn (EditVenue $livewire, array $data) => $livewire->applyRentalCourts($section, $data['court_ids']));
+        }
+
+        return SchemaActions::make($actions)->columnSpanFull();
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(1)->components([
@@ -125,6 +175,14 @@ final class VenueResource extends Resource
                 Tab::make('Основное')->schema([
                     Section::make('Карточка площадки')->columns(2)->schema([
                         TextInput::make('name')->label('Название')->required()->minLength(3)->maxLength(255),
+                        TextEntry::make('created_by_actor_id')->label('Кем добавлена')
+                            ->state(fn (?Venue $record): string => self::creatorLabel($record))
+                            ->visible(fn (?Venue $record): bool => $record !== null),
+                        TextEntry::make('created_at')->label('Дата добавления')->dateTime('d.m.Y H:i')
+                            ->visible(fn (?Venue $record): bool => $record !== null),
+                        TextEntry::make('primary_manager_summary')->label('Главный ответственный')
+                            ->state(fn (?Venue $record): string => self::primaryManagerLabel($record))
+                            ->visible(fn (?Venue $record): bool => $record !== null),
                         Select::make('owner_user_id')->label('Ответственный за площадку')
                             ->default(fn (): ?int => auth('web')->user()?->canonical()->id)
                             ->visible(fn (?Venue $record): bool => $record === null)
@@ -305,7 +363,9 @@ final class VenueResource extends Resource
                     ->visible(fn (?Venue $record): bool => $record !== null
                         && app(VenueRentalPolicyEditor::class)->canManage($record))
                     ->schema([
+                        View::make('filament.backoffice.venue-rental-navigation')->columnSpanFull(),
                         Section::make('Доступ и бронирование')
+                            ->extraAttributes(['id' => 'venue-rental-access', 'data-venue-rental-section' => 'access'])
                             ->description(fn (?Venue $record): string => $record === null
                                 ? '' : app(VenueRentalPolicyEditor::class)->description($record))
                             ->columns(2)
@@ -315,6 +375,7 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Включает приём заявок на аренду всех залов площадки, если разрешён общий механизм аренды. Выключение площадки имеет приоритет над залами.')
                                     ->default(false)->live(),
                                 Toggle::make('occupancy_requires_confirmation')
+                                    ->live()
                                     ->label('Занятость уточняется')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Включено: занятость требует подтверждения, принимаются запросы без резервирования. Выключено: без активной интеграции свободные по рабочему графику интервалы можно бронировать, если нет явной занятости или конфликта. Данные интеграций и явно неизвестные интервалы сохраняют приоритет.')
                                     ->default(false),
@@ -323,6 +384,7 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Если включено, для каждого оплачиваемого слота применяется тариф. Зал может иметь собственное условие оплаты.')
                                     ->default(false)->live(),
                                 Toggle::make('rental_policy_allows_whole')
+                                    ->live()
                                     ->label('Разрешать аренду целиком')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает бронировать зал целиком. Фактическая доступность зависит от настроек выбранного зала.')
                                     ->default(true),
@@ -330,22 +392,27 @@ final class VenueResource extends Resource
                                     ->label('Разрешать аренду половин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает раздельную аренду половин там, где зал физически поддерживает это и разрешил в своих настройках.')
                                     ->default(false)->live(),
+                                self::rentalSaveAction('access'),
                             ]),
                         Section::make('Минимальные цены площадки')
+                            ->extraAttributes(['id' => 'venue-rental-prices', 'data-venue-rental-section' => 'prices'])
                             ->description('Сумма указана за один шаг аренды, а не за день. Это нижняя граница цены каждого платного интервала и резервный тариф, если у слота нет собственной цены. Индивидуальные цены задаются для зала, дня недели или конкретной даты вручную либо при синхронизации. К комиссии и скидкам применяется итоговый тариф.')
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_currency')
+                                    ->live(debounce: 400)
                                     ->label('Валюта (ISO)')->required()->default('RUB')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Трёхбуквенный код валюты. RUB — российский рубль. Все цены на площадке и в залах используют эту валюту.')
                                     ->maxLength(3)->regex('/\A[A-Za-z]{3}\z/D'),
                                 TextInput::make('rental_policy_whole_price_rub')
+                                    ->live(debounce: 400)
                                     ->label('Весь зал — минимум за шаг, ₽')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Например, 500 ₽ при шаге 30 минут — минимум 500 ₽ за каждый получасовой слот; за 60 минут минимум 1000 ₽. Цена отдельного слота может быть выше.')
                                     ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->numeric()->minValue(0)->default('0'),
                                 TextInput::make('rental_policy_half_price_rub')
+                                    ->live(debounce: 400)
                                     ->label('Половина зала — минимум за шаг, ₽')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Независимый минимальный тариф за аренду одной половины зала. Задайте его, если хотя бы один зал допускает аренду половин.')
                                     ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment')
@@ -353,53 +420,58 @@ final class VenueResource extends Resource
                                     ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
                                     ->numeric()->minValue(0)
                                     ->helperText('Тариф сохраняется и при временном отключении аренды половин.'),
+                                self::rentalSaveAction('prices'),
                             ]),
                         Section::make('Тарифная сетка площадки')
+                            ->extraAttributes(['id' => 'venue-rental-tariffs', 'data-venue-rental-section' => 'tariffs'])
                             ->description('Общие тарифы по дням недели наследуются залами без своих цен. Редактор открывается здесь, без перехода на другую страницу.')
                             ->schema([
                                 SchemaActions::make([VenueTariffModal::forVenue('venueTariffsFromRental')]),
                             ]),
                         Section::make('Время и ограничения')
+                            ->extraAttributes(['id' => 'venue-rental-limits', 'data-venue-rental-section' => 'limits'])
                             ->columns(3)
                             ->schema([
                                 TextInput::make('rental_policy_time_step_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Шаг аренды, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Минимальная единица тарификации и времени начала: например, при шаге 30 минут возможны слоты 10:00–10:30, 10:30–11:00.')
                                     ->integer()->numeric()->required()->minValue(5)->maxValue(240)->default(30),
                                 TextInput::make('rental_policy_minimum_duration_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Минимальная длительность, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут минимум можно забронировать зал за одну заявку. Например, 60 минут — минимум два слота по 30 минут.')
                                     ->integer()->numeric()->required()->minValue(15)->maxValue(1440)->default(60),
                                 TextInput::make('rental_policy_maximum_duration_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Максимальная длительность, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут максимум разрешено забронировать зал одной заявкой. 180 минут — три часа.')
                                     ->integer()->numeric()->required()->minValue(15)->maxValue(1440)->default(180),
                                 TextInput::make('rental_policy_minimum_lead_time_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Минимальное время до начала, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'За сколько минут до начала аренды нужно подать заявку. При 120 минутах в 12:00 можно бронировать начало не раньше 14:00. Поставьте 0, чтобы разрешить ближайшие слоты.')
                                     ->integer()->numeric()->required()->minValue(0)->maxValue(525600)->default(120),
                                 TextInput::make('rental_policy_maximum_advance_days')
+                                    ->live(debounce: 400)
                                     ->label('Горизонт бронирования, дней')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Насколько далеко вперёд можно арендовать зал: 90 дней означает возможность выбирать даты в ближайшие 90 дней.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(730)->default(90),
                                 TextInput::make('rental_policy_quote_validity_minutes')
+                                    ->live(debounce: 400)
                                     ->label('Срок действия расчёта, мин')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'На сколько минут фиксируется рассчитанная сервером цена и условия заявки. После истечения срока стоимость нужно пересчитать. Это не удержание свободного слота.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(120)->default(15),
+                                self::rentalSaveAction('limits'),
                             ]),
                         Section::make('Удержание и оплата')
+                            ->extraAttributes(['id' => 'venue-rental-hold', 'data-venue-rental-section' => 'hold'])
                             ->columns(2)
                             ->schema([
                                 TextInput::make('rental_policy_hold_duration_minutes')
-                                    ->label('Максимальный срок удержания слота, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Единый максимальный срок по условиям площадки. Для внешнего агрегатора внутренний холд MSKBA начинается только после фактического подтверждения и не длится дольше внешнего.')
+                                    ->label('Срок резерва, мин')
+                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Время удержания слота с момента подтверждения резерва. Оплата доступна до его окончания и не продлевает резерв. Внешний подтверждённый срок может быть короче.')
                                     ->integer()->numeric()->required()->minValue(1)->maxValue(1440)->default(30),
-                                TextInput::make('rental_policy_payment_window_minutes')
-                                    ->label('Окно оплаты покупателем, мин')
-                                    ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Сколько минут даётся покупателю на оплату после выставления счёта, но не дольше подтверждённого холда. Это не срок расчётов агента с MSKBA или MSKBA с площадкой; внутренние платежи не продлевают холд.')
-                                    ->integer()->numeric()->minValue(1)->maxValue(1440)->default(30)
-                                    ->required(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment'))
-                                    ->visible(fn (Get $get): bool => (bool) $get('rental_policy_requires_payment')),
                                 Toggle::make('rental_policy_allows_hold_extension')
                                     ->label('Разрешать продление удержания')
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Разрешает одобренное продление временной резервации слота до её истечения.')
@@ -414,8 +486,10 @@ final class VenueResource extends Resource
                                     ->hintIcon('heroicon-o-question-mark-circle', tooltip: 'Минимальный интервал между отменой и началом аренды. Например, 1440 минут — отменить можно не позднее чем за сутки. Пусто — стандартное правило.')
                                     ->integer()->numeric()->minValue(0)->maxValue(525600)
                                     ->helperText('Необязательно; пустое значение означает стандартное правило.'),
+                                self::rentalSaveAction('hold'),
                             ]),
                         Section::make('Подтверждение внешнего холда и взаиморасчёты')
+                            ->extraAttributes(['id' => 'venue-rental-settlement', 'data-venue-rental-section' => 'settlement'])
                             ->description('Для площадок с внешним расписанием подтверждение реального удержания обязательно перед внутренним холдом MSKBA и выставлением счёта. Срок задаётся одним полем выше.')
                             ->columns(2)
                             ->schema([
@@ -452,7 +526,9 @@ final class VenueResource extends Resource
                                     ->label('Доверенное подтверждение оплаты агентом для MSKBA')
                                     ->helperText('Даёт агенту право подтверждать расчёт по согласованным условиям. По умолчанию выключено.')
                                     ->default(false),
+                                self::rentalSaveAction('settlement'),
                             ]),
+                        self::rentalSaveAction('all'),
                     ]),
                 Tab::make('Кешбэк')->icon('heroicon-o-gift')
                     ->visible(fn (?Venue $record): bool => $record !== null
@@ -482,8 +558,68 @@ final class VenueResource extends Resource
                 Tab::make('Контракты')->icon('heroicon-o-document-text')
                     ->visible(fn (?Venue $record): bool => $record !== null
                         && \App\Filament\Backoffice\Resources\Contracts\ContractResource::canViewAny())
-                    ->schema([View::make('filament.backoffice.related-contracts')
-                        ->viewData(['contractScope' => 'venue'])]),
+                    ->schema([
+                        Section::make('Ответственные и авторство')->columns(2)->schema([
+                            TextEntry::make('contracts_creator_summary')->label('Кем добавлена')
+                                ->state(fn (?Venue $record): string => self::creatorLabel($record)),
+                            TextEntry::make('contracts_primary_manager_summary')->label('Главный ответственный')
+                                ->state(fn (?Venue $record): string => self::primaryManagerLabel($record)),
+                        ]),
+                        SchemaActions::make([
+                            \Filament\Actions\Action::make('createVenueContract')->label('Добавить контракт')
+                                ->icon('heroicon-o-plus')->modalHeading('Новый контракт площадки')
+                                ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record)
+                                    && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate())
+                                ->schema(fn (Venue $record): array => \App\Filament\Backoffice\Resources\Contracts\ContractResource::creationFields($record->id))
+                                ->action(function (Venue $record, array $data): void {
+                                    abort_unless(self::canEdit($record), 403);
+                                    app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->create([
+                                        ...$data, 'scope_type' => 'venue', 'scope_id' => $record->id,
+                                    ]);
+                                    \Filament\Notifications\Notification::make()->success()->title('Контракт создан')->send();
+                                }),
+                            \Filament\Actions\Action::make('assignPrimaryManager')->label('Назначить главного ответственного')
+                                ->icon('heroicon-o-user-plus')
+                                ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record)
+                                    && $record->canonical_venue_id === null && $record->allowsOperationalChanges()
+                                    && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate()
+                                    && ! app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)->hasActivePrimaryManager($record))
+                                ->modalDescription('Назначение не подтверждает юридическое владение площадкой. Другому пользователю будет отправлено приглашение.')
+                                ->schema([
+                                    Select::make('user_id')->label('Подтверждённый пользователь')->required()->searchable()
+                                        ->getSearchResultsUsing(fn (string $search): array => \App\Modules\Identity\Domain\Models\User::query()
+                                            ->whereNull('canonical_user_id')->where('status', 'confirmed')
+                                            ->whereLike('username', '%'.$search.'%')->limit(30)->pluck('username', 'id')->all())
+                                        ->getOptionLabelUsing(fn ($value): ?string => \App\Modules\Identity\Domain\Models\User::query()->find($value)?->username),
+                                    Textarea::make('change_reason')->label('Основание назначения')->required()->minLength(5)->maxLength(2000),
+                                ])
+                                ->action(function (Venue $record, array $data): void {
+                                    abort_unless(self::canEdit($record)
+                                        && app(\App\Modules\Contract\Application\Services\BackofficeContractEditor::class)->canCreate(), 403);
+                                    \Illuminate\Support\Facades\DB::transaction(function () use ($record, $data): void {
+                                        $venue = Venue::query()->whereKey($record->id)->lockForUpdate()->firstOrFail();
+                                        abort_unless(self::canEdit($venue) && $venue->canonical_venue_id === null && $venue->allowsOperationalChanges(), 403);
+                                        $issuer = auth('web')->user()->canonical();
+                                        $target = \App\Modules\Identity\Domain\Models\User::query()->findOrFail($data['user_id']);
+                                        $member = app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                                            ->grantOwner(\App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE,
+                                                $venue->id, $target, $issuer, 'Главный ответственный за площадку «'.$venue->name.'»');
+                                        \Illuminate\Support\Facades\DB::table('contract_change_logs')->insert([
+                                            'contract_id' => $member->contract_id, 'changed_by_user_id' => $issuer->id,
+                                            'action' => 'created', 'reason' => trim($data['change_reason']),
+                                            'before' => json_encode([]),
+                                            'after' => json_encode(['scope_type' => 'venue', 'scope_id' => $venue->id,
+                                                'user_id' => $member->user_id, 'access_level' => $member->access_level,
+                                                'invitation_status' => $member->invitation_status?->value], JSON_UNESCAPED_UNICODE),
+                                            'created_at' => now(),
+                                        ]);
+                                    });
+                                    \Filament\Notifications\Notification::make()->success()->title('Назначение оформлено')->send();
+                                }),
+                        ]),
+                        View::make('filament.backoffice.related-contracts')
+                            ->viewData(['contractScope' => 'venue']),
+                    ]),
                 Tab::make('Адрес и метро')->schema([
                     Section::make('Адрес')
                         ->description('Адрес создаётся как отдельная Location/Address. Изменение адреса не переписывает адреса других объектов.')
@@ -645,9 +781,49 @@ final class VenueResource extends Resource
         ]);
     }
 
+    private static function primaryManagerLabel(?Venue $venue): string
+    {
+        if ($venue === null) {
+            return 'Не назначен';
+        }
+        $membership = app(\App\Modules\Venue\Application\Services\VenueMembershipAccess::class)
+            ->primaryManagerMembership($venue);
+        if ($membership === null) {
+            return 'Не назначен';
+        }
+        $user = $membership->user;
+        $name = $user?->username ?: 'Пользователь #'.$membership->user_id;
+        $status = match ($membership->invitation_status?->value) {
+            'accepted' => $user !== null && app(\App\Modules\Contract\Application\Services\EntityContractManager::class)
+                ->isOwner($user, \App\Modules\Contract\Domain\Enums\ContractMembershipScopeTypeEnum::VENUE, $venue->id)
+                    ? null : 'нет действующих полномочий',
+            'pending' => 'ожидает подтверждения',
+            'declined' => 'приглашение отклонено',
+            'revoked' => 'приглашение отозвано',
+            default => 'статус подтверждения не указан',
+        };
+
+        return $name.($status ? ' · '.$status : '');
+    }
+
+    private static function creatorLabel(?Venue $venue): string
+    {
+        $actor = $venue?->creatorActor;
+        if ($actor === null) {
+            return 'Не указан';
+        }
+
+        return match ($actor->type) {
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::USER => $actor->user?->username
+                ?: ('Пользователь #'.($actor->user_id ?? '—')),
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::GUEST => 'Гость',
+            \App\Modules\Identity\Domain\Enums\ActorTypeEnum::SYSTEM => 'Система',
+        };
+    }
+
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->with('creatorActor.user'))->columns([
             TextColumn::make('id')->label('ID')->sortable(),
             TextColumn::make('name')->label('Площадка')->searchable()->sortable(),
             TextColumn::make('type')->label('Тип')->formatStateUsing(
@@ -658,6 +834,9 @@ final class VenueResource extends Resource
                 ->formatStateUsing(fn ($state): string => $state ? 'Опубликована' : 'Скрыта')
                 ->color(fn ($state): string => $state ? 'success' : 'gray'),
             TextColumn::make('raw_address')->label('Адрес')->limit(65)->searchable(),
+            TextColumn::make('creatorActor.user.username')->label('Кем добавлена')
+                ->state(fn (Venue $record): string => self::creatorLabel($record)),
+            TextColumn::make('created_at')->label('Добавлена')->dateTime('d.m.Y H:i')->sortable()->toggleable(),
             TextColumn::make('updated_at')->label('Изменена')->dateTime('d.m.Y H:i')->sortable(),
         ])->filters([
             SelectFilter::make('type')->label('Тип')->options(self::options(VenueTypeEnum::class)),
@@ -789,6 +968,7 @@ final class VenueResource extends Resource
             'edit' => EditVenue::route('/{record}/edit'),
             'tariffs' => EditVenueTariffs::route('/{record}/tariffs'),
             'schedule-studio' => EditVenueScheduleStudio::route('/{record}/schedule-studio'),
+            'court-visual' => EditVenueCourtVisual::route('/{record}/court-visual'),
         ];
     }
 }

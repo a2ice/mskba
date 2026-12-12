@@ -245,6 +245,7 @@ final class BackofficePanelProvider extends PanelProvider
             ))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.backoffice.venue-photo-crop-assets'))
             ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.backoffice.support-chat-assets'))
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('filament.backoffice.venue-rental-navigation-assets'), scopes: [\App\Filament\Backoffice\Resources\Venues\Pages\EditVenue::class])
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): HtmlString => new HtmlString(<<<'HTML'
 <script>
 (function () {

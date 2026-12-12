@@ -49,25 +49,12 @@
         'venue_court_id' => $venue->isCourtPage ? $venue->selectedCourt['id'] : null,
     ]));
     $scheduledDays = collect($venue->about->scheduleDays)->take(9);
-    // The event area is not the booking-occupancy feed. Only
-    // bookings with an actual attached event belong here.
-    // Public upcoming events without a held rental must be visible on the
-    // venue page too; occupancyDays only reflects occupied booking slots.
-    $plannedVenueEvents = \App\Modules\Event\Domain\Models\Event::query()
-        ->where('venue_id', $venue->id)
-        ->where('status', 'published')->where('visibility', 'public')
-        ->where('booking_deferred', true)->whereNull('booking_id')
-        ->where('ends_at', '>', now())
-        ->orderBy('starts_at')->limit(15)->get();
-    $sidebarVenueEvents = \App\Modules\Event\Domain\Models\Event::query()
-        ->where('venue_id', $venue->id)
-        ->where('status', 'published')->where('visibility', 'public')
-        ->where('ends_at', '>', now())->whereNotNull('starts_at')
-        ->orderBy('starts_at')->orderBy('id')->limit(3)->get();
+    $venueUpcomingEvents = app(\App\Modules\Venue\Application\Queries\VenueUpcomingEvents::class)->page($venue);
     $activityDays = collect($venue->occupancyDays)
         ->map(function (array $day): array {
             $day['slots'] = collect($day['slots'] ?? [])
-                ->filter(fn (array $slot): bool => !empty($slot['hasEvent']))
+                ->filter(fn (array $slot): bool => !empty($slot['hasEvent'])
+                    && (empty($slot['eventUrl']) || !empty($slot['isPastEvent'])))
                 ->values()
                 ->all();
             return $day;
@@ -188,11 +175,11 @@
     </div>
 
     <nav class="app-venue-page__anchors" aria-label="Разделы площадки" data-venue-section-nav>
-        @if($activityDays->isNotEmpty() || $plannedVenueEvents->isNotEmpty())
-            <a href="#app-venue-activities">Игры</a>
+        <a href="#app-venue-about">{{ $venue->isCourtPage ? ($isOutdoorCourt ? 'О корте' : 'О зале') : 'О площадке' }}</a>
+        @if(!$venue->isCourtPage && ($activityDays->isNotEmpty() || $venueUpcomingEvents->isNotEmpty()))
+            <a href="#app-venue-activities">Мероприятия</a>
         @endif
         <a href="#app-venue-interest" @if($activeVenueInterestCount === 0) hidden @endif>Интересы игроков</a>
-        <a href="#app-venue-about">{{ $venue->isCourtPage ? ($isOutdoorCourt ? 'О корте' : 'О зале') : 'О площадке' }}</a>
         <a href="#app-venue-schedule">Расписание</a>
         <a href="#app-venue-reviews">Отзывы</a>
         @if(is_numeric($venue->address?->latitude) && is_numeric($venue->address?->longitude))
@@ -203,106 +190,6 @@
 
     <div class="app-venue-page__columns">
         <div class="app-venue-page__sections">
-            @if($plannedVenueEvents->isNotEmpty())
-            <section class="panel app-venue-block" id="{{ $activityDays->isEmpty() ? 'app-venue-activities' : 'app-venue-planned-events' }}">
-                <header class="app-venue-block__header"><h2>Предстоящие мероприятия</h2></header>
-                <ul class="app-venue-activities__list">
-                    @foreach($plannedVenueEvents as $planned)
-                        @php
-                            $timeZone = config('app.timezone');
-                            $localTime = $planned->starts_at->setTimezone($timeZone);
-                        @endphp
-                        <li class="app-venue-activities__item">
-                            <a class="app-venue-activity" href="{{ route('events.show', $planned->routeIdentifier()) }}"
-                                data-venue-play-open-event="{{ $planned->id }}" aria-haspopup="dialog">
-                                <span class="app-venue-activity__meta">
-                                    <span>{{ $localTime->format('d.m.Y H:i') }}</span>
-                                    <span class="app-venue-activity__type">{{ $planned->type->label() }}</span>
-                                </span>
-                                <strong class="app-venue-activity__title">{{ $planned->title }}</strong>
-                                <span class="app-venue-activity__description">Сбор участников</span>
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
-            </section>
-            @endif
-
-            @if($activityDays->isNotEmpty())
-            <section class="panel app-venue-block" id="app-venue-activities">
-                <header class="app-venue-block__header"><h2>Игры и мероприятия</h2></header>
-                <p class="muted">Мероприятия на площадке в ближайшие девять дней.</p>
-                    <div class="app-venue-activities__days">
-                        @foreach($activityDays as $day)
-                            <div class="app-venue-activities__day">
-                                <h3>{{ $day['label'] ?? $day['date'] }}</h3>
-                                <ul class="app-venue-activities__list">
-                                    @foreach($day['slots'] as $slot)
-                                        @php
-                                            $isPublicEvent = !empty($slot['eventUrl']);
-                                            $isPastEvent = $isPublicEvent && !empty($slot['isPastEvent']);
-                                        @endphp
-                                        <li class="app-venue-activities__item">
-                                            <button type="button" @class(['app-venue-activity', 'app-venue-activity--past' => $isPastEvent]) data-venue-slot-open
-                                                @if($isPastEvent) data-event-past="true" @endif
-                                                data-slot-day="{{ $day['label'] ?? $day['date'] }}"
-                                                data-slot-time="{{ $slot['timeLabel'] ?? '' }}"
-                                                data-has-event="true" data-event-type="{{ $slot['eventTypeLabel'] ?? 'Мероприятие' }}"
-                                                data-event-title="{{ $slot['eventTitle'] ?? '' }}"
-                                                data-event-url="{{ $slot['eventUrl'] ?? '' }}"
-                                                data-event-join-url="{{ $slot['eventJoinUrl'] ?? '' }}"
-                                                data-event-join-method="{{ $slot['eventJoinMethod'] ?? 'PATCH' }}"
-                                                data-can-join="{{ !empty($slot['canJoin']) ? 'true' : 'false' }}"
-                                                data-join-state="{{ $slot['joinState'] ?? 'unavailable' }}"
-                                                data-can-respond-tentative="{{ !empty($slot['canRespondTentative']) ? 'true' : 'false' }}"
-                                                aria-label="Подробнее: {{ $isPublicEvent ? ($slot['eventTitle'] ?: $slot['eventTypeLabel']) : 'Мероприятие по приглашению' }}, {{ $day['label'] ?? $day['date'] }}, {{ $slot['timeLabel'] ?? '' }}">
-                                                <span class="app-venue-activity__meta">
-                                                    <span>{{ $slot['timeLabel'] ?? '' }}</span>
-                                                    <span class="app-venue-activity__type">{{ $isPublicEvent ? ($slot['eventTypeLabel'] ?? 'Мероприятие') : 'По приглашению' }}</span>
-                                                </span>
-                                                <strong class="app-venue-activity__title">{{ $isPublicEvent ? ($slot['eventTitle'] ?: 'Мероприятие') : 'Мероприятие' }}</strong>
-                                                @if($isPastEvent)<span class="sr-only">Мероприятие завершилось.</span>@endif
-                                                @if($isPublicEvent && !empty($slot['eventDescription']))
-                                                    <span class="app-venue-activity__description">{{ $slot['eventDescription'] }}</span>
-                                                @endif
-                                                @if($isPublicEvent)
-                                                    <span class="app-venue-activity__counts">
-                                                        <span>Подтвердили: <b>{{ $slot['eventConfirmedCount'] ?? 0 }}</b></span>
-                                                        <span>Думают: <b>{{ $slot['eventTentativeCount'] ?? 0 }}</b></span>
-                                                    </span>
-                                                @endif
-                                            </button>
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endforeach
-                    </div>
-                <a href="{{ route('events.index', ['venue_id' => $venue->id]) }}" class="button secondary app-venue-activities__all">Смотреть мероприятия <svg aria-hidden="true"><use href="#arrow"/></svg></a>
-            </section>
-            @endif
-            <section class="panel app-venue-block" id="app-venue-interest" @if($activeVenueInterestCount === 0) hidden @endif>
-                <header class="app-venue-block__header"><h2>Площадкой интересуются</h2></header>
-                <div class="app-venue-interest-summary" data-play-venue-interest-summary>
-                    <div class="app-venue-interest-summary__profiles">
-                        <div class="app-venue-interest-summary__avatars" aria-label="Игроки с подписками на площадку">
-                            @foreach($venueInterestUsers->take(5) as $player)
-                                <span class="app-venue-interest-summary__avatar" title="{{ $player['is_self'] ? 'Это вы' : $player['name'] }}">
-                                    @if(!$player['public'] && !$player['is_self'])
-                                        <svg class="app-venue-interest-summary__profile-icon" aria-hidden="true"><use href="#user"/></svg>
-                                    @elseif($player['avatar'])
-                                        <img src="{{ $player['avatar'] }}" alt="{{ $player['is_self'] ? 'Это вы' : $player['name'] }}" loading="lazy">
-                                    @else
-                                        <span aria-hidden="true">{{ mb_strtoupper(mb_substr($player['name'], 0, 1)) }}</span>
-                                    @endif
-                                </span>
-                            @endforeach
-                        </div>
-                        <strong class="app-venue-interest-summary__count">{{ $activeVenueInterestCount }} {{ $venuePlayerWord }}</strong>
-                        <button type="button" class="button secondary" data-venue-interests-open>Посмотреть всех</button>
-                    </div>
-                </div>
-            </section>
             @php
                 $bookableCourtIds = collect($venue->courtSchedules)->where('bookingEnabled', true)->pluck('id')->all();
             @endphp
@@ -331,7 +218,7 @@
                     @endphp
                     <div class="app-venue-court-summary">
                     @if($court['scenePreview'] ?? null)
-                        @include('venues.partials.public-court-scene', ['preview' => $court['scenePreview']])
+                        @include('venues.partials.public-court-scene', ['preview' => $court['scenePreview'], 'gameCourtId' => $court['id']])
                     @endif
                     <dl class="app-venue-court-properties">
                         @foreach($properties as [$icon, $label, $value])
@@ -449,6 +336,90 @@
                     </div>
                 @endif
             </section>
+            @if(!$venue->isCourtPage && $venueUpcomingEvents->isNotEmpty())
+            <section class="panel app-venue-block app-venue-upcoming" id="app-venue-activities" data-venue-upcoming>
+                <header class="app-venue-block__header"><h2>Предстоящие мероприятия</h2></header>
+                <ul class="app-venue-activities__list app-venue-upcoming__rail" tabindex="0" aria-label="Предстоящие мероприятия" data-venue-upcoming-rail>
+                    @include('theme::pages.venues.partials.upcoming-event-items', ['venueUpcomingEvents' => $venueUpcomingEvents])
+                </ul>
+                <span class="muted" role="status" data-venue-upcoming-status hidden></span>
+            </section>
+            @endif
+
+            @if(!$venue->isCourtPage && $activityDays->isNotEmpty())
+            <section class="panel app-venue-block" id="{{ $venueUpcomingEvents->isNotEmpty() ? 'app-venue-other-activities' : 'app-venue-activities' }}">
+                <header class="app-venue-block__header"><h2>Игры и мероприятия</h2></header>
+                <p class="muted">Мероприятия на площадке в ближайшие девять дней.</p>
+                    <div class="app-venue-activities__days">
+                        @foreach($activityDays as $day)
+                            <div class="app-venue-activities__day">
+                                <h3>{{ $day['label'] ?? $day['date'] }}</h3>
+                                <ul class="app-venue-activities__list">
+                                    @foreach($day['slots'] as $slot)
+                                        @php
+                                            $isPublicEvent = !empty($slot['eventUrl']);
+                                            $isPastEvent = $isPublicEvent && !empty($slot['isPastEvent']);
+                                        @endphp
+                                        <li class="app-venue-activities__item">
+                                            <button type="button" @class(['app-venue-activity', 'app-venue-activity--past' => $isPastEvent]) data-venue-slot-open
+                                                @if($isPastEvent) data-event-past="true" @endif
+                                                data-slot-day="{{ $day['label'] ?? $day['date'] }}"
+                                                data-slot-time="{{ $slot['timeLabel'] ?? '' }}"
+                                                data-has-event="true" data-event-type="{{ $slot['eventTypeLabel'] ?? 'Мероприятие' }}"
+                                                data-event-title="{{ $slot['eventTitle'] ?? '' }}"
+                                                data-event-url="{{ $slot['eventUrl'] ?? '' }}"
+                                                data-event-join-url="{{ $slot['eventJoinUrl'] ?? '' }}"
+                                                data-event-join-method="{{ $slot['eventJoinMethod'] ?? 'PATCH' }}"
+                                                data-can-join="{{ !empty($slot['canJoin']) ? 'true' : 'false' }}"
+                                                data-join-state="{{ $slot['joinState'] ?? 'unavailable' }}"
+                                                data-can-respond-tentative="{{ !empty($slot['canRespondTentative']) ? 'true' : 'false' }}"
+                                                aria-label="Подробнее: {{ $isPublicEvent ? ($slot['eventTitle'] ?: $slot['eventTypeLabel']) : 'Мероприятие по приглашению' }}, {{ $day['label'] ?? $day['date'] }}, {{ $slot['timeLabel'] ?? '' }}">
+                                                <span class="app-venue-activity__meta">
+                                                    <span>{{ $slot['timeLabel'] ?? '' }}</span>
+                                                    <span class="app-venue-activity__type">{{ $isPublicEvent ? ($slot['eventTypeLabel'] ?? 'Мероприятие') : 'По приглашению' }}</span>
+                                                </span>
+                                                <strong class="app-venue-activity__title">{{ $isPublicEvent ? ($slot['eventTitle'] ?: 'Мероприятие') : 'Мероприятие' }}</strong>
+                                                @if($isPastEvent)<span class="sr-only">Мероприятие завершилось.</span>@endif
+                                                @if($isPublicEvent && !empty($slot['eventDescription']))
+                                                    <span class="app-venue-activity__description">{{ $slot['eventDescription'] }}</span>
+                                                @endif
+                                                @if($isPublicEvent)
+                                                    <span class="app-venue-activity__counts">
+                                                        <span>Подтвердили: <b>{{ $slot['eventConfirmedCount'] ?? 0 }}</b></span>
+                                                        <span>Думают: <b>{{ $slot['eventTentativeCount'] ?? 0 }}</b></span>
+                                                    </span>
+                                                @endif
+                                            </button>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endforeach
+                    </div>
+            </section>
+            @endif
+            <section class="panel app-venue-block" id="app-venue-interest" @if($activeVenueInterestCount === 0) hidden @endif>
+                <header class="app-venue-block__header"><h2>Площадкой интересуются</h2></header>
+                <div class="app-venue-interest-summary" data-play-venue-interest-summary>
+                    <div class="app-venue-interest-summary__profiles">
+                        <div class="app-venue-interest-summary__avatars" aria-label="Игроки с подписками на площадку">
+                            @foreach($venueInterestUsers->take(5) as $player)
+                                <span class="app-venue-interest-summary__avatar" title="{{ $player['is_self'] ? 'Это вы' : $player['name'] }}">
+                                    @if(!$player['public'] && !$player['is_self'])
+                                        <svg class="app-venue-interest-summary__profile-icon" aria-hidden="true"><use href="#user"/></svg>
+                                    @elseif($player['avatar'])
+                                        <img src="{{ $player['avatar'] }}" alt="{{ $player['is_self'] ? 'Это вы' : $player['name'] }}" loading="lazy">
+                                    @else
+                                        <span aria-hidden="true">{{ mb_strtoupper(mb_substr($player['name'], 0, 1)) }}</span>
+                                    @endif
+                                </span>
+                            @endforeach
+                        </div>
+                        <strong class="app-venue-interest-summary__count">{{ $activeVenueInterestCount }} {{ $venuePlayerWord }}</strong>
+                        <button type="button" class="button secondary" data-venue-interests-open>Посмотреть всех</button>
+                    </div>
+                </div>
+            </section>
             @include('theme::pages.venues.schedule-fragment')
             @include('theme::pages.venues.partials.reviews')
             @if(is_numeric($venue->address?->latitude) && is_numeric($venue->address?->longitude))
@@ -551,7 +522,7 @@
             @endif
             @include('theme::components.personal-note-mount', ['noteType' => $venue->isCourtPage ? 'court' : 'venue', 'noteId' => $venue->isCourtPage ? $venue->selectedCourt['id'] : $venue->id, 'noteTitle' => $venue->isCourtPage ? $venue->selectedCourt['name'] : $venue->name, 'noteMode' => 'section'])
         </div>
-        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives) && $sidebarVenueEvents->isEmpty()) data-venue-side-empty @endif>
+        <div class="app-venue-page__side-stack" @if(empty($venue->publicContacts) && empty($venue->publicRepresentatives)) data-venue-side-empty @endif>
             @if(!empty($venue->publicContacts))
                 <section class="panel app-venue-block app-venue-public-contacts" aria-labelledby="venue-public-contacts-title">
                     <header class="app-venue-block__header"><h2 id="venue-public-contacts-title">Контакты площадки</h2></header>
@@ -564,21 +535,28 @@
                     @include('components.venue-public-representatives', ['representatives' => $venue->publicRepresentatives])
                 </section>
             @endif
-            @if($sidebarVenueEvents->isNotEmpty())
-                <section class="panel app-venue-block app-venue-side-events" aria-labelledby="venue-side-events-title">
-                    <header class="app-venue-block__header"><h2 id="venue-side-events-title">Ближайшие мероприятия</h2></header>
+            @if($venue->isCourtPage)
+                @php
+                    $courtSidebarEvents = app(\App\Modules\Venue\Application\Queries\VenueUpcomingEvents::class)->sidebar($venue);
+                @endphp
+                @if($courtSidebarEvents->isNotEmpty())
+                <aside class="app-venue-page__aside app-venue-court-events panel" aria-labelledby="court-sidebar-events-title">
+                    <strong id="court-sidebar-events-title">Ближайшие мероприятия</strong>
                     <ul class="app-venue-activities__list">
-                        @foreach($sidebarVenueEvents as $event)
+                        @foreach($courtSidebarEvents->take(3) as $event)
                             <li class="app-venue-activities__item">
                                 <a class="app-venue-activity" href="{{ route('events.show', $event->routeIdentifier()) }}">
-                                    <span class="app-venue-activity__meta">{{ $event->starts_at->setTimezone(config('app.timezone'))->format('d.m H:i') }} · {{ $event->type->label() }}</span>
-                                    <strong class="app-venue-activity__title">{{ $event->title }}</strong>
+                                    <span class="app-venue-activity__meta">{{ $event->starts_at->setTimezone(config('app.timezone'))->locale('ru')->isoFormat('D MMM HH:mm') }} · {{ $event->type->label() }}</span>
+                                    <span class="app-venue-activity__title">{{ $event->title }}</span>
                                 </a>
                             </li>
                         @endforeach
                     </ul>
-                    <a class="button secondary full" href="{{ route('events.index', ['venue_id' => $venue->id]) }}">Все мероприятия</a>
-                </section>
+                    @if($courtSidebarEvents->count() > 3)
+                        <a class="app-venue-court-link" href="{{ route('events.index', ['venue_id' => $venue->id, 'venue_court_id' => $venue->selectedCourt['id']]) }}">Все мероприятия</a>
+                    @endif
+                </aside>
+                @endif
             @endif
             <aside class="app-venue-page__aside panel" aria-label="Быстрые действия">
                 <strong>Хочешь здесь играть?</strong>
@@ -590,7 +568,7 @@
     </div>
 </section>
 @include('theme::pages.events.partials.quick-create', ['quickEventVenueId' => $venue->id, 'quickEventCourtId' => $venue->isCourtPage ? $venue->selectedCourt['id'] : null])
-@include('components.venue-play-funnel', ['venuePlayDirectEvents' => $plannedVenueEvents, 'venuePlayRentalEnabled' => collect($venue->courtSchedules)->where('bookingEnabled', true)->when($venue->isCourtPage, fn ($schedules) => $schedules->where('id', $venue->selectedCourt['id']))->isNotEmpty()])
+@include('components.venue-play-funnel', ['venuePlayDirectEvents' => $venueUpcomingEvents->getCollection(), 'venuePlayRentalEnabled' => collect($venue->courtSchedules)->where('bookingEnabled', true)->when($venue->isCourtPage, fn ($schedules) => $schedules->where('id', $venue->selectedCourt['id']))->isNotEmpty()])
 @include('theme::partials.venue-map-dialog', ['mapVenue' => $venue])
 @php
     $rentalSearchCourts = collect($venue->courts)->whereIn('id', $bookableCourtIds)->when($venue->isCourtPage,

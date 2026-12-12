@@ -285,8 +285,8 @@ function initDistributionConsentForm(form) {
                 .filter((rule) => rule.dataset.distributionConsentAdmin !== '1' && rule.querySelector('[data-privacy-visibility]')?.value === 'everyone')
                 .map((rule) => rule.dataset.distributionConsentType),
         );
-        const changed = !sameSet(current, selected);
-        const needsAcceptance = selected.size > 0 && (changed || requiresRefresh);
+        const expanded = [...selected].some((value) => !current.has(value));
+        const needsAcceptance = selected.size > 0 && (expanded || requiresRefresh);
         const needsRevocation = selected.size === 0 && current.size > 0;
 
         panel.hidden = !needsAcceptance && !needsRevocation;
@@ -300,7 +300,4 @@ function initDistributionConsentForm(form) {
         }
     }
 
-    function sameSet(left, right) {
-        return left.size === right.size && [...left].every((value) => right.has(value));
-    }
 }

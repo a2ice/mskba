@@ -157,10 +157,17 @@ final class ContractResource extends Resource
 
     private static function creationForm(Schema $schema): Schema
     {
+        return $schema->columns(1)->components(self::creationFields());
+    }
+
+    /** The same creation form can be scoped to a venue in its record page. */
+    public static function creationFields(?int $venueId = null): array
+    {
         $editor = app(BackofficeContractEditor::class);
 
-        return $schema->columns(1)->components([
+        return [
             Section::make('Стороны')->columns(2)->schema([
+                ...($venueId !== null ? [\Filament\Forms\Components\Hidden::make('scope_type')->default('venue'), \Filament\Forms\Components\Hidden::make('scope_id')->default($venueId)] : [
                 Select::make('scope_type')->label('Тип объекта')->required()
                     ->options($editor->creationScopes())->live()
                     ->afterStateUpdated(function (\Filament\Schemas\Components\Utilities\Set $set): void {
@@ -183,6 +190,7 @@ final class ContractResource extends Resource
 
                         return $model::query()->find($value)?->{$scope->titleAttribute()};
                     }),
+                ]),
                 Select::make('user_id')->label('Пользователь')->required()->searchable()
                     ->getSearchResultsUsing(fn (string $search): array =>
                         \App\Modules\Identity\Domain\Models\User::query()
@@ -203,7 +211,7 @@ final class ContractResource extends Resource
                         app(BackofficeContractEditor::class)->scopePermissionOptions(Scope::tryFrom((string) $get('scope_type'))))
                     ->helperText('Полномочия вступят в силу после подтверждения пользователем.'),
             ]),
-        ]);
+        ];
     }
 
     public static function table(Table $table): Table

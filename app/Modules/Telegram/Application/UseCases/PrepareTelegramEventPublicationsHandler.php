@@ -16,7 +16,7 @@ final class PrepareTelegramEventPublicationsHandler
         $publicationMode = TelegramEventPublicationMode::tryFrom($mode);
         if ($publicationMode === null || ($publicationMode === TelegramEventPublicationMode::CARD_WITH_POLL
             && ! app(ApplyInitialTelegramPollParticipation::class)->eligible($event))) {
-            throw new InvalidArgumentException('Опрос доступен для бесплатной открытой тренировки с подтверждённым временем, без аренды.');
+            throw new InvalidArgumentException('Опрос доступен для бесплатного открытого мероприятия с подтверждённым временем, без аренды и отдельного допуска к игре.');
         }
         $chatIds = array_values(array_unique(array_map('intval', $chatIds)));
         $chats = TelegramChat::query()

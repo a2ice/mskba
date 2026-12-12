@@ -20,7 +20,8 @@
     $categoryActiveFilters
         ->choice('type', $typeFilter, $types, fn ($type) => $type->value, fn ($type) => $type->label())
         ->text('q', $search, 'Поиск: ')
-        ->choice('venue_id', $venueId, $filterVenues, fn ($venue) => $venue->id, fn ($venue) => $venue->name)
+        ->one('venue_id', $venueId, $filterVenues->firstWhere('id', $venueId)?->name, ['venue_court_id'])
+        ->one('venue_court_id', $venueCourt?->id, $venueCourt?->publicName())
         ->one('status', $statusFilter === 'not_cancelled' ? null : $statusFilter, ['all'=>'Все статусы', 'cancelled'=>'Отменённые'][$statusFilter] ?? null)
         ->one('outcome', $showOutcome ? $outcome : null, ['completed'=>'Завершённые', 'cancelled'=>'Отменённые', 'unmarked'=>'Без результата'][$outcome ?? ''] ?? null)
         ->group('period', filled($dateFrom) || filled($dateTo) ? 'Период: '.($dateFrom ?: '…').' — '.($dateTo ?: '…') : null, ['date_from', 'date_to']);

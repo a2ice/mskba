@@ -144,14 +144,37 @@ final class VenueBookingExtensionTest extends TestCase
         $this->assertTrue($booking->effective_protection_until->equalTo($booking->refresh()->effective_protection_until));
     }
 
+    public function test_new_payment_window_uses_remaining_reserve_without_extending_it(): void
+    {
+        Queue::fake();
+        [, $ownerActor, $venue] = $this->ownedVenue();
+        [$applicant, $applicantActor] = $this->userAndActor();
+        $booking = $this->paymentBooking($venue, $applicant, $applicantActor);
+        $snapshot = $booking->quote_snapshot;
+        $snapshot['policy']['payment_deadline_mode'] = 'reserve';
+        $snapshot['policy']['payment_window_minutes'] = 30;
+        $booking->update(['quote_snapshot' => $snapshot]);
+        $deadline = $booking->effective_protection_until;
+        Carbon::setTestNow($deadline->subMinutes(5));
+
+        $handler = app(OpenVenueBookingPaymentWindowHandler::class);
+        $attempt = $handler->handle($booking->id, $ownerActor, 'other', 'Внешняя оплата.');
+        $this->assertTrue($deadline->equalTo($attempt->window_expires_at));
+        $this->assertTrue($deadline->equalTo($booking->fresh()->effective_protection_until));
+        $this->assertSame($attempt->id, $handler->handle($booking->id, $ownerActor, 'other', 'Повтор.')->id);
+    }
+
     public function test_payment_claim_does_not_confirm_booking_and_double_claim_is_safe(): void
     {
         Queue::fake();
         [, $ownerActor, $venue] = $this->ownedVenue();
         [$applicant, $applicantActor] = $this->userAndActor();
         $booking = $this->paymentBooking($venue, $applicant, $applicantActor);
+        $originalDeadline = $booking->effective_protection_until;
         $attempt = app(OpenVenueBookingPaymentWindowHandler::class)->handle($booking->id, $ownerActor, 'bank_transfer', 'Перевод по реквизитам.');
 
+        $this->assertTrue($originalDeadline->equalTo($booking->refresh()->effective_protection_until));
+        $this->assertTrue($originalDeadline->equalTo($attempt->window_expires_at));
         $this->assertSame(12500, $attempt->amount_minor);
         $this->assertSame('RUB', $attempt->currency);
         $this->assertTrue($booking->refresh()->effective_protection_until->equalTo($attempt->window_expires_at));

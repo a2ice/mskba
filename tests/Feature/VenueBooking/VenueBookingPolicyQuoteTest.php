@@ -82,6 +82,23 @@ final class VenueBookingPolicyQuoteTest extends TestCase
         $this->assertSame(3, VenueBookingPolicy::query()->where('venue_id', $venue->id)->count());
     }
 
+    public function test_new_quote_uses_reserve_duration_not_independent_payment_window(): void
+    {
+        [$owner, $venue] = $this->ownedVenue(2);
+        $policy = app(PublishVenueBookingPolicyHandler::class)->handle($venue, $owner, $this->policyData([
+            'hold_duration_minutes' => 45,
+            'payment_window_minutes' => 10,
+        ]));
+        $this->assertSame(45, $policy->payment_window_minutes);
+        $quote = app(QuoteVenueBookingHandler::class)->handle(
+            $venue, CarbonImmutable::parse('2026-08-26 12:00:00', 'Europe/Moscow'), 90,
+            VenueBookingScopeEnum::WHOLE, $owner,
+        );
+        $this->assertSame(45, $quote->paymentWindowMinutes);
+        $stored = VenueBookingQuote::query()->where('public_id', $quote->publicId)->firstOrFail();
+        $this->assertSame('reserve', $stored->snapshot['policy']['payment_deadline_mode']);
+    }
+
     public function test_policy_versions_are_append_only_and_old_quote_keeps_original_snapshot(): void
     {
         [$owner, $venue] = $this->ownedVenue(2);

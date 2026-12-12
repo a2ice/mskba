@@ -87,7 +87,7 @@ final readonly class QuoteVenueBookingHandler
             throw new VenueBookingPolicyException('Для каждого платного интервала аренды должна быть задана положительная цена.');
         }
         $paymentWindow = $effective['requires_payment']
-            ? ((int) ($policy->payment_window_minutes ?: 15))
+            ? (int) $policy->hold_duration_minutes
             : null;
         $steps = count($price['prices_per_step_minor']);
         $rulePricing = $this->rules->evaluate(
@@ -143,6 +143,7 @@ final readonly class QuoteVenueBookingHandler
                 'allows_hold_extension' => $policy->allows_hold_extension,
                 'maximum_hold_extension_minutes' => $policy->maximum_hold_extension_minutes,
                 'payment_window_minutes' => $paymentWindow,
+                'payment_deadline_mode' => 'reserve',
                 'cancellation_before_minutes' => $policy->cancellation_before_minutes,
             ],
             'request' => [

@@ -140,6 +140,20 @@
 .app-venue-activity__type{display:inline-flex;padding:4px 8px;border-radius:8px;background:var(--surface-raised,#f1f3f6);color:var(--text)}
 .app-venue-activity__title{display:block;font-size:16px;line-height:1.35;font-weight:750;overflow-wrap:anywhere}
 .app-venue-activity__description{display:block;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.app-venue-activity__description--collecting{align-self:flex-start;max-width:100%;font-weight:650}
+@supports ((background-clip:text) or (-webkit-background-clip:text)){
+    @media (prefers-reduced-motion:no-preference) and (forced-colors:none){
+        .app-venue-activity__description--collecting{
+            background-image:linear-gradient(90deg,var(--muted) 20%,var(--text) 40%,var(--text) 60%,var(--muted) 80%);
+            background-size:300% 100%;
+            background-position:100% 50%;
+            -webkit-background-clip:text;background-clip:text;
+            color:transparent;
+            animation:app-venue-collecting-shimmer 3.6s ease-in-out infinite;
+        }
+    }
+}
+@keyframes app-venue-collecting-shimmer{0%,18%{background-position:100% 50%}78%,100%{background-position:0% 50%}}
 .app-venue-activity__counts{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:12px}
 .app-venue-activity__counts b{color:var(--text);font-variant-numeric:tabular-nums}
 .app-venue-activities__all{margin-top:4px}
@@ -824,8 +838,6 @@ dialog.app-venue-day-dialog>.app-venue-overlay__header h2{
 .app-venue-page__side-stack{min-width:0;display:grid;gap:20px;align-self:start;position:static;overflow:visible}
 @media(min-width:901px){.app-venue-page__side-stack.is-sticky-fit{position:sticky;top:var(--venue-sidebar-sticky-top,calc(var(--app-sticky-offset,124px) + 15px))}}
 #app-venue-about .app-venue-court-summary-text{display:block;width:100%;min-width:0;line-height:1.55;margin:0;white-space:normal;text-align:start;overflow-wrap:anywhere;color:var(--text);font-size:15px}
-.app-venue-side-events .app-venue-activities__list{margin:0 0 12px}
-.app-venue-side-events .app-venue-activity{padding:10px;overflow-wrap:anywhere}
 .app-venue-cashback-dialog{width:min(440px,calc(100% - 32px))}
 .app-venue-cashback-dialog>.mskba-modal__body{padding:20px 24px}
 .app-venue-cashback-dialog>.mskba-modal__body p{margin:0 0 8px}
@@ -1037,3 +1049,110 @@ dialog.app-venue-day-dialog.has-studio-calendar.is-studio-loading .app-venue-day
     .app-venue-day-dialog.has-studio-calendar.is-rental-search>.app-venue-overlay__header{padding-block:8px}
     .app-venue-day-dialog.has-studio-calendar.is-rental-search [data-rental-result-header] .mskba-wizard__progress{padding-block:7px}
 }
+
+.app-event-audience{display:flex;align-items:center;gap:12px}.app-event-audience .app-venue-interest-summary__avatar{position:relative;overflow:visible;border-color:var(--surface)}
+.app-event-audience .app-venue-interest-summary__avatar img{border-radius:50%}.app-event-audience .app-venue-interest-summary__avatar svg{width:24px;height:24px}
+.app-event-audience .app-venue-interest-summary__avatar::after{content:"";position:absolute;right:0;bottom:0;width:10px;height:10px;border:2px solid var(--surface);border-radius:50%;background:var(--success)}
+.app-event-audience .app-venue-interest-summary__avatar[data-status="tentative"]::after{background:var(--warning)}.app-event-audience .app-venue-interest-summary__avatar[data-status="left"]::after{background:var(--danger)}
+.app-event-audience-count{color:var(--accent);font-weight:650}
+/* Upcoming event rail uses the existing event activity and audience primitives. */
+.app-venue-upcoming{min-width:0}
+.app-venue-upcoming__rail{display:flex;align-items:stretch;gap:12px;width:100%;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-inline:contain;scrollbar-width:thin;padding:2px 2px 9px}
+.app-venue-upcoming__rail:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.app-venue-upcoming__rail>.app-venue-activities__item{flex:0 0 min(280px,86%);min-width:0;scroll-snap-align:start}
+.app-venue-upcoming__card{height:100%;box-sizing:border-box;position:relative;cursor:default;padding:12px 13px;gap:6px}
+.app-venue-upcoming__card .app-venue-activity__meta{gap:4px;flex-wrap:wrap;font-size:10px;line-height:1.3}
+.app-venue-upcoming__card .app-venue-activity__meta time{white-space:nowrap}
+.app-venue-upcoming__card .app-venue-activity__type{padding:3px 4px;white-space:nowrap}
+.app-venue-upcoming__card .event-participation-price{width:auto!important;flex-wrap:nowrap!important;gap:2px!important;margin-left:auto;white-space:nowrap;color:var(--text);font-size:11px}
+.app-venue-upcoming__card .event-comment-tooltip>summary{min-width:24px!important;height:24px!important;font-size:11px!important}
+.app-venue-upcoming__card .event-comment-tooltip>summary>span{width:16px!important;height:16px!important}
+.app-venue-upcoming__free{font-size:11px;margin-left:auto;white-space:nowrap;color:var(--text)}
+.app-venue-upcoming__link{color:inherit;text-decoration:none;font-size:14px;line-height:1.35}
+.app-venue-upcoming__link::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:1}
+.app-venue-upcoming__link:focus-visible::after{outline:2px solid var(--accent);outline-offset:-2px}
+.app-venue-upcoming__footer{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;margin-top:auto;min-width:0}
+.app-venue-upcoming__footer .app-venue-activity__description{font-size:11px;align-self:center;white-space:nowrap}
+.app-venue-upcoming__card .app-event-audience{margin-left:auto;gap:4px;align-items:center;flex-wrap:nowrap}
+.app-venue-upcoming__card .app-event-audience-count,.app-venue-upcoming__card [data-event-comment-tooltip]{position:relative;z-index:2}
+.app-venue-upcoming__card .app-event-audience-count{font-size:11px;white-space:nowrap}
+.app-venue-upcoming__card .app-venue-interest-summary__avatars{padding-left:0}
+.app-venue-upcoming__card .app-venue-interest-summary__avatar{width:24px;height:24px;border-width:2px}
+.app-venue-upcoming__card .app-venue-interest-summary__avatar+.app-venue-interest-summary__avatar{margin-left:-10px}
+.app-venue-upcoming__card .app-venue-interest-summary__avatar svg{width:14px;height:14px}
+.app-venue-upcoming__card .app-venue-interest-summary__avatar::after{width:7px;height:7px;right:-2px;bottom:-2px;border-width:1.5px}
+.app-venue-upcoming__card .event-comment-tooltip>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:50%}
+
+/* Compact static court previews alongside the existing nine-day schedule. */
+.app-venue-schedule__layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:12px;min-width:0;width:100%;container-type:inline-size}
+.app-venue-schedule__layout>.app-venue-court-scene{margin:0;width:100%;max-width:320px;justify-self:center}
+.app-venue-schedule__layout .app-venue-court-scene__stage{height:clamp(120px,24vw,180px)}
+.app-venue-schedule__content{min-width:0;width:100%}
+.app-venue-schedule__layout.has-scene .app-venue-schedule{grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:8px}
+.app-venue-schedule__layout.has-scene .app-venue-schedule__day{padding:10px;gap:5px}
+.app-venue-schedule__layout.has-scene .app-venue-schedule__hours{font-size:11px}
+@media(min-width:768px){
+ .app-venue-schedule__layout.has-scene:has(>.app-venue-court-scene:not([hidden])){grid-template-columns:minmax(150px,28fr) minmax(0,72fr)}
+ .app-venue-schedule__layout.has-scene:has(>.app-venue-court-scene:not([hidden]))>.app-venue-court-scene{grid-column:1;grid-row:1}
+ .app-venue-schedule__layout.has-scene:has(>.app-venue-court-scene:not([hidden]))>.app-venue-schedule__content{grid-column:2;grid-row:1}
+}
+
+/* Contain the intrinsic width of the 31-day studio inside the venue column. */
+#app-venue-schedule,.app-venue-schedule__court,.app-venue-schedule__layout,.app-venue-schedule__content{min-width:0;max-width:100%;box-sizing:border-box}
+.app-venue-schedule-overview{grid-template-columns:minmax(0,1fr);width:100%;max-width:100%}
+.app-venue-schedule-overview>[data-schedule-overview-host],.app-venue-schedule-overview .schedule-studio{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.app-venue-schedule-overview .schedule-studio__body,.app-venue-schedule-overview .schedule-studio__scroll{min-width:0;max-width:100%}
+.app-venue-schedule-overview .schedule-studio__scroll{overflow:auto}
+@media(max-width:900px){.app-venue-page__columns{grid-template-columns:minmax(0,1fr)}}
+
+/* Reuse the booking controller in the page, without a second modal calendar. */
+dialog.app-venue-day-dialog[data-venue-inline-calendar]{
+ position:relative;inset:auto;transform:none;margin:0;width:100%;min-width:0;max-width:100%;
+ height:min(76dvh,760px);max-height:none;min-height:320px;box-sizing:border-box;
+ border:0;border-radius:0;box-shadow:none;background:transparent;
+}
+dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-overlay__header{display:none}
+dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__grid{min-width:0;width:100%;padding:0;box-sizing:border-box}
+dialog.app-venue-day-dialog[data-venue-inline-calendar] .schedule-studio-day-host,
+dialog.app-venue-day-dialog[data-venue-inline-calendar] .schedule-studio{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__footer{padding:10px 0 0}
+
+/* Local virtual court player cards; reuse the original score/reset controls. */
+.app-court-player-panel{position:absolute;z-index:4;left:8px;bottom:8px;display:flex;flex-direction:column;gap:6px;max-width:min(220px,45%);font-size:11px;color:var(--text,#222);pointer-events:auto}
+.app-court-player-card{background:var(--surface,#fff);border:1px solid #87939e66;border-radius:8px;padding:8px;box-shadow:0 2px 8px #0001}
+.app-court-player-header{display:flex;align-items:center;gap:7px;margin-bottom:6px;min-width:0}
+.app-court-player-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-court-player-avatar{position:relative;display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;overflow:hidden;background:#9ca3af24;color:var(--text,#444)}
+.app-court-player-avatar svg{width:20px;height:20px}
+.app-court-player-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.app-court-player-skills{display:grid;gap:3px;margin-bottom:6px}
+.app-court-player-skill{display:grid;grid-template-columns:74px minmax(32px,1fr) 25px;align-items:center;gap:4px;font-size:10px}
+.app-court-player-skill input[type=range],.app-court-player-skill meter{min-width:0;width:100%;height:13px;margin:0;accent-color:#e98a32}
+.app-court-player-value{text-align:right;font-variant-numeric:tabular-nums;grid-column:3}
+.app-court-player-slot,.app-court-player-pool{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:26px;border:1px dashed #9ca3af88;border-radius:5px;padding:3px}
+.app-court-player-slot.is-drop-target,.app-court-player-pool.is-drop-target{border-color:#e98a32;background:#e98a321c}
+.app-court-player-slot.has-ball{border-style:solid}
+.app-court-player-assign,.app-court-player-release{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;padding:3px}
+.app-court-player-release{margin-left:auto;font-size:15px;line-height:1}
+.app-court-player-pool .app-court-ball-hud,.app-court-player-slot .app-court-ball-hud{position:static!important;cursor:grab!important}
+.app-court-ball-hud.is-dragging{opacity:.5}
+.app-venue-court-scene:not(.is-expanded) .app-court-player-skills{display:none}
+.app-venue-court-scene:not(.is-expanded) .app-court-player-card{padding:4px}
+.app-venue-court-scene:not(.is-expanded) .app-court-player-header{margin-bottom:3px}
+.app-venue-court-scene:not(.is-expanded) .app-court-player-avatar{width:20px;height:20px}
+@media(max-width:600px){.app-court-player-panel{max-width:min(190px,52%);left:5px;bottom:5px}.app-court-player-card{padding:5px}.app-court-player-skill{grid-template-columns:65px minmax(25px,1fr) 23px;font-size:9px}}
+
+.app-court-player-note{font-size:9px;opacity:.75}
+.app-court-player-value.is-overridden{color:#d97706;font-weight:600}
+.app-court-player-pool{flex-direction:column;align-items:flex-start}
+
+.app-court-live-panel{position:absolute;z-index:5;top:8px;left:8px;max-width:min(230px,55%);padding:8px;border:1px solid #87939e66;border-radius:8px;background:var(--surface,#fff);color:var(--text,#222);font-size:11px;display:grid;gap:5px}
+.app-court-live-panel[hidden]{display:none}
+.app-court-live-roster,.app-court-live-actions,.app-court-live-signup{display:grid;gap:4px}
+.app-court-live-player{display:flex;align-items:center;gap:6px;min-width:0}
+.app-court-live-player img{width:24px;height:24px;border-radius:50%;object-fit:cover}
+.app-court-live-player b{margin-left:auto;font-variant-numeric:tabular-nums}
+.app-court-live-button,.app-court-live-panel select,.app-court-live-panel input:not([type=checkbox]){font:inherit;min-width:0;max-width:100%;border:1px solid #87939e66;border-radius:5px;background:var(--surface,#fff);color:inherit;padding:5px}
+.app-court-live-button{cursor:pointer}
+.app-court-live-error{color:#c45c22;overflow-wrap:anywhere}
+.app-court-live-error:empty{display:none}

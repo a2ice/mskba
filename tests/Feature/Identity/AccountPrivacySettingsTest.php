@@ -324,6 +324,103 @@ final class AccountPrivacySettingsTest extends TestCase
         ]);
     }
 
+    public function test_narrowing_public_scope_preserves_evidence_and_reopening_requires_consent(): void
+    {
+        $user = User::factory()->create([
+            'personal_data_distribution_required_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('account.privacy.distribution.update'), [
+                'action' => 'save',
+                'public' => ['profile' => '1', 'contacts' => '1'],
+                'distribution_consent' => '1',
+            ])
+            ->assertRedirect(route('account'));
+
+        $original = $user->consents()
+            ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
+            ->whereNull('revoked_at')
+            ->sole();
+
+        $payload = $this->privatePayload();
+        $payload['privacy']['profile']['visibility'] = 'everyone';
+
+        $this->put(route('account.settings.privacy.update'), $payload)
+            ->assertRedirect(route('account.settings'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertNotNull($original->refresh()->revoked_at);
+        $narrowed = $user->consents()
+            ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
+            ->whereNull('revoked_at')
+            ->sole();
+        $this->assertSame(['profile'], $narrowed->payload['allowed_types']);
+        $this->assertSame($original->id, $narrowed->payload['narrowed_from_consent_id']);
+        $this->assertSame($original->source, $narrowed->source);
+        $this->assertTrue($original->accepted_at->equalTo($narrowed->accepted_at));
+
+        $payload['privacy']['contacts']['visibility'] = 'everyone';
+        $this->put(route('account.settings.privacy.update'), $payload)
+            ->assertSessionHasErrors('distribution_consent');
+
+        $this->assertNull($narrowed->refresh()->revoked_at);
+        $this->assertDatabaseHas('user_privacy_settings', [
+            'user_id' => $user->id,
+            'type' => 'contacts',
+            'visibility' => 'nobody',
+        ]);
+    }
+
+    public function test_admin_confirmed_scope_requires_personal_confirmation_even_when_unchanged(): void
+    {
+        $user = User::factory()->create([
+            'personal_data_distribution_required_at' => now(),
+            'personal_data_distribution_setup_completed_at' => now(),
+        ]);
+
+        $payload = $this->privatePayload();
+        $payload['privacy']['profile']['visibility'] = 'everyone';
+        foreach ($payload['privacy'] as $type => $setting) {
+            UserPrivacySetting::query()->create([
+                'user_id' => $user->id,
+                'type' => $type,
+                'visibility' => $setting['visibility'],
+            ]);
+        }
+
+        $original = $user->consents()->create([
+            'type' => UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION,
+            'document_version' => (string) config('legal.personal_data_distribution_consent_version'),
+            'accepted_at' => now(),
+            'source' => 'admin_confirmed',
+            'payload' => ['allowed_types' => ['profile']],
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('account.settings.privacy.update'), $payload)
+            ->assertSessionHasErrors('distribution_consent');
+
+        $this->assertNull($original->refresh()->revoked_at);
+
+        $this->put(route('account.settings.privacy.update'), [
+            ...$payload, 'distribution_consent' => '1',
+        ])->assertRedirect(route('account.settings'))->assertSessionHasNoErrors();
+
+        $this->assertNotNull($original->refresh()->revoked_at);
+        $personal = $user->consents()
+            ->where('type', UserConsent::TYPE_PERSONAL_DATA_DISTRIBUTION)
+            ->whereNull('revoked_at')
+            ->sole();
+        $this->assertSame('public_data_settings', $personal->source);
+        $this->assertSame(['profile'], $personal->payload['allowed_types']);
+
+        $this->put(route('account.settings.privacy.update'), $payload)
+            ->assertRedirect(route('account.settings'))
+            ->assertSessionHasNoErrors();
+        $this->assertNull($personal->refresh()->revoked_at);
+    }
+
     private function privatePayload(): array
     {
         return [

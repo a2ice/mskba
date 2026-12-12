@@ -99,7 +99,7 @@ final class SocialWallService
         $query = SocialWallEntry::query()
             ->where('scope_type', $report ? 'event_report' : 'event')->where('scope_id', $event->id)
             ->whereNull('deleted_at')
-            ->with(['actor:id,username,nickname,deleted_at', 'target:id,username,deleted_at']);
+            ->with(['actor:id,username,nickname,deleted_at,canonical_user_id,personal_data_distribution_required_at,personal_data_distribution_setup_completed_at', 'target:id,username,deleted_at,canonical_user_id,personal_data_distribution_required_at,personal_data_distribution_setup_completed_at']);
 
         if ($afterId !== null) {
             return $query->where('id', '>', $afterId)->orderBy('id')
@@ -353,7 +353,7 @@ final class SocialWallService
         return [...$known, 'left' => count($left)];
     }
 
-    public function present(SocialWallEntry $entry): array
+    public function present(SocialWallEntry $entry, ?User $viewer = null): array
     {
         $actor = $entry->actor;
         $actorName = in_array($entry->scope_type, ['event','event_report'], true) && filled($actor?->nickname)
@@ -363,6 +363,28 @@ final class SocialWallService
         $target = $entry->target;
         $targetName = $target !== null && ! $target->trashed() && filled($target->username)
             ? $target->username : 'Удалённый пользователь';
+        // Event timeline uses the same profile permission as the public roster.
+        // Completing setup without granting profile access does not disclose identity.
+        $distribution = app(\App\Modules\Identity\Application\Services\PersonalDataDistributionConsentService::class);
+        $privacy = app(\App\Modules\Identity\Application\Services\UserPrivacyAccessService::class);
+        $eventScope = in_array($entry->scope_type, ['event', 'event_report'], true);
+        $hideIdentity = static function (?User $user) use ($distribution, $privacy, $eventScope, $viewer): bool {
+            if ($user === null) {
+                return false;
+            }
+            if (! $eventScope) {
+                return $distribution->requiresSetup($user->fresh() ?? $user);
+            }
+
+            return $distribution->isEnforcedFor($user)
+                && ! $privacy->allows($user, $viewer, \App\Modules\Identity\Domain\Enums\UserPrivacySettingTypeEnum::PROFILE);
+        };
+        if ($hideIdentity($actor)) {
+            $name = 'Участник';
+        }
+        if ($hideIdentity($target)) {
+            $targetName = 'Участник';
+        }
         $status = (string) ($entry->metadata['to'] ?? '');
         $message = match ($entry->kind) {
             'event_rsvp_changed' => $name.' '.match ($status) {

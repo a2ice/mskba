@@ -5,14 +5,12 @@ namespace App\Modules\Telegram\Application\UseCases;
 use App\Modules\Event\Application\Services\EventIdentityParticipationService;
 use App\Modules\Event\Application\UseCases\SetEventParticipationHandler;
 use App\Modules\Event\Domain\Enums\EventParticipantStatusEnum;
-use App\Modules\Event\Domain\Enums\EventStatusEnum;
-use App\Modules\Event\Domain\Enums\EventTypeEnum;
-use App\Modules\Event\Domain\Enums\EventVisibilityEnum;
 use App\Modules\Event\Domain\Models\Event;
 use App\Modules\Identity\Application\Services\ContextualActionIntents;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Telegram\Application\Services\TelegramEventPollIntentions;
 use App\Modules\Telegram\Application\Services\TelegramEventPollTerms;
+use App\Modules\Telegram\Application\Services\TelegramPollRsvpEligibility;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,6 +24,7 @@ final readonly class ApplyInitialTelegramPollParticipation
         private ContextualActionIntents $contextual,
         private EventIdentityParticipationService $participants,
         private SetEventParticipationHandler $rsvp,
+        private TelegramPollRsvpEligibility $eligibility,
     ) {}
 
     public function handle(int $eventId, int $canonicalUserId): string
@@ -33,8 +32,11 @@ final readonly class ApplyInitialTelegramPollParticipation
         return DB::transaction(function () use ($eventId, $canonicalUserId): string {
             // Same lock order as SocialActionLimiter / SetEventParticipationHandler.
             $user = User::query()->lockForUpdate()->find($canonicalUserId);
-            if ($user === null || $user->canonical_user_id !== null
-                || ! $this->contextual->ready($user)) {
+            if ($user === null || $user->canonical_user_id !== null || $user->isIdentityAuthenticationRevoked()) {
+                return 'identity_not_ready';
+            }
+            $provisional = $this->eligibility->provisional($user);
+            if (! $this->contextual->ready($user) && ! $provisional) {
                 return 'identity_not_ready';
             }
 
@@ -64,6 +66,10 @@ final readonly class ApplyInitialTelegramPollParticipation
 
             // Re-read after locking the user and event. Do not trust a stale
             // option from an inbound queue payload or a caller-supplied status.
+            // Serialize against receipts so the chosen option remains current until commit.
+            \App\Modules\Telegram\Domain\Models\TelegramEventPoll::query()
+                ->whereHas('publication', fn ($query) => $query->where('event_id', $eventId))
+                ->orderBy('id')->lockForUpdate()->get(['id']);
             $projection = $this->intentions->forEvent($eventId, $termsHash);
             if (in_array($canonicalUserId, $projection['conflicts'], true)) {
                 return 'conflict';
@@ -99,8 +105,12 @@ final readonly class ApplyInitialTelegramPollParticipation
             // Use the ordinary RSVP writer, including its limit, timeline,
             // verified contact and reconfirmation rules. Exceptions remain
             // visible to the caller; never mark a rejected vote as applied.
-            $this->rsvp->handle($event->routeIdentifier(), $user, $status,
-                contextual: true, deferEventChanged: true);
+            if ($provisional) {
+                $this->rsvp->handleProvisionalTelegramPoll($event->routeIdentifier(), $user, $status);
+            } else {
+                $this->rsvp->handle($event->routeIdentifier(), $user, $status,
+                    contextual: true, deferEventChanged: true);
+            }
 
             $participant = $this->participants->effectiveParticipant($event, $user);
             if ($participant === null || (int) $participant->user_id !== $canonicalUserId) {
@@ -120,31 +130,6 @@ final readonly class ApplyInitialTelegramPollParticipation
 
     public function eligible(Event $event): bool
     {
-        return ! $event->trashed()
-            && ! $event->isClosed()
-            && $event->visibility === EventVisibilityEnum::PUBLIC
-            && $event->status === EventStatusEnum::PUBLISHED
-            && $event->type === EventTypeEnum::TRAINING
-            && $event->starts_at !== null && $event->starts_at->isFuture()
-            && $event->ends_at !== null && $event->ends_at->greaterThan($event->starts_at)
-            && $event->time_confirmed === true
-            && ! $event->is_paid
-            && (int) $event->total_cost_minor === 0
-            && (int) $event->participant_cost_minor === 0
-            && $event->booking_id === null
-            && ! $event->booking()->exists()
-            && ! $event->sourceBooking()->exists()
-            && ! $event->trainingSession()->exists()
-            && ! $this->hasPendingExternalRental($event)
-            && $event->primary_game_id === null
-            && ! $event->games()->exists();
-    }
-
-    private function hasPendingExternalRental(Event $event): bool
-    {
-        return \App\Modules\VenueBooking\Domain\Models\VenueExternalRentalClaim::query()
-            ->where('planned_event_id', $event->id)
-            ->where('status', \App\Modules\VenueBooking\Domain\Enums\ExternalRentalClaimStatus::PENDING->value)
-            ->exists();
+        return app(\App\Modules\Telegram\Application\Services\TelegramPollRsvpEligibility::class)->eligible($event);
     }
 }

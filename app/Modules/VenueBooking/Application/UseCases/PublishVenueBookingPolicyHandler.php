@@ -125,8 +125,9 @@ final readonly class PublishVenueBookingPolicyHandler
                 ? (int) $data['maximum_hold_extension_minutes']
                 : null,
             'requires_payment' => (bool) ($data['requires_payment'] ?? false),
-            'payment_window_minutes' => isset($data['payment_window_minutes'])
-                ? (int) $data['payment_window_minutes']
+            // Retain the legacy column for API/snapshot compatibility.
+            'payment_window_minutes' => (bool) ($data['requires_payment'] ?? false)
+                ? (int) ($data['hold_duration_minutes'] ?? 0)
                 : null,
             'quote_validity_minutes' => (int) ($data['quote_validity_minutes'] ?? 15),
             'cancellation_before_minutes' => isset($data['cancellation_before_minutes'])
@@ -184,10 +185,6 @@ final readonly class PublishVenueBookingPolicyHandler
 
         if (! $normalized['allows_hold_extension']) {
             $normalized['maximum_hold_extension_minutes'] = null;
-        }
-
-        if ($normalized['requires_payment'] && ($normalized['payment_window_minutes'] ?? 0) < 1) {
-            throw new VenueBookingPolicyException('Для платной аренды требуется положительное платёжное окно.');
         }
 
         if (! $normalized['requires_payment']) {

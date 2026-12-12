@@ -72,6 +72,20 @@ final class UserDeletionContactRelease
             'is_rental_contact' => false,
         ]);
 
+        // Retained votes must not silently recreate a released poll identity.
+        // Mark every currently retained vote, not only the original poll.
+        // The markers carry no new personal identifier and cascade with votes.
+        $telegramIds = TelegramAccount::query()->whereIn('user_id', $identityIds)
+            ->pluck('telegram_user_id');
+        if ($telegramIds->isNotEmpty()) {
+            DB::table('telegram_event_poll_votes')->whereIn('telegram_user_id', $telegramIds)
+                ->orderBy('id')->chunkById(500, function ($votes): void {
+                    DB::table('telegram_poll_identity_provisions')->insertOrIgnore(
+                        $votes->map(fn ($vote) => ['vote_id' => $vote->id, 'created_at' => now()])->all(),
+                    );
+                });
+        }
+
         TelegramAccount::query()->whereIn('user_id', $identityIds)->delete();
         VkAccount::query()->whereIn('user_id', $identityIds)->delete();
 

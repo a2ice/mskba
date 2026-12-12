@@ -55,7 +55,16 @@ final readonly class OpenVenueBookingPaymentWindowHandler
             }
 
             $now = CarbonImmutable::now();
-            $deadline = $now->addMinutes($windowMinutes);
+            $effectiveDeadline = CarbonImmutable::instance($booking->effective_protection_until);
+            // New quotes use the remaining reserve. Old, not-yet-opened
+            // windows retain their shorter limit, but never extend a hold.
+            $deadline = $effectiveDeadline;
+            if (data_get($booking->quote_snapshot, 'policy.payment_deadline_mode') !== 'reserve') {
+                $legacyDeadline = $now->addMinutes($windowMinutes);
+                if ($legacyDeadline->lessThan($deadline)) {
+                    $deadline = $legacyDeadline;
+                }
+            }
             $providerIntent = $this->features->enabled(VenueRentalFeature::PAYMENT_PORT)
                 ? $this->payments->createIntent(new CreatePaymentIntentData(
                     $booking->public_id, $amount, $currency,
@@ -81,14 +90,10 @@ final readonly class OpenVenueBookingPaymentWindowHandler
                 'window_expires_at' => $deadline,
                 'opened_by_actor_id' => $actor->id,
             ]);
-            $effectiveDeadline = $booking->effective_protection_until->greaterThan($deadline)
-                ? $booking->effective_protection_until
-                : $deadline;
             $nextVersion = $booking->optimistic_version + 1;
             $booking->forceFill([
                 'payment_state' => VenueBookingPaymentState::WINDOW_OPEN,
                 'payment_window_expires_at' => $deadline,
-                'effective_protection_until' => $effectiveDeadline,
                 'optimistic_version' => $nextVersion,
             ])->save();
 

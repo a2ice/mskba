@@ -17,7 +17,9 @@ jobs:
         with:
           fetch-depth: 0
       - name: Test fingerprint and deployment evidence
-        run: python3 -m unittest discover -s scripts -p test_environment_state.py
+        run: |
+          python3 -m unittest discover -s scripts -p test_environment_state.py
+          python3 -m unittest discover -s scripts -p test_dev_telegram_transport.py
       - name: Compare exact branch trees (not merge-base)
         run: |
           set -euo pipefail

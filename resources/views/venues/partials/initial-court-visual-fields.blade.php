@@ -122,6 +122,8 @@
     </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
 </label><label class="venue-r5-color" >Цвет конструкции
     <input type="color" name="{{ $prefix }}[mount_color]" value="{{ $visual['mount_color'] ?? '#40525c' }}">
+</label><label class="venue-r5-color">Цвет прицельного прямоугольника
+    <input type="color" name="{{ $prefix }}[backboard_target_color]" value="{{ $visual['backboard_target_color'] ?? '#ffffff' }}">
 </label>@foreach($courtAmenities as $amenity)
     @if(in_array($amenity->alias, ['hoop-nets'], true))
         <label data-applicability="{{ $amenity->applies_to }}" class="switch-label" data-amenity-alias="{{ $amenity->alias }}">
@@ -130,7 +132,13 @@
             <span>{{ $amenity->name }}</span>
         </label>
     @endif
-@endforeach<label class="venue-r5-check" >
+@endforeach<label data-net-type>Тип сетки
+    <span class="select-control"><select name="{{ $prefix }}[net_type]">
+    @foreach(['rope' => 'Верёвочная', 'metal' => 'Металлическая (цепная)'] as $value => $caption)
+        <option value="{{ $value }}" @selected(($visual['net_type'] ?? 'rope') === $value)>{{ $caption }}</option>
+    @endforeach
+    </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span>
+</label><label class="venue-r5-check" >
     <input type="hidden" name="{{ $prefix }}[padding]" value="0">
     <input type="checkbox" name="{{ $prefix }}[padding]" value="1" @checked((bool) ($visual['padding'] ?? true))>
     <span>Защитные накладки</span>
@@ -139,11 +147,23 @@
     <details class="venue-r5-settings"><summary>04 · Окружение</summary>
         <div class="venue-r5-grid">
     @include('venues.partials.initial-court-wall-fields')
-    <label class="venue-r5-check" data-indoor-field>
-    <input type="hidden" name="{{ $prefix }}[windows]" value="0">
-    <input type="checkbox" name="{{ $prefix }}[windows]" value="1" @checked((bool) ($visual['windows'] ?? true))>
-    <span>Окна вдоль длинных стен</span>
-</label><label class="venue-r5-check" data-indoor-field>
+    @php
+        $windowCeiling = (float) ($court['ceiling_height_meters'] ?? 7.5);
+    @endphp
+    @foreach(['long_1' => 'Окна — длинная сторона 1', 'long_2' => 'Окна — длинная сторона 2'] as $side => $caption)
+        <label class="venue-r5-check" data-indoor-field>
+            <input type="hidden" name="{{ $prefix }}[window_sides][{{ $side }}]" value="0">
+            <input type="checkbox" name="{{ $prefix }}[window_sides][{{ $side }}]" value="1" @checked($visual['window_sides'][$side] ?? $visual['windows'] ?? true)>
+            <span>{{ $caption }}</span>
+        </label>
+    @endforeach
+    <label data-indoor-field>Высота окон от пола, м
+        <input type="number" min="0" max="29" step="any" name="{{ $prefix }}[window_sill]" value="{{ $visual['window_sill'] ?? round($windowCeiling * .85 - min(1.5, $windowCeiling * .25), 2) }}">
+    </label>
+    <label data-indoor-field>Высота окна, м
+        <input type="number" min="0.3" max="30" step="any" name="{{ $prefix }}[window_height]" value="{{ $visual['window_height'] ?? min(1.5, $windowCeiling * .25) }}">
+    </label>
+<label class="venue-r5-check" data-indoor-field>
     <input type="hidden" name="{{ $prefix }}[wall_pads]" value="0">
     <input type="checkbox" name="{{ $prefix }}[wall_pads]" value="1" @checked((bool) ($visual['wall_pads'] ?? false))>
     <span>Маты на стенах</span>
@@ -157,13 +177,37 @@
     @endif
 @endforeach
     @include('venues.partials.initial-court-entrance-fields')
-<label class="venue-r5-wide" data-bench-position>Расположение скамеек
-    <span class="select-control"><select name="{{ $prefix }}[bench_position]">
-        @foreach(['long' => 'По длинной стороне', 'short' => 'По коротким сторонам', 'both' => 'По длинной и коротким сторонам', 'short_end_1_left' => 'Одна у торца 1 слева', 'short_end_1_right' => 'Одна у торца 1 справа', 'short_end_2_left' => 'Одна у торца 2 слева', 'short_end_2_right' => 'Одна у торца 2 справа'] as $position => $caption)
-            <option value="{{ $position }}" @selected(($visual['bench_position'] ?? 'long') === $position)>{{ $caption }}</option>
-        @endforeach
-    </select><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"><path d="m6 9 6 6 6-6"/></svg></span>
-</label>
+<div class="venue-r5-wide venue-r5-grid" data-bench-position>
+    @php
+        $legacyBench = $visual['bench_position'] ?? 'long';
+        $legacySides = ['long_1' => in_array($legacyBench, ['long', 'both']) ? (($court['hoops_count'] ?? 2) == 1 ? 1 : 2) : 0, 'long_2' => 0];
+        foreach ([1, 2] as $end) {
+            $legacySides['end_'.$end] = in_array($legacyBench, ['short', 'both'])
+                ? (($court['hoops_count'] ?? 2) == 1 && $end == 2 ? 0 : 2)
+                : ($legacyBench === 'short_end_'.$end ? 2 : (str_starts_with($legacyBench, 'short_end_'.$end.'_') ? 1 : 0));
+        }
+    @endphp
+    @if(isset($visual['bench_position']))
+        <input type="hidden" name="{{ $prefix }}[bench_position]" value="{{ $legacyBench }}">
+    @endif
+    @foreach(['long_1' => 'Длинная сторона 1', 'long_2' => 'Длинная сторона 2', 'end_1' => 'Торец 1', 'end_2' => 'Торец 2'] as $side => $caption)
+        @php
+            $enabled = $visual['bench_sides'][$side]['enabled'] ?? ($legacySides[$side] > 0);
+            $count = $visual['bench_sides'][$side]['count'] ?? max(1, $legacySides[$side]);
+        @endphp
+        <label class="venue-r5-check">
+            <input type="hidden" name="{{ $prefix }}[bench_sides][{{ $side }}][enabled]" value="0">
+            <input type="checkbox" name="{{ $prefix }}[bench_sides][{{ $side }}][enabled]" value="1" @checked($enabled)>
+            <span>{{ $caption }}</span>
+        </label>
+        <label>Количество скамеек
+            <select name="{{ $prefix }}[bench_sides][{{ $side }}][count]">
+                <option value="1" @selected($count == 1)>Одна</option>
+                <option value="2" @selected($count == 2)>Две</option>
+            </select>
+        </label>
+    @endforeach
+</div>
 </div>
     </details>
     <details class="venue-r5-settings venue-court-entry__equipment"><summary>05 · Дополнительное оснащение</summary>

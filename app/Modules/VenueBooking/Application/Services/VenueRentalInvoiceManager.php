@@ -197,11 +197,16 @@ final readonly class VenueRentalInvoiceManager
 
         $distribution = $this->amounts($booking);
         $deadline = CarbonImmutable::instance($booking->effective_protection_until);
-        $duration = (int) ($template?->due_minutes
-            ?? data_get($booking->quote_snapshot, 'policy.payment_window_minutes', 30));
-        $due = CarbonImmutable::now()->addMinutes(max(1, $duration));
-        if ($due->greaterThan($deadline)) {
-            $due = $deadline;
+        $due = $deadline;
+        // The buyer invoice uses the same reserve as the online payment.
+        // Historical quotes keep their earlier (possibly shorter) invoice limit.
+        if (data_get($booking->quote_snapshot, 'policy.payment_deadline_mode') !== 'reserve') {
+            $duration = (int) ($template?->due_minutes
+                ?? data_get($booking->quote_snapshot, 'policy.payment_window_minutes', 30));
+            $legacyDue = CarbonImmutable::now()->addMinutes(max(1, $duration));
+            if ($legacyDue->lessThan($due)) {
+                $due = $legacyDue;
+            }
         }
         if (($paymentOptions['payment_method'] ?? null) === null && $template?->payment_methods === ['sbp']) {
             $paymentOptions['payment_method'] = 'sbp';
