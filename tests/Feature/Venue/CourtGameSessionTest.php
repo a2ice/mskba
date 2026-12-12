@@ -51,14 +51,19 @@ final class CourtGameSessionTest extends TestCase
 
         $frame = ['ballId' => 2, 'position' => [0, 0.12, 0], 'velocity' => [0, 0, 0],
             'flying' => false, 'dribbling' => false, 'held' => false, 'spin' => 0,
-            'score' => 3, 'sequence' => 1, 'ring' => 0, 'time' => 1000, 'resetSerial' => 1, 'dribbleClock' => 0];
+            'score' => 3, 'sequence' => 1, 'ring' => 0, 'time' => 1000, 'resetSerial' => 1, 'dribbleClock' => 0,
+            'athlete' => [-3, 1, 0, 0, 0, -1, -1]];
         $update = ['action' => 'update', 'id' => $id, 'ball' => $frame, 'frames' => [$frame]];
         $command(0, $update)->assertForbidden();
+        $invalid = $update;
+        $invalid['frames'][0]['athlete'][0] = 1000;
+        $command(1, $invalid)->assertUnprocessable();
         $command(1, $update)->assertOk();
         $command(1, $update)->assertConflict();
         $service = app(CourtGameSession::class);
         $spectator = $service->projection($service->read($court), null);
         $this->assertSame([1, 2, 3], array_column($spectator['players'], 'ballId'));
+        $this->assertSame($frame['athlete'], $spectator['players'][1]['state']['athlete']);
         $this->assertSame(3, $spectator['players'][1]['state']['score']);
         $this->assertArrayNotHasKey('links', $spectator);
         $this->assertArrayNotHasKey('userId', $spectator['players'][1]);

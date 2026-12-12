@@ -21,7 +21,7 @@ export function shotProfile(origin,ring,scoring,length,skills) {
 }
 // For a miss that did not touch the target, classify the basket toward
 // which the player actually aimed. Do not silently drop inaccurate throws.
-export function attemptProfile(origin,velocity,rings,length){
+export function attemptProfile(origin,velocity,rings,length,stance=origin){
     const intended=intendedTarget(origin,velocity,rings);
     let entry=intended?.entry;
     if(!entry){
@@ -35,7 +35,7 @@ export function attemptProfile(origin,velocity,rings,length){
             if(rank>best){best=rank;entry=candidate;}
         }
     }
-    return entry?shotProfile(origin,entry.center,entry.scoring,length,null):null;
+    return entry?shotProfile(stance,entry.center,entry.scoring,length,null):null;
 }
 export function dribbleSpeed(vectorLength,maxVectorLength,skill){
     const ratio=Math.max(0,Math.min(1,vectorLength/Math.max(1,maxVectorLength)));
@@ -88,11 +88,11 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
     return best;
 }
 
-export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{}){
+export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin){
     const target=intendedTarget(origin,velocity,rings,gravity);
     if(!target){report({qualified:false,reason:'off_target'});return velocity;}
     const {center,scoring}=target.entry;
-    const profile=shotProfile(origin,center,scoring,length,skills);
+    const profile=shotProfile(stance,center,scoring,length,skills);
     const {probability}=profile;
     if(probability===null){report({qualified:true,...profile,reason:'no_skill'});return velocity;}
     const roll=random(),success=roll<probability;
