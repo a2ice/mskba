@@ -6,7 +6,7 @@ const labels=['Общий вид','Со спины','От первого лиц�
 const bindings=[
     ['KeyW','Вперёд'],['KeyS','Назад'],['KeyA','Влево'],['KeyD','Вправо'],
     ['ArrowUp','Вперёд (доп.)'],['ArrowDown','Назад (доп.)'],['ArrowLeft','Влево (доп.)'],['ArrowRight','Вправо (доп.)'],
-    ['ShiftLeft','Шаг'],['Space','Бросок / защита'],['AltLeft','Пас'],['KeyR','Прыжок / подбор'],
+    ['ShiftLeft','Шаг'],['Space','Бросок / защита'],['AltLeft','Пас (с броском — стэпбэк)'],['KeyR','Прыжок / подбор'],
     ['KeyE','Отбор'],['KeyQ','Блок'],['KeyF','Ложный пас'],['KeyG','Запросить пас (удерживать)'],
     ['KeyZ','Спин влево'],['KeyC','Спин вправо'],['KeyX','Между ног'],['KeyV','Перед собой'],['KeyB','За спиной'],
 ];
@@ -147,6 +147,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     };
     listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
     let charge=null,cursor=null,fakeSide=1;
+    const shotKeys=new Set();let combo=false;
     const tricks={KeyZ:-1,KeyX:2,KeyC:1,KeyV:3,KeyB:4};
     const power=()=>MathUtils.clamp((performance.now()-charge.start)/1250,0,1);
     // Intersect the actual screen ray with the receiver or rim depth. This
@@ -241,7 +242,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){
-        clearPass();cancel();contacts.clear();keys.clear();
+        clearPass();cancel();contacts.clear();keys.clear();shotKeys.clear();combo=false;
         const id=drag?.id;
         drag=null;resetInspection();
         if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -291,13 +292,16 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(code||e.target.closest?.('.app-court-ball-target'))e.stopPropagation();
         if(code==='Space'||code==='AltLeft'){
             e.preventDefault();
-            if(e.repeat||player.locked||player.performingFeint)return;
-            if(charge){
-                if(charge.id==='AltLeft'&&code==='Space'){
-                    charge.id='Space';meter.dataset.kind='shot';
+            if(e.repeat)return;
+            shotKeys.add(code);
+            if(shotKeys.has('AltLeft')&&shotKeys.has('Space')){
+                if(!combo&&player.carrying&&!player.locked&&!player.performingFeint){
+                    const {dir}=aimAtCursor(false);
+                    cancel();combo=true;action('stepBack',dir,0,null);request();
                 }
                 return;
             }
+            if(combo||player.locked||player.performingFeint||charge)return;
             if(!player.carrying){
                 if(code==='Space')fire('defend');
                 return;
@@ -322,6 +326,11 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const code=canonical(e.code);
         if(code==='KeyG'){setPassInput('key',false);e.preventDefault?.();}
         keys.delete(code==='ShiftLeft'?'walk':directions[code]);
+        shotKeys.delete(code);
+        if(combo&&(code==='Space'||code==='AltLeft')){
+            if(!shotKeys.size)combo=false;
+            e.preventDefault?.();request();return;
+        }
         if(charge&&charge.id===code){
             e.preventDefault?.();releaseKey();
         }

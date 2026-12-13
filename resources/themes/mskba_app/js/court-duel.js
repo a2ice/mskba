@@ -1,5 +1,5 @@
 import {Vector3,MathUtils} from 'three';
-import {catchInReach} from './court-athlete.js';
+import {catchInReach,dunkLiftFor,maxDunkLift} from './court-athlete.js';
 
 const V=(...xyz)=>new Vector3(...xyz);
 const spacing=.76;
@@ -157,6 +157,64 @@ export function createDuel(players,request){
         // One roll per deliberate press, never one roll per frame.
         passCall={approved:Math.random()<.75,held:true,delay:.24,ttl:1,used:false};
     }
+    function tryLob(passer,aim=null,only=null){
+        if(check||!passer.carrying||passer.locked||!['team','partner'].includes(mode))return false;
+        const allies=(only?[only]:[human,...activeBots()]).filter(p=>p!==passer&&p.callingPass&&!p.carrying&&!p.locked&&!p.jumping&&canShoot(p.id)&&(mode==='partner'||teamOf(p)===teamOf(passer)));
+        const candidates=[];
+        for(const p of allies){
+            const velocity=p.runningVelocity,speed=velocity?.length()??0;
+            if(speed<2.35)continue;
+            const ring=p.basket(velocity.clone().normalize());if(!ring)continue;
+            const to=ring.center.clone().sub(p.feet).setY(0),distance=to.length(),dir=to.normalize();
+            if(distance<.85||distance>5.2||dir.dot(velocity.clone().normalize())<.78||dunkLiftFor(ring.center.y,p.height)>maxDunkLift)continue;
+            const delay=Math.max(0,(distance-1.65)/speed),time=delay+.50;
+            const target=ring.center.clone().addScaledVector(dir,-.14);target.y+=.32;
+            const passDir=target.clone().sub(passer.feet).setY(0),range=passDir.length();
+            if(range<1.1||range/time>15||aim&&passDir.normalize().dot(aim)<.60)continue;
+            candidates.push({p,plan:{ring,delay,time,target,speed},range});
+        }
+        candidates.sort((a,b)=>a.range-b.range);
+        for(const {p,plan} of candidates)if(passer.lobTo?.(p,plan))return true;
+        return false;
+    }
+    const openings=new Map();
+    function openForPass(p,owner,ring,all,dt,spec){
+        let state=openings.get(p.id);
+        const opponents=mode==='team'?all.filter(a=>teamOf(a)!==teamOf(p)):[];
+        const rim=ring.center.clone().setY(0);
+        const openAt=point=>opponents.reduce((d,a)=>Math.min(d,a.feet.distanceTo(point)),5);
+        if(!state||state.owner!==owner||(state.time-=dt)<=0||state.cut&&p.feet.distanceTo(rim)<1.1){
+            const range=ring.scoring?.threePointRadius??6.75,inward=ring.scoring?.inside??1;
+            const current=p.feet.distanceTo(rim);
+            const cut=current>2.2&&current<6.2&&Math.random()<.48;
+            let goal;
+            if(cut)goal=rim.clone().addScaledVector(p.feet.clone().sub(rim).normalize(),.65);
+            else{
+                const candidates=[];
+                for(const r of [3.8,range+.40])for(const a of [-.95,-.46,.46,.95]){
+                    const point=rim.clone().add(V(inward*r*Math.cos(a),0,r*Math.sin(a)));
+                    const separation=point.distanceTo(owner.feet);
+                    if(separation<1.8)continue;
+                    candidates.push({point,rank:openAt(point)*1.5+Math.min(separation,5)*.24-p.feet.distanceTo(point)*.17+Math.random()*.55});
+                }
+                goal=candidates.sort((a,b)=>b.rank-a.rank)[0]?.point??rim.clone().add(V(inward*4,0,0));
+            }
+            state={owner,cut,goal,time:cut?2.2:1.9+Math.random()*1.7,call:Math.random()<.8};
+            openings.set(p.id,state);
+        }
+        const separation=p.feet.distanceTo(owner.feet);
+        const asking=state.call&&separation>1.3&&(state.cut||openAt(p.feet)>1.15);
+        p.signalPass?.(asking);
+        p.guard(state.goal,state.cut?ring.center:owner.feet,spec.speed);
+    }
+    function chooseAttack(){const n=Math.random();return n<.38?'drive':n<.72?'mid':'three';}
+    function attackGoal(p,ring,kind){
+        const radius=kind==='drive'?1.10:kind==='mid'?3.2+Math.random()*1.3:(ring.scoring?.threePointRadius??6.75)+.70;
+        const inward=ring.scoring?.inside??1;
+        const to=p.feet.clone().sub(ring.center).setY(0);
+        const angle=MathUtils.clamp(Math.atan2(to.z,to.x*inward),-.88,.88);
+        return ring.center.clone().setY(0).add(V(inward*radius*Math.cos(angle),0,radius*Math.sin(angle)));
+    }
     function requestedPass(p,dt){
         const call=passCall;
         if(!call||!call.approved||call.used||human.carrying||!p.carrying||p.locked||p.jumping||p.performingFeint)return false;
@@ -164,6 +222,7 @@ export function createDuel(players,request){
         p.guard(null);
         call.delay-=dt;
         if(call.delay>0)return true;
+        if(tryLob(p,null,human)){call.used=true;return true;}
         const to=human.feet.clone().sub(p.feet).setY(0);
         if(to.length()<.8)return false;
         // Lead a moving receiver a little, but do not change their course or
@@ -255,10 +314,10 @@ export function createDuel(players,request){
         const p=players[id-1];
         if(!seats.has(id))return;
         if(!p.parked)transfer(p,human,true);
-        p.guard(null);p.park(true);seats.delete(id);clocks.delete(id);marks.delete(id);if(id===2)passCall=null;request();
+        p.signalPass?.(false);openings.delete(id);p.guard(null);p.park(true);seats.delete(id);clocks.delete(id);marks.delete(id);if(id===2)passCall=null;request();
     }
     function configure(next,difficulty=level){
-        if(mode!==next){passCall=null;marks.clear();human.signalPass?.(false);}
+        if(mode!==next){passCall=null;marks.clear();openings.clear();for(const p of players)p.signalPass?.(false);}
         if(mode==='team'||next==='team'){
             if(mode===next)return;
             if(mode){
@@ -377,7 +436,7 @@ export function createDuel(players,request){
         }
         for(const p of bots){
             const spec=levels[seats.get(p.id).level],clock=clocks.get(p.id);
-            clock.attack=0;clock.shot=null;clock.cooldown=0;
+            p.signalPass?.(false);clock.attack=0;clock.shot=null;clock.plan=null;clock.cooldown=0;
             if(p.locked||p.jumping)continue;
             if(!check.flight&&teamOf(p)===check.receiving){
                 const goal=checkGoal(p,all);
@@ -418,7 +477,7 @@ export function createDuel(players,request){
             }
             if(p.jumping)continue;
             if(!owner.carrying){
-                clock.attack=0;
+                p.signalPass?.(false);clock.attack=0;clock.plan=null;
                 if(p!==pursuit){p.guard(null);continue;}
                 const plan=owner.airborne?predictIntercept(owner,p,spec.speed):null;
                 const point=plan?.point??owner.ball;
@@ -432,37 +491,43 @@ export function createDuel(players,request){
             }
             const ring=p.basket();if(!ring)continue;
             if(owner===p){
+                p.signalPass?.(false);openings.delete(p.id);
                 if(requestedPass(p,dt)){clock.attack=0;continue;}
                 if(clearTeam===teamOf(p)&&teamArc){
                     const goal=V(teamRim.x+teamArc.inside*(teamArc.threePointRadius+.45),0,0);
                     p.guard(goal,goal,spec.speed);
                     continue;
                 }
-                if(maybeFeint(p,dt,all.filter(a=>teamOf(a)!==teamOf(p))))continue;
-                clock.attack+=dt;
-                const to=ring.center.clone().sub(p.feet).setY(0),distance=to.length(),dir=to.normalize();
+                const rivals=all.filter(a=>teamOf(a)!==teamOf(p));
                 const ally=all.find(a=>a!==p&&teamOf(a)===teamOf(p));
+                clock.attack+=dt;
+                if(ally!==human&&ally?.callingPass&&tryLob(p,null,ally)){clock.attack=0;clock.plan=null;continue;}
                 if(ally&&clock.attack>spec.delay&&clock.cooldown===0){
-                    const delta=ally.feet.clone().sub(p.feet);
-                    const facing=forward(ally.heading).dot(delta.clone().normalize().negate())>.25;
-                    if(facing&&delta.length()>1.3&&Math.random()<.30){
-                        p.pass(delta.clone().normalize(),.55,delta.length());clock.attack=0;clock.cooldown=1.2;continue;
+                    const delta=ally.feet.clone().sub(p.feet),facing=forward(ally.heading).dot(delta.clone().normalize().negate())>.25;
+                    if((facing||ally.callingPass)&&delta.length()>1.3&&Math.random()<(ally!==human&&ally.callingPass ? .68 : .25)){
+                        p.pass(delta.clone().normalize(),.55,delta.length());clock.attack=0;clock.plan=null;clock.cooldown=1.2;continue;
                     }
-                    clock.cooldown=.6;
+                    clock.cooldown=.65;
                 }
-                if(clock.attack>spec.delay&&(distance<3.8||clock.attack>5)){
-                    p.guard(null);
-                    if(distance<1.6&&p.finishAtRim(dir,config.level===2)){clock.attack=0;continue;}
-                    if(p.jump())clock.shot=dir;else p.shoot(dir,0);
-                    clock.attack=0;
-                }else p.guard(ring.center.clone().setY(0).addScaledVector(dir,-2.5),ring.center,spec.speed);
+                if(!clock.plan){const kind=chooseAttack();clock.plan={kind,goal:attackGoal(p,ring,kind)};}
+                const {kind,goal}=clock.plan;
+                const to=ring.center.clone().sub(p.feet).setY(0),distance=to.length(),dir=to.normalize();
+                const close=rivals.some(a=>a.feet.distanceTo(p.feet)<1.22);
+                if(kind!=='drive'&&close&&clock.attack>.7&&!clock.cooldown&&Math.random()<dt*2&&p.stepBack?.(dir)){
+                    clock.attack=0;clock.plan=null;clock.cooldown=1.2;continue;
+                }
+                if(kind==='drive'&&distance<1.92&&distance>.68&&p.finishAtRim(dir,Math.random()<.70)){clock.attack=0;clock.plan=null;continue;}
+                if((kind!=='drive'&&p.feet.distanceTo(goal)<.45&&clock.attack>.55)||clock.attack>7){
+                    p.guard(null);if(p.jump())clock.shot=dir;else p.shoot(dir,0);
+                    clock.attack=0;clock.plan=null;continue;
+                }
+                if(maybeFeint(p,dt,rivals))continue;
+                p.guard(goal,ring.center,spec.speed);
             }else if(teamOf(owner)===teamOf(p)){
                 clock.attack=0;
-                const to=ring.center.clone().sub(owner.feet).setY(0).normalize();
-                const goal=owner.feet.clone().addScaledVector(lateral(Math.atan2(to.x,to.z)),p.id===2?2.7:-2.7);
-                p.guard(goal,owner.feet,spec.speed);
+                clock.plan=null;openForPass(p,owner,ring,all,dt,spec);
             }else{
-                clock.attack=0;
+                p.signalPass?.(false);openings.delete(p.id);clock.attack=0;clock.plan=null;
                 const rivals=all.filter(a=>teamOf(a)!==teamOf(p));
                 const defenders=all.filter(a=>teamOf(a)===teamOf(p));
                 const primary=nearest(defenders,owner);
@@ -480,6 +545,7 @@ export function createDuel(players,request){
         return true;
     }
     function partnerUpdate(dt,spec){
+        if(bot.alleyActive)return true;
         cooldown=Math.max(0,cooldown-dt);
         if(jumpShot){
             if(!bot.carrying)jumpShot=null;
@@ -493,6 +559,11 @@ export function createDuel(players,request){
             const candidates=[human,bot].filter(p=>p.ballAvailable).map(p=>({p,plan:p.airborne?predictIntercept(p,bot,spec.speed):null}));
             candidates.sort((a,b)=>(a.plan?(a.plan.reachable?0:4)+a.plan.time:a.p.ball.distanceTo(bot.feet)/spec.speed)-(b.plan?(b.plan.reachable?0:4)+b.plan.time:b.p.ball.distanceTo(bot.feet)/spec.speed));
             const candidate=candidates[0];
+            const ring=bot.basket();
+            if(human.carrying&&ring&&(!candidate||candidate.p.ball.distanceTo(bot.feet)>2.0)){
+                openForPass(bot,human,ring,[human,bot],dt,spec);return true;
+            }
+            bot.signalPass?.(false);openings.delete(bot.id);
             if(candidate){
                 if(candidate.p.airborne&&pursueRebound(candidate.p,dt,spec))return true;
                 const point=candidate.p.ball.clone().setY(0);
@@ -500,6 +571,7 @@ export function createDuel(players,request){
             }else bot.guard(null);
             return true;
         }
+        bot.signalPass?.(false);openings.delete(bot.id);
         if(requestedPass(bot,dt)){attack=0;choice=null;return true;}
         if(maybeFeint(bot,dt))return true;
             if(bot.locked){bot.guard(null);return true;}
@@ -516,13 +588,15 @@ export function createDuel(players,request){
             const ring=bot.basket();
             if(!ring)return true;
             const delta=ring.center.clone().sub(bot.feet).setY(0),distance=delta.length(),dir=delta.normalize();
-            const wantsFinish=choice>=.72;
-            if(attack>1.0&&wantsFinish&&distance<(choice>.86?1.55:2.55)&&bot.finishAtRim(dir,choice>.86)){
+            const wantsFinish=choice>=.60;
+            const wantsThree=choice>=.30&&choice<.60;
+            const range=wantsFinish?1.1:wantsThree?(ring.scoring?.threePointRadius??6.75)+.65:3.8;
+            if(attack>.45&&wantsFinish&&distance<1.92&&distance>.68&&bot.finishAtRim(dir,choice>.73)){
                 bot.guard(null);choice=null;attack=0;
-            }else if((attack>1.0&&!wantsFinish&&(choice>=.5||attack>3.5)&&distance<4.2)||attack>7){
+            }else if((!wantsFinish&&attack>.85&&Math.abs(distance-range)<.55)||attack>7){
                 startJumpShot(dir);choice=null;attack=0;
             }else{
-                const goal=ring.center.clone().setY(0).addScaledVector(dir,-(wantsFinish?1.1:3.1));
+                const goal=ring.center.clone().setY(0).addScaledVector(dir,-range);
                 bot.guard(goal,ring.center,spec.speed);
             }
             return true;
@@ -551,7 +625,7 @@ export function createDuel(players,request){
 
         if((mode==='partner'||mode==='full')&&pursueRebound(owner,dt,spec))return true;
         if(!owner.carrying){
-            idle=attack=0;
+            choice=null;idle=attack=0;
             if(!owner.loose){
                 bot.guard(null);looseTime=0;
                 // A stopped shot remains playable from either side.
@@ -579,14 +653,14 @@ export function createDuel(players,request){
             if(maybeFeint(bot,dt,[human]))return true;
             attack+=dt;
             const to=ring.center.clone().sub(bot.feet).setY(0);
-            const distance=to.length();
-            if(attack>spec.delay&&(distance<4.2||attack>4.5)){
-                startJumpShot(to.normalize());attack=0;
-            }else{
-                const goal=ring.center.clone().setY(0).addScaledVector(to.normalize(),-2.8);
-                if(human.feet.distanceTo(bot.feet)<1.55)goal.addScaledVector(lateral(bot.heading),2);
-                bot.guard(goal,ring.center,spec.speed);
-            }
+            const distance=to.length(),dir=to.normalize();
+            if(!choice)choice={kind:chooseAttack()};
+            if(!choice.goal)choice.goal=attackGoal(bot,ring,choice.kind);
+            if(choice.kind!=='drive'&&human.feet.distanceTo(bot.feet)<1.25&&attack>.7&&Math.random()<dt*2&&bot.stepBack?.(dir)){attack=0;choice=null;return true;}
+            if(choice.kind==='drive'&&distance<1.92&&distance>.68&&bot.finishAtRim(dir,Math.random()<.70)){attack=0;choice=null;return true;}
+            if((choice.kind!=='drive'&&bot.feet.distanceTo(choice.goal)<.45&&attack>.55)||attack>7){
+                startJumpShot(dir);attack=0;choice=null;
+            }else bot.guard(choice.goal,ring.center,spec.speed);
             return true;
         }
         if(human.passFake&&!reacted){
@@ -620,7 +694,7 @@ export function createDuel(players,request){
     }
     return {configure,update,steal,addBot,removeBot,teamOf,activeBots,
         get teamRim(){return teamRim;},get teamScore(){return {...teamScore};},
-        sendCheck,get checking(){return !!check;},requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
+        sendCheck,get checking(){return !!check;},tryLob,requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
         recordScore(id,earned){
             if(mode==='team'){
                 const side=teamOf(players[id-1]);
