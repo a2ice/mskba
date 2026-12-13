@@ -1651,8 +1651,93 @@ function initPublicCourtScenes(){
             dialog.setAttribute('aria-label','3D-модель игровой зоны');
             const anchor=document.createComment('public court scene');
             const icon=expand.innerHTML;
+            const playable=root.hasAttribute('data-court-game-id');
+            let immersion=null,fullscreenPending=false;
+            const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+            const requestNative=root.requestFullscreen||root.webkitRequestFullscreen;
+            const exitNative=()=>document.exitFullscreen||document.webkitExitFullscreen;
+            const nativeAvailable=()=>typeof requestNative==='function'&&
+                (document.fullscreenEnabled??document.webkitFullscreenEnabled??true);
+            const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||
+                window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+            const immersiveButton=document.createElement('button');
+            immersiveButton.type='button';
+            immersiveButton.className='app-venue-court-immersive';
+            immersiveButton.hidden=true;
+            const immersiveHelp=document.createElement('div');
+            immersiveHelp.className='app-venue-court-immersive-help';
+            immersiveHelp.hidden=true;
+            immersiveHelp.setAttribute('role','status');
+            immersiveHelp.textContent='Браузер не разрешает скрыть свои панели из игры. В Safari открой меню страницы и выбери «Скрыть панель инструментов». Для возврата коснись края экрана с панелью. Для игры без адресной строки можно добавить сайт на экран «Домой» с опцией «Открыть как веб-приложение».';
+            if(playable)root.append(immersiveButton,immersiveHelp);
+            function updateImmersion(){
+                const active=fullscreenElement()===root;
+                const label=active?'Вернуть панели браузера':nativeAvailable()?'Во весь экран':'Как скрыть панели браузера';
+                immersiveButton.hidden=!playable||!dialog.open||(!active&&standalone());
+                immersiveButton.textContent=active?'↙':'⛶';
+                immersiveButton.title=label;
+                immersiveButton.setAttribute('aria-label',label);
+                immersiveButton.setAttribute('aria-pressed',String(active));
+                if(active)immersiveHelp.hidden=true;
+                scene.request();
+            }
+            function leaveNative(){
+                if(fullscreenElement()!==root)return;
+                try{Promise.resolve(exitNative()?.call(document)).catch(()=>{});}catch{/* Browser already exited. */}
+            }
+            function enterNative(showHelp=false){
+                if(!playable||!dialog.open||fullscreenPending||standalone()||fullscreenElement())return;
+                if(!nativeAvailable()){
+                    if(showHelp)immersiveHelp.hidden=false;
+                    return;
+                }
+                fullscreenPending=true;
+                try{
+                    // Call inside the trusted click, before any asynchronous work.
+                    Promise.resolve(requestNative.call(root)).then(()=>{
+                        if(!dialog.open)leaveNative();
+                        else updateImmersion();
+                    }).catch(()=>{if(showHelp&&dialog.open)immersiveHelp.hidden=false;})
+                        .finally(()=>{fullscreenPending=false;});
+                }catch{
+                    fullscreenPending=false;
+                    if(showHelp)immersiveHelp.hidden=false;
+                }
+            }
+            immersiveButton.addEventListener('click',()=>{
+                if(fullscreenElement()===root){leaveNative();return;}
+                if(!immersiveHelp.hidden){immersiveHelp.hidden=true;return;}
+                enterNative(true);
+            });
+            const editable=node=>(node instanceof Element?node:node?.parentElement)
+                ?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+            function startImmersion(){
+                if(!playable)return;
+                immersion?.abort();
+                immersion=new AbortController();
+                const signal=immersion.signal;
+                // Do not cancel touchstart/pointerdown: dragging, multitouch,
+                // sliders, controls and scrolling panels must still work.
+                const blockSelection=event=>{
+                    if(!editable(event.target)&&event.cancelable)event.preventDefault();
+                };
+                for(const name of ['contextmenu','selectstart'])
+                    dialog.addEventListener(name,blockSelection,{capture:true,signal});
+                document.addEventListener('selectionchange',()=>{
+                    if(!dialog.open||editable(document.activeElement))return;
+                    const selection=window.getSelection();
+                    if(selection&&!selection.isCollapsed&&!editable(selection.anchorNode)&&!editable(selection.focusNode))
+                        selection.removeAllRanges();
+                },{signal});
+                document.addEventListener('fullscreenchange',updateImmersion,{signal});
+                document.addEventListener('webkitfullscreenchange',updateImmersion,{signal});
+                updateImmersion();
+            }
             function restore(){
                 if(!anchor.parentNode)return;
+                immersion?.abort();immersion=null;
+                immersiveButton.hidden=immersiveHelp.hidden=true;
+                leaveNative();
                 anchor.replaceWith(root);
                 root.classList.remove('is-expanded');
                 expand.innerHTML=icon;
@@ -1665,7 +1750,7 @@ function initPublicCourtScenes(){
                 if(!state.removing)expand.focus({preventScroll:true});
             }
             dialog.addEventListener('close',restore);
-            function open(){
+            function open(fromClick=false){
                 if(dialog.open)return;
                 if(!root.isConnected)return;
                 if([...publicCourtScenes.values()].some(other=>other!==state&&other.dialog?.open))return;
@@ -1681,11 +1766,13 @@ function initPublicCourtScenes(){
                     dialog.showModal();
                     state.hashManaged=managesHash;
                     if(state.hashManaged)setGameHash(true);
+                    startImmersion();
+                    if(fromClick&&window.matchMedia('(pointer: coarse)').matches)enterNative();
                     scene.request();
                 }catch{restore();}
             }
             state.open=open;
-            expand.addEventListener('click',()=>{if(dialog.open)dialog.close();else open();});
+            expand.addEventListener('click',()=>{if(dialog.open)dialog.close();else open(true);});
             if(location.hash===gameHash && root===gameSceneRoot())open();
         }).catch(()=>{root.hidden=true;}).finally(()=>{state.loading=false;});
     };
