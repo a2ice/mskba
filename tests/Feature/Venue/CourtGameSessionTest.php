@@ -53,6 +53,7 @@ final class CourtGameSessionTest extends TestCase
             'flying' => false, 'dribbling' => false, 'held' => false, 'spin' => 0,
             'score' => 3, 'sequence' => 1, 'ring' => 0, 'time' => 1000, 'resetSerial' => 1, 'dribbleClock' => 0,
             'athlete' => [-3, 1, 0, 0, 0, -1, -1],
+            'defense' => [0.35, 0],
             'motion' => [1, 0, 0, -1, 2, 0.5, 0, 0, 1, 3]];
         $update = ['action' => 'update', 'id' => $id, 'ball' => $frame, 'frames' => [$frame]];
         $command(0, $update)->assertForbidden();
@@ -62,12 +63,16 @@ final class CourtGameSessionTest extends TestCase
         $invalid = $update;
         array_pop($invalid['frames'][0]['motion']);
         $command(1, $invalid)->assertUnprocessable();
+        $invalid = $update;
+        $invalid['frames'][0]['defense'][0] = 15;
+        $command(1, $invalid)->assertUnprocessable();
         $command(1, $update)->assertOk();
         $command(1, $update)->assertConflict();
         $service = app(CourtGameSession::class);
         $spectator = $service->projection($service->read($court), null);
         $this->assertSame([1, 2, 3], array_column($spectator['players'], 'ballId'));
         $this->assertSame($frame['athlete'], $spectator['players'][1]['state']['athlete']);
+        $this->assertSame($frame['defense'], $spectator['players'][1]['state']['defense']);
         $this->assertSame($frame['motion'], $spectator['players'][1]['state']['motion']);
         $this->assertSame(3, $spectator['players'][1]['state']['score']);
         $this->assertArrayNotHasKey('links', $spectator);

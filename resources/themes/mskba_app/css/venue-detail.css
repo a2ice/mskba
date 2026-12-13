@@ -1156,3 +1156,58 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-court-live-button{cursor:pointer}
 .app-court-live-error{color:#c45c22;overflow-wrap:anywhere}
 .app-court-live-error:empty{display:none}
+
+/* Virtual court — the controls belong to the full-screen game only. */
+.app-venue-court-scene .court-view-select,
+.app-venue-court-scene .court-controls{position:absolute;z-index:5}
+.app-venue-court-scene .court-view-select{
+ top:max(12px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 52px);
+ width:min(38vw,166px);min-height:44px;border-radius:12px;padding:0 6px;font-size:13px;font-weight:600;
+ color:var(--text);background:var(--surface);
+}
+.app-venue-court-scene.is-expanded .app-court-live-panel{
+ top:max(12px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));padding:0;
+ max-width:min(230px,calc(60vw - 83px));max-height:calc(100% - 88px);overflow:auto;
+ border:0;background:transparent;gap:4px;
+}
+.app-venue-court-scene.is-expanded .app-court-live-panel :is(button,select,input:not([type=checkbox])){
+ min-height:44px;border-radius:11px;font-size:13px;font-weight:600;white-space:normal;
+}
+.app-venue-court-scene.is-expanded .app-court-live-actions{grid-template-columns:minmax(0,1fr)}
+.app-venue-court-scene.is-expanded :is(.app-court-live-roster,.app-court-live-status,.app-court-live-error,.app-court-live-actions>span):not(:empty){
+ padding:6px;border-radius:8px;background:var(--surface,#fff);overflow-wrap:anywhere;
+}
+.app-venue-court-scene .app-court-live-roster:empty,.app-venue-court-scene .app-court-live-panel>strong[hidden],
+.app-venue-court-scene .court-controls [hidden],.app-venue-court-scene .court-controls[hidden],
+.app-venue-court-scene .court-view-select[hidden],.app-venue-court-scene:not(.is-expanded) :is(.court-controls,.court-view-select,.app-court-ball-target,.app-court-ball-hud,.app-court-player-panel){display:none!important}
+.app-venue-court-scene .court-controls{
+ --key:clamp(42px,12vw,56px);--edge:max(12px,env(safe-area-inset-bottom));
+ inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
+}
+.court-controls button{
+ width:var(--key);height:var(--key);border-radius:50%;font-size:23px;pointer-events:auto;
+ background:#122134cb;border:1px solid #ffffff85;color:white;touch-action:none;-webkit-touch-callout:none;
+ box-shadow:0 2px 6px #0002;
+}
+.court-controls button:active{background:var(--accent,#b9530c);transform:scale(.94)}
+.court-pad{position:absolute;display:grid;grid-template-columns:repeat(3,var(--key));gap:2px;bottom:var(--edge)}
+.court-move{left:max(10px,env(safe-area-inset-left))}
+.court-turn{right:max(10px,env(safe-area-inset-right))}
+.court-pad button:first-child{grid-column:2}
+.court-pad button:nth-child(2){grid-column:1}
+.court-pad button:nth-child(3){grid-column:3}
+.court-pad button:last-child{grid-column:2}
+.court-actions{position:absolute;display:flex;gap:6px;bottom:var(--edge);right:max(12px,env(safe-area-inset-right))}
+.court-actions button{width:auto;padding:0 14px;border-radius:26px;font-size:15px;font-weight:700}
+.court-actions button:first-child{background:var(--primary,#b54b09);color:var(--on-primary,#fff)}
+[data-court-view="1"] .court-actions{bottom:calc(var(--edge) + 3 * var(--key) + 16px)}
+.court-sight{position:absolute;top:50%;left:50%;width:7px;height:7px;background:white;border:1px solid #142233;box-shadow:0 0 0 4px #ffffff38;border-radius:50%;transform:translate(-50%,-50%)}
+[data-court-view="0"] :is(.court-pad,.court-sight){display:none}
+:is([data-court-view="1"],[data-court-view="2"]) :is(.app-court-player-panel,.app-court-ball-hud,.app-court-ball-hint){display:none!important}
+:is([data-court-view="1"],[data-court-view="2"]) canvas{touch-action:none!important;cursor:crosshair}
+@media(max-height:500px){
+ .court-controls{--key:42px}
+ [data-court-view="1"] .court-actions{bottom:var(--edge);right:calc(max(10px,env(safe-area-inset-right)) + 3 * var(--key) + 16px)}
+}
+.court-points{position:absolute;z-index:3;top:calc(max(12px,env(safe-area-inset-top)) + 52px);left:50%;transform:translateX(-50%);background:#122134cb;color:white;border:1px solid #ffffff50;border-radius:20px;padding:4px 14px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;pointer-events:none}
+.court-points[hidden]{display:none}

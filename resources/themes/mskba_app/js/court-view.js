@@ -1,0 +1,156 @@
+import {PerspectiveCamera, Vector3, MathUtils} from 'three';
+
+const directions={ArrowUp:'forward',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right',
+    KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
+const labels=['Общий вид','Со спины','От первого лица'];
+const forward=yaw=>new Vector3(Math.sin(yaw),0,Math.cos(yaw));
+
+// The original orthographic camera stays untouched, including its orbit pivot.
+export function createCourtView({stage,root,orbit,request},action,getBot,botMenu){
+    const lens=new PerspectiveCamera(66,1,.045,160),canvas=orbit.domElement;
+    const abort=new AbortController(),keys=new Set(),contacts=new Map();
+    const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal});
+    let mode=0,player=null,yaw=0,pitch=0,drag=null,bounds=null,enabled=false;
+    const make=(tag,cls,parent,text='')=>{
+        const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el;
+    };
+    const picker=make('select','app-court-live-button court-view-select',stage);
+    picker.setAttribute('aria-label','Вид площадки');
+    labels.forEach((text,i)=>{make('option','',picker,text).value=String(i);});
+    const points=make('output','court-points',stage);points.hidden=true;
+    const pad=make('div','court-controls',stage);
+    const move=make('div','court-pad court-move',pad),turn=make('div','court-pad court-turn',pad);
+    const reticle=make('span','court-sight',pad);
+    reticle.setAttribute('aria-hidden','true');
+    const actions=make('div','court-actions',pad);
+    function button(parent,text,label){
+        const b=make('button','app-court-live-button',parent,text);b.type='button';
+        b.setAttribute('aria-label',label);return b;
+    }
+    function arrows(parent,names,labels){
+        names.forEach((name,i)=>{
+            const b=button(parent,['↑','←','→','↓'][i],labels[i]);
+            listen(b,'pointerdown',e=>{
+                e.preventDefault();b.setPointerCapture(e.pointerId);contacts.set(e.pointerId,name);request();
+            });
+            const up=e=>{contacts.delete(e.pointerId);request();};
+            for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(b,event,up);
+        });
+    }
+    arrows(move,['forward','left','right','back'],['Вперёд','Шаг влево','Шаг вправо','Назад']);
+    arrows(turn,['up','west','east','down'],['Смотреть вверх','Поворот влево','Поворот вправо','Смотреть вниз']);
+    const shot=button(actions,'Бросок','Бросок'),steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
+    const fire=type=>{if(enabled&&player&&location.hash==='#game'){action(type,forward(yaw),pitch);request();}};
+    listen(shot,'click',()=>fire('shot'));listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
+    function score(balls,duel){
+        points.hidden=!enabled||!mode;
+        if(points.hidden)return;
+        const own=balls[player.id-1].score();
+        const value=duel?own+'  :  '+balls[1].score():String(own);
+        if(points.textContent!==value)points.textContent=value;
+    }
+    function clear(){
+        contacts.clear();keys.clear();drag=null;
+        if(mode)player?.stop();
+    }
+    function change(next){
+        clear();player?.eyes(false);
+        if(next&&!mode&&player)yaw=player.heading;
+        mode=next;pitch=mode===2?-.23:-.19;
+        picker.value=String(mode);root.dataset.courtView=String(mode);
+        player?.eyes(mode===2);
+        points.hidden=true;pad.hidden=!mode;turn.hidden=mode!==1;
+        orbit.enabled=!mode;canvas.style.touchAction=mode?'none':'pan-y';
+        if(mode){player.stop();orbit.enabled=false;canvas.focus({preventScroll:true});}
+        request();
+    }
+    listen(picker,'change',()=>change(Number(picker.value)));
+    listen(window,'blur',clear);listen(document,'visibilitychange',clear);
+    listen(window,'keydown',e=>{
+        if(!enabled||location.hash!=='#game'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+        if(mode&&directions[e.code]){keys.add(directions[e.code]);e.preventDefault();request();}
+        if(!mode||e.repeat||e.target.closest?.('button'))return;
+        if(['Space','KeyE','KeyQ'].includes(e.code)){
+            e.preventDefault();fire(e.code==='Space'?'shot':e.code==='KeyE'?'steal':'block');
+        }
+    });
+    listen(window,'keyup',e=>{keys.delete(directions[e.code]);request();});
+    listen(canvas,'pointerdown',e=>{
+        if(!mode||drag||e.button!==0)return;
+        canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+    });
+    listen(canvas,'pointermove',e=>{
+        if(!mode)return;
+        const held=drag?.id===e.pointerId;
+        if(!held&&e.pointerType!=='mouse')return;
+        const dx=held?e.clientX-drag.x:e.movementX,dy=held?e.clientY-drag.y:e.movementY;
+        if(held){drag.x=e.clientX;drag.y=e.clientY;drag.travel+=Math.hypot(dx,dy);}
+        const scale=e.pointerType==='mouse' ? .004 : .006;
+        yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,-1.15,1.08);request();
+    });
+    function end(e){
+        if(!drag||drag.id!==e.pointerId)return;
+        const bot=getBot(),tap=drag.travel<7;
+        drag=null;
+        if(!mode||!tap||!bot)return;
+        const rect=canvas.getBoundingClientRect();
+        const center=bot.feet.clone().setY(bot.height/2).project(lens);
+        if(Math.abs(center.z)>1)return;
+        const x=rect.left+(1+center.x)*rect.width/2,y=rect.top+(1-center.y)*rect.height/2;
+        const radius=rect.height/(2*Math.tan(lens.fov*Math.PI/360)*Math.max(.4,bot.feet.distanceTo(lens.position)));
+        if(Math.abs(x-e.clientX)<Math.max(20,.44*radius)&&Math.abs(y-e.clientY)<Math.max(22,bot.height*radius/2))botMenu();
+    }
+    listen(canvas,'pointerup',end);
+    for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId)drag=null;});
+    function tick(dt,opponent){
+        if(!enabled)return false;
+        const defense=!!opponent&&!player.carrying;
+        shot.hidden=!mode||!player.carrying;
+        steal.hidden=block.hidden=!defense;
+        pad.hidden=!mode&&!defense;
+        if(!mode)return false;
+        const held=new Set([...contacts.values(),...keys]);
+        const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
+        yaw+=axis('west','east')*2.35*dt;
+        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,-1.15,1.08);
+        const dir=forward(yaw);
+        const motion=dir.clone().multiplyScalar(axis('forward','back'))
+            .addScaledVector(new Vector3(-dir.z,0,dir.x),axis('right','left')).normalize();
+        player.steer(motion,dir);
+        return held.size>0;
+    }
+    function frame(w,h){
+        if(!mode||!player||!bounds)return null;
+        const dir=forward(yaw);
+        lens.aspect=w/h;
+        lens.fov=mode===2?76:65;
+        lens.updateProjectionMatrix();
+        const pos=lens.position.copy(player.feet);
+        if(mode===1){
+            // Shorten the boom at the wall instead of looking through the wall.
+            let distance=3.45;
+            for(const [axis,extent] of [['x',bounds.L],['z',bounds.W]]){
+                if(Math.abs(dir[axis])<.001)continue;
+                distance=Math.min(distance,(extent/2+.24+Math.sign(dir[axis])*pos[axis])/Math.abs(dir[axis]));
+            }
+            pos.addScaledVector(dir,-Math.max(.22,distance));
+            pos.y=player.height+.7;
+            player.eyes(distance<.72);
+        }else{
+            pos.y=player.height-.12;
+            pos.addScaledVector(dir,.09);
+        }
+        lens.lookAt(pos.clone().add(dir).setY(pos.y+Math.tan(pitch)));
+        lens.updateMatrixWorld();
+        return lens;
+    }
+    root.dataset.courtView="0";picker.hidden=pad.hidden=true;
+    return {tick,frame,score,get mode(){return mode;},rebuild(cfg){bounds=cfg;},
+        assign(next){
+            if(player!==next){change(0);player=next;}
+            enabled=!!next;picker.hidden=!enabled;
+            if(!enabled)pad.hidden=true;
+        },
+        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();delete root.dataset.courtView;}
+    };
+}

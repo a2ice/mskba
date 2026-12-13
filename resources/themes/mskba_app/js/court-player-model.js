@@ -303,7 +303,7 @@ export function createPlayer(number,trim) {
     extend = 0,
     dip = 0,
     follow = 0,
-    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, dunk = false, contest = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, dunk = false, contest = 0, blocking = 0,
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
@@ -374,6 +374,7 @@ export function createPlayer(number,trim) {
         grip.lerp(wrist, extend);
         target.lerp(grip, gather);
       }
+      if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       hand.position.copy(
         solve(
           arm,

@@ -87,7 +87,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
             if(player.canOverride){
                 const range=document.createElement('input');range.type='range';range.min='0';range.max='10';range.step='.001';
                 range.value=skills[key]??5;range.setAttribute('aria-label',label);
-                if(skills[key]==null)range.title='Нет объективных данных. Изменение действует только в этой игре.';
+                if(skills[key]==null)range.title='Нет данных. Изменение действует только в этой игре.';
                 if(player.id===players[0]?.id)controls.set(key,{input:range,value});
                 range.addEventListener('input',()=>{
                     if(player.id===players[0]?.id)overridden.add(key);
@@ -101,10 +101,10 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
                 if(player.id===players[0]?.id)controls.set(key,{input:meter,value});
                 field.append(caption,meter,value);
             }
-            if(skills[key]==null)value.title='Нет объективных данных';
+            if(skills[key]==null)value.title='Нет данных';
             fields.append(field);
         }
-        if(Object.values(skills).some(value=>value==null))fields.append(element('small','app-court-player-note','— нет объективных данных'));
+        if(Object.keys(labels).some(key=>skills[key]==null))fields.append(element('small','app-court-player-note','— нет данных'));
         if(player.canOverride)fields.append(element('small','app-court-player-note','Изменения только для этой игры'));
         const assignmentNote=element('small','app-court-player-note','Характеристики действуют на все ваши броски и дриблинг');fields.append(assignmentNote);
         if(progress&&player.id===players[0]?.id){
