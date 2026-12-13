@@ -215,18 +215,23 @@ export function createPlayer(number,trim,style={},assets={}) {
   }
   if(accessories.includes('headband')&&!figure)
     form(head,trim,[[.135,.098,.116,.003],[.165,.098,.114,.002]]);
-  if(!dressed)for (let s of [-1, 1]) {
+  const numberPatches=[];
+  for (let s of [-1, 1]) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
     const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff9eb";
-    ctx.textAlign = "center";
-    ctx.font = "bold 42px Arial";
-    ctx.fillText("MSKBA", 128, 46);
-    ctx.font = "bold 189px Arial";
-    ctx.fillText(String(number), 128, 211);
     const tex = new T.CanvasTexture(canvas);
     tex.colorSpace = T.SRGBColorSpace;
+    const draw=value=>{
+      ctx.clearRect?.(0,0,256,256);
+      if(dressed){ctx.fillStyle=cloth;ctx.fillRect?.(12,48,232,185);}
+      ctx.fillStyle=new T.Color(cloth).getHSL({h:0,s:0,l:0}).l>.60?'#172842':'#fff9eb';
+      ctx.textAlign="center";
+      if(!dressed){ctx.font="bold 42px Arial";ctx.fillText("MSKBA",128,46);}
+      ctx.font="bold 175px Arial";ctx.fillText(String(value).padStart(2,'0'),128,211);
+      tex.needsUpdate=true;
+    };
+    numberPatches.push(draw);draw(number);
     const patch = new T.PlaneGeometry(0.178, 0.192, 16, 16);
     const vertices = patch.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
@@ -432,20 +437,21 @@ export function createPlayer(number,trim,style={},assets={}) {
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
+    const standing=spectator?.standing??0,wallLean=spectator?.wallLean??0;
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
     const running=run*walking*Math.max(0,longitudinal)*(1-sit)*(1-Math.max(contest,transfer,bend,dunkMotion));
-    const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*.131+sit*(.13+.83*rest);
-    const pelvicYaw=.105*running*Math.sin(cycle);
-    const shoulderYaw=-.145*running*Math.sin(cycle);
+    const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*.131+sit*(.13+.83*rest)-wallLean*.075;
+    const pelvicYaw=.065*running*Math.sin(cycle);
+    const shoulderYaw=-.075*running*Math.sin(cycle);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
       -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.051*run
-      -.114*transfer-.095*contest,(spectator?.hip??.64),sit);
+      -.114*transfer-.095*contest+.018*running*(.5-.5*Math.cos(2*cycle)),(spectator?.hip??.64),sit);
     body.position.set(
       -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
-      -.052*reach*(1-running)-.168*bend+.075*running,
+      -.052*reach*(1-running)-.168*bend+.075*running-wallLean*.075,
     );
     body.rotation.set(
       lean,
@@ -456,8 +462,8 @@ export function createPlayer(number,trim,style={},assets={}) {
     head.rotation.y=-body.rotation.y*.8;
     head.rotation.z=-body.rotation.z*.65;
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
-    if(sit){
-      head.rotation.y+=(spectator?.headYaw??0)*sit;
+    if(sit||standing){
+      head.rotation.y+=(spectator?.headYaw??0)*Math.max(sit,standing);
       head.rotation.x+=rest*.65+(spectator?.headDown??0)+Math.sin(time*5.2)*talk*.045;
     }
     phone.visible=filming>.12;
@@ -540,8 +546,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       // High knee and same-side rear elbow are synchronized. The
       // opposite arm pumps forward in the sagittal plane, at 90°.
       const swing=Math.cos(tau*(step-.19))*longitudinal;
-      const armAngle=-.12+.78*swing;
-      const elbowAngle=armAngle+Math.PI/2;
+      const armAngle=-.29+.43*swing;
+      const elbowAngle=armAngle+1.94; // 111 degree flexion, compact running swing
       const upper=V(0,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
       const lower=V(0,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
       const runTarget=shoulder.clone().add(upper).add(lower);
@@ -549,7 +555,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const target=shoulder.clone().add(V(
         s*(.075+.013*walking),-.598+.045*walking+.042*reach,
         .025-travel*longitudinal*.78));
-      const armRun=run*walking;
+      const armRun=run*walking*(1-sit);
       target.lerp(runTarget,armRun);
       const runningPole=runElbow.clone().sub(shoulder);
       const control=s===side?reach:0;
@@ -594,11 +600,12 @@ export function createPlayer(number,trim,style={},assets={}) {
       const swipe=s>0?scroll*.025*Math.sin(time*5.8):0;
       const phoneGrip=phoneCenter.clone().addScaledVector(phoneRight,s*(.092-(s>0?scroll*.035:0))).addScaledVector(phoneUp,-.085+swipe).addScaledVector(phoneAim,-.025);
 
-      if(sit){
+      if(sit||standing){
         const lap=V(s*.16,hip+.03,.40);
         const gesture=s===(spectator?.talkSide??1)?(spectator?.talkGesture??0)*(1-filming)*(1-rest):0;
         if(gesture)lap.lerp(V(s*.37,hip+.25,.38+.045*Math.sin(time*5)),gesture*.85);
         target.lerp(lap,sit);
+        if(standing&&gesture)target.lerp(shoulder.clone().add(V(s*.22,-.27,.28)),gesture*.7);
         if(filming)target.lerp(phoneGrip,filming);
       }
       // Resting elbows are anchored on the actual solved knees. The forearm
@@ -672,7 +679,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         const palm=new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp);
         hand.quaternion.slerp(palm,call);
       }
-      if(sit){
+      if(sit||standing){
         const relaxed=new T.Quaternion().setFromEuler(new T.Euler(-.08,s*.22,0));
         hand.quaternion.slerp(relaxed,sit);
         if(restWeight){
@@ -707,7 +714,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     for(const deform of bends)deform();
   }
   const arms=new Set(limbs.flatMap(({arm,fore,hand,armSkin})=>[arm,fore,hand,armSkin]));
-  return { root, pose, head, phone,
+  return { root, pose, head, phone,setNumber(value){numberPatches.forEach(draw=>draw(value));},
     spinTip(){root.updateMatrixWorld(true);return limbs[0].fingers[0].tip.localToWorld(V(0,0,.076*.56));},
     firstPerson(value){
     for(const child of root.children)child.visible=!value||arms.has(child);

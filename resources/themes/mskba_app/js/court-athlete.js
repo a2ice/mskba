@@ -54,9 +54,9 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
     let run=0,shield=0,turn=0,guard=0,side=-1,trick=0,phase=0,finish=0,contest=0;
     const headingNow=()=>heading+turn-(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
-    let style=null,loading=null;
+    let style=null,loading=null,jerseyNumber=String(id).padStart(2,"0");
     function replaceModel(assets){
-        const next=createPlayer(id,accent,style||{},assets);
+        const next=createPlayer(id,accent,style||{},assets);next.setNumber(jerseyNumber);
         if(model)releaseNodes([model.root]);
         model=next;
         parent.add(model.root);
@@ -222,7 +222,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(landing>0)dip+=THREE.MathUtils.lerp(.95,.50,runningJump)*Math.sin(Math.PI*landing/landingDuration)**2;
         if(flight>0)dip+=.20*Math.sin(Math.PI*flight/duration);
         if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
-        else if(shot<0){const t=stride%.5;const air=THREE.MathUtils.clamp((t-.40)/.10,0,1);jump+=run*.045*Math.sin(Math.PI*air);}
+        else if(shot<0){const t=stride%.5;const air=THREE.MathUtils.clamp((t-.38)/.12,0,1);jump+=run*gait*.068*Math.sin(Math.PI*air)**2;}
         const catchPose=catchTime>0?smooth(catchTime/.20):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
         const twoHand=held&&!dribbling&&shot<0&&(windup>0||flight>0||landing>0)?1:0;
         if(twoHand)grip.lerp(V(0,1.35,.43),twoHand);
@@ -313,6 +313,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     }
     return {feet,reset,walk,stopAtBall,collect,tick,face,release,carry,render,snapshot,replay,dispose,
         orient(vector){heading=angle(vector);},
+        setNumber(value){if(jerseyNumber===value)return;jerseyNumber=value;model?.setNumber(value);request();},get number(){return jerseyNumber;},
         configure(build,appearance=null){
             height=build?.height||1;width=build?.width||1;
             if(style!==appearance){dispose();style=appearance;}
