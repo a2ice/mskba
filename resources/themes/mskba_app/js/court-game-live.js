@@ -240,7 +240,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                     actions.append(header);
                     if(side==='own')actions.append(button('Вы · № '+duel.numberFor(1),()=>show('my-number')));
                     for(const member of members){
-                        actions.append(button('Бот '+member.id+' · № '+member.number+' · '+['Новичок','Средний','Опытный','Профи'][member.level]+' · '+member.height+' см / '+member.weight+' кг',()=>{
+                        actions.append(button('Бот '+member.id+' · № '+member.number+' · '+['Новичок','Средний','Опытный','Профи','Батя в здании'][member.level]+' · '+member.height+' см / '+member.weight+' кг',()=>{
                             team=side;editBot=member.id;show('team-config');
                         }));
                     }
@@ -278,7 +278,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                     const node=field('input',{type:'number',value:String(value),min:String(min),max:String(max),required:true});
                     wrapper.append(node);form.append(wrapper);return node;
                 };
-                const difficulty=select('Сложность',[[0,'Новичок'],[1,'Средний'],[2,'Опытный'],[3,'Профи']],old?.level??1);
+                const difficulty=select('Сложность',[[0,'Новичок'],[1,'Средний'],[2,'Опытный'],[3,'Профи'],[4,'Батя в здании']],old?.level??1);
                 const height=number('Рост, см',old?.height??190,140,230);
                 const weight=number('Вес, кг',old?.weight??85,45,180);
                 const body=select('Телосложение',[['slim','Худощавое'],['normal','Обычное'],['athletic','Атлетическое'],['stocky','Плотное']],old?.body??'athletic');
@@ -301,7 +301,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 actions.append(button('Назад',()=>show(old?'team':'team-kind')));
             }else if(menu==='bot'){
                 const select=field('select');select.setAttribute('aria-label','Сложность бота');
-                ['Новичок','Средний','Опытный','Профи'].forEach((text,i)=>select.append(field('option',{value:String(i),textContent:text})));
+                ['Новичок','Средний','Опытный','Профи','Батя в здании'].forEach((text,i)=>select.append(field('option',{value:String(i),textContent:text})));
                 select.value=String(duel.level);
                 select.addEventListener('change',()=>{if(duel.mode)bot(duel.mode,Number(select.value));});
                 const play=mode=>{bot(mode,Number(select.value));show('');};
