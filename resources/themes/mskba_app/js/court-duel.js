@@ -1,4 +1,5 @@
 import {Vector3,MathUtils} from 'three';
+import {catchInReach} from './court-athlete.js';
 
 const V=(...xyz)=>new Vector3(...xyz);
 const spacing=.76;
@@ -111,7 +112,7 @@ const levels=[
 
 // A local bot borrows the second simulation slot, never a network membership.
 export function createDuel([human,bot],request){
-    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false,jumpShot=null;
+    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false,jumpShot=null,reboundDelay=0;
     function transfer(from,to,controlled){
         const point=from.ball.clone();
         from.park(true);to.take(point,controlled);
@@ -120,7 +121,7 @@ export function createDuel([human,bot],request){
     function configure(next,difficulty=level){
         level=levels[difficulty]?Number(difficulty):1;
         if(next===mode)return;
-        bot.guard(null);idle=attack=looseTime=cooldown=0;choice=null;reacted=false;jumpShot=null;
+        bot.guard(null);idle=attack=looseTime=cooldown=0;choice=null;reacted=false;jumpShot=null;reboundDelay=0;
         if(!next){
             if(human.parked)transfer(bot,human,true);
             bot.park(false);
@@ -142,6 +143,42 @@ export function createDuel([human,bot],request){
         if(bot.jump())jumpShot=dir.clone();
         else bot.shoot(dir,0);
     }
+    function pursueRebound(owner,dt,spec){
+        if(!owner.airborne||bot.carrying||bot.locked||bot.recovering||owner===bot&&owner.flightAge<.42)return false;
+        if(bot.jumping)return true;
+        reboundDelay=Math.max(0,reboundDelay-dt);
+        const velocity=owner.ballVelocity;
+        if(!velocity)return false;
+        // Look ahead through the same gravity as the ball simulation.
+        // No teleport and no automatic possession outside actual hand reach.
+        const future=t=>owner.ball.clone().addScaledVector(velocity,t).add(V(0,-4.905*t*t,0));
+        for(let t=.28;t<=.70;t+=.06){
+            const point=future(t);
+            const aim=point.clone().sub(bot.feet).setY(0);
+            const heading=Math.atan2(aim.x,aim.z);
+            const flight=t-.24;
+            const lift=4.905*flight*(.66-flight);
+            if(point.y<bot.height*.88||!catchInReach(point,velocity.clone().add(V(0,-9.81*t,0)),bot.feet,heading,bot.height,lift,true))continue;
+            if(reboundDelay>0)return true;
+            reboundDelay=.65;
+            bot.guard(bot.feet.clone(),point,spec.speed);
+            if(Math.random()<[.60,.80,.95][level])bot.jump();
+            return true;
+        }
+        // Move toward a reachable descending ball, rather than waiting
+        // underneath the rim or letting a pass strike the head.
+        if(velocity.y<0||owner.passing){
+            const point=future(.30);
+            const delta=point.clone().sub(bot.feet).setY(0);
+            if(point.y>.48&&point.y<bot.height+.90&&delta.length()<3.0){
+                const goal=point.clone().setY(0);
+                if(delta.length()>.01)goal.addScaledVector(delta.normalize(),-.45);
+                bot.guard(goal,point,spec.speed);
+                return true;
+            }
+        }
+        return false;
+    }
     function update(dt){
         if(!mode)return false;
         const spec=levels[level];
@@ -158,9 +195,10 @@ export function createDuel([human,bot],request){
             }
         }
 
+        if((mode==='partner'||mode==='full')&&pursueRebound(owner,dt,spec))return true;
         if(mode==='partner'){
             if(owner.passing){
-                if(other===bot)bot.guard(null);
+                if(other===bot)bot.guard(bot.feet.clone(),owner.ball,spec.speed);
                 return true;
             }
             if(!owner.carrying){

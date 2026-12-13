@@ -10,11 +10,28 @@ const angle=v=>Math.atan2(v.x,v.z);
 const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
 const releaseTime=.66;
 
+// Shared catch envelope in world metres. Test the hands before the torso:
+// a falling rebound need not have horizontal velocity toward the chest.
+export function catchInReach(point,velocity,feet,heading,height,lift=0,jumping=false){
+    const dx=point.x-feet.x,dz=point.z-feet.z;
+    const front=dx*Math.sin(heading)+dz*Math.cos(heading);
+    const lateral=dx*Math.cos(heading)-dz*Math.sin(heading);
+    const y=point.y-lift,scale=height/1.85;
+    if(front<-(jumping?.19:.06)||Math.abs(lateral)>.65*scale||Math.hypot(dx,dz)>.87*scale)return false;
+    if(y<(jumping?.95:.48)*scale||y>(jumping?2.16:1.75)*scale)return false;
+    if(!jumping&&(front<.10||velocity.x*dx+velocity.z*dz>0&&velocity.y>=0))return false;
+    if(jumping&&velocity.y>2.5&&y>1.82*scale)return false;
+    // Raised arms reach from shoulder height, not from the player's centre.
+    const shoulderY=(jumping?1.50:1.32)*scale;
+    return Math.hypot(Math.max(0,Math.abs(lateral)-.20*scale),front,y-shoulderY)<=(jumping?.81:.83)*scale;
+}
+
 // One local controller per ball. Spectators use the same pose from the playback buffer.
 export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
     const course=V();
-    let push=0,showPass=0,showSide=1;
+    let push=0,showPass=0,showSide=1,catching=false,catchTime=0;
+    const catchTarget=V(0,1.95,.28);
     const amplitude=()=>.93-.14*run-.16*shield;
     const tempo=()=>.86+.25*gait+.18*run+.16*shield;
     let flight=0,lift=0,quickRelease=false,windup=0,landing=0;
@@ -47,7 +64,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         parent.add(ring,shade);
     }
     function reset(home,cfg){
-        push=showPass=0;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
+        push=showPass=catchTime=0;catching=false;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
         feet.copy(home).setY(0);
         feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
@@ -90,9 +107,9 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         }else if(flight>0){
             flight=Math.max(0,flight-dt);
             lift=4.905*flight*(duration-flight);
-            if(!flight){landing=landingDuration;blockingJump=false;}
+            if(!flight){landing=landingDuration;blockingJump=false;catching=false;}
         }else landing=Math.max(0,landing-dt);
-        push=Math.max(0,push-dt);showPass=Math.max(0,showPass-dt);
+        push=Math.max(0,push-dt);showPass=Math.max(0,showPass-dt);catchTime=Math.max(0,catchTime-dt);
         block=Math.max(0,block-dt);
         guard=Math.max(0,guard-dt);
         turn+=((guard>0?side*1.04:0)-turn)*(1-Math.exp(-dt*15));
@@ -177,6 +194,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(flight>0)dip+=.20*Math.sin(Math.PI*flight/duration);
         if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
         else jump+=run*.046*Math.max(0,-Math.cos(4*Math.PI*(stride-.15)));
+        const catchPose=catchTime>0?smooth(catchTime/.20):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
+        if(catchPose&&shot<0){
+            if(held)grip.lerp(catchTarget,catchPose);
+            else grip.copy(catchTarget);
+        }
         const blocking=Math.sin(Math.PI*block/.6);
         // The defensive jump uses the same ballistic lift as every jump.
         // Feet and ball stay in world metres. Convert the grip target to model space.
@@ -184,7 +206,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin),stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
+        return {time,catchPose,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin),stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
@@ -266,10 +288,27 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get blocking(){return block;},
         motion(){return [run,shield,turn,side,trick,phase,finish,contest].map(n=>Math.round(n*1000)/1000);},
         advance(dt){return smooth((shot+dt-.08)/.49)-smooth((shot-.08)/.49);},
-        drop(){showPass=block=0;blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
+        drop(){showPass=block=catchTime=0;catching=blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
         gather(seconds){gatherTime=seconds<0?-1:Math.min(.46,seconds);},
         get gathering(){return gatherTime>=0;},
-        jump(){windup=windupDuration;flight=lift=landing=0;},
+        jump(rebound=false){
+            windup=windupDuration;flight=lift=landing=0;catching=rebound;catchTime=0;
+            catchTarget.set(0,1.95,.28);
+        },
+        get catching(){return catching&&!blockingJump;},
+        trackCatch(point){
+            if(!catching)return;
+            catchTarget.copy(point).sub(feet).applyAxisAngle(up,-headingNow());
+            catchTarget.y=(catchTarget.y-lift)/height;
+            catchTarget.x=THREE.MathUtils.clamp(catchTarget.x,-.55,.55);
+            catchTarget.y=THREE.MathUtils.clamp(catchTarget.y,1.05,2.1);
+            catchTarget.z=THREE.MathUtils.clamp(catchTarget.z,.12,.72);
+        },
+        receiveCatch(point){
+            catchTarget.copy(point).sub(feet).applyAxisAngle(up,-headingNow());
+            catchTarget.y=(catchTarget.y-lift)/height;
+            catching=false;catchTime=.38;
+        },
         get flightRemaining(){return flight;},
         get jumping(){return windup>0||flight>0||landing>0;},
         get lift(){return lift;},
@@ -288,5 +327,5 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },get picking(){return pickup>=0;},
         get shotTime(){return shot;},
         get preparing(){return shot>=0&&shot<(finish ? .57 : releaseTime);},
-        get busy(){return pickup>=0||shot>=0;},get moving(){return push>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
+        get busy(){return pickup>=0||shot>=0;},get moving(){return catchTime>0||push>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
 }

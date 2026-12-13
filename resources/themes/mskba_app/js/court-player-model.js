@@ -410,7 +410,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     time,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
-    reach = 0, fakePush=0, showSide=1,
+    reach = 0, fakePush=0, showSide=1, catchPose=0,
     bend = 0,
     ball,
     beat = 0,
@@ -499,6 +499,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       }
       if(push)target.lerp(V(s*.135,1.29,.62),push);
       if(fakePush)target.lerp(V(ball.x+s*.11,ball.y,ball.z-.09),fakePush);
+      if(catchPose)target.lerp(V(ball.x+s*.11,ball.y-.035,ball.z-.045),catchPose);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       hand.position.copy(
         solve(
@@ -523,8 +524,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       hand.quaternion.slerp(release,gather);
       const defend=new T.Quaternion().setFromEuler(new T.Euler(
         -Math.PI/2,-s*.12,Math.PI));
-      hand.quaternion.slerp(defend,blocking);
-      const curl=run*(1-Math.max(control,gather,push,blocking,contest));
+      hand.quaternion.slerp(defend,Math.max(blocking,catchPose));
+      const curl=run*(1-Math.max(control,gather,push,blocking,contest,catchPose));
       for(const [i,{finger,tip}] of fingers.entries()){
         finger.rotation.x=.14+i*.047+.55*curl;
         tip.rotation.x=.29+.88*curl;
