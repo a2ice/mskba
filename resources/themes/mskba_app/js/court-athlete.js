@@ -246,15 +246,12 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const skull=(.8*height+.2*width)/width;
         model.head.scale.set(skull,1,skull);
         model.root.position.copy(feet).y=params.jump;
-        model.root.rotation.y=headingNow();model.pose({...params,spectator});
-        if(spectator?.photoTarget&&model.phone.visible){
-            // Object3D.lookAt assumes a positive-Z forward vector for meshes.
-            // Convert the target direction to model coordinates explicitly:
-            // a nonuniform build scale must not skew the camera's aim.
+        model.root.rotation.y=headingNow();
+        if(spectator?.photoTarget){
             model.root.updateMatrixWorld(true);
-            const target=model.root.worldToLocal(spectator.photoTarget.clone());
-            model.phone.quaternion.setFromUnitVectors(V(0,0,1),target.sub(model.phone.position).normalize());
+            spectator={...spectator,phoneLook:model.root.worldToLocal(spectator.photoTarget.clone())};
         }
+        model.pose({...params,spectator});
         shade.position.copy(feet).y=.068;
         ring.position.copy(feet).y=.071;
         ring.visible=selected&&!firstPerson;

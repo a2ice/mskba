@@ -410,6 +410,8 @@ export function createPlayer(number,trim,style={},assets={}) {
   const phone=mesh(root,new T.BoxGeometry(.074,.143,.012),'#20252a');phone.name='spectator-phone';
   const phoneScreen=mesh(phone,new T.PlaneGeometry(.062,.126),'#7a9db7',0,0,-.0065);
   phoneScreen.rotation.y=Math.PI;
+  const feedRows=Array.from({length:4},(_,i)=>mesh(phone,new T.PlaneGeometry(.047,.018),['#dce8f3','#b7d1dc','#e8c89f','#b5c5a6'][i],0,0,-.007));
+  for(const row of feedRows){row.rotation.y=Math.PI;row.visible=false;}
   const flash=add(phone,new T.PointLight(0xfff6e5,0,3),.023,.053,.035);
   const flashMark=mesh(phone,new T.SphereGeometry(.016,8,6),'#fff9e8',.023,.053,.015);
   flashMark.material=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
@@ -453,11 +455,29 @@ export function createPlayer(number,trim,style={},assets={}) {
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
     if(sit){
       head.rotation.y+=(spectator?.headYaw??0)*sit;
-      head.rotation.x+=rest*.65+Math.sin(time*5.2)*talk*.045;
+      head.rotation.x+=rest*.65+(spectator?.headDown??0)+Math.sin(time*5.2)*talk*.045;
     }
     phone.visible=filming>.12;
     flash.intensity=filming>.7?(spectator?.flash??0)*7:0;
     flashMark.visible=flash.intensity>0;
+    const scroll=spectator?.scroll??0,show=spectator?.showPhone??0;
+    const phoneShowSide=spectator?.showSide??1;
+    const phoneYaw=T.MathUtils.lerp(T.MathUtils.clamp(spectator?.phoneYaw??0,-1.45,1.45),phoneShowSide*-.85,show)*(1-scroll);
+    const phonePitch=T.MathUtils.lerp(T.MathUtils.clamp(spectator?.phonePitch??0,-.75,.65),-.72,Math.max(scroll,show*.65));
+    const phoneCenter=V(Math.sin(phoneYaw)*.17+show*phoneShowSide*.10,hip+.48-.20*Math.max(scroll,show*.55),.36);
+    const phoneAim=V(Math.sin(phoneYaw)*Math.cos(phonePitch),Math.sin(phonePitch),Math.cos(phoneYaw)*Math.cos(phonePitch));
+    if(spectator?.phoneLook&&filming>.12)phoneAim.copy(spectator.phoneLook).sub(phoneCenter).normalize();
+    const phoneRight=V(0,1,0).cross(phoneAim).normalize();
+    if(phoneRight.lengthSq()<.001)phoneRight.set(1,0,0);
+    const phoneUp=phoneAim.clone().cross(phoneRight).normalize();
+    phone.position.copy(phoneCenter);
+    phone.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(phoneRight,phoneUp,phoneAim));
+    const scrollPhase=(time*.65)%1;
+    for(const [i,row] of feedRows.entries()){
+      const y=((i*.028+scrollPhase*.112)%.112)-.056;
+      row.position.y=y;row.visible=filming>.5&&(scroll>.3||show>.3)&&Math.abs(y)<.046;
+    }
+
     for (const { s, thigh, shin, shoe, arm, fore, hand, fingers } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
       // Constant speed during support matches the distance-driven stride.
@@ -551,9 +571,9 @@ export function createPlayer(number,trim,style={},assets={}) {
       const call=s===-1?passSignal*(1-Math.max(receive,blocking,gather,sit)):0;
       if(call)target.lerp(shoulder.clone().add(V(-.19,.53,.12)),call);
       const restWeight=sit*rest*(1-filming);
-      const phoneYaw=spectator?.phoneYaw??0,phonePitch=spectator?.phonePitch??0;
-      const phoneAim=V(Math.sin(phoneYaw)*Math.cos(phonePitch),Math.sin(phonePitch),Math.cos(phoneYaw)*Math.cos(phonePitch));
-      const phoneGrip=V(0,hip+.43,.05).addScaledVector(phoneAim,.36).add(V(s*.075*Math.cos(phoneYaw),0,-s*.075*Math.sin(phoneYaw)));
+      const swipe=s>0?scroll*.025*Math.sin(time*5.8):0;
+      const phoneGrip=phoneCenter.clone().addScaledVector(phoneRight,s*(.092-(s>0?scroll*.035:0))).addScaledVector(phoneUp,-.085+swipe).addScaledVector(phoneAim,-.025);
+
       if(sit){
         const lap=V(s*.16,hip+.03,.40);
         if(talk&&s<0)lap.lerp(V(-.35,hip+.39,.43+.05*Math.sin(time*6)),talk*.65);
@@ -583,7 +603,7 @@ export function createPlayer(number,trim,style={},assets={}) {
           fore,
           shoulder,
           target,
-          restWeight>.01?elbowRest.clone().sub(shoulder):nudge>.01?V(-.5,-1,0):call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
+          filming>.15?V(s*.85,-1,.10):restWeight>.01?elbowRest.clone().sub(shoulder):nudge>.01?V(-.5,-1,0):call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
               V(s*.36,-.48-.48*gather,-1+1.55*gather).lerp(runningPole,armRun*(1-Math.max(control,gather,contest,shield*reach))),
           0.33,
           0.28,
@@ -638,18 +658,26 @@ export function createPlayer(number,trim,style={},assets={}) {
           const fingersUp=chin.clone().sub(hand.position).normalize();
           hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp),restWeight);
         }
-        if(filming)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.22,-s*.22,0)),filming);
+        if(filming){
+          // Wrists remain below the phone; the fingers wrap around its
+          // edges. Both palms face inward, with elbows below shoulders.
+          const fingers=phoneUp.clone().addScaledVector(phoneRight,-s*.38).addScaledVector(phoneAim,.14).normalize();
+          const normal=phoneRight.clone().multiplyScalar(-s);
+          const x=normal.cross(fingers).normalize(),y=fingers.clone().cross(x);
+          hand.quaternion.slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,fingers)),filming);
+        }
       }
       if(prop&&s===-1&&spectator.ballKind==='spin')hand.quaternion.setFromUnitVectors(V(0,0,1),V(0,1,0));
       if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
-      if(s<0&&filming){
-        phone.position.copy(hand.position).add(V(.075*Math.cos(phoneYaw),.063,-.075*Math.sin(phoneYaw)));
-        phone.quaternion.setFromUnitVectors(V(0,0,1),phoneAim);
-      }
       const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
       for(const [i,{finger,tip}] of fingers.entries()){
         finger.rotation.x=(.14+i*.047+.55*curl)*(1-.9*call);
         tip.rotation.x=(.29+.88*curl)*(1-.9*call);
+        if(filming){
+          finger.rotation.x=T.MathUtils.lerp(finger.rotation.x,.30+i*.045,filming);
+          tip.rotation.x=T.MathUtils.lerp(tip.rotation.x,.48,filming);
+          if(scroll&&s>0&&i===0){finger.rotation.x*=1-scroll;tip.rotation.x*=1-scroll;}
+        }
         if(prop&&s===-1&&spectator.ballKind==='spin'){
           finger.rotation.x=i===0?0:1.04;tip.rotation.x=i===0?0:1.18;
         }

@@ -1278,3 +1278,5 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .court-photo-overlay{position:absolute;inset:0;z-index:18;background:#101827c9;display:grid;place-items:center;padding:20px;box-sizing:border-box}
 .court-photo-overlay img{max-width:90%;max-height:90%;object-fit:contain;border-radius:12px;box-shadow:0 10px 40px #0005}
 .court-photo-overlay button{position:absolute;top:15px;right:15px;min-width:44px;min-height:44px;font-size:22px}
+.app-venue-court-scene .court-seat-action{position:absolute;z-index:7;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:9px 16px;min-height:40px;border-radius:20px;background:#ffffffd9;backdrop-filter:blur(12px);box-shadow:0 3px 14px #0002}
+.app-venue-court-scene .court-seat-action[hidden],.app-venue-court-scene:not(.is-expanded) .court-seat-action{display:none!important}

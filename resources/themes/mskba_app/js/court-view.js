@@ -51,6 +51,13 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     picker.setAttribute('aria-label','Вид площадки');
     labels.forEach((text,i)=>{make('option','',picker,text).value=String(i);});
     const points=make('output','court-points',stage);points.hidden=true;
+    const seatButton=make('button','app-court-live-button court-seat-action',stage,'Сесть на скамейку');
+    seatButton.type='button';seatButton.hidden=true;
+    listen(seatButton,'click',()=>{
+        action('seat');
+        if(player?.seated)yaw=player.heading;
+        request();
+    });
     const pad=make('div','court-controls',stage);
     const move=make('div','court-pad court-move',pad),turn=make('div','court-pad court-turn',pad);
     const reticle=make('span','court-sight',pad);
@@ -381,11 +388,14 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     listen(canvas,'pointerup',end);
     for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId){drag=null;resetInspection();request();}});
-    function tick(dt,opponent,teammate=false){
+    function tick(dt,opponent,teammate=false,seatAction=null){
+        seatButton.hidden=!enabled||settingsOpen||!seatAction;
+        if(seatAction)seatButton.textContent=seatAction==='stand'?'Встать':'Сесть на скамейку';
         passEnabled=!!teammate&&enabled&&!settingsOpen;
         if(!passEnabled&&passInputs.size)clearPass();
         callPass.hidden=!passEnabled||player?.carrying;
         if(!enabled||settingsOpen)return false;
+        if(player.seated){if(charge)cancel();clearPass();pad.hidden=true;return false;}
         const defense=!!opponent&&!player.carrying;
         steal.hidden=!!mode||!defense;
         block.hidden=!defense;
@@ -428,7 +438,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const pos=lens.position.copy(player.feet);
         if(inspection){
             const axis=forward(yaw+inspection.angle);
-            const center=player.feet.clone().setY(player.height*.55+player.lift);
+            const center=player.feet.clone().setY(player.height*.55+player.lift-(player.seatDrop??0)*.55);
             const elevation=inspection.elevation;
             let radius=3.55*Math.cos(elevation);
             for(const [key,extent] of [['x',bounds.L],['z',bounds.W]]){
@@ -467,7 +477,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             pos.y=player.height-.12;
             pos.addScaledVector(dir,.09);
         }
-        pos.y+=player.lift;
+        pos.y+=player.lift-(player.seatDrop??0);
         lens.lookAt(pos.clone().add(dir).setY(pos.y+Math.tan(pitch)));
         lens.updateMatrixWorld();
         return lens;
@@ -478,8 +488,8 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             if(player!==next){change(0);player=next;}
             enabled=!!next;picker.hidden=settings.hidden=!enabled;
             if(!enabled&&settingsOpen)closeSettings();
-            if(!enabled){pad.hidden=true;passEnabled=false;callPass.hidden=true;clearPass();}
+            if(!enabled){seatButton.hidden=true;pad.hidden=true;passEnabled=false;callPass.hidden=true;clearPass();}
         },
-        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
+        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();seatButton.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
     };
 }

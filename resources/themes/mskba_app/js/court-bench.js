@@ -10,17 +10,17 @@ const smooth=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*5));
 export function createCourtBench(scene,request){
     const group=new T.Group();scene.add(group);
     const actors=new Map();
-    let seats=[],fallback=null,bounds=null;
+    let seats=[],fallback=null,bounds=null,humanSeat=null,localOpen=false;
     const photos=[];let serial=0,photoJob=null;
     function clear(){
         for(const actor of actors.values()){releaseBall(actor);actor.model.dispose();}
-        actors.clear();photoJob=null;if(fallback)fallback.visible=false;
+        actors.clear();humanSeat=null;photoJob=null;if(fallback)fallback.visible=false;
     }
     function remove(id){
         const actor=actors.get(id);
         if(!actor)return;
         releaseBall(actor);actor.model.dispose();actors.delete(id);
-        if(fallback&&!actors.size)fallback.visible=false;
+        if(fallback&&!actors.size&&!localOpen&&!humanSeat)fallback.visible=false;
     }
     function disposeFallback(){
         if(!fallback)return;
@@ -46,7 +46,7 @@ export function createCourtBench(scene,request){
         // Some real courts have no bench amenity. A temporary game-only
         // bench gives the spectators somewhere to sit, without saving a venue change.
         if(seats.length<3){
-            fallback=new T.Group();group.add(fallback);fallback.visible=false;
+            fallback=new T.Group();group.add(fallback);fallback.visible=localOpen;
             const center=V(0,0,cfg.W/2-.65);
             const box=(w,h,d,x,y,z,color)=>{
                 const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color,roughness:.8}));
@@ -60,7 +60,7 @@ export function createCourtBench(scene,request){
     function send(player,build,style,config){
         if(!seats.length||!player)return false;
         remove(player.id);
-        const occupied=new Set([...actors.values()].map(a=>a.seat));
+        const occupied=new Set([...actors.values()].map(a=>a.seat));if(humanSeat)occupied.add(humanSeat);
         const seat=seats.filter(s=>!occupied.has(s)).sort((a,b)=>a.point.distanceToSquared(player.feet)-b.point.distanceToSquared(player.feet))[0];
         if(!seat)return false;
         const model=createAthlete(group,player.id,['#e98a32','#428eea','#48aa6d','#bc4545'][player.id-1],request);
@@ -69,20 +69,37 @@ export function createCourtBench(scene,request){
         actors.set(player.id,actor);if(seat.temporary&&fallback)fallback.visible=true;
         request();return true;
     }
+    function nearSeat(player){
+        if(!player||player.carrying||player.locked||player.jumping)return null;
+        const occupied=new Set([...actors.values()].map(a=>a.seat));
+        return seats.filter(s=>!occupied.has(s)&&s!==humanSeat&&s.point.distanceTo(player.feet)<1.22)
+            .sort((a,b)=>a.point.distanceToSquared(player.feet)-b.point.distanceToSquared(player.feet))[0]??null;
+    }
+    function reserveSeat(player){
+        const seat=nearSeat(player);
+        if(!seat)return null;
+        humanSeat=seat;if(seat.temporary&&fallback)fallback.visible=true;request();return seat;
+    }
+    function releaseSeat(){humanSeat=null;request();}
     function setAction(a,kind,time){
         a.kind=kind;a.delay=time;a.clock=0;a.target=null;
     }
     function choose(a){
         const n=Math.random();
-        if(n<.37)setAction(a,'watch',random(3,8));
-        else if(n<.60)setAction(a,'rest',random(2.5,6.5));
-        else if(n<.79){
-            const neighbors=[...actors.values()].filter(b=>b!==a&&b.phase==='seated'&&b.seat.point.distanceTo(a.seat.point)<1.9);
-            if(!neighbors.length){setAction(a,'watch',random(2,5));return;}
+        const neighbors=[...actors.values()].filter(b=>b!==a&&b.phase==='seated'&&!b.ball&&!b.returnGoal&&b.seat.point.distanceTo(a.seat.point)<1.9);
+        if(n<.25)setAction(a,'watch',random(3,8));
+        else if(n<.43)setAction(a,'rest',random(2.5,6.5));
+        else if(n<.60){
+            if(!neighbors.length){setAction(a,'scroll',random(4,8));return;}
             const b=neighbors[Math.floor(Math.random()*neighbors.length)];
             setAction(a,'talk',random(1.5,3.8));a.target=b;
             if(b.kind==='watch'&&Math.random()<.66){setAction(b,'reply',random(2.5,4.2));b.target=a;}
-        }else setAction(a,n<.91?'photo':'video',n<.91?random(2.5,4):random(4,9));
+        }else if(n<.75)setAction(a,'scroll',random(4,9));
+        else if(n<.85&&neighbors.length){
+            const b=neighbors[Math.floor(Math.random()*neighbors.length)];
+            setAction(a,'show',random(3,5));a.target=b;
+            if(Math.random()<.8){setAction(b,'look-phone',a.delay);b.target=a;}
+        }else setAction(a,n<.93?'photo':'video',n<.93?random(2.5,4):random(4,9));
     }
     const radius=.76;
     function walk(a,dt,players){
@@ -163,7 +180,7 @@ export function createCourtBench(scene,request){
         releaseBall(a);
         a.returnGoal=a.seat.point.clone().addScaledVector(a.seat.inward,1.45);
         a.finishReturn=finish;a.phase=a.sit>.02?'stand':'walk';
-        a.rest=a.phone=a.talk=a.kick=0;a.waypoint=null;a.routeTime=0;a.velocity.setScalar(0);
+        a.rest=a.phone=a.talk=a.kick=a.scroll=a.show=a.headDown=0;a.waypoint=null;a.routeTime=0;a.velocity.setScalar(0);
         return true;
     }
     function update(dt,watch,players=[]){
@@ -201,9 +218,14 @@ export function createCourtBench(scene,request){
                         a.phoneYaw=smooth(a.phoneYaw,wrap(angle(delta)-angle(seat.inward)),dt);
                         a.phonePitch=smooth(a.phonePitch,Math.atan2(delta.y-seat.top-.53,Math.hypot(delta.x,delta.z)),dt);
                     }
-                    a.headYaw=smooth(a.headYaw,a.kind==='rest'?0:yaw,dt);
+                    const scrolling=a.kind==='scroll',showing=a.kind==='show';
+                    a.scroll=smooth(a.scroll??0,scrolling?1:0,dt);
+                    a.show=smooth(a.show??0,showing?1:0,dt);
+                    a.showSide=a.target?Math.sign(a.target.model.feet.clone().sub(model.feet).dot(V(seat.inward.z,0,-seat.inward.x)))||1:1;
+                    a.headDown=smooth(a.headDown??0,scrolling?.58:showing||a.kind==='look-phone'?.32:0,dt);
+                    a.headYaw=smooth(a.headYaw,a.kind==='rest'||scrolling?0:yaw,dt);
                     a.rest=smooth(a.rest,a.kind==='rest'?1:0,dt);
-                    a.phone=smooth(a.phone,a.kind==='photo'||a.kind==='video'?1:0,dt);
+                    a.phone=smooth(a.phone,a.kind==='photo'||a.kind==='video'||scrolling||showing?1:0,dt);
                     a.talk=smooth(a.talk,a.kind==='talk'||a.kind==='reply'&&a.clock>1?1:0,dt);
                 }
             }
@@ -212,7 +234,7 @@ export function createCourtBench(scene,request){
             if(a.ball){
                 a.ballClock+=dt;
                 const t=a.ballClock,kind=a.ballKind;
-                a.rest=a.phone=a.talk=0;a.flash=0;
+                a.rest=a.phone=a.talk=a.scroll=a.show=a.headDown=0;a.flash=0;
                 if(kind==='kick'){
                     a.sit=Math.max(0,a.sit-dt/.6);
                     a.kick=T.MathUtils.clamp((t-.75)/.22,0,1);
@@ -229,7 +251,7 @@ export function createCourtBench(scene,request){
                 else if(t>5){releaseBall(a);a.delay=2;}
             }
             model.tick(dt);
-            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,talk:a.talk,flash:a.flash/.105,nudge:a.nudge,photoTarget:a.photoTarget,ballProp:prop,ballKind:a.ballKind,kick:a.kick??0});
+            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,scroll:a.scroll??0,showPhone:a.show??0,showSide:a.showSide??1,headDown:a.headDown??0,talk:a.talk,flash:a.flash/.105,nudge:a.nudge,photoTarget:a.kind==='photo'||a.kind==='video'?a.photoTarget:null,ballProp:prop,ballKind:a.ballKind,kick:a.kick??0});
             if(a.ball&&a.ballKind==='spin'){const tip=model.spinTip();if(tip)a.ball.positionBench(tip.add(V(0,.12,0)),a.ballClock*2);}
             if(a.shutter){
                 a.shutter=false;
@@ -239,7 +261,8 @@ export function createCourtBench(scene,request){
         }
         return true;
     }
-    return {rebuild,send,remove,clear,update,receive,returnPlayer,
+    return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,
+        setLocal(value){localOpen=value;if(fallback)fallback.visible=value||actors.size>0;},
         get roster(){return [...actors.values()].map(a=>({id:a.id,config:a.config,returning:!!a.returnGoal,seated:a.phase==='seated',holding:!!a.ball}));},
         get hasBall(){return [...actors.values()].some(a=>!!a.ball);},
         target(id){const a=actors.get(id);return a?.phase==='seated'&&!a.ball?a.model.feet.clone().addScaledVector(a.seat.inward,.4).setY(1.15):null;},
