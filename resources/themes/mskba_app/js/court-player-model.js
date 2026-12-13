@@ -13,7 +13,9 @@ export function createPlayer(number,trim,style={},assets={}) {
   const white='#f7f4e9';
   const shoes=figure?.shoes||({black:'#191a20',gray:'#888d94',blue:'#2552b5',red:'#c32928',green:'#16734c',orange:'#dc651e',yellow:'#f8be1b',multicolor:'#6659d1'}[style.shoes]||white);
   const accessories=style.attributes||[];
-  const dressed=!!(kit||figure||outfitFigure);
+  // A raster teammate outfit contains the owner's baked-in number. Use its
+  // sampled colours, not its lettering, when no editable kit exists.
+  const dressed=!!(kit||figure||outfitFigure&&!style.gameNumber);
   trim=kit?.trim||trim;
   const root = new T.Group(),
     materials = new Map();
@@ -97,7 +99,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     wrap.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.dispose();
-    const map=wrapTexture(part,color,part==='jersey'||part.startsWith('shorts')?outfitFigure||figure:figure,kit,hair);
+    const map=wrapTexture(part,color,part==='jersey'||part.startsWith('shorts')?(style.gameNumber&&!kit?null:outfitFigure||figure):figure,kit,hair);
     return add(parent,new T.Mesh(wrap,new T.MeshStandardMaterial({map,roughness:.84,side:T.DoubleSide})));
   }
   const body = add(root, new T.Group());
@@ -469,7 +471,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     time,spectator=null,passSignal=0,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
-    reach = 0, fakePush=0, showSide=1, catchPose=0, twoHand=0, runningJump=0,
+    reach = 0, fakePush=0, showSide=1, behindPush=0, catchPose=0, twoHand=0, runningJump=0,
     bend = 0,
     ball,
     beat = 0,
@@ -650,7 +652,8 @@ export function createPlayer(number,trim,style={},assets={}) {
         }
       }
       if(push)target.lerp(V(s*.135,1.29,.62),push);
-      if(fakePush)target.lerp(V(ball.x+s*.11,ball.y,ball.z-.09),fakePush);
+      if(fakePush)target.lerp(V(ball.x+s*.105,ball.y-.075,ball.z-.055),fakePush);
+      if(behindPush&&s===side)target.lerp(V(s*.43,hip+.13,-.25),behindPush);
       const receive=Math.max(catchPose,twoHand,dunkGather);
       if(receive)target.lerp(V(ball.x+s*.145,ball.y-.075,Math.max(.24,ball.z-.065)),receive);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
@@ -724,6 +727,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const release=new T.Quaternion().setFromEuler(new T.Euler(
         -.77+follow*(s<0?1.76:.59),-s*.45,0));
       hand.quaternion.slerp(release,gather);
+      if(fakePush){const palm=new T.Quaternion().setFromEuler(new T.Euler(-.48,-s*.55,showSide*.12));hand.quaternion.slerp(palm,fakePush);}
       if(dunkArm){
         // Fingers point up along the ball before the release, then flex
         // down with the follow-through instead of bending the wrist backwards.
