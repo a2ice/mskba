@@ -45,27 +45,68 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  const platform=new THREE.Group(); scene.add(platform);
  let ballGame=null;
  let hoopNets=[];
- // Only the loose ends move: the upper rim attachments remain fixed.
- const swayNet=(index,velocity)=>{
-  const net=hoopNets[index];if(!net||reduce)return;
-  net.age=0;net.dx=THREE.MathUtils.clamp(velocity.x*.025,-.18,.18);net.dz=THREE.MathUtils.clamp(velocity.z*.025,-.18,.18);
+ // The mounting plate is the hinge of a breakaway rim. The top
+ // of the net follows the rim; the loose ends deform independently.
+ const impactHoop=(index,strength,kind,velocity)=>{
+  const hoop=hoopNets[index];if(!hoop||reduce)return;
+  if(kind==='dunk'){
+   hoop.load=.16;hoop.v=Math.min(hoop.v,-1.7);
+  }else{
+   hoop.v=Math.max(-1.6,hoop.v-Math.min(.85,.055*strength));
+  }
+  hoop.active=true;request();
+ };
+ const swayNet=(index,velocity,earned,kind)=>{
+  const hoop=hoopNets[index];if(!hoop||reduce)return;
+  hoop.age=0;hoop.dx=THREE.MathUtils.clamp(velocity.x*.034,-.22,.22);hoop.dz=THREE.MathUtils.clamp(velocity.z*.034,-.22,.22);
+  hoop.power=THREE.MathUtils.clamp(Math.abs(velocity.y)/6,.7,1.45);
+  if(kind==='dunk')impactHoop(index,9,'dunk',velocity);
+  else impactHoop(index,Math.abs(velocity.y)*.28,'rim',velocity);
   request();
  };
  const updateNets=dt=>{
   let active=false;
-  for(const net of hoopNets){
-   if(!net||net.age===null)continue;
-   net.age+=dt/1000;
-   const a=net.age, attr=net.mesh.geometry.attributes.position,rest=net.rest;
-   const decay=a<1.6?Math.exp(-4*a):0;
-   const wave=Math.sin(a*(net.chain?23:19))*decay*(net.chain ? .65:1),flare=Math.sin(a*15)*decay*(net.chain ? .035:.075);
-   for(let i=0;i<attr.count;i++){
-    const j=i*3,weight=THREE.MathUtils.clamp((3.05-rest[j+1])/.37,0,1);
-    const x=rest[j]-net.x,z=rest[j+2];
-    attr.setXYZ(i,rest[j]+weight*(net.dx*wave+x/.16*flare),rest[j+1]+weight*.055*wave,rest[j+2]+weight*(net.dz*wave+z/.16*flare));
+  for(const hoop of hoopNets){
+   if(!hoop)continue;
+   if(hoop.active){
+    let remaining=Math.min(.15,dt/1000);
+    while(remaining>1e-7){
+     const step=Math.min(1/240,remaining);remaining-=step;
+     hoop.load=Math.max(0,hoop.load-step);
+     const target=hoop.load>0?-.22:0;
+     hoop.v+=((target-hoop.angle)*360-hoop.v*13)*step;
+     hoop.angle=THREE.MathUtils.clamp(hoop.angle+hoop.v*step,-.27,.065);
+    }
+    if(!hoop.load&&Math.abs(hoop.angle)<.00025&&Math.abs(hoop.v)<.005){hoop.angle=hoop.v=0;hoop.active=false;}
    }
-   attr.needsUpdate=true;
-   if(a>=1.6)net.age=null;else active=true;
+   const a=hoop.angle,rotation=a*hoop.inside;
+   const c=Math.cos(rotation),s=Math.sin(rotation);
+   // Ring centre moves along the hinge arc, not vertically through its mounting.
+   hoop.ring.position.set(hoop.pivot+(hoop.x-hoop.pivot)*c,3.05+(hoop.x-hoop.pivot)*s,0);
+   hoop.ring.quaternion.copy(hoop.base).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),rotation));
+   if(hoop.mesh){
+    const moving=hoop.age!==null;
+    if(moving)hoop.age+=dt/1000;
+    const t=moving?hoop.age:3,decay=t<2.1?Math.exp(-2.7*t):0;
+    const attr=hoop.mesh.geometry.attributes.position,rest=hoop.rest;
+    if(moving||hoop.active||hoop.dirty){
+     for(let i=0;i<attr.count;i++){
+      const j=i*3,weight=THREE.MathUtils.clamp((3.05-rest[j+1])/.37,0,1);
+      const x=rest[j]-hoop.x,z=rest[j+2];
+      const wave=Math.sin(t*(hoop.chain?22:17)-weight*1.6)*decay*hoop.power;
+      const burst=Math.sin(Math.PI*THREE.MathUtils.clamp((t-weight*.08)/.25,0,1));
+      const flare=(.105*burst+.085*wave)*weight*(hoop.chain?.55:1);
+      const px=rest[j]+weight*hoop.dx*wave+x/.16*flare;
+      const py=rest[j+1]-weight*(.145*burst+.07*wave)*(hoop.chain?.55:1);
+      const pz=z+weight*hoop.dz*wave+z/.16*flare;
+      attr.setXYZ(i,hoop.pivot+(px-hoop.pivot)*c-(py-3.05)*s,3.05+(px-hoop.pivot)*s+(py-3.05)*c,pz);
+     }
+     attr.needsUpdate=true;
+    }
+    if(t>=2.1)hoop.age=null;
+   }
+   hoop.dirty=hoop.active||hoop.age!==null;
+   if(hoop.dirty)active=true;
   }
   return active;
  };
@@ -265,6 +306,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    for(const yy of [3.05,4.11])addBox(model,.1,.04,1.8,boardX,yy,0,metal);
    for(const object of model.children.slice(colliderStart))if(object.geometry?.type==='BoxGeometry'&&object.name!=='backboard-target')object.userData.ballCollider=true;
    const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.025,10,40),orange);ring.userData.ballRim=true;ring.userData.ballScoring={freeThrowX:ft,keyHalfWidth:keyW/2,threePointRadius:radius,inside};ring.rotation.x=Math.PI/2;ring.position.set(hoopX,3.05,0);ring.castShadow=true;model.add(ring);
+   const hoop={ring,base:ring.quaternion.clone(),x:hoopX,pivot:hoopX-inside*.36,inside,angle:0,v:0,load:0,active:false,dirty:false,mesh:null,age:null,dx:0,dz:0,power:1};
+   hoopNets.push(hoop);
    if(net){
     const chain=cfg.netType==='metal';
     const nmat=new THREE.LineBasicMaterial({color:chain?0xc1c8cc:0xf4f0e2,transparent:true,opacity:chain?1:.9,vertexColors:chain});
@@ -290,8 +333,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     if(chain)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     const mesh=new THREE.LineSegments(geo,nmat);geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
     mesh.name='basket-net';mesh.userData.netType=chain?'metal':'rope';model.add(mesh);
-    hoopNets.push({mesh,rest:geo.attributes.position.array.slice(),x:hoopX,age:null,dx:0,dz:0,chain});
-   }else hoopNets.push(null);
+    Object.assign(hoop,{mesh,rest:geo.attributes.position.array.slice(),chain});
+   }
   }
   if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
   if(!half&&marking!=="none"&&(marking==="good"||cfg.keyMarking!=null||centerCircle!=="none")){
@@ -602,7 +645,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    wallStates.forEach(([group,visible])=>group.visible=visible);target.dispose();
   }
  }
- if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId,phonePhoto});
+ if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,onHoopContact:impactHoop,players,courtId,phonePhoto});
  rebuild();status.textContent=play?'Потяните игрока к мячу · касание выбранного игрока переключает ведение и бросок · коснитесь площадки для поворота':'Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
@@ -626,7 +669,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   });
   return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).reduce((n,o)=>n+(o.userData.markingSegments||1),0)||0,benches,windows,wallPanels,banners,entrances,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
- return {rebuild, request, dispose, setView, setColor, inspect, inspectBall:()=>ballGame?.inspect(),inspectBalls:()=>ballGame?.inspectAll(),inspectPlayers:()=>ballGame?.inspectPlayers(),inspectNets:()=>hoopNets.map(n=>n?{type:n.chain?'metal':'rope',moving:n.age!==null,age:n.age,displacement:Math.max(...n.mesh.geometry.attributes.position.array.map((x,i)=>Math.abs(x-n.rest[i])))}:null), getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
+ return {rebuild, request, dispose, setView, setColor, inspect, inspectBall:()=>ballGame?.inspect(),inspectBalls:()=>ballGame?.inspectAll(),inspectPlayers:()=>ballGame?.inspectPlayers(),inspectNets:()=>hoopNets.map(n=>n?{type:n.mesh?(n.chain?'metal':'rope'):null,moving:n.age!==null||n.active,age:n.age,rimDrop:3.05-n.ring.position.y,displacement:n.mesh?Math.max(...n.mesh.geometry.attributes.position.array.map((x,i)=>Math.abs(x-n.rest[i]))):0}:null), getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }
  return null;
 }

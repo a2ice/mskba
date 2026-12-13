@@ -479,6 +479,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     follow = 0,
     run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, dunkHand=0, dunkGather=0, dunkLeg=-1, dunkHop=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
   }) {
+    bend=Math.max(bend,spectator?.pickupBend??0);
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
     const standing=spectator?.standing??0,wallLean=spectator?.wallLean??0;
@@ -577,7 +578,11 @@ export function createPlayer(number,trim,style={},assets={}) {
       }
       if(sit)foot.lerp(V(s*.14,.095,.49),sit);
       const kick=s===-1?(spectator?.kick??0):0;
-      if(kick)foot.lerp(V(-.15,.18,.51),kick);
+      if(kick){
+        const point=spectator?.kickPoint;
+        const contact=point?V(point.x-.08,.10,Math.max(.18,point.z-.17)):V(-.15,.18,.51);
+        foot.lerp(contact,kick);
+      }
       const base = V(s * 0.092,0,0).applyAxisAngle(V(0,1,0),pelvicYaw).add(V(body.position.x,hip,body.position.z));
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
@@ -677,6 +682,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       if(prop&&s===-1&&spectator.ballKind!=='kick'){
         const grip=prop.clone();
         if(spectator.ballKind==='spin')grip.add(V(0,-.17,0));
+        else if(spectator.ballKind==='ground-pickup')grip.add(V(0,.11,0));
         else grip.setY(Math.max(.76,prop.y+.12));
         target.lerp(grip,1);
       }
