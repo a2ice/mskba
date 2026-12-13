@@ -21,7 +21,10 @@ final class CourtGameSession
 
     private function active(?array $state): ?array
     {
-        if ($state && $state['mode'] === 'activity' && ! $state['ended'] && ($state['players'][0]['seen'] ?? 0) <= time()-45) return null;
+        if ($state && in_array($state['mode'], ['activity','hosted'], true) && ! $state['ended'] && ($state['players'][0]['seen'] ?? 0) <= time()-45) return null;
+        if ($state && $state['mode'] === 'hosted') {
+            $state['players'] = array_values(array_filter($state['players'], fn ($p) => $p['userId'] === $state['owner'] || $p['seen'] > time()-45));
+        }
         return $state;
     }
 
@@ -103,7 +106,7 @@ final class CourtGameSession
             }
             unset($member);
             abort_if(count($state['players']) >= $state['capacity'], 409, 'Все места заняты.');
-            abort_if(in_array($state['mode'], ['activity','request'], true), 403, 'Сначала отправь запрос на вход.');
+            abort_if(in_array($state['mode'], ['activity','request','hosted'], true), 403, 'Сначала отправь запрос на вход.');
             $hash = $token ? hash('sha256', $token) : null;
             if ($state['mode'] === 'individual') {
                 abort_unless($hash && isset($state['links'][$hash]) && $state['links'][$hash]['used'] === null, 403, 'Нужно индивидуальное приглашение.');
@@ -123,7 +126,8 @@ final class CourtGameSession
     {
         return $this->mutate($court, function (?array $state) use ($user, $id, $tab, $activity) {
             $this->assertGame($state, $id);
-            abort_unless($state['mode'] === 'activity' && $state['owner'] === $user->id && $state['players'][0]['tab'] === hash('sha256', $tab), 403);
+            abort_unless(in_array($state['mode'], ['activity','hosted'], true) && $state['owner'] === $user->id && $state['players'][0]['tab'] === hash('sha256', $tab), 403);
+            abort_if($state['mode'] === 'hosted' && ($activity['mode'] !== 'team' || empty($activity['match'])), 409, 'Совместный матч должен сохраняться.');
             $previous = $state['activity']['sequence'] ?? 0;
             abort_if($activity['sequence'] <= $previous, 409, 'Устаревший кадр.');
             foreach ($activity['slots'] as $slot) {
@@ -169,7 +173,23 @@ final class CourtGameSession
             $guest = User::query()->find($pending['userId']);
             abort_unless($guest && ! $guest->isBlocked() && ! $guest->trashed() && $guest->canonical()->id === $guest->id, 410, 'Игрок недоступен.');
             abort_if(collect($state['players'])->contains('userId', $guest->id), 409);
-            $ball = array_values(array_diff(range(1, $state['capacity']), array_column($state['players'], 'ballId')))[0];
+            $taken = array_column($state['players'], 'ballId');
+            $teamSlots = collect($state['activity']['slots'] ?? [])
+                ->filter(fn ($slot) => $slot['actor'] && empty($slot['rest']) && $slot['frame']['ballId'] > 1 && $slot['frame']['ballId'] <= 6)
+                ->map(fn ($slot) => $slot['frame']['ballId'])->all();
+            $team = in_array($state['mode'], ['activity','hosted'], true) && ($state['activity']['mode'] ?? null) === 'team' && !empty($state['activity']['match']);
+            $available = array_values(array_diff(array_intersect([2,5,3,4,6], $teamSlots), $taken));
+            if ($team && !empty($state['activity']['match']['size']) && ! $state['activity']['match']['started'] && ! $state['activity']['match']['opening']) {
+                abort_if(count($teamSlots) !== $state['activity']['match']['size'] * 2 - 1,409,'Сначала собери полный состав.');
+            }
+            if ($team && $available) {
+                $ball = $available[0];
+                $state['mode'] = 'hosted';
+                $state['capacity'] = count($teamSlots) + 1;
+            } else {
+                abort_if($state['mode'] === 'hosted' || $team, 409, 'Нет свободного места в составе.');
+                $ball = array_values(array_diff(range(1, $state['capacity']), $taken))[0];
+            }
             // Membership is reserved atomically by the owner; the same tab
             // must subsequently join. No unapproved client can submit frames.
             $member = $this->member($guest, $ball, '');
@@ -183,11 +203,39 @@ final class CourtGameSession
         });
     }
 
+    /** Guests send only input. The host is the sole source of world state. */
+    public function control(VenueCourt $court, User $user, string $id, string $tab, array $input): array
+    {
+        $key = $this->key($court);
+        [$state, $packet] = $this->cache()->lock($key.':lock', 10)->block(3, function () use ($key,$id,$user,$tab,$input) {
+            $state = $this->active($this->cache()->get($key));
+            $this->assertGame($state, $id);
+            abort_unless($state['mode'] === 'hosted' && $state['owner'] !== $user->id, 403);
+            foreach ($state['players'] as &$member) {
+                if ($member['userId'] !== $user->id) continue;
+                abort_unless($member['tab'] === hash('sha256',$tab),403);
+                abort_if(($member['input']['sequence'] ?? 0) >= $input['sequence'],409,'Устаревшая команда.');
+                $packet = [...$input, 'ballId'=>$member['ballId'], 'membership'=>$member['membership'], 'received'=>(int) floor(microtime(true)*1000)];
+                $member['input'] = $packet;
+                $member['seen'] = time();
+                $this->cache()->put($key,$state,now()->addMinutes(15));
+                return [$state,$packet];
+            }
+            abort(403);
+        });
+        // Commands contain no user ids or profile fields; observers ignore
+        // them. Reconnect fallback exposes the latest command only to owner.
+        if ($court->venue->is_published && $court->venue->status->isPubliclyVisible()) {
+            event(new CourtGameChanged((int) $court->id,$id,$state['revision'],control:$packet));
+        }
+        return $state;
+    }
+
     public function update(VenueCourt $court, User $user, string $id, string $tab, array $ball, array $frames = []): array
     {
         return $this->mutate($court, function (?array $state) use ($user, $id, $tab, $ball, $frames) {
             $this->assertGame($state, $id);
-            abort_if($state['mode'] === 'activity', 409, 'Используй поток активности.');
+            abort_if(in_array($state['mode'], ['activity','hosted'], true), 409, 'Используй поток активности.');
             foreach ($state['players'] as &$member) {
                 if ($member['userId'] !== $user->id) continue;
                 abort_unless($member['tab'] === hash('sha256', $tab) && $member['ballId'] === $ball['ballId'], 403);
@@ -231,6 +279,8 @@ final class CourtGameSession
             'id' => $state['id'], 'revision' => $state['revision'], 'capacity' => $state['capacity'],
             'mode' => $state['mode'], 'owner' => $viewer?->id === $state['owner'],
             'activity' => $state['activity'] ?? null,
+            'controls' => $viewer?->id === $state['owner'] && $state['mode'] === 'hosted'
+                ? array_values(array_filter(array_column($state['players'],'input'), fn ($input) => $input['received'] > (int) floor(microtime(true)*1000)-700)) : [],
             'requested' => $viewer && collect($state['requests'] ?? [])->contains(fn ($r) => $r['userId'] === $viewer->id && $r['expires'] > time()),
             'requests' => $viewer?->id === $state['owner'] ? array_values(array_map(function ($r) use ($viewer) {
                 $subject = User::query()->find($r['userId']);
@@ -247,7 +297,7 @@ final class CourtGameSession
                     'name' => $visible ? $member['name'] : ($member['gameAlias'] ?? 'Игрок '.$member['ballId']),
                     'avatar' => $own ? $member['avatar'] : ($visible ? ($public['avatar_url'] ?? null) : null),
                     'build' => $visible && $subject ? app(CourtGamePlayerData::class)->buildFor($subject, $viewer) : null,
-                    'state' => $member['state'], 'frames' => $member['frames'] ?? [], 'online' => $member['seen'] > time()-45];
+                    'state' => $member['state'], 'frames' => $member['frames'] ?? [], 'controlSequence' => $own ? ($member['input']['sequence'] ?? 0) : null, 'online' => $member['seen'] > time()-45];
             }, $state['players']),
         ];
     }

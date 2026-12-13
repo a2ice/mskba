@@ -55,7 +55,7 @@ final class CourtGameController
         $user = $request->user()?->canonical();
         abort_unless($user && ! $user->isBlocked() && ! $user->trashed(), 403);
         $rules = [
-            'action' => 'required|in:start,join,invite,update,leave,activity,request_join,decide_join',
+            'action' => 'required|in:start,join,invite,update,leave,activity,request_join,decide_join,control',
             'tab' => 'required|string|size:36|uuid',
             'id' => 'required_unless:action,start|nullable|uuid',
             'mode' => 'required_if:action,start|in:individual,shared,activity,request',
@@ -63,9 +63,35 @@ final class CourtGameController
             'token' => 'nullable|string|size:48|regex:/^[a-f0-9]+$/',
             'requestId' => 'required_if:action,decide_join|uuid',
             'accept' => 'required_if:action,decide_join|boolean',
-            'activity' => 'required_if:action,activity|array:sequence,mode,slots',
+            'activity' => 'required_if:action,activity|array:sequence,mode,slots,match',
             'activity.sequence' => 'required_with:activity|integer|min:1|max:9007199254740991',
             'activity.mode' => 'required_with:activity|in:practice,partner,defense,full,team',
+            'activity.match' => 'nullable|array:rim,score,opening,checking,started,size',
+            'activity.match.rim' => 'required_with:activity.match|array|list|size:3',
+            'activity.match.rim.*' => 'numeric|between:-100,100',
+            'activity.match.score' => 'required_with:activity.match|array|list|size:2',
+            'activity.match.score.*' => 'integer|between:0,100000',
+            'activity.match.size' => 'sometimes|integer|in:2,3',
+            'activity.match.opening' => 'required_with:activity.match|integer|between:0,6',
+            'activity.match.checking' => 'required_with:activity.match|boolean',
+            'activity.match.started' => 'required_with:activity.match|boolean',
+            'control' => 'required_if:action,control|array:sequence,motion,heading,walk,gather,call,actions',
+            'control.sequence' => 'required_with:control|integer|min:1|max:9007199254740991',
+            'control.motion' => 'required_with:control|array|list|size:2',
+            'control.motion.*' => 'numeric|between:-1,1',
+            'control.heading' => 'required_with:control|array|list|size:2',
+            'control.heading.*' => 'numeric|between:-1,1',
+            'control.walk' => 'required_with:control|boolean',
+            'control.gather' => 'required_with:control|numeric|between:-1,1.25',
+            'control.call' => 'required_with:control|boolean',
+            'control.actions' => 'sometimes|array|list|max:8',
+            'control.actions.*' => 'required|array:type,dir,pitch,quality,strength',
+            'control.actions.*.type' => 'required|in:shot,pass,stepBack,jump,fakePass,block,steal,defend,feint',
+            'control.actions.*.dir' => 'nullable|array|list|size:2',
+            'control.actions.*.dir.*' => 'numeric|between:-1,1',
+            'control.actions.*.pitch' => 'nullable|numeric|between:-1.6,1.6',
+            'control.actions.*.quality' => 'nullable|numeric|between:-4,4',
+            'control.actions.*.strength' => 'nullable|numeric|between:0,1',
             'activity.slots' => 'required_with:activity|array|list|min:1|max:7',
             'activity.slots.*' => 'required|array:actor,parked,striped,number,frame,rest',
             'activity.slots.*.actor' => 'required|boolean',
@@ -130,8 +156,9 @@ final class CourtGameController
             'activity' => $this->games->activity($item,$user,$id,$tab,$data['activity']),
             'request_join' => $this->games->requestJoin($item,$user,$id,$tab),
             'decide_join' => $this->games->decideJoin($item,$user,$id,$tab,$data['requestId'],(bool)$data['accept']),
+            'control' => $this->games->control($item,$user,$id,$tab,$data['control']),
         };
-        if (in_array($data['action'], ['update','activity'], true)) return response()->json(['revision'=>$state['revision']])->header('Cache-Control','private, no-store');
+        if (in_array($data['action'], ['update','activity','control'], true)) return response()->json(['revision'=>$state['revision']])->header('Cache-Control','private, no-store');
         return $this->response($state,$request);
     }
 

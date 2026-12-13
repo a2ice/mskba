@@ -44,7 +44,7 @@ export function pointsForShot(origin,ringX,{freeThrowX,keyHalfWidth,threePointRa
     return distance>threePointRadius+.0275?3:2;
 }
 
-export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore=()=>{},onHoopContact=()=>{},onShot=()=>{},atlasUrl=defaultAtlas,ballId=1,getSkills=()=>null,startAttempt=()=>null,teamRim=()=>null,sharedBall=()=>false,dualBalls=()=>false,canShoot:matchCanShoot=()=>true,canClaim=()=>true,teamBallMode=()=>false,catchBench=()=>false,benchBoxes=()=>[],pickBall=()=>{},portrait=()=>null,portraitFallback=()=>null,peers=()=>[],isBot=()=>false,menu=()=>{},closeView=()=>false,exit=()=>{},isSelected=()=>true,onBlur=()=>{},onSelect=()=>{},onAimChange=active=>{orbit.enabled=!active;}}) {
+export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore=()=>{},onHoopContact=()=>{},onShot=()=>{},atlasUrl=defaultAtlas,ballId=1,getSkills=()=>null,startAttempt=()=>null,teamRim=()=>null,sharedBall=()=>false,dualBalls=()=>false,canShoot:matchCanShoot=()=>true,canClaim=()=>true,teamBallMode=()=>false,catchBench=()=>false,benchBoxes=()=>[],pickBall=()=>{},portrait=()=>null,portraitFallback=()=>null,peers=()=>[],isBot=()=>false,isRemoteControlled=()=>false,menu=()=>{},closeView=()=>false,exit=()=>{},isSelected=()=>true,onBlur=()=>{},onSelect=()=>{},onAimChange=active=>{orbit.enabled=!active;}}) {
     const accent=['#e98a32','#428eea','#48aa6d','#bc4545'][ballId-1]||'#e98a32';
     const group=new THREE.Group();scene.add(group);
     const athlete=createAthlete(group,ballId,accent,request);
@@ -273,7 +273,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         hideHint();
         hintTimer=setTimeout(()=>{if(!disposed){hintReady=true;request();}},2000);
     }
-    function selectBall(){if(!controllable)return;if(isBot()){menu();return;}everTouched=true;onSelect();request();}
+    function selectBall(){if(!controllable||isRemoteControlled())return;if(isBot()){menu();return;}everTouched=true;onSelect();request();}
     function touchBall(){selectBall();hideHint();}
     function toggleDribble(){
         if(!dribbling&&!held)return;
@@ -578,7 +578,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     });
     function begin(e){
         if(seatState)return;
-        if(!actorEnabled||!controllable||!cfg||aim||e.button!==0)return;
+        if(!actorEnabled||!controllable||isRemoteControlled()||!cfg||aim||e.button!==0)return;
         if(isBot()){e.stopPropagation();e.preventDefault();menu();return;}
         if(closeView()||athlete.busy||orbit.enabled===false)return;
         e.preventDefault();e.stopPropagation();
@@ -985,7 +985,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         score.setAttribute('aria-pressed',String(selected));
         vector.style.left=x+'px';vector.style.top=y+'px';
         target.style.pointerEvents=athlete.busy?'none':'auto';target.tabIndex=athlete.busy||!actorEnabled?-1:0;
-        target.hidden=!!seatState||!actorEnabled||!aim&&(Math.abs(projected.x)>1||Math.abs(projected.y)>1);
+        target.hidden=isRemoteControlled()||!!seatState||!actorEnabled||!aim&&(Math.abs(projected.x)>1||Math.abs(projected.y)>1);
         if(closeView()||isBot()){
             hint.hidden=true;
             if(closeView())target.hidden=true;
@@ -1011,7 +1011,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         controllable=control;visibleBall=visible;group.visible=visible;hud.hidden=!visible;
         if(!visible||!control)loadingAvatar.hidden=true;
         // Inline display was set on the original HUD; hidden must override it.
-        hud.style.display=visible&&control&&ballId!==7?'flex':'none';
+        hud.style.display=visible&&control&&ballId!==7&&!isRemoteControlled()?'flex':'none';
         score.disabled=!control;reset.disabled=!control||isBot()||parked;
         reset.hidden=!!isBot();
         if(!visible||!control){ballTarget.hidden=true;target.hidden=true;hint.hidden=true;hintMotion?.pause();hud.style.borderColor='transparent';hud.style.background='transparent';score.setAttribute('aria-pressed','false');}
@@ -1072,7 +1072,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     const player={
         id:ballId,feet,ball:pos,begin,
         hitDistance(e){
-            if(!actorEnabled||!controllable||target.hidden||athlete.busy&&!isBot())return Infinity;
+            if(!actorEnabled||!controllable||isRemoteControlled()||target.hidden||athlete.busy&&!isBot())return Infinity;
             const s=gestureStart(e);
             return Math.hypot(s.x-s.cx,s.y-s.cy);
         },
@@ -1297,12 +1297,13 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             return end=>feint(cross(start,end.clientX,end.clientY));
         },
     };
-    return {player,hud,select:selectBall,rebuild,update,dispose,setMode,applyRemote,applyRemoteBatch,resetLocal,snapshot,collisionBody,stationaryBody,remoteSweep:()=>remoteSweep,consumeRemoteImpact,receiveImpact,score:()=>points,active:()=>visibleBall&&(!!alley||!!retreat||!!seatState&&(seatState.stand||seatState.progress<1)||playbackActive||flying||actorEnabled&&(athlete.jumping||!!aim||dribbling||moveLeft>0||athlete.busy)),aiming:()=>!!aim,touched:()=>everTouched,
+    return {player,hud,select:selectBall,rebuild,update,dispose,setMode,setPlaybackDelay:playback.setDelay,applyRemote,applyRemoteBatch,resetLocal,snapshot,collisionBody,stationaryBody,remoteSweep:()=>remoteSweep,consumeRemoteImpact,receiveImpact,score:()=>points,active:()=>visibleBall&&(!!alley||!!retreat||!!seatState&&(seatState.stand||seatState.progress<1)||playbackActive||flying||actorEnabled&&(athlete.jumping||!!aim||dribbling||moveLeft>0||athlete.busy)),aiming:()=>!!aim,touched:()=>everTouched,
         inspect:()=>({ballId,visible:visibleBall,controllable,blocked,height:athlete.height,actorEnabled,atlas:trainingIcon,parked,defending,lastFinish,lastDunk,motion:athlete.motion(),athlete:athlete.snapshot(),held,selected:isSelected(),position:pos.toArray(),velocity:vel.toArray(),flying,aiming:!!aim,dribbling,touched:everTouched,moveLeft,moveSpeed,lastShot,aimTarget:aimRim.visible?aimRim.position.toArray():null,score:points,colliders:boxes.length,rings:rings.length})};
 }
 
 export function createCourtBalls(options) {
     const aiming=new Set();let selected=-1,panel=null,controller=null,gameState=null;
+    const hostedMembers=new Map(),remoteCommands=new Map();let guestProxy=null,guestProxyId=null;
     let pendingCross=null,view=null,controlled=null;
     const exit=()=>options.root?.closest('dialog[open]')?.close();
     const clearSelection=()=>{
@@ -1328,12 +1329,12 @@ export function createCourtBalls(options) {
     surface?.addEventListener('pointerup',endCross,true);
     const atlases=[defaultAtlas,'/images/court-ball-striped-16.webp'];if(options.courtId)atlases.push(defaultAtlas,defaultAtlas,defaultAtlas,defaultAtlas,'/images/court-ball-striped-16.webp');
     const balls=atlases.map((atlasUrl,index)=>
-        createCourtBall({...options,peers:()=>players,teamRim:()=>duel.teamRim,sharedBall:()=>!!duel.mode&&duel.mode!=='partner',dualBalls:()=>!gameState&&(!duel.mode||duel.mode==='partner'),canShoot:()=>index!==6&&duel.canShoot(index+1),canClaim:id=>id!==7&&duel.canClaim(id),teamBallMode:()=>!gameState&&duel.mode==='team',catchBench:(player,point,velocity)=>!gameState&&!duel.checking&&bench.receive(player,point,velocity),benchBoxes:()=>bench.collisionBoxes(),portrait:()=>appearance?.loadingPortrait||local?.avatar||appearance?.image,portraitFallback:()=>local?.avatar||appearance?.image,pickBall:p=>(controlled??players[0])?.goToBall(p.ball),atlasUrl,ballId:index+1,exit,
+        createCourtBall({...options,peers:()=>players,teamRim:()=>duel.teamRim??(gameState?.match?.rim?new THREE.Vector3(...gameState.match.rim):null),sharedBall:()=>!!duel.mode&&duel.mode!=='partner',dualBalls:()=>!gameState&&(!duel.mode||duel.mode==='partner'),canShoot:()=>index!==6&&duel.canShoot(index+1),canClaim:id=>id!==7&&duel.canClaim(id),teamBallMode:()=>!gameState&&duel.mode==='team',catchBench:(player,point,velocity)=>!gameState&&!duel.checking&&bench.receive(player,point,velocity),benchBoxes:()=>bench.collisionBoxes(),portrait:()=>appearance?.loadingPortrait||local?.avatar||appearance?.image,portraitFallback:()=>local?.avatar||appearance?.image,pickBall:p=>(controlled??players[0])?.goToBall(p.ball),atlasUrl,ballId:index+1,exit,
             onShot:()=>{if(!players[index]?.spareBall)duel.openingShot(index+1);},
             onScore:(ring,vel,earned,kind)=>{if(!players[index]?.spareBall)duel.recordScore(index+1,earned);options.onScore?.(ring,vel,earned,kind);},
-            closeView:()=>view?.mode,isBot:()=>duel.isBot(index+1),menu:()=>controller?.botMenu(),
-            getSkills:()=>duel.isBot(index+1)?duel.skillsFor(index+1):panel?.skills(index)??null,
-            startAttempt:()=>duel.isBot(index+1)?null:panel?.shotRecorder(index),
+            closeView:()=>view?.mode,isBot:()=>duel.isBot(index+1),isRemoteControlled:()=>hostedMembers.has(index+1),menu:()=>controller?.botMenu(),
+            getSkills:()=>duel.isBot(index+1)||hostedMembers.has(index+1)?duel.skillsFor(index+1):panel?.skills(index)??null,
+            startAttempt:()=>duel.isBot(index+1)||hostedMembers.has(index+1)?null:panel?.shotRecorder(index),
             isSelected:()=>selected===index,onBlur:clearSelection,
             onSelect:()=>{
                 selected=index;panel?.select(index);
@@ -1443,7 +1444,7 @@ export function createCourtBalls(options) {
         controller?.benchChanged();options.request();
     }
     const bot=(mode,level)=>{
-        if(gameState||!controlled)return;
+        if(gameState||!controlled||hostedMembers.size&&mode!=='team-start')return false;
         const previousMode=duel.mode;
         if(mode==='team-random'){
             if(!duel.randomRoster())return false;
@@ -1509,37 +1510,113 @@ export function createCourtBalls(options) {
     };
     function action(type,dir,pitch,quality,strength){
         if(!controlled)return;
+        if(gameState?.remoteControl){
+            controller?.guestAction(type,dir,pitch,quality,strength);return;
+        }
+        performAction(controlled,type,dir,pitch,quality,strength);
+    }
+    function performAction(actor,type,dir,pitch,quality,strength){
+        if(!actor)return;
         if(type==='seat'){
-            if(gameState)return;
-            if(controlled.seated)controlled.standUp(()=>bench.releaseSeat());
+            if(gameState||actor!==players[0])return;
+            if(actor.seated)actor.standUp(()=>bench.releaseSeat());
             else{
-                const seat=bench.reserveSeat(controlled);
-                if(seat&&!controlled.sitOn(seat,()=>bench.releaseSeat()))bench.releaseSeat();
+                const seat=bench.reserveSeat(actor);
+                if(seat&&!actor.sitOn(seat,()=>bench.releaseSeat()))bench.releaseSeat();
             }
             return;
         }
-        if(controlled.seated)return;
+        if(actor.seated)return;
         if(type==='requestPass'){
-            controlled.signalPass(!!quality&&!controlled.carrying);
-            if(!gameState)duel.requestPass(!!quality);
+            actor.signalPass(!!quality&&!actor.carrying);
+            if(!gameState)duel.requestPass(!!quality,actor);
             return;
         }
-        if(type==='jump'){controlled.jump();return;}
-        if(type==='fakePass'){controlled.fakePass(quality);return;}
-        if(type==='stepBack'){controlled.stepBack(dir,quality);return;}
-        if(type==='shot'){controlled.shoot(dir,pitch,quality,strength);return;}
-        if(type==='pass'){if(controlled.spareBall)controlled.pass(dir,strength,null,pitch);else if(duel.checking)duel.sendCheck(controlled);else if(!gameState&&duel.tryLob(controlled,dir)){}else controlled.pass(dir,strength,null,pitch);return;}
+        if(type==='jump'){actor.jump();return;}
+        if(type==='fakePass'){actor.fakePass(quality===1?1:-1);return;}
+        if(type==='feint'){if([1,-1,2,-2,3,-3,4,-4].includes(quality))actor.feint(quality);return;}
+        if(type==='stepBack'){if(dir?.lengthSq())actor.stepBack(dir,quality==null?null:THREE.MathUtils.clamp(quality,0,1));return;}
+        if(type==='shot'){if(dir?.lengthSq())actor.shoot(dir,pitch??0,quality==null?null:THREE.MathUtils.clamp(quality,0,1),strength);return;}
+        if(type==='pass'){
+            if(!dir?.lengthSq())return;
+            if(actor.spareBall)actor.pass(dir,strength,null,pitch);
+            else if(duel.checking)duel.sendCheck(actor);
+            else if(!gameState&&duel.tryLob(actor,dir)){}
+            else actor.pass(dir,strength,null,pitch);
+            return;
+        }
         if(duel.mode==='partner')return;
         if(type==='defend'){
-            const rivals=players.filter(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne||p.preparing));
-            const distance=p=>controlled.feet.distanceToSquared(p.feet);
+            const rivals=players.filter(p=>p!==actor&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!==duel.teamOf(actor))&&(p.carrying||p.airborne||p.preparing));
+            const distance=p=>actor.feet.distanceToSquared(p.feet);
             const nearest=rivals.sort((a,b)=>distance(a)-distance(b))[0];
             if(!nearest)return;
             type=nearest.preparing||nearest.airborne||nearest.lift>.05?'block':'steal';
         }
-        if(controlled.carrying)return;
-        if(type==='block')controlled.block();
-        else if(players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&p.carrying&&p.feet.distanceTo(controlled.feet)<=controlled.reachRadius)&&controlled.reach())duel.steal();
+        if(actor.carrying)return;
+        if(type==='block')actor.block();
+        else if(type==='steal'&&players.some(p=>p!==actor&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!==duel.teamOf(actor))&&p.carrying&&p.feet.distanceTo(actor.feet)<=actor.reachRadius)&&actor.reach())duel.steal(actor);
+    }
+    function setHosted(members){
+        const next=new Map(members.map(p=>[p.ballId,p.membership]));
+        let changed=next.size!==hostedMembers.size;
+        for(const [id,membership] of hostedMembers){
+            if(next.get(id)===membership)continue;
+            changed=true;remoteCommands.delete(id);
+            const p=players[id-1];p?.stop();p?.gather(-1);p?.signalPass(false);duel.requestPass(false,p);
+        }
+        for(const [id,membership] of next)if(hostedMembers.get(id)!==membership)changed=true;
+        if(!changed)return;
+        hostedMembers.clear();for(const [id,membership] of next)hostedMembers.set(id,membership);
+        duel.setRemotePlayers([...hostedMembers.keys()]);
+        modeKey=null;options.request();
+    }
+    function receiveControl(packet){
+        if(hostedMembers.get(packet.ballId)!==packet.membership)return;
+        const previous=remoteCommands.get(packet.ballId);
+        if(previous&&packet.sequence<=previous.sequence)return;
+        remoteCommands.set(packet.ballId,{...packet,at:performance.now(),stopped:false,actions:[...(previous?.actions??[]),...(packet.actions??[])].slice(-16),previousCall:previous?.previousCall??false});
+        options.request();
+    }
+    const inputVector=a=>new THREE.Vector3(Number(a?.[0])||0,0,Number(a?.[1])||0).clampLength(0,1);
+    function applyRemoteControls(dt){
+        let active=false;
+        for(const [id,state] of remoteCommands){
+            const p=players[id-1];if(!p||!hostedMembers.has(id))continue;
+            if(performance.now()-state.at>700){
+                if(!state.stopped){state.stopped=true;p.stop();p.gather(-1);p.signalPass(false);duel.requestPass(false,p);}
+                state.actions=[];state.previousCall=false;continue;
+            }
+            const dir=inputVector(state.heading);
+            if(!dir.lengthSq())dir.set(Math.sin(p.heading),0,Math.cos(p.heading));
+            const motion=inputVector(state.motion);
+            p.steer(motion,dir.normalize(),dt,!!state.walk);
+            if(state.gather>=0&&p.carrying&&!p.locked)p.gather(state.gather);
+            else p.gather(-1);
+            if(state.previousCall!==state.call){performAction(p,'requestPass',null,null,state.call);state.previousCall=state.call;}
+            for(const a of state.actions.splice(0)){
+                const aim=inputVector(a.dir);
+                performAction(p,a.type,aim.lengthSq()?aim.normalize():dir,a.pitch,a.quality,a.strength??undefined);
+            }
+            if(motion.lengthSq()||state.gather>=0||state.call)active=true;
+        }
+        return active;
+    }
+    function remoteViewPlayer(id){
+        if(!id){guestProxy=guestProxyId=null;return null;}
+        if(guestProxyId===id)return guestProxy;
+        const actual=players[id-1];if(!actual)return null;
+        guestProxyId=id;
+        guestProxy=new Proxy(actual,{get(target,key){
+            if(key==='steer')return (motion,dir,dt,walk)=>controller?.guestMove(motion,dir,walk);
+            if(key==='stop')return ()=>controller?.guestStop();
+            if(key==='gather')return value=>controller?.guestGather(value);
+            if(key==='signalPass')return value=>controller?.guestCall(value);
+            if(key==='feint')return kind=>controller?.guestAction('feint',null,null,kind);
+            if(key==='overheadMove')return ()=>{};
+            const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+        }});
+        return guestProxy;
     }
     let trainingActive=false,spareMode=false;
     function setLive(state){
@@ -1550,7 +1627,7 @@ export function createCourtBalls(options) {
         if(duel.mode&&(state||!expanded))duel.configure(null);
         if(state||!expanded){controlled?.cancelSeat();bench.clear();temporaryRest=null;restStarted=false;}
         bench.setLocal(expanded&&!state);
-        const key=JSON.stringify([expanded,state?.id,own,state?.capacity,state?.players.map(p=>[p.ballId,p.membership,p.build,p.actor,p.parked,p.striped,p.number]),duel.mode,duel.teamSize,duel.roster]);
+        const key=JSON.stringify([expanded,state?.id,own,state?.remoteControl,state?.hosted,state?.capacity,state?.players.map(p=>[p.ballId,p.membership,p.build,p.actor,p.parked,p.striped,p.number]),duel.mode,duel.teamSize,duel.roster]);
         if(key===modeKey)return;modeKey=key;
         trainingActive=!!expanded&&!state&&(!duel.mode||duel.mode==='partner');
         if(trainingActive&&!wasTraining){
@@ -1564,22 +1641,23 @@ export function createCourtBalls(options) {
             spareMode=nextSpare;
         }
         selected=-1;pendingCross=null;
-        controlled=expanded?(state?players[own-1]:players[0]):null;
+        controlled=expanded?(state?.remoteControl?remoteViewPlayer(state.remoteControl):state?players[own-1]:players[0]):null;
+        if(!state?.remoteControl)remoteViewPlayer(null);
         if(controlled&&local?.appearance&&!previous&&!state)refreshAppearance();
-        view?.assign(controlled);
-        players.forEach(p=>p.shareMap(duel.isBot(p.id)&&duel.mode!=='partner'?players[0]:null));
+        view?.assign(controlled,!!state?.remoteControl);
+        players.forEach(p=>p.shareMap((duel.isBot(p.id)||hostedMembers.has(p.id))&&duel.mode!=='partner'?players[0]:null));
         panel?.setLive(state,expanded);
         balls.forEach((ball,index)=>{
             const id=index+1,member=state?.players.find(p=>p.ballId===id);
-            const visible=state?!!member:expanded&&(index===0||trainingActive&&index===1||spareMode&&id===7||duel.isBot(id));
+            const visible=state?!!member:expanded&&(index===0||trainingActive&&index===1||spareMode&&id===7||duel.isBot(id)||hostedMembers.has(id));
             const control=visible&&expanded&&(!state||own===id);
             if(!state&&(previous||!expanded))ball.resetLocal(!!previous);
-            const actor=index!==6&&(state?!!member&&(member.actor??true):index===0||duel.isBot(id)&&!duel.isResting(id));
+            const actor=index!==6&&(state?!!member&&(member.actor??true):index===0||(duel.isBot(id)||hostedMembers.has(id))&&!duel.isResting(id));
             const owner=(control&&!state&&index===0)||member?.own;
             const config=duel.mode==='team'?duel.roster.find(p=>p.id===id):null;
             const build=config?botBuild(config):owner?local?.build:member?.build;
             const look=config?botAppearance(config,appearance):owner?appearance:null;
-            ball.player.setActor(actor);ball.player.configure(build,look);
+            ball.player.setActor(actor);ball.player.configure(build,look);ball.setPlaybackDelay(state?.hosted?180:420);
             if(actor&&!state)ball.player.setNumber(duel.numberFor(id));
             if(state?.activity&&member){
                 ball.player.park(!!member.parked,true);
@@ -1591,7 +1669,7 @@ export function createCourtBalls(options) {
     }
     if(options.courtId){
         view=createCourtView(options,action,()=>duel.activeBots().sort((a,b)=>a.feet.distanceToSquared(controlled?.feet??players[0].feet)-b.feet.distanceToSquared(controlled?.feet??players[0].feet))[0]??null,()=>controller?.botMenu());
-        controller=createCourtLive({...options,bot,duel,viewer:options.players?.[0]??null,balls,setLive,photos:()=>bench.photos,benchRoster:()=>bench.roster,benchCanPass:()=>!!controlled?.carrying&&!duel.checking,restingFrames:()=>bench.frames()});
+        controller=createCourtLive({...options,bot,duel,viewer:options.players?.[0]??null,balls,setLive,photos:()=>bench.photos,benchRoster:()=>bench.roster,benchCanPass:()=>!!controlled?.carrying&&!duel.checking,restingFrames:()=>bench.frames(),setHosted,receiveControl});
         setLive(null);
     }
 
@@ -1655,11 +1733,12 @@ export function createCourtBalls(options) {
         camera:(width,height)=>view?.frame(width,height),
         update:(dt,viewport)=>{
             const seconds=Math.min(.1,dt/1000);
-            let active=view?.tick(seconds,!!duel.mode&&duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne)),!gameState&&duel.canRequestPass,!gameState&&controlled?(controlled.seated?'stand':bench.nearSeat(controlled)?'sit':null):null)||false;
+            let active=view?.tick(seconds,!!gameState?.remoteControl||!!duel.mode&&duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne)),!!gameState?.remoteControl||!gameState&&duel.canRequestPass,!gameState&&controlled?(controlled.seated?'stand':bench.nearSeat(controlled)?'sit':null):null)||false;
             if(spareMode&&controlled?.spareBall&&!controlled.benchHolding&&!controlled.carrying&&!controlled.locked&&!controlled.jumping){
                 const extra=players[6];
                 if(extra&&!controlled.parked)controlled.exchangeSpare(extra);
             }
+            if(hostedMembers.size&&applyRemoteControls(seconds))active=true;
             updateTemporaryRest(seconds);
             if((!bench.hasBall||duel.mode==='team')&&(!controlled?.seated||duel.mode==='partner'||duel.mode==='team'&&duel.activeBots().some(p=>duel.teamOf(p)==='own'))&&duel.update(seconds))active=true;
             if(bench.update(seconds,controlled?.feet??players[0].feet,players,p=>!gameState&&(!duel.mode||duel.mode==='partner'||p.spareBall),id=>id===1?(options.players?.[0]?.name||'Игрок'):duel.nameFor(id)))active=true;
@@ -1680,7 +1759,7 @@ export function createCourtBalls(options) {
             }else for(const ball of balls)if(ball.update(dt,viewport))active=true;
             if(own&&collideOnline(own,before)){own.update(0,viewport);active=true;}
             if(bench.takePhoto(options.phonePhoto,players))controller?.photosChanged();
-            view?.score(balls,duel);
+            view?.score(balls,gameState?.remoteControl?{mode:'team',teamScore:{own:gameState.match?.score?.[0]??0,rival:gameState.match?.score?.[1]??0}}:duel);
             controller?.capture();return active;
         },
         bot,action,

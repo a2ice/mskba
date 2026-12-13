@@ -493,8 +493,9 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     root.dataset.courtView="0";picker.hidden=pad.hidden=true;
     return {tick,frame,score,get mode(){return mode;},rebuild(cfg){bounds=cfg;},
-        assign(next){
-            if(player!==next){change(0);player=next;}
+        assign(next,remote=false){
+            picker.options[0].disabled=remote;
+            if(player!==next){change(0);player=next;if(remote&&next)change(1);}
             enabled=!!next;picker.hidden=settings.hidden=!enabled;
             if(!enabled&&settingsOpen)closeSettings();
             if(!enabled){seatButton.hidden=true;pad.hidden=true;passEnabled=false;callPass.hidden=true;clearPass();}

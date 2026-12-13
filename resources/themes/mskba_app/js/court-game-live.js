@@ -1,6 +1,6 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
-export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[],benchRoster=()=>[],benchCanPass=()=>false,restingFrames=()=>[]}){
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[],benchRoster=()=>[],benchCanPass=()=>false,restingFrames=()=>[],setHosted=()=>{},receiveControl=()=>{}}){
     let menu='',team='own',editBot=null,collapsed=false,nameBot=2;
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
@@ -61,27 +61,63 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     const command=(action,extra={})=>api('/command',{action,tab,id:game?.id,...extra});
     function own(){return !practice&&joined&&expanded&&location.hash==='#game'?game?.players.find(p=>p.own):null;}
-    const hosting=()=>game?.mode==='activity'&&game.owner&&!!own();
+    const worldMode=()=>['activity','hosted'].includes(game?.mode);
+    const hosting=()=>worldMode()&&game.owner&&!!own();
+    const guest=()=>game?.mode==='hosted'&&!game.owner?own():null;
+    let input={motion:[0,0],heading:[0,1],walk:false,gather:-1,call:false},inputActions=[],inputSequence=0,inputAt=0,inputSignature='',inputSending=false;
+    const roundUnit=n=>Math.round(Math.max(-1,Math.min(1,Number(n)||0))*1000)/1000;
+    const axis=v=>v?[roundUnit(v.x),roundUnit(v.z)]:null;
+    function guestMove(motion,heading,walk=false){
+        if(!guest())return;
+        input.motion=axis(motion)??[0,0];input.heading=axis(heading)??input.heading;input.walk=!!walk;
+    }
+    function guestStop(){input.motion=[0,0];input.call=false;input.gather=-1;}
+    function guestGather(value){input.gather=Math.max(-1,Math.min(1.25,Number(value)||0));}
+    function guestCall(value){input.call=!!value;}
+    function guestAction(type,dir,pitch,quality,strength){
+        if(!guest()||inputActions.length>=16)return;
+        if(type==='requestPass'){guestCall(quality);return;}
+        if(!['shot','pass','stepBack','jump','fakePass','block','steal','defend','feint'].includes(type))return;
+        inputActions.push({type,dir:axis(dir),pitch:Number.isFinite(pitch)?pitch:null,quality:Number.isFinite(quality)?quality:null,strength:Number.isFinite(strength)?strength:null});
+    }
+    async function sendControl(){
+        if(!guest()||inputSending||disposed||document.hidden)return;
+        const now=Date.now(),sig=JSON.stringify(input),moving=input.motion.some(n=>n!==0)||input.call||input.gather>=0;
+        if(!inputActions.length&&sig===inputSignature&&now-inputAt<(moving?240:5000))return;
+        const actions=inputActions.splice(0,8),id=game.id;
+        inputSending=true;inputAt=now;
+        try{
+            await command('control',{control:{...input,actions,sequence:++inputSequence}});
+            if(game?.id===id)inputSignature=sig;
+        }catch(e){if(game?.id===id){error.textContent=e.message;refresh();}}
+        finally{inputSending=false;}
+    }
     function showActivity(activity){
-        if(!game||game.mode!=='activity'||hosting()||practice||!activity)return;
+        if(!game||!worldMode()||hosting()||practice||!activity)return;
         if(game.activity?.sequence>activity.sequence)return;
         game.activity=activity;
         const slots=activity.slots.map(s=>({ballId:s.frame.ballId,membership:game.id+':'+s.frame.ballId,actor:s.actor,parked:s.parked,striped:s.striped,number:s.number,state:{...s.frame,rest:s.rest??null}}));
-        const key=JSON.stringify(slots.map(s=>[s.ballId,s.actor,s.parked,s.striped,s.number]));
-        if(key!==activitySlotKey){
+        const remoteControl=guest()?.ballId??null;
+        const key=JSON.stringify([remoteControl,game.mode,slots.map(s=>[s.ballId,s.actor,s.parked,s.striped,s.number])]);
+        if(key!==activitySlotKey||remoteControl){
             activitySlotKey=key;
-            setLive({id:game.id,activity:true,capacity:7,ownBall:null,players:slots});
+            setLive({id:game.id,activity:true,hosted:game.mode==='hosted',remoteControl,match:activity.match,capacity:7,ownBall:null,players:slots});
         }
         for(const s of slots)balls[s.ballId-1]?.applyRemote(s.state);
         request();
     }
     function syncScene(){
-        if(game?.mode==='activity'){
-            if(hosting()||practice){activitySlotKey='';setLive(null);}
-            else if(game.activity)showActivity(game.activity);
+        if(worldMode()){
+            if(hosting()||practice){
+                activitySlotKey='';
+                setHosted(game.mode==='hosted'&&!practice?game.players.filter(p=>!p.own):[]);
+                setLive(null);
+                if(hosting())for(const packet of game.controls??[])receiveControl(packet);
+            }
+            else if(game.activity){setHosted([]);showActivity(game.activity);}
             else {activitySlotKey='';setLive({id:game.id,activity:true,capacity:7,ownBall:null,players:[]});}
         }else{
-            activitySlotKey='';
+            setHosted([]);activitySlotKey='';
             setLive(game&&!practice?{id:game.id,capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);
         }
     }
@@ -102,7 +138,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     async function publishActivity(force=false){
         if(!hosting()||activitySending||disposed||document.hidden)return;
         const now=Date.now();
-        if(!force&&now-activityAt<190)return;
+        if(!force&&now-activityAt<(game.mode==='hosted'?120:190))return;
         const round=n=>Math.round(n*1000)/1000;
         const resting=new Map(restingFrames().map(s=>[s.id,s]));
         const slots=balls.filter(b=>b.player.sceneVisible||resting.has(b.player.id)).map(b=>{
@@ -112,14 +148,15 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 frame:{...frame,position:frame.position.map(round),velocity:frame.velocity.map(round),spin:round(frame.spin),dribbleClock:round(frame.dribbleClock)}};
         });
         if(!slots.length)return;
-        const signature=JSON.stringify([duel.mode,slots]);
+        const match=duel.mode==='team'&&duel.teamRim?{rim:duel.teamRim.toArray().map(round),score:[duel.teamScore.own,duel.teamScore.rival],size:duel.teamSize,opening:duel.opening?.id??0,checking:duel.checking,started:duel.started}:null;
+        const signature=JSON.stringify([duel.mode,match,slots]);
         if(!force&&signature===activitySent&&now-activityAt<10000)return;
         activitySending=true;activityAt=now;
         const sequence=++activitySequence,id=game.id;
         const stamp=Math.max(lastFrameTime+1,now);lastFrameTime=stamp;
         try{
-            const activity={mode:duel.mode||'practice',sequence,slots:slots.map(s=>({...s,frame:{...s.frame,sequence,time:stamp}}))};
-            await command('activity',{activity});if(game?.id===id&&hosting())activitySent=signature;
+            const activity={mode:duel.mode||'practice',match,sequence,slots:slots.map(s=>({...s,frame:{...s.frame,sequence,time:stamp}}))};
+            await command('activity',{activity});if(game?.id===id&&hosting()){activitySent=signature;game.activity=activity;render();}
         }catch(e){if(game?.id===id)refresh();}
         finally{activitySending=false;}
     }
@@ -131,22 +168,23 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     async function decideJoin(id,accepted){
         epoch++;const data=await command('decide_join',{requestId:id,accept:accepted});epoch++;accept(data.game);
-        if(accepted&&game?.mode!=='activity')send(true);
+        if(accepted)send(true);
     }
 
     function accept(next){
         if(disposed)return;
         if(next&&game&&next.id===game.id&&next.revision<game.revision)return;
-        if(next?.mode==='activity'&&next.id===game?.id&&game.activity?.sequence>(next.activity?.sequence??0))next.activity=game.activity;
-        if(game?.id!==next?.id){joined=false;sequence=0;lastSent='';activitySlotKey='';clearCapture();balls.forEach(ball=>ball.resetLocal(true));}
+        if(['activity','hosted'].includes(next?.mode)&&next.id===game?.id&&game.activity?.sequence>(next.activity?.sequence??0))next.activity=game.activity;
+        if(game?.id!==next?.id){joined=false;sequence=0;lastSent='';activitySlotKey='';guestStop();inputActions=[];inputSequence=0;inputSignature='';clearCapture();balls.forEach(ball=>ball.resetLocal(true));}
         if(next&&game?.id===next.id)for(const player of next.players){
             const previous=game.players.find(p=>p.ballId===player.ballId&&p.membership===player.membership);
-            if(!previous)balls[player.ballId-1]?.resetLocal(true);
+            if(!previous&&next.mode!=='hosted')balls[player.ballId-1]?.resetLocal(true);
             if(previous?.state&&(!player.state||previous.state.sequence>player.state.sequence))player.state=previous.state;
         }
         const oldMode=game?.mode;
         game=next;
-        if(oldMode==='activity'&&next?.mode!=='activity'){
+        if(['activity','hosted'].includes(oldMode)&&!['activity','hosted'].includes(next?.mode)){
+            if(oldMode==='hosted'){setHosted([]);duel.configure(null);guestStop();inputActions=[];}
             sequence=0;clearCapture();lastSent='';
             // Activity and per-player streams have independent sequence spaces.
             balls.forEach(ball=>ball.resetLocal(true));
@@ -154,7 +192,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         if(joined&&!game?.players.some(p=>p.own))joined=false;
         const member=own();
         syncScene();
-        for(const player of practice||game?.mode==='activity'?[]:game?.players??[]){
+        for(const player of practice||worldMode()?[]:game?.players??[]){
             if(player.ballId===member?.ballId)continue;
             if(player.frames?.length)balls[player.ballId-1]?.applyRemoteBatch(player.frames);
             if(player.state)balls[player.ballId-1]?.applyRemote(player.state);
@@ -175,11 +213,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     function invitationData(){return {id:game?.id,token:invitedGame===game?.id?invitation:null};}
     async function join(){
-        const wasActivity=game?.mode==='activity';
+        const wasActivity=worldMode();
         epoch++;const data=await command('join',invitationData());epoch++;joined=true;practice=false;game=data.game;
         const member=game.players.find(p=>p.own);
         sequence=member?.state?.sequence??0;clearCapture();lastFrameTime=member?.state?.time??0;
-        if(wasActivity){activitySequence=game.activity?.sequence??0;activitySent='';activityAt=0;}
+        if(wasActivity){activitySequence=game.activity?.sequence??0;activitySent='';activityAt=0;activitySlotKey='';inputSequence=member?.controlSequence??0;guestStop();inputActions=[];inputSignature='';}
         if(member?.state){balls[member.ballId-1]?.applyRemote(member.state,true);balls[member.ballId-1]?.resetLocal(false);}
         else balls[member.ballId-1]?.resetLocal(true);
         invitationPrompt=false;accept(data.game);send(true);
@@ -191,7 +229,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     function capture(force=false){
         updateScores();
-        const member=own();if(!member||disposed||hosting())return;
+        const member=own();if(!member||disposed||worldMode())return;
         const now=performance.now();
         if(!force&&now-lastCapture<32)return;
         lastCapture=now;
@@ -208,7 +246,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         if(pending.length>180)pending.splice(0,pending.length-180);
     }
     async function send(force=false){
-        const member=own();if(hosting()){publishActivity(force);return;}if(!member||sending||disposed)return;
+        const member=own();if(hosting()){publishActivity(force);return;}if(guest()){sendControl();return;}if(!member||sending||disposed)return;
         capture(force);
         if(!pending.length)return;
         const frames=pending.splice(0,24);
@@ -265,10 +303,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         syncToggle();
         if(credentialShown){panel.hidden=!expanded;return;}
         const member=own(),isMember=game?.players.some(p=>p.own),localHost=hosting();
-        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),duel.nameFor(2),nameBot,benchRoster().map(a=>[a.id,a.name,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt,game?.requested,game?.requests?.map(r=>[r.id,r.name]),game?.activity?.mode,game?.activity?.slots?.filter(s=>s.actor).length]);
+        const canHostTeam=game?.activity?.mode==='team'&&!!game.activity.match&&game.activity.slots.some(s=>s.actor&&!s.rest&&s.frame.ballId>1&&s.frame.ballId<7);
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),duel.nameFor(2),nameBot,benchRoster().map(a=>[a.id,a.name,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt,game?.requested,game?.requests?.map(r=>[r.id,r.name]),game?.activity?.mode,game?.activity?.slots?.filter(s=>s.actor).length,game?.activity?.match?.score]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
-        status.textContent=localHost?'Активность в прямом эфире':game?.mode==='activity'?'На площадке идёт '+(game.activity?.mode==='team'?'стритбол':'игра')+' · '+(game.activity?.slots?.filter(s=>s.actor).length??1)+' игрок(ов)':practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
+        status.textContent=localHost?(game.mode==='hosted'?'Совместный стритбол · ты ведущий':'Активность в прямом эфире'):guest()?'Совместный стритбол · ты в игре':worldMode()?'На площадке идёт '+(game.activity?.mode==='team'?'стритбол':'игра')+' · '+(game.activity?.slots?.filter(s=>s.actor).length??1)+' игрок(ов)'+(game.activity?.match?' · '+game.activity.match.score.join(' : '):''):practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
         status.hidden=expanded&&(!game||practice)&&!invitationPrompt;
         roster.replaceChildren();actions.replaceChildren();
         for(const p of game?.players??[]){
@@ -282,10 +321,17 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         if(game?.owner&&member&&game.requests?.length){
             for(const r of game.requests){
                 actions.append(field('strong',{textContent:r.name+' хочет присоединиться'}));
-                actions.append(button(game.mode==='activity'?'Принять · сетевая тренировка': 'Принять',()=>decideJoin(r.id,true)),
+                actions.append(button(game.mode==='activity'&&!canHostTeam?'Принять · сетевая тренировка':'Принять',()=>decideJoin(r.id,true)),
                     button('Отклонить',()=>decideJoin(r.id,false)));
             }
-            if(game.mode==='activity')actions.append(field('small',{textContent:'При принятии запроса локальная игра с ботами сменится сетевой тренировкой с отдельными мячами.'}));
+            if(game.mode==='activity')actions.append(field('small',{textContent:canHostTeam?'Игрок займёт свободное место бота, матч продолжится.':'При принятии запроса локальная игра сменится сетевой тренировкой с отдельными мячами.'}));
+        }
+        if(localHost&&game.mode==='hosted'){
+            if(!duel.started&&!duel.opening)actions.append(button('Начать игру',()=>{if(!bot('team-start'))throw new Error('Состав ещё не готов.');render();}));
+            actions.append(field('small',{textContent:'Игроки подключены к текущему матчу. Состав и счёт сохраняются.'}));
+            if(game.players.length<game.capacity)actions.append(field('small',{textContent:'Можно принимать новые запросы на свободные места ботов.'}));
+            actions.append(button('Завершить совместную игру',async()=>{activityOptOut=true;epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);}));
+            return;
         }
         if(!game||practice||localHost){
             if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
@@ -447,10 +493,14 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             }
             return;
         }
-        if(game.mode==='activity'){
-            if(viewer&&isMember)actions.append(button('Вернуться к своей игре',async()=>{await join();}));
-            else if(viewer){const ask=button(game.requested?'Запрос отправлен':'Запросить вход',askJoin);ask.disabled=!!game.requested;actions.append(ask);}
-            else actions.append(button('Войти для участия',auth));
+        if(worldMode()){
+            if(guest()){
+                actions.append(field('small',{textContent:'Управляй своим игроком в режиме со спины или от первого лица.'}),button('Выйти из матча',async()=>{activityOptOut=true;epoch++;const result=await command('leave');epoch++;joined=false;guestStop();accept(result.game);}));
+                return;
+            }
+            if(viewer&&isMember)actions.append(button(game.owner?'Вернуться к своей игре':'Войти в матч',join));
+            else if(viewer&&game.players.length<game.capacity){const ask=button(game.requested?'Запрос отправлен':'Запросить вход',askJoin);ask.disabled=!!game.requested;actions.append(ask);}
+            else if(!viewer)actions.append(button('Войти для участия',auth));else actions.append(field('small',{textContent:'Все места заняты'}));
             return;
         }
         if(!member)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
@@ -467,7 +517,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     let refreshTimer=null;
     const unsubscribe=subscribePublic('court-game.'+courtId,'.court.game.changed',event=>{
-        if(event.activity&&game?.id===event.id&&game.mode==='activity'){
+        if(event.control){
+            if(game?.id===event.id&&hosting()&&game.mode==='hosted')receiveControl(event.control);
+            return;
+        }
+        if(event.activity&&game?.id===event.id&&worldMode()){
             if(!hosting()&&!practice){showActivity(event.activity);render();}
             return;
         }
@@ -484,7 +538,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         }
         if(!refreshTimer)refreshTimer=setTimeout(()=>{refreshTimer=null;refresh();},150);
     });
-    let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?1000:game?15000:10000)){lastPoll=now;refresh();}},350);
+    let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?(hosting()&&game.mode==='hosted'?350:1000):game?15000:10000)){lastPoll=now;refresh();}},350);
     const stream=setInterval(()=>send(),125);
     const sync=()=>{
         const next=root.classList.contains('is-expanded')&&location.hash==='#game';
@@ -492,14 +546,14 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         expanded=next;if(expanded)activityOptOut=false;
         if(!expanded){practice=false;menu="";collapsed=false;closePhoto();}
         if(!expanded&&joined){
-            if(game?.mode==='activity'&&game.owner)command('leave').catch(()=>{});
+            if(worldMode())command('leave').catch(()=>{});guestStop();inputActions=[];
             joined=false;clearCapture();
         }
         syncScene();render();refresh();
     };
     const observer=new MutationObserver(sync);
     const leaveActivity=()=>{
-        if(!hosting())return;
+        if(!worldMode()||!own())return;
         fetch(base+'/command',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({action:'leave',id:game.id,tab})}).catch(()=>{});
     };
     window.addEventListener('pagehide',leaveActivity);
@@ -507,6 +561,6 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     observer.observe(root,{attributes:true,attributeFilter:['class']});
     expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
     render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
-    return {capture,benchChanged(){render();request();},photosChanged(){if(menu==='photos')render();else{const album=actions.querySelector('[data-court-photos]');if(album)album.textContent='Снимки ('+photos().length+')';}request();},botMenu(){if(duel.mode&&expanded){collapsed=false;menu=duel.mode==='team'?'team':'bot';render();}},
+    return {capture,guestMove,guestStop,guestGather,guestCall,guestAction,benchChanged(){render();request();},photosChanged(){if(menu==='photos')render();else{const album=actions.querySelector('[data-court-photos]');if(album)album.textContent='Снимки ('+photos().length+')';}request();},botMenu(){if(duel.mode&&expanded){collapsed=false;menu=duel.mode==='team'?'team':'bot';render();}},
         dispose(){leaveActivity();window.removeEventListener('pagehide',leaveActivity);window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();window.removeEventListener('keydown',escapePhoto,true);photoOverlay.remove();panel.remove();}};
 }
