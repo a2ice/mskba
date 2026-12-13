@@ -17,7 +17,7 @@ function avatar(player){
 }
 
 // Holds only local game-session data. No player profile writes, no camera state.
-export function createCourtPlayerPanel(stage,players,balls,request,courtId=null){
+export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,changeKit=null){
     const cards=new Map(),assignments=new Map(),snapshots=new Map();
     const overridden=new Set(),controls=new Map();
     let progressStatus=null;
@@ -106,6 +106,20 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
         }
         if(Object.keys(labels).some(key=>skills[key]==null))fields.append(element('small','app-court-player-note','— нет данных'));
         if(player.canOverride)fields.append(element('small','app-court-player-note','Изменения только для этой игры'));
+        if(changeKit&&player.appearance?.projects?.length){
+            const kit=element('select','app-court-live-button');
+            kit.setAttribute('aria-label','Форма в этой игре');
+            kit.style.width='100%';
+            const option=(title,value)=>{
+                const item=element('option','',title);
+                item.value=value;kit.append(item);
+            };
+            option('Форма игрока','default');
+            for(const project of player.appearance.projects)option(project.name,project.url);
+            if(player.appearance.kit)option('Как на аватаре','');
+            kit.addEventListener('change',()=>changeKit(kit.value==='default'?player.appearance.kit:kit.value));
+            fields.append(kit);
+        }
         const assignmentNote=element('small','app-court-player-note','Характеристики действуют на все ваши броски и дриблинг');fields.append(assignmentNote);
         if(progress&&player.id===players[0]?.id){
             progressStatus=element('small','app-court-player-note','');progressStatus.setAttribute('role','status');

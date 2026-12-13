@@ -46,7 +46,7 @@ export function pointsForShot(origin,ringX,{freeThrowX,keyHalfWidth,threePointRa
 export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore=()=>{},atlasUrl=defaultAtlas,ballId=1,getSkills=()=>null,startAttempt=()=>null,peers=()=>[],isBot=()=>false,menu=()=>{},closeView=()=>false,exit=()=>{},isSelected=()=>true,onBlur=()=>{},onSelect=()=>{},onAimChange=active=>{orbit.enabled=!active;}}) {
     const accent=ballId===1?'#e98a32':ballId===2?'#428eea':'#48aa6d';
     const group=new THREE.Group();scene.add(group);
-    const athlete=createAthlete(group,ballId,accent);
+    const athlete=createAthlete(group,ballId,accent,request);
     const feet=athlete.feet,contact=createContact(ballId,athlete,peers);
     let parked=false,defending=false,guardPoint=null,drive=null,lastFinish=null,remotePush=[0,0],idleTime=0;
     let runningTime=0,stoppedByContact=false,defenseAge=0,defenseFrame=-1;
@@ -817,7 +817,14 @@ export function createCourtBalls(options) {
                 options.orbit.enabled=!view?.mode&&aiming.size===0;
             }}));
     const players=balls.map(b=>b.player),duel=createDuel(players,options.request);
-    if(options.players?.length)panel=createCourtPlayerPanel(options.stage,options.players,balls,options.request,options.courtId);
+    const local=options.players?.[0];
+    let appearance=local?.appearance;
+    if(local)panel=createCourtPlayerPanel(options.stage,options.players,balls,options.request,options.courtId,kit=>{
+        if(!controlled)return;
+        appearance={...local.appearance,kit};
+        controlled.configure(local.build,appearance);
+        options.request();
+    });
     let modeKey=null;
     const bot=(mode,level)=>{
         if(gameState||!controlled)return;
@@ -848,7 +855,8 @@ export function createCourtBalls(options) {
             const visible=state?!!member:expanded&&(index===0||index===1&&!!duel.mode);
             const control=visible&&expanded&&(!state||own===id);
             if(!state&&(previous||!expanded))ball.resetLocal(!!previous);
-            ball.player.configure(control&&(!duel.mode||index===0)?options.players?.[0]?.build:member?.build);
+            const owner=(control&&index===0&&!state)||member?.own;
+            ball.player.configure(owner?local?.build:member?.build,owner?appearance:null);
             ball.setMode(control,visible);
         });
     }

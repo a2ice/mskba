@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {loadAppearance} from './court-appearance.js';
 import {createPlayer} from './court-player-model.js';
 
 const V=(...xyz)=>new THREE.Vector3(...xyz);
@@ -10,7 +11,7 @@ const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
 const releaseTime=.66;
 
 // One local controller per ball. Spectators use the same pose from the playback buffer.
-export function createAthlete(parent,id,accent){
+export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
     let flight=0,lift=0,quickRelease=false;
     const duration=.66;
@@ -18,12 +19,27 @@ export function createAthlete(parent,id,accent){
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
     let run=0,shield=0,turn=0,guard=0,side=-1,trick=0,phase=0,finish=0,contest=0;
     const headingNow=()=>heading+turn+(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
+    let style=null,loading=null;
+    function replaceModel(assets){
+        const next=createPlayer(id,accent,style||{},assets);
+        if(model)releaseNodes([model.root]);
+        model=next;
+        parent.add(model.root);
+    }
     function build(){
-        model=createPlayer(id,accent);
+        replaceModel();
+        if(style?.image||style?.kit){
+            const controller=loading=new AbortController();
+            loadAppearance(style,controller.signal).then(assets=>{
+                if(controller.signal.aborted||(!assets.figure&&!assets.kit))return;
+                replaceModel(assets);
+                request();
+            });
+        }
         ring=new THREE.Mesh(new THREE.RingGeometry(.46,.51,40),new THREE.MeshBasicMaterial({color:accent,side:THREE.DoubleSide,toneMapped:false}));
         shade=new THREE.Mesh(new THREE.CircleGeometry(.37,24),new THREE.MeshBasicMaterial({color:0x151515,opacity:.11,transparent:true,depthWrite:false}));
         ring.rotation.x=shade.rotation.x=-Math.PI/2;
-        parent.add(model.root,ring,shade);
+        parent.add(ring,shade);
     }
     function reset(home,cfg){
         gatherTime=-1;flight=lift=0;quickRelease=false;
@@ -143,6 +159,9 @@ export function createAthlete(parent,id,accent){
         const params=poseParams(dribbling,held,clock);
         model.root.visible=!firstPerson;shade.visible=true;
         model.root.scale.set(width,height,width);
+        // Mass changes the trunk much more than the skull.
+        const skull=(.8*height+.2*width)/width;
+        model.head.scale.set(skull,1,skull);
         model.root.position.copy(feet).y=params.jump;
         model.root.rotation.y=headingNow();model.pose(params);
         shade.position.copy(feet).y=.068;
@@ -173,9 +192,14 @@ export function createAthlete(parent,id,accent){
         return true;
     }
     function dispose(){
+        loading?.abort();loading=null;
         if(!model)return;
+        releaseNodes([model.root,ring,shade]);
+        model=null;
+    }
+    function releaseNodes(nodes){
         const resources=new Set();
-        for(const node of [model.root,ring,shade]){
+        for(const node of nodes){
             parent.remove(node);
             node.traverse(obj=>{
                 if(!obj.isMesh)return;
@@ -188,7 +212,10 @@ export function createAthlete(parent,id,accent){
     }
     return {feet,reset,walk,stopAtBall,collect,tick,face,release,carry,render,snapshot,replay,dispose,
         orient(vector){heading=angle(vector);},
-        configure(build){height=build?.height||1;width=build?.width||1;},
+        configure(build,appearance=null){
+            height=build?.height||1;width=build?.width||1;
+            if(style!==appearance){dispose();style=appearance;}
+        },
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
         block(){block=.6;},

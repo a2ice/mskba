@@ -7,7 +7,13 @@
     </div>
     <span class="app-venue-court-scene__status" data-scene-status role="status"></span>
     @if(isset($gameCourtId))
-        @php($courtGamePlayer = app(\App\Modules\Venue\Application\Services\CourtGamePlayerData::class)->forViewer(auth()->user()))
+        @php
+            $courtData = app(\App\Modules\Venue\Application\Services\CourtGamePlayerData::class);
+            $courtGamePlayer = $courtData->forViewer(auth()->user());
+            if ($courtGamePlayer) {
+                $courtGamePlayer['appearance'] = $courtData->courtAppearance(auth()->user());
+            }
+        @endphp
         <script type="application/json" data-court-game-players>{!! json_encode($courtGamePlayer ? [$courtGamePlayer] : [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
     @endif
     <script type="application/json" data-court-scene-config>{!! json_encode($preview['config'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) !!}</script>
