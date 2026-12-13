@@ -189,7 +189,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     texture.repeat.set(.25,.25);texture.offset.set(0,.75);
     texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearFilter;
     texture.generateMipmaps=false;
-    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,alphaTest:.02,depthWrite:false,toneMapped:false}));
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,alphaTest:.02,depthTest:true,depthWrite:true,toneMapped:false}));
     sprite.scale.setScalar(R*2);if(ballId===3)sprite.material.color.set(0x9bffc8);group.add(sprite);
     // The rolling atlas has a fixed screen-space spin axis. A balanced
     // finger spin instead uses a real sphere rotating about world Y.
@@ -965,10 +965,10 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
         const frame=reduce?0:Math.floor(spin*16)%16;
         if(!parked)sprite.material.map.offset.set((frame%4)/4,(3-Math.floor(frame/4))/4);
-        sprite.position.copy(pos);
+        sprite.position.copy(pos);sprite.position.y=Math.max(R+.008,sprite.position.y);
         if(!parked&&benchHeld&&fingerSpin)showFingerBall();
         else{if(fingerBall)fingerBall.visible=false;sprite.visible=!parked;}
-        shadow.position.set(pos.x,.065,pos.z);shadow.scale.setScalar(Math.max(.5,1-pos.y*.06));
+        shadow.position.set(pos.x,.009,pos.z);shadow.scale.setScalar(Math.max(.5,1-pos.y*.06));
         shadow.material.opacity=.23/(1+pos.y*.25);
         // Spectators see the pose but cannot control it.
         if(!controllable)return playbackActive||!!remote&&pos.distanceToSquared(remote.position)>.000001;
@@ -1212,7 +1212,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             pos.copy(state.point);vel.copy(state.velocity);shotOrigin.copy(state.origin);
             ({flying,passing,elapsed,accumulator,spin,lastScore,bankPlan,attempt,lastShot,blocked,spareBall=false,footPass=false}=state);
             trainingMap=sprite.material.map=state.map;trainingIcon=ballIcon.style.backgroundImage=state.icon;
-            sprite.position.copy(pos);scheduleHint();
+            sprite.position.copy(pos);sprite.position.y=Math.max(R+.008,sprite.position.y);scheduleHint();
         },
         exchangeSpare(other){
             if(!teamBallMode()||this.benchHolding||other.benchHolding||this.carrying||other.carrying||!this.spareBall&&!other.spareBall||!this.spareBall&&!this.parked&&this.airborne||!other.spareBall&&!other.parked&&other.airborne)return false;
