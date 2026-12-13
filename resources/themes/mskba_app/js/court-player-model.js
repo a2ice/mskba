@@ -272,9 +272,14 @@ export function createPlayer(number,trim,style={},assets={}) {
       for(let j=0;j<rows.length;j++){
         const [y,,,blend]=rows[j];
         q.slerpQuaternions(identity,turn,blend).multiply(lower.quaternion);
+        // Round the inside of a flexed elbow or knee using a quadratic
+        // centreline over four centimetres on each side of the joint.
+        const radius=.044;
+        const t=T.MathUtils.clamp((y+radius)/(2*radius),0,1);
         for(let i=j*16;i<(j+1)*16;i++){
-          v.set(rest.getX(i),0,rest.getZ(i)).applyQuaternion(q)
-            .addScaledVector(y>0?a:b,y).add(lower.position);
+          v.set(rest.getX(i),0,rest.getZ(i)).applyQuaternion(q).add(lower.position);
+          if(Math.abs(y)<radius)v.addScaledVector(a,radius*t*t).addScaledVector(b,-radius*(1-t)**2);
+          else v.addScaledVector(y>0?a:b,y);
           points.setXYZ(i,v.x,v.y,v.z);
         }
       }
@@ -337,37 +342,38 @@ export function createPlayer(number,trim,style={},assets={}) {
     ]);
     if(!figure)oval(shoe, cloth, 0, -0.013, 0.079, 0.04, 0.018, 0.062).rotation.x = 0.44;
     joint(arm,fore,[
-      [-.28,.031,.034,0],[-.216,.034,.038,0],[-.105,.048,.054,0],
-      [-.062,.05,.053,0],[-.025,.045,.048,.18],[0,.044,.047,.5],
-      [.025,.044,.046,.82],[.07,.048,.052,1],[.153,.062,.071,1],
-      [.23,.061,.068,1],[.283,.07,.078,1],[.324,.071,.079,1],
-      [.35,.064,.071,1],[.369,.048,.052,1],[.381,.026,.033,1],[.384,.009,.012,1],
+      [-.28,.027,.031,0],[-.253,.028,.032,0],[-.206,.032,.037,0],
+      [-.155,.041,.046,0],[-.105,.048,.054,0],[-.079,.05,.055,0],
+      [-.048,.047,.049,.05],[-.023,.041,.044,.21],[0,.042,.044,.5],
+      [.025,.04,.043,.82],[.052,.043,.05,1],[.087,.05,.061,1],
+      [.134,.056,.069,1],[.167,.057,.071,1],[.207,.055,.064,1],
+      [.229,.056,.061,1],[.257,.064,.071,1],[.295,.069,.077,1],
+      [.327,.068,.075,1],[.35,.061,.067,1],[.369,.044,.052,1],
+      [.381,.026,.033,1],[.384,.009,.012,1],
     ]);
     const side=s<0?'right':'left';
     if(accessories.includes('elbow_'+side))oval(fore,cloth,0,0,0,.053,.074,.057);
     if(accessories.includes('knee_'+side))oval(shin,cloth,0,0,0,.078,.099,.085);
     // Round wrist socket follows the hand during flexion at release.
-    oval(hand,skin,0,0,0,.034,.033,.036);
+    oval(hand,skin,0,0,0,.029,.026,.031);
     if (accessories.includes('wristband_'+side)||(!style.attributes&&s<0))
       form(fore, white, [
         [-0.254, 0.036, 0.039],
         [-0.213, 0.038, 0.043],
       ]);
-    oval(hand, skin, 0, 0, 0.044, 0.048, 0.025, 0.069);
-    for (let i = -1.5; i < 2; i++)
-      oval(
-        hand,
-        skin,
-        0.023 * i,
-        -0.023,
-        0.119 - Math.abs(i) * 0.009,
-        0.011,
-        0.014,
-        0.047,
-      ).rotation.x = 0.56;
-    oval(hand, skin, -s * 0.05, -0.012, 0.056, 0.016, 0.018, 0.048).rotation.y =
-      -s * 0.51;
-    return { s, thigh, shin, shoe, arm, fore, hand };
+    oval(hand,skin,0,0,.046,.043,.021,.063);
+    const fingers=[];
+    for(let i=0;i<4;i++){
+      const length=[.076,.084,.078,.062][i];
+      const finger=add(hand,new T.Group(),s*(i-1.5)*.02,-.004,.082);
+      finger.rotation.set(.16+i*.055,s*(i-1.5)*.045,0);
+      oval(finger,skin,0,0,length*.24,.011,.0115,length*.36);
+      const tip=add(finger,new T.Group(),0,0,length*.48);
+      oval(tip,skin,0,0,length*.23,.01,.01,length*.33);
+      fingers.push({finger,tip});
+    }
+    oval(hand,skin,-s*.039,-.012,.055,.014,.015,.04).rotation.y=-s*.51;
+    return { s, thigh, shin, shoe, arm, fore, hand, fingers };
   });
   // Two-link inverse kinematics with a pole vector to choose the bend plane.
   function solve(first, second, start, end, pole, a, b) {
@@ -415,58 +421,57 @@ export function createPlayer(number,trim,style={},assets={}) {
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
-    const lean=.055+.11*reach+.19*run+.085*contest+.06*dip+.89*bend+.016*beat+.16*transfer+.1*contest;
-    const hip=.965-.11*dip-.065*reach-.386*bend-.034*walking
-      -.025*walking*Math.cos(2*cycle)-.023*beat+.004*breath-.034*run
-      -.105*transfer-.062*contest;
+    const lean=.012+.084*reach+.185*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer;
+    // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
+    // bend, then lower the pelvis only under load or during weight transfer.
+    const hip=1.011-.115*dip-.044*reach-.423*bend-.043*walking
+      -.026*walking*Math.cos(2*cycle)-.016*beat+.0015*breath-.043*run
+      -.114*transfer-.095*contest;
     body.position.set(
-      0.032*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
+      -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
       -.052*reach-.168*bend-.046*run,
     );
     body.rotation.set(
       lean,
-      -.19*walking*Math.cos(cycle)*longitudinal-side*.095*reach+.17*lateral*walking,
-      -.054*walking*Math.sin(cycle)-.055*lateral*walking,
+      .105*walking*Math.cos(cycle)*longitudinal-side*.095*reach+.17*lateral*walking,
+      -.023*walking*Math.sin(cycle)-.055*lateral*walking,
       "YXZ",
     );
     head.rotation.y=-body.rotation.y*.8;
     head.rotation.z=-body.rotation.z*.65;
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
-    for (const { s, thigh, shin, shoe, arm, fore, hand } of limbs) {
+    for (const { s, thigh, shin, shoe, arm, fore, hand, fingers } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
-      const swing = Math.max(0, -Math.sin(step * tau));
-      const offset =
-        step < 0.5
-          ? 0.335 - 1.34 * step
-          : -0.335 * Math.cos((step - 0.5) * tau);
-      // Sprint stance occupies less than half a cycle. The rear heel folds up
-      // before the knee drives forward and both feet leave the floor.
-      const recovery=T.MathUtils.clamp((step-.32)/.68,0,1);
-      const runningZ=step<.32?.34-step*2.15:-.35*Math.cos(recovery*Math.PI);
+      // Constant speed during support matches the distance-driven stride.
+      // Swing returns the foot along a smooth heel-to-toe arc.
+      const support=.52-.20*run;
+      const halfStep=(1.34+.82*run)*support/2;
+      const recovery=T.MathUtils.clamp((step-support)/(1-support),0,1);
+      const offset=step<support?halfStep*(1-2*step/support):-halfStep*Math.cos(recovery*Math.PI);
       const lift=Math.sin(recovery*Math.PI);
       const highKnee=(s<0?1:0)*drive;
       const split=leg?(s===leg?1:-1)*transfer:0;
-      const travel=T.MathUtils.lerp(offset,runningZ,run)*walking;
+      const travel=offset*walking;
       const shuffle=Math.abs(lateral)*walking;
       const foot = V(
-        s*(.127+.047*reach-.041*walking+.095*transfer+.066*contest+.092*shuffle)+travel*lateral*.49,
-        .095+walking*T.MathUtils.lerp(.112*swing,lift*(.29+.126*Math.cos(recovery*Math.PI)),run)
+        s*(.112+.037*reach-.023*walking+.095*transfer+.066*contest+.063*shuffle)+travel*lateral*.29,
+        .095+walking*lift*T.MathUtils.lerp(.077,.262+.096*Math.cos(recovery*Math.PI),run)
           +.34*highKnee+.093*Math.max(0,split),
         travel*longitudinal+s*(.055*reach+.07*shuffle)
           +.255*split+.23*highKnee-.16*drive*(s>0?1:0)
       );
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
-        solve(thigh, shin, base, foot, V(0.21 * s, 0, 1), 0.46, 0.46),
+        solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
       );
-      shoe.rotation.set(walking*((1-run)*.38*swing+run*lift*.83)+.39*highKnee, 0.135 * s, 0);
+      shoe.rotation.set(walking*lift*((.52+.46*run)*Math.cos(recovery*Math.PI)+.28*run)+.39*highKnee, s*(.075-.046*walking), 0);
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
         .add(body.position);
       const target=shoulder.clone().add(V(
-        s*(.097+.02*walking),-.565+.064*walking+.235*run+.074*reach,
-        .115-travel*longitudinal*1.14+.155*run));
+        s*(.084+.014*walking),-.598+.039*walking+.218*run+.042*reach,
+        .046-travel*longitudinal*.61+.198*run));
       const control=s===side?reach:0;
       if(control){
         target.lerp(V(ball.x, Math.max(ball.y+.142,.99-.28*beat-.72*bend-.48*transfer-.12*run),ball.z-.066),control);
@@ -499,14 +504,24 @@ export function createPlayer(number,trim,style={},assets={}) {
           0.28,
         ),
       );
-      hand.rotation.x =
-        T.MathUtils.lerp(1.31-.86*run-.92*shield-.85*contest-.65*push,.03+.58*beat,control);
-      hand.rotation.x = T.MathUtils.lerp(
-        hand.rotation.x,
-        -0.77 + follow * (s < 0 ? 1.76 : 0.59),
-        gather,
-      );
-      hand.rotation.y = -s * (0.14 + gather * 0.31);
+      // Local +Z points along the fingers. At rest the palm faces the
+      // thigh and the thumb points forward. The wrist follows the forearm.
+      hand.rotation.set(Math.PI/2-.045,s*(Math.PI/2-.13),0,'YXZ');
+      hand.quaternion.premultiply(fore.quaternion);
+      const gripRotation=new T.Quaternion().setFromEuler(new T.Euler(
+        .03+.52*beat,-s*(.14+.28*transfer),0));
+      hand.quaternion.slerp(gripRotation,control);
+      const release=new T.Quaternion().setFromEuler(new T.Euler(
+        -.77+follow*(s<0?1.76:.59),-s*.45,0));
+      hand.quaternion.slerp(release,gather);
+      const defend=new T.Quaternion().setFromEuler(new T.Euler(
+        -Math.PI/2,-s*.12,Math.PI));
+      hand.quaternion.slerp(defend,blocking);
+      const curl=run*(1-Math.max(control,gather,push,blocking,contest));
+      for(const [i,{finger,tip}] of fingers.entries()){
+        finger.rotation.x=.14+i*.047+.55*curl;
+        tip.rotation.x=.29+.88*curl;
+      }
     }
     for(const deform of bends)deform();
   }

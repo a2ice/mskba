@@ -18,6 +18,7 @@ function avatar(player){
 
 // Holds only local game-session data. No player profile writes, no camera state.
 export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,changeKit=null){
+    let resetKit=()=>{};
     const cards=new Map(),assignments=new Map(),snapshots=new Map();
     const overridden=new Set(),controls=new Map();
     let progressStatus=null;
@@ -114,9 +115,13 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
                 const item=element('option','',title);
                 item.value=value;kit.append(item);
             };
-            option('Форма игрока','default');
-            for(const project of player.appearance.projects)option(project.name,project.url);
-            if(player.appearance.kit)option('Как на аватаре','');
+            resetKit=()=>{
+                kit.replaceChildren();
+                option('Форма игрока','default');
+                for(const project of player.appearance.projects)option(project.name,project.url);
+                if(player.appearance.kit)option('Как на аватаре','');
+            };
+            resetKit();
             kit.addEventListener('change',()=>changeKit(kit.value==='default'?player.appearance.kit:kit.value));
             fields.append(kit);
         }
@@ -160,6 +165,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
             for(const [id,n] of assignments)if(n===index)return snapshots.get(id);
             return null;
         },
+        resetKit:()=>resetKit(),
         shotRecorder:index=>{
             if(!progress)return null;
             const id=players[0]?.id;

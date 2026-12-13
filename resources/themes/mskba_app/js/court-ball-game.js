@@ -848,6 +848,30 @@ export function createCourtBalls(options) {
     const players=balls.map(b=>b.player),duel=createDuel(players,options.request);
     const local=options.players?.[0];
     let appearance=local?.appearance;
+    const updates=new AbortController();
+    let revision=0;
+    async function refreshAppearance(){
+        const current=++revision;
+        try{
+            const response=await fetch('/court-games/'+options.courtId+'?appearance=1',{
+                credentials:'same-origin',cache:'no-store',signal:updates.signal,headers:{Accept:'application/json'},
+            });
+            if(!response.ok)return;
+            const data=await response.json();
+            if(current!==revision||updates.signal.aborted||data.id!==local.id||!data.appearance)return;
+            if(data.appearance.image===local.appearance.image)return;
+            local.appearance=appearance=data.appearance;
+            controlled?.configure(local.build,appearance);
+            panel?.resetKit();
+            options.request();
+        }catch{ /* Keep the current player when the owner session is unavailable. */ }
+    }
+    if(appearance&&options.courtId){
+        window.addEventListener('storage',e=>{
+            if(e.key==='mskba:primary-avatar-changed')refreshAppearance();
+        },{signal:updates.signal});
+        window.addEventListener('pageshow',e=>{if(e.persisted)refreshAppearance();},{signal:updates.signal});
+    }
     if(local)panel=createCourtPlayerPanel(options.stage,options.players,balls,options.request,options.courtId,kit=>{
         if(!controlled)return;
         appearance={...local.appearance,kit};
@@ -984,7 +1008,7 @@ export function createCourtBalls(options) {
             controller?.capture();return active;
         },
         bot,action,
-        dispose:()=>{surface?.removeEventListener("pointerdown",outside,true);surface?.removeEventListener("pointerup",endCross,true);view?.dispose();controller?.dispose();balls.forEach(ball=>ball.dispose());panel?.dispose();},
+        dispose:()=>{updates.abort();surface?.removeEventListener("pointerdown",outside,true);surface?.removeEventListener("pointerup",endCross,true);view?.dispose();controller?.dispose();balls.forEach(ball=>ball.dispose());panel?.dispose();},
         inspectPlayers:()=>panel?.inspect()??[],
         active:()=>balls.some(ball=>ball.active()),
         aiming:()=>!!view?.mode||aiming.size>0,

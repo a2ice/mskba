@@ -2,6 +2,7 @@
 namespace App\Modules\Venue\Presentation\Http\Controllers;
 
 use App\Modules\Venue\Application\Services\CourtGameSession;
+use App\Modules\Venue\Application\Services\CourtGamePlayerData;
 use App\Modules\Venue\Application\Services\VenueAccessResolver;
 use App\Modules\Venue\Domain\Models\VenueCourt;
 use App\Modules\Identity\Application\Services\UsernameSuggestionService;
@@ -34,7 +35,18 @@ final class CourtGameController
 
     public function show(Request $request, int $court): JsonResponse
     {
-        return $this->response($this->games->read($this->court($request,$court)), $request);
+        $item = $this->court($request, $court);
+        if ($request->boolean('appearance')) {
+            $viewer = $request->user()?->canonical();
+            abort_unless($viewer && ! $viewer->isBlocked() && ! $viewer->trashed(), 403);
+
+            return response()->json([
+                'id' => (int) $viewer->id,
+                'appearance' => app(CourtGamePlayerData::class)->courtAppearance($viewer),
+            ])->header('Cache-Control', 'private, no-store');
+        }
+
+        return $this->response($this->games->read($item), $request);
     }
 
     public function command(Request $request, int $court): JsonResponse

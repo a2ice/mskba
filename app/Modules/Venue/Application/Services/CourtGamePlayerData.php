@@ -50,18 +50,21 @@ final class CourtGamePlayerData
         $user = $viewer->canonical();
         $gender = Appearance::normalizeGender($user->profile?->gender?->value);
         $defaults = Appearance::defaults($gender);
-        $saved = (array) data_get($user->playerProfile?->extra, 'character', []);
+        $avatars = app(PlayerCharacterInitialRenderService::class);
+        $generation = $avatars->selectedGeneration($user);
+        $snapshot = $generation?->payload_snapshot;
+        // A later draft may already have different accessories and a different uniform.
+        $saved = $generation
+            ? (array) data_get($snapshot, 'appearance', [])
+            : (array) data_get($user->playerProfile?->extra, 'character', []);
         $result = ['gender' => $gender];
         foreach (['skin_tone', 'hairstyle', 'hair_color', 'facial_hair', 'uniform_kit', 'shoes'] as $key) {
             $result[$key] = is_string($saved[$key] ?? null) ? $saved[$key] : $defaults[$key];
         }
         $result['attributes'] = Appearance::normalizeAttributes((array) ($saved['attributes'] ?? []));
-        $avatars = app(PlayerCharacterInitialRenderService::class);
-        $generation = $avatars->selectedGeneration($user);
         $result['image'] = $avatars->avatarImage($generation)['image_url'] ?? null;
 
         // Follow the selected avatar, even when the last generation used a different kit.
-        $snapshot = $generation?->payload_snapshot;
         $source = data_get($snapshot, 'uniform.source') ?? $saved['generation_uniform_source'] ?? 'neutral';
         $project = (int) (data_get($snapshot, 'uniform.design_id') ?? $saved['generation_uniform_design_id'] ?? 0);
         $team = (int) (data_get($snapshot, 'team.id') ?? $saved['generation_team_id'] ?? 0);

@@ -38,7 +38,7 @@ export function measureFigure(image) {
         const rgb=[[],[],[]];
         for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
             const start=4*((top+Math.round(size*y)+j)*width+Math.round(x)+i);
-            if(pixels[start+3]<190)continue;
+            if(!Number.isFinite(start)||start<0||start+3>=pixels.length||pixels[start+3]<190)continue;
             rgb.forEach((list,k)=>list.push(pixels[start+k]));
         }
         if(!rgb[0].length)return null;
@@ -61,7 +61,8 @@ export function measureFigure(image) {
     const fringe=!!hair&&!contrast(crown);
     const jaw=Math.max(.78,Math.min(1.09,(line(neck*.81)?.size||face.size)/face.size));
     const cloth=sample(center,.32,20);
-    const shoes=sample(line(.961)?.left+size*.032,.961,15);
+    const sole=line(.961);
+    const shoes=sole?sample(sole.left+size*.032,.961,15):null;
     const regions={
         head:[face.mid,Math.min(face.size*.49,size*.059),0,neck],
         jersey:[center,Math.min(.118*size,body.size*.31),neck+.017,.445],

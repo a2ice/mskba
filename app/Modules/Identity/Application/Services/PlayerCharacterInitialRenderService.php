@@ -61,7 +61,7 @@ final class PlayerCharacterInitialRenderService
     public function selectedGeneration(User $user): ?PlayerCharacterGeneration
     {
         $preferredId = (string) data_get(
-            $user->playerProfile?->extra,
+            $user->playerProfile()->first(['extra'])?->extra,
             'character.primary_generation_id',
             '',
         );
