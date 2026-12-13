@@ -25,6 +25,18 @@ final class UiStudioAccessTest extends TestCase
             ->assertSee('MSKBA UI Studio')->assertSee('unified-chat');
     }
 
+    public function test_studio_prefers_light_theme_when_no_theme_is_requested(): void
+    {
+        $this->enableStudio();
+
+        $this->withBasicAuth('reviewer', 'fixture-secret')
+            ->get('http://ui.mskba.test/uikit/unified-chat')
+            ->assertOk()->assertViewHas('theme', 'court_day');
+
+        $this->get('http://ui.mskba.test/uikit/unified-chat?theme=arena_night')
+            ->assertOk()->assertViewHas('theme', 'arena_night');
+    }
+
     public function test_compare_uses_identical_fixture_width_and_explicit_theme_identity(): void
     {
         $this->enableStudio();
