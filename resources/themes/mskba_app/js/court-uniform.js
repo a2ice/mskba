@@ -50,5 +50,5 @@ export async function courtUniform(url, signal) {
     props.numberEnabled = design.number_enabled && props.number != null;
     props.logo = await inlineLogo(design.logo_url, signal).catch(()=>'');
     const [front, back] = await Promise.all(['front','rear'].map(view=>artwork(props,view)));
-    return {front, back, primary:props.primary, trim:props.secondary || props.primary};
+    return {front, back, primary:props.primary, trim:props.secondary || props.primary, numberEnabled:!!props.numberEnabled, number:props.number};
 }

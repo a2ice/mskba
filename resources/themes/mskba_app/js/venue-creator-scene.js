@@ -572,18 +572,24 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  const dispose=()=>{if(disposed)return;stage.removeEventListener("wheel",wheel);ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
- function phonePhoto({position,direction}){
+ function phonePhoto({position,direction,selfie=false}){
   const w=540,h=720;
   const target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true});
   target.texture.colorSpace=renderer.outputColorSpace;
-  const lens=new THREE.PerspectiveCamera(54,w/h,.035,120);
+  const lens=new THREE.PerspectiveCamera(selfie?86:54,w/h,.035,120);
   lens.position.copy(position).addScaledVector(direction,.085);
   lens.lookAt(lens.position.clone().add(direction));lens.updateMatrixWorld();
   const previous=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest();
   const wallStates=walls.map(w=>[w.group,w.group.visible]);
+  const background=scene.background,overlayStates=[];
+  scene.traverse(o=>{if(o.userData.gameOverlay)overlayStates.push([o,o.visible]);});
   try{
    for(const w of walls)w.group.visible=true;
-   renderer.setRenderTarget(target);renderer.setViewport(0,0,w,h);renderer.setScissorTest(false);
+   for(const [object] of overlayStates)object.visible=false;
+   // The interactive canvas normally has a transparent CSS background.
+   // JPEG has no alpha, so without an opaque sky those pixels turn black.
+   scene.background=new THREE.Color(readConfig().indoor?0xdbe4ec:0xb8dcf8);
+   renderer.setRenderTarget(target);renderer.setScissorTest(false);
    renderer.render(scene,lens);
    const pixels=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
@@ -592,6 +598,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    ctx.putImageData(image,0,0);return canvas.toDataURL('image/jpeg',.84);
   }finally{
    renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+   scene.background=background;overlayStates.forEach(([object,visible])=>object.visible=visible);
    wallStates.forEach(([group,visible])=>group.visible=visible);target.dispose();
   }
  }

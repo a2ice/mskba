@@ -150,9 +150,9 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     const shadow=new THREE.Mesh(new THREE.CircleGeometry(R*1.25,24),new THREE.MeshBasicMaterial({color:0x151515,transparent:true,opacity:.22,depthWrite:false}));
     shadow.rotation.x=-Math.PI/2;group.add(shadow);
     const guide=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0x36b96b,dashSize:.24,gapSize:.18,transparent:true,opacity:.95,depthTest:false}));
-    guide.renderOrder=10;guide.visible=false;group.add(guide);
+    guide.renderOrder=10;guide.userData.gameOverlay=true;guide.visible=false;group.add(guide);
     const aimRim=new THREE.Mesh(new THREE.TorusGeometry(.23,.034,8,40),new THREE.MeshBasicMaterial({color:0x50e88c,transparent:true,opacity:.78,depthWrite:false,toneMapped:false}));
-    aimRim.rotation.x=Math.PI/2;aimRim.visible=false;group.add(aimRim);
+    aimRim.rotation.x=Math.PI/2;aimRim.userData.gameOverlay=true;aimRim.visible=false;group.add(aimRim);
     const target=document.createElement('button');
     target.type='button';target.setAttribute('aria-label','Игрок. Потяните к мячу для подбора');
     target.className='app-court-ball-target';target.dataset.ballId=String(ballId);

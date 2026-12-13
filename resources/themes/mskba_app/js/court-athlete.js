@@ -74,6 +74,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         ring=new THREE.Mesh(new THREE.RingGeometry(.46,.51,40),new THREE.MeshBasicMaterial({color:accent,side:THREE.DoubleSide,toneMapped:false}));
         shade=new THREE.Mesh(new THREE.CircleGeometry(.37,24),new THREE.MeshBasicMaterial({color:0x151515,opacity:.11,transparent:true,depthWrite:false}));
         ring.rotation.x=shade.rotation.x=-Math.PI/2;
+        ring.userData.gameOverlay=true;
         parent.add(ring,shade);
     }
     function reset(home,cfg){
@@ -167,11 +168,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             // Reverse pivot: protect the ball close to the hip, then bounce
             // it across to the other hand as the back turns to the defense.
             const lane=smooth((phase-.28)/.44);
-            grip.x=THREE.MathUtils.lerp(side*.424,-side*.424,lane);
-            grip.z=THREE.MathUtils.lerp(grip.z,.46,spin);
+            grip.x=THREE.MathUtils.lerp(side*(.424+.17*spin),-side*(.424+.17*spin),lane);
+            grip.z=THREE.MathUtils.lerp(grip.z,.57,spin);
             grip.y=THREE.MathUtils.lerp(grip.y,.12+.68*Math.abs(2*phase-1),spin);
             controlSide=phase<.5?side:-side;
-            dip+=.55*spin;
+            // The model lowers its pelvis explicitly by 10 cm during the pivot.
         }
         if(Math.abs(trick)>=2){
             const kind=Math.abs(trick);
@@ -319,10 +320,10 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             if(style!==appearance){dispose();style=appearance;}
         },
         spinTip(){return model?.spinTip()??null;},
-        phonePose(){
+        phonePose(selfie=false){
             if(!model?.phone.visible)return null;
             model.root.updateMatrixWorld(true);
-            return {position:model.phone.getWorldPosition(V()),direction:V(0,0,1).transformDirection(model.phone.matrixWorld)};
+            return {position:model.phone.getWorldPosition(V()),direction:V(0,0,selfie?-1:1).transformDirection(model.phone.matrixWorld)};
         },
         revealForPhoto(){
             if(!model||!firstPerson)return ()=>{};

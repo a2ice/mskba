@@ -168,17 +168,58 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     position.needsUpdate=normal.needsUpdate=true;
   }
+  const facialFeatures={eyes:[],brows:[],mouth:null};
+  const faceVertices=[];
+  if(figure){
+    const pos=skull.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      if(z>.065&&y>.012&&y<.165)faceVertices.push({i,x,y,z});
+    }
+  }
+  let previousExpression='';
+  function expressFace(kind){
+    if(previousExpression===kind)return;
+    previousExpression=kind;
+    const smile=kind==='smile'||kind==='grin',surprise=kind==='surprise',serious=kind==='serious';
+    if(facialFeatures.mouth){
+      const mouth=facialFeatures.mouth;
+      mouth.scale.set(smile?.035:surprise?.013:.027,surprise?.013:smile?.008:.0035,.004);
+      mouth.position.y=smile?.046:surprise?.037:.043;
+      smileCorners.forEach(o=>o.visible=smile);
+      teeth.visible=kind==='grin';
+      facialFeatures.eyes.forEach(o=>o.scale.y=surprise?.009:smile?.0035:.005);
+      facialFeatures.brows.forEach(({o,s})=>{o.position.y=surprise?.132:serious?.113:.12;o.rotation.z=serious?-s*.31:s*.13;});
+    }
+    if(faceVertices.length){
+      const pos=skull.geometry.attributes.position,eye=.23-.233*figure.eye;
+      for(const {i,x,y,z} of faceVertices){
+        const mouth=Math.exp(-(((y-.044)/.025)**2))*Math.exp(-((x/.065)**2));
+        const outer=Math.min(1,Math.abs(x)/.04);
+        const brow=Math.exp(-(((y-eye-.022)/.019)**2))*Math.exp(-(((Math.abs(x)-.038)/.037)**2));
+        const dy=mouth*(smile?.012*outer:surprise?-.009*(1-outer):0)+brow*(surprise?.009:serious?-.007*(1-outer):0);
+        pos.setXYZ(i,x*(1+(smile?.07:surprise?-.09:0)*mouth),y+dy,z);
+      }
+      pos.needsUpdate=true;
+    }
+  }
+  const smileCorners=[],teeth=oval(head,'#eee4da',0,.046,.120,.021,.003,.002);
+  teeth.visible=false;
   if(!figure){
     if(style.hairstyle!=='male_bald'){
       oval(head, hair, 0, 0.175, -0.012, 0.101, 0.072, 0.118);
       oval(head, hair, 0, 0.124, -0.054, 0.097, 0.083, 0.072);
     }
     oval(head, skin, 0, 0.087, 0.114, 0.017, 0.024, 0.019);
-    oval(head, 0x522d27, 0, 0.043, 0.115, 0.029, 0.004, 0.004);
+    facialFeatures.mouth=oval(head, 0x522d27, 0, 0.043, 0.115, 0.029, 0.004, 0.004);
+    for(const s of [-1,1]){
+      const corner=oval(head,0x522d27,s*.025,.049,.112,.011,.003,.003);
+      corner.rotation.z=s*.48;corner.visible=false;smileCorners.push(corner);
+    }
     for (let s of [-1, 1]) {
-        oval(head, hair, s * 0.037, 0.106, 0.106, 0.014, 0.005, 0.006);
-        oval(head, hair, s * 0.038, 0.12, 0.105, 0.023, 0.005, 0.006).rotation.z =
-          s * 0.13;
+        facialFeatures.eyes.push(oval(head,hair,s*.037,.106,.106,.014,.005,.006));
+        const brow=oval(head,hair,s*.038,.12,.105,.023,.005,.006);
+        brow.rotation.z=s*.13;facialFeatures.brows.push({o:brow,s});
     }
     if(!style.hairstyle||style.hairstyle.endsWith('_curls')){
       const curls = add(
@@ -216,7 +257,10 @@ export function createPlayer(number,trim,style={},assets={}) {
   if(accessories.includes('headband')&&!figure)
     form(head,trim,[[.135,.098,.116,.003],[.165,.098,.114,.002]]);
   const numberPatches=[];
-  for (let s of [-1, 1]) {
+  // Imported outfit artwork may already contain lettering and numbers.
+  // Never paint a second number on top of it. Explicitly numberless kit
+  // designs and the procedural jersey still accept a gameplay number.
+  if(kit?kit.numberEnabled===false:!dressed)for (let s of [-1, 1]) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
     const ctx = canvas.getContext("2d");
@@ -439,7 +483,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       breath = Math.sin(time * 3);
     const standing=spectator?.standing??0,wallLean=spectator?.wallLean??0;
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
-    const running=run*walking*Math.max(0,longitudinal)*(1-sit)*(1-Math.max(contest,transfer,bend,dunkMotion));
+    const running=run*walking*Math.max(0,longitudinal)*(1-sit)*(1-Math.max(contest,transfer,bend,dunkMotion,spin));
     const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*.131+sit*(.13+.83*rest)-wallLean*.075;
     const pelvicYaw=.065*running*Math.sin(cycle);
     const shoulderYaw=-.075*running*Math.sin(cycle);
@@ -447,7 +491,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
       -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.051*run
-      -.114*transfer-.095*contest+.018*running*(.5-.5*Math.cos(2*cycle)),(spectator?.hip??.64),sit);
+      -.114*transfer-.095*contest-.100*spin+.018*running*(.5-.5*Math.cos(2*cycle)),(spectator?.hip??.64),sit);
     body.position.set(
       -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
@@ -466,6 +510,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       head.rotation.y+=(spectator?.headYaw??0)*Math.max(sit,standing);
       head.rotation.x+=rest*.65+(spectator?.headDown??0)+Math.sin(time*5.2)*talk*.045;
     }
+    expressFace(spectator?.expression??'neutral');
+    const selfie=!!spectator?.selfie;
     phone.visible=filming>.12;
     flash.intensity=filming>.7?(spectator?.flash??0)*7:0;
     flashMark.visible=flash.intensity>0;
@@ -473,13 +519,16 @@ export function createPlayer(number,trim,style={},assets={}) {
     const phoneShowSide=spectator?.showSide??1;
     const phoneYaw=T.MathUtils.lerp(T.MathUtils.clamp(spectator?.phoneYaw??0,-1.45,1.45),phoneShowSide*-.85,show)*(1-scroll);
     const phonePitch=T.MathUtils.lerp(T.MathUtils.clamp(spectator?.phonePitch??0,-.75,.65),-.72,Math.max(scroll,show*.65));
-    const phoneCenter=V(Math.sin(phoneYaw)*.17+show*phoneShowSide*.10,hip+.48-.20*Math.max(scroll,show*.55),.36);
+    const phoneCenter=selfie?V(-.18,hip+.64,.54):V(Math.sin(phoneYaw)*.17+show*phoneShowSide*.10,hip+.48-.20*Math.max(scroll,show*.55),.36);
     const phoneAim=V(Math.sin(phoneYaw)*Math.cos(phonePitch),Math.sin(phonePitch),Math.cos(phoneYaw)*Math.cos(phonePitch));
-    if(spectator?.phoneLook&&filming>.12)phoneAim.copy(spectator.phoneLook).sub(phoneCenter).normalize();
+    if(selfie)phoneAim.set(0,0,1);
+    else if(spectator?.phoneLook&&filming>.12)phoneAim.copy(spectator.phoneLook).sub(phoneCenter).normalize();
     const phoneRight=V(0,1,0).cross(phoneAim).normalize();
     if(phoneRight.lengthSq()<.001)phoneRight.set(1,0,0);
     const phoneUp=phoneAim.clone().cross(phoneRight).normalize();
     phone.position.copy(phoneCenter);
+    let primaryGrip=null;
+
     phone.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(phoneRight,phoneUp,phoneAim));
     const scrollPhase=(time*.65)%1;
     for(const [i,row] of feedRows.entries()){
@@ -546,8 +595,9 @@ export function createPlayer(number,trim,style={},assets={}) {
       // High knee and same-side rear elbow are synchronized. The
       // opposite arm pumps forward in the sagittal plane, at 90°.
       const swing=Math.cos(tau*(step-.19))*longitudinal;
-      const armAngle=-.29+.43*swing;
-      const elbowAngle=armAngle+1.94; // 111 degree flexion, compact running swing
+      const armAngle=-.31+.39*swing;
+      const forwardPump=(1+swing)/2;
+      const elbowAngle=armAngle+T.MathUtils.lerp(1.48,2.16,forwardPump); // 85–124 degrees of flexion
       const upper=V(0,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
       const lower=V(0,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
       const runTarget=shoulder.clone().add(upper).add(lower);
@@ -555,7 +605,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const target=shoulder.clone().add(V(
         s*(.075+.013*walking),-.598+.045*walking+.042*reach,
         .025-travel*longitudinal*.78));
-      const armRun=run*walking*(1-sit);
+      const armRun=run*walking*(1-sit)*(1-spin);
       target.lerp(runTarget,armRun);
       const runningPole=runElbow.clone().sub(shoulder);
       const control=s===side?reach:0;
@@ -564,6 +614,12 @@ export function createPlayer(number,trim,style={},assets={}) {
       }else{
         target.lerp(V(s*.438,hip+.314,.389),shield*reach);
         target.lerp(V(s*.36,hip+.24,.34+.21*contest),contest);
+      }
+      if(spin){
+        // Widen the controlling arm's sweep while keeping the wrist just
+        // above the bouncing ball. The opposite arm balances the turn.
+        if(s===side)target.lerp(V(ball.x,ball.y+.115,ball.z-.035),spin);
+        else target.lerp(shoulder.clone().add(V(s*.38,-.24,-.16)),spin*.8);
       }
       if (gather > 0) {
         const guide = s > 0;
@@ -600,13 +656,14 @@ export function createPlayer(number,trim,style={},assets={}) {
       const swipe=s>0?scroll*.025*Math.sin(time*5.8):0;
       const phoneGrip=phoneCenter.clone().addScaledVector(phoneRight,s*(.092-(s>0?scroll*.035:0))).addScaledVector(phoneUp,-.085+swipe).addScaledVector(phoneAim,-.025);
 
-      if(sit||standing){
+      if(sit||standing||filming){
         const lap=V(s*.16,hip+.03,.40);
         const gesture=s===(spectator?.talkSide??1)?(spectator?.talkGesture??0)*(1-filming)*(1-rest):0;
         if(gesture)lap.lerp(V(s*.37,hip+.25,.38+.045*Math.sin(time*5)),gesture*.85);
         target.lerp(lap,sit);
         if(standing&&gesture)target.lerp(shoulder.clone().add(V(s*.22,-.27,.28)),gesture*.7);
-        if(filming)target.lerp(phoneGrip,filming);
+        if(filming&&(!selfie||s===-1))target.lerp(phoneGrip,filming);
+        if(selfie&&s===1&&spectator?.expression==='grin')target.lerp(shoulder.clone().add(V(.25,.25,.24)),filming*.85);
       }
       // Resting elbows are anchored on the actual solved knees. The forearm
       // reaches toward the chin, rather than floating in front of the chest.
@@ -644,8 +701,12 @@ export function createPlayer(number,trim,style={},assets={}) {
       // Keep the wrist neutral and the loosely closed fingers aligned with
       // the forearm. No permanently bent-back "claw" during locomotion.
       if(armRun){
-        const neutral=new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,-1,0).applyQuaternion(fore.quaternion));
-        neutral.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),s*.25));
+        const fingersAxis=V(0,-1,0).applyQuaternion(fore.quaternion).normalize();
+        // Local -Y is the palm. At the forward peak it faces the ribs,
+        // with the thumb upwards, while the wrist stays in line with the arm.
+        const palmNormal=V(-s,.12*(1-forwardPump),.05).addScaledVector(fingersAxis,-V(-s,.12*(1-forwardPump),.05).dot(fingersAxis)).normalize();
+        const y=palmNormal.negate(),x=y.clone().cross(fingersAxis).normalize();
+        const neutral=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,fingersAxis));
         hand.quaternion.slerp(neutral,armRun*(1-control));
       }
       const gripRotation=new T.Quaternion().setFromEuler(new T.Euler(
@@ -679,14 +740,14 @@ export function createPlayer(number,trim,style={},assets={}) {
         const palm=new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp);
         hand.quaternion.slerp(palm,call);
       }
-      if(sit||standing){
+      if(sit||standing||filming){
         const relaxed=new T.Quaternion().setFromEuler(new T.Euler(-.08,s*.22,0));
         hand.quaternion.slerp(relaxed,sit);
         if(restWeight){
           const fingersUp=chin.clone().sub(hand.position).normalize();
           hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp),restWeight);
         }
-        if(filming){
+        if(filming&&(!selfie||s===-1)){
           // Wrists remain below the phone; the fingers wrap around its
           // edges. Both palms face inward, with elbows below shoulders.
           const fingers=phoneUp.clone().addScaledVector(phoneRight,-s*.38).addScaledVector(phoneAim,.14).normalize();
@@ -694,6 +755,11 @@ export function createPlayer(number,trim,style={},assets={}) {
           const x=normal.cross(fingers).normalize(),y=fingers.clone().cross(x);
           hand.quaternion.slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,fingers)),filming);
         }
+      }
+      if(filming&&s===-1){
+        // Device follows the solved wrist, not an unattainable IK target.
+        // Its centre is held in the palm and remains attached during blends.
+        primaryGrip=hand.position.clone().add(V(0,0,.086).applyQuaternion(hand.quaternion));
       }
       if(prop&&s===-1&&spectator.ballKind==='spin')hand.quaternion.setFromUnitVectors(V(0,0,1),V(0,1,0));
       if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
@@ -709,6 +775,17 @@ export function createPlayer(number,trim,style={},assets={}) {
         if(prop&&s===-1&&spectator.ballKind==='spin'){
           finger.rotation.x=i===0?0:1.04;tip.rotation.x=i===0?0:1.18;
         }
+      }
+    }
+    if(phone.visible&&primaryGrip){
+      // Keep orientation independent of position to aim the rear/front lens.
+      // Correct the centre to the actual grip and then recompute the lens.
+      phone.position.copy(primaryGrip).addScaledVector(phoneRight,.032);
+      if(selfie||spectator?.phoneLook){
+        const target=selfie?(spectator?.phoneLook??head.position.clone().applyQuaternion(body.quaternion).add(body.position)):spectator.phoneLook;
+        const axis=target.clone().sub(phone.position).normalize().multiplyScalar(selfie?-1:1);
+        const right=V(0,1,0).cross(axis).normalize();
+        if(right.lengthSq()>.001)phone.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(right,axis.clone().cross(right).normalize(),axis));
       }
     }
     for(const deform of bends)deform();
