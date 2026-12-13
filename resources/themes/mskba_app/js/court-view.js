@@ -194,10 +194,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     listen(jump,'click',e=>{if(!e.pointerType&&e.detail===0)fire('jump');});
     listen(primary,'click',e=>{if(!e.pointerType&&e.detail===0&&!charge)fire(player.carrying?'shot':'steal');});
     function score(balls,duel){
-        points.hidden=!enabled||!mode;
+        points.hidden=!enabled||!mode&&duel.mode!=='team';
         if(points.hidden)return;
         const own=balls[player.id-1].score();
-        const value=duel?own+'  :  '+balls[1].score():String(own);
+        const value=duel.mode==='team'?
+            duel.teamScore.own+'  :  '+duel.teamScore.rival:
+            duel.mode?own+'  :  '+balls[1].score():String(own);
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){

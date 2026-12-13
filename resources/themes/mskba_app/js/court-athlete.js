@@ -51,7 +51,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         parent.add(model.root);
     }
     function build(){
-        if(style?.image||style?.kit){
+        if(style?.image||style?.kit||style?.uniformImage){
             const controller=loading=new AbortController();
             loadAppearance(style,controller.signal).catch(()=>({})).then(assets=>{
                 if(controller.signal.aborted)return;
@@ -68,7 +68,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     function reset(home,cfg){
         push=showPass=catchTime=runningJump=0;catching=false;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
         feet.copy(home).setY(0);
-        feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
+        feet.x+=(id%2===0?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
         blockingJump=false;block=stride=gait=run=shield=turn=guard=trick=phase=finish=contest=0;side=-1;pickup=shot=-1;
     }
@@ -282,6 +282,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             if(style!==appearance){dispose();style=appearance;}
         },
         get loading(){return !!loading;},
+        get receiving(){return catchTime>.12;},
+        resumeRun(){if(!finish&&shot>=.88){shot=-1;quickRelease=false;}},
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
         pushPass(){push=.36;trick=phase=showPass=0;},

@@ -152,9 +152,10 @@ async function photo(url,signal){
 }
 
 export async function loadAppearance(style,signal){
-    const [figure,kit]=await Promise.all([
+    const [figure,kit,outfitFigure]=await Promise.all([
         style.image?photo(style.image,signal).catch(()=>null):null,
         style.kit?import('./court-uniform.js').then(m=>m.courtUniform(style.kit,signal)).catch(()=>null):null,
+        style.uniformImage?photo(style.uniformImage,signal).catch(()=>null):null,
     ]);
-    return {figure,kit};
+    return {figure,kit,outfitFigure};
 }

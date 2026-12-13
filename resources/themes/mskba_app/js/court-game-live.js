@@ -1,7 +1,7 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
 export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel}){
-    let menu='';
+    let menu='',team='own',editBot=null;
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
@@ -153,7 +153,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     function render(){
         if(credentialShown){panel.hidden=!expanded;return;}
         const member=own(),isMember=game?.players.some(p=>p.own);
-        const key=JSON.stringify([expanded,practice,menu,duel.mode,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.roster,team,editBot,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
         status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
@@ -171,7 +171,70 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
             const show=next=>{menu=next;render();};
             const back=button('Назад',()=>show(''));
-            if(menu==='bot'){
+            if(menu==='game'){
+                actions.append(button('Стритбол',()=>show('streetball')),back);
+            }else if(menu==='streetball'){
+                actions.append(button('2×2',()=>{bot('team');show('team');}),button('Назад',()=>show('game')));
+            }else if(menu==='team'||duel.mode==='team'&&!menu){
+                const teams=[['own','Моя команда',1],['rival','Соперники',2]];
+                for(const [side,label,capacity] of teams){
+                    const members=duel.roster.filter(p=>p.team===side);
+                    const header=field('strong',{textContent:label+' · '+(members.length+(side==='own'?1:0))+'/2'});
+                    actions.append(header);
+                    if(side==='own')actions.append(field('span',{textContent:'Вы'}));
+                    for(const member of members){
+                        actions.append(button('Бот '+member.id+' · '+member.height+' см / '+member.weight+' кг',()=>{
+                            team=side;editBot=member.id;show('team-config');
+                        }));
+                    }
+                }
+                const add=button('Добавить игрока',()=>show('team-side'));add.disabled=duel.roster.length>=3;
+                if(add.disabled)add.title='Составы заполнены';
+                actions.append(add,button('Завершить игру',()=>{bot(null);show('');}));
+            }else if(menu==='team-side'){
+                for(const [side,label,capacity] of [['own','Моя команда',1],['rival','Соперник',2]]){
+                    const node=button(label,()=>{team=side;editBot=null;show('team-kind');});
+                    node.disabled=duel.roster.filter(p=>p.team===side).length>=capacity;actions.append(node);
+                }
+                actions.append(button('Назад',()=>show('team')));
+            }else if(menu==='team-kind'){
+                actions.append(button('Бот',()=>show('team-config')));
+                const invitation=button('Пригласить игрока',()=>{});
+                invitation.disabled=true;invitation.title='Сетевая командная игра с общим мячом пока не поддерживается';
+                actions.append(invitation,field('small',{textContent:'Приглашения в командный режим пока недоступны.'}),button('Назад',()=>show('team-side')));
+            }else if(menu==='team-config'){
+                const old=duel.roster.find(p=>p.id===editBot);
+                const form=field('form',{className:'app-court-team-form'});
+                const select=(label,choices,value)=>{
+                    const wrapper=field('label',{textContent:label});
+                    const node=field('select');
+                    for(const [key,text] of choices)node.append(field('option',{value:String(key),textContent:text}));
+                    node.value=String(value);wrapper.append(node);form.append(wrapper);return node;
+                };
+                const number=(label,value,min,max)=>{
+                    const wrapper=field('label',{textContent:label});
+                    const node=field('input',{type:'number',value:String(value),min:String(min),max:String(max),required:true});
+                    wrapper.append(node);form.append(wrapper);return node;
+                };
+                const difficulty=select('Сложность',[[0,'Лёгкий'],[1,'Средний'],[2,'Сложный']],old?.level??1);
+                const height=number('Рост, см',old?.height??190,140,230);
+                const weight=number('Вес, кг',old?.weight??85,45,180);
+                const body=select('Телосложение',[['slim','Худощавое'],['normal','Обычное'],['athletic','Атлетическое'],['stocky','Плотное']],old?.body??'athletic');
+                const uniforms=[['street_black','Чёрная'],['mskba_light','Светлая'],['city_night','Фиолетовая']];
+                if(team==='own')uniforms.unshift(['same','Как у меня']);
+                const uniform=select('Форма',uniforms,old?.uniform??(team==='own'?'same':'mskba_light'));
+                const submit=field('button',{type:'submit',className:'app-court-live-button',textContent:old?'Сохранить':'Добавить бота'});
+                form.append(submit);
+                form.addEventListener('submit',e=>{
+                    e.preventDefault();
+                    if(!form.reportValidity())return;
+                    bot('team-add',{id:editBot??undefined,team,level:Number(difficulty.value),height:Number(height.value),weight:Number(weight.value),body:body.value,uniform:uniform.value});
+                    show('team');
+                });
+                actions.append(form);
+                if(old)actions.append(button('Убрать бота',()=>{bot('team-remove',old.id);show('team');}));
+                actions.append(button('Назад',()=>show(old?'team':'team-kind')));
+            }else if(menu==='bot'){
                 const select=field('select');select.setAttribute('aria-label','Сложность бота');
                 ['Лёгкий','Средний','Сложный'].forEach((text,i)=>select.append(field('option',{value:String(i),textContent:text})));
                 select.value=String(duel.level);
@@ -198,7 +261,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 actions.append(back);
             }else{
                 if(duel.mode)actions.append(button(duel.mode==='partner'?'Бот · тренировка':duel.mode==='full'?'Бот · игра':'Бот · защита',()=>show('bot')));
-                actions.append(button('Добавить игрока',()=>show('add')));
+                actions.append(button('Игра',()=>show('game')),button('Добавить игрока',()=>show('add')));
                 if(practice)actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));
             }
             return;
@@ -243,6 +306,6 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     observer.observe(root,{attributes:true,attributeFilter:['class']});
     expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
     render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
-    return {capture,botMenu(){if(duel.mode&&expanded){menu='bot';render();}},
+    return {capture,botMenu(){if(duel.mode&&expanded){menu=duel.mode==='team'?'team':'bot';render();}},
         dispose(){window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();panel.remove();}};
 }

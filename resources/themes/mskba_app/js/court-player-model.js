@@ -6,14 +6,14 @@ const V = (...xyz) => new T.Vector3(...xyz),
   up = V(0, 1, 0),
   tau = Math.PI * 2;
 export function createPlayer(number,trim,style={},assets={}) {
-  const {figure,kit}=assets;
+  const {figure,kit,outfitFigure}=assets;
   const skin=figure?.skin||({porcelain:'#f3d4c2',light:'#e6b494',warm:'#bc7956',tan:'#ae6740',brown:'#86462e',deep:'#512b21'}[style.skin_tone]||'#9c5336');
   const hair=figure?.hair||({black:'#1f1b1b',dark_brown:'#39261e',brown:'#67402c',blond:'#c89c68',ginger:'#a7502d',gray:'#b0adb0'}[style.hair_color]||'#201c22');
-  const cloth=kit?.primary||figure?.cloth||({mskba_light:'#e7edf4',street_black:'#18191d',city_night:'#382965'}[style.uniform_kit]||['#172842','#2455ab','#16734c'][number-1]);
+  const cloth=kit?.primary||outfitFigure?.cloth||figure?.cloth||({mskba_light:'#e7edf4',street_black:'#18191d',city_night:'#382965'}[style.uniform_kit]||['#172842','#2455ab','#16734c','#9c3546'][number-1]||'#172842');
   const white='#f7f4e9';
   const shoes=figure?.shoes||({black:'#191a20',gray:'#888d94',blue:'#2552b5',red:'#c32928',green:'#16734c',orange:'#dc651e',yellow:'#f8be1b',multicolor:'#6659d1'}[style.shoes]||white);
   const accessories=style.attributes||[];
-  const dressed=!!(kit||figure);
+  const dressed=!!(kit||figure||outfitFigure);
   trim=kit?.trim||trim;
   const root = new T.Group(),
     materials = new Map();
@@ -97,7 +97,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     wrap.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.dispose();
-    const map=wrapTexture(part,color,figure,kit,hair);
+    const map=wrapTexture(part,color,part==='jersey'||part.startsWith('shorts')?outfitFigure||figure:figure,kit,hair);
     return add(parent,new T.Mesh(wrap,new T.MeshStandardMaterial({map,roughness:.84,side:T.DoubleSide})));
   }
   const body = add(root, new T.Group());
