@@ -47,6 +47,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     picker.setAttribute('aria-label','Вид площадки');
     labels.forEach((text,i)=>{make('option','',picker,text).value=String(i);});
     const points=make('output','court-points',stage);points.hidden=true;
+    const clearNotice=make('span','court-clear-notice',stage);clearNotice.hidden=true;
     const pad=make('div','court-controls',stage);
     const move=make('div','court-pad court-move',pad),turn=make('div','court-pad court-turn',pad);
     const reticle=make('span','court-sight',pad);
@@ -195,6 +196,8 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     listen(primary,'click',e=>{if(!e.pointerType&&e.detail===0&&!charge)fire(player.carrying?'shot':'steal');});
     function score(balls,duel){
         points.hidden=!enabled||!mode&&duel.mode!=='team';
+        clearNotice.hidden=!enabled||duel.mode!=='team'||!duel.clearRequired;
+        if(!clearNotice.hidden)clearNotice.textContent=duel.clearRequired==='own'?'Выведите мяч за дугу':'Соперник должен вывести мяч за дугу';
         if(points.hidden)return;
         const own=balls[player.id-1].score();
         const value=duel.mode==='team'?
@@ -440,6 +443,6 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             if(!enabled&&settingsOpen)closeSettings();
             if(!enabled)pad.hidden=true;
         },
-        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
+        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();clearNotice.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
     };
 }

@@ -431,7 +431,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
-    const lean=(.012+.084*reach+.185*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.48*rest);
+    const lean=(.012+.084*reach+.13*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.48*rest);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
@@ -462,7 +462,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
       // Constant speed during support matches the distance-driven stride.
       // Swing returns the foot along a smooth heel-to-toe arc.
-      const support=.52-.20*run;
+      const support=.54-.16*run;
       const halfStep=(1.34+.82*run)*support/2;
       const recovery=T.MathUtils.clamp((step-support)/(1-support),0,1);
       const offset=step<support?halfStep*(1-2*step/support):-halfStep*Math.cos(recovery*Math.PI);
@@ -492,9 +492,23 @@ export function createPlayer(number,trim,style={},assets={}) {
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
         .add(body.position);
+      // Running arms swing from the shoulder opposite the legs. Build
+      // the elbow and wrist from a bent-arm chain instead of pushing both
+      // wrists forward with a constant offset. The backward elbow passes
+      // behind the torso and the opposite hand comes up near the ribs.
+      const swing=-Math.cos(tau*step)*longitudinal;
+      const armAngle=.04+.63*swing;
+      const elbowAngle=armAngle+(1.40-.17*swing);
+      const upper=V(s*.045,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
+      const lower=V(s*.015,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
+      const runTarget=shoulder.clone().add(upper).add(lower);
+      const runElbow=shoulder.clone().add(upper);
       const target=shoulder.clone().add(V(
-        s*(.084+.014*walking),-.598+.039*walking+.218*run+.042*reach,
-        .046-travel*longitudinal*.61+.198*run));
+        s*(.075+.013*walking),-.598+.045*walking+.042*reach,
+        .025-travel*longitudinal*.78));
+      const armRun=run*walking;
+      target.lerp(runTarget,armRun);
+      const runningPole=runElbow.clone().sub(shoulder);
       const control=s===side?reach:0;
       if(control){
         target.lerp(V(ball.x, Math.max(ball.y+.142,.99-.28*beat-.72*bend-.48*transfer-.12*run),ball.z-.066),control);
@@ -542,7 +556,8 @@ export function createPlayer(number,trim,style={},assets={}) {
           fore,
           shoulder,
           target,
-          dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):V(s*.36,-.48-.48*gather,-1+1.55*gather),
+          dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
+              V(s*.36,-.48-.48*gather,-1+1.55*gather).lerp(runningPole,armRun*(1-Math.max(control,gather,contest,shield*reach))),
           0.33,
           0.28,
         ),
@@ -551,6 +566,13 @@ export function createPlayer(number,trim,style={},assets={}) {
       // thigh and the thumb points forward. The wrist follows the forearm.
       hand.rotation.set(Math.PI/2-.045,s*(Math.PI/2-.13),0,'YXZ');
       hand.quaternion.premultiply(fore.quaternion);
+      // Keep the wrist neutral and the loosely closed fingers aligned with
+      // the forearm. No permanently bent-back "claw" during locomotion.
+      if(armRun){
+        const neutral=new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,-1,0).applyQuaternion(fore.quaternion));
+        neutral.multiply(new T.Quaternion().setFromAxisAngle(V(0,0,1),s*.25));
+        hand.quaternion.slerp(neutral,armRun*(1-control));
+      }
       const gripRotation=new T.Quaternion().setFromEuler(new T.Euler(
         .03+.52*beat,-s*(.14+.28*transfer),0));
       hand.quaternion.slerp(gripRotation,control);

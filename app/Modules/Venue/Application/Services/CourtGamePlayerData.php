@@ -69,6 +69,13 @@ final class CourtGamePlayerData
             'generation' => $generation->public_id,
         ], false).'?v='.$generation->updated_at?->getTimestamp() : null;
 
+        // A private front reference is used only for the owner's loading
+        // card, never as a 3D texture or in the shared game projection.
+        $front = $avatars->faceReferences($user)['front'] ?? null;
+        $result['loadingPortrait'] = $front
+            ? route('account.player-character.face-reference', ['slot' => 'front'], false).'?v='.$front['id']
+            : ($user->profile?->avatarUrl() ?: $result['image']);
+
         // Follow the selected avatar, even when the last generation used a different kit.
         $source = data_get($snapshot, 'uniform.source') ?? $saved['generation_uniform_source'] ?? 'neutral';
         $project = (int) (data_get($snapshot, 'uniform.design_id') ?? $saved['generation_uniform_design_id'] ?? 0);
