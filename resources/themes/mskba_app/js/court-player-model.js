@@ -407,7 +407,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     return tip;
   }
   // Props are entirely local scene objects; no camera capture or recording.
-  const phone=mesh(root,new T.BoxGeometry(.074,.143,.012),'#20252a');
+  const phone=mesh(root,new T.BoxGeometry(.074,.143,.012),'#20252a');phone.name='spectator-phone';
   const phoneScreen=mesh(phone,new T.PlaneGeometry(.062,.126),'#7a9db7',0,0,-.0065);
   phoneScreen.rotation.y=Math.PI;
   const flash=add(phone,new T.PointLight(0xfff6e5,0,3),.023,.053,.035);
@@ -431,7 +431,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
-    const lean=(.012+.084*reach+.13*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.48*rest);
+    const lean=(.012+.084*reach+.13*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.83*rest);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
@@ -453,7 +453,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
     if(sit){
       head.rotation.y+=(spectator?.headYaw??0)*sit;
-      head.rotation.x+=rest*.48+Math.sin(time*5.2)*talk*.045;
+      head.rotation.x+=rest*.65+Math.sin(time*5.2)*talk*.045;
     }
     phone.visible=filming>.12;
     flash.intensity=filming>.7?(spectator?.flash??0)*7:0;
@@ -483,12 +483,13 @@ export function createPlayer(number,trim,style={},assets={}) {
         const pivot=s===spinSide;
         foot.lerp(V(s*(pivot?.07:.23),.095+(pivot?0:.15*spin),pivot?.055:-.28*spin),spin);
       }
-      if(sit)foot.lerp(V(s*.14,.095,.43),sit);
+      if(sit)foot.lerp(V(s*.14,.095,.49),sit);
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
       );
       shoe.rotation.set(walking*lift*((.52+.46*run)*Math.cos(recovery*Math.PI)+.28*run)+.39*highKnee, s*(.075-.046*walking), 0);
+      const knee=shin.position.clone();
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
         .add(body.position);
@@ -547,20 +548,33 @@ export function createPlayer(number,trim,style={},assets={}) {
       // Receiving, jumping and defensive actions retain priority.
       const call=s===-1?passSignal*(1-Math.max(receive,blocking,gather,sit)):0;
       if(call)target.lerp(shoulder.clone().add(V(-.19,.53,.12)),call);
+      const restWeight=sit*rest*(1-filming);
+      const phoneYaw=spectator?.phoneYaw??0,phonePitch=spectator?.phonePitch??0;
+      const phoneAim=V(Math.sin(phoneYaw)*Math.cos(phonePitch),Math.sin(phonePitch),Math.cos(phoneYaw)*Math.cos(phonePitch));
+      const phoneGrip=V(0,hip+.43,.05).addScaledVector(phoneAim,.36).add(V(s*.075*Math.cos(phoneYaw),0,-s*.075*Math.sin(phoneYaw)));
       if(sit){
         const lap=V(s*.16,hip+.03,.40);
-        lap.lerp(V(s*.12,hip+.37,.37),rest);
         if(talk&&s<0)lap.lerp(V(-.35,hip+.39,.43+.05*Math.sin(time*6)),talk*.65);
         target.lerp(lap,sit);
-        if(filming)target.lerp(V(s*.09,hip+.53,.43),filming);
+        if(filming)target.lerp(phoneGrip,filming);
       }
+      // Resting elbows are anchored on the actual solved knees. The forearm
+      // reaches toward the chin, rather than floating in front of the chest.
+      const elbowRest=knee.clone().add(V(s*.025,.055,-.015));
+      const chin=V(s*.065,.025,.085).applyQuaternion(head.quaternion).add(head.position).applyQuaternion(body.quaternion).add(body.position);
+      if(restWeight){
+        const wrist=elbowRest.clone().add(chin.clone().sub(elbowRest).normalize().multiplyScalar(.28));
+        target.lerp(wrist,restWeight);
+      }
+      const nudge=s===-1?(spectator?.nudge??0):0;
+      if(nudge)target.lerp(shoulder.clone().add(V(-.13,-.13,.53)),nudge);
       hand.position.copy(
         solve(
           arm,
           fore,
           shoulder,
           target,
-          call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
+          restWeight>.01?elbowRest.clone().sub(shoulder):nudge>.01?V(-.5,-1,0):call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
               V(s*.36,-.48-.48*gather,-1+1.55*gather).lerp(runningPole,armRun*(1-Math.max(control,gather,contest,shield*reach))),
           0.33,
           0.28,
@@ -611,12 +625,16 @@ export function createPlayer(number,trim,style={},assets={}) {
       if(sit){
         const relaxed=new T.Quaternion().setFromEuler(new T.Euler(-.08,s*.22,0));
         hand.quaternion.slerp(relaxed,sit);
-        if(rest)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.75,-s*.35,0)),rest);
+        if(restWeight){
+          const fingersUp=chin.clone().sub(hand.position).normalize();
+          hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp),restWeight);
+        }
         if(filming)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.22,-s*.22,0)),filming);
       }
+      if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
       if(s<0&&filming){
-        phone.position.copy(hand.position).add(V(.087,.071,.036));
-        phone.rotation.set(-.13,spectator?.headYaw??0,0);
+        phone.position.copy(hand.position).add(V(.075*Math.cos(phoneYaw),.063,-.075*Math.sin(phoneYaw)));
+        phone.quaternion.setFromUnitVectors(V(0,0,1),phoneAim);
       }
       const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
       for(const [i,{finger,tip}] of fingers.entries()){
@@ -627,7 +645,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     for(const deform of bends)deform();
   }
   const arms=new Set(limbs.flatMap(({arm,fore,hand,armSkin})=>[arm,fore,hand,armSkin]));
-  return { root, pose, head, firstPerson(value){
+  return { root, pose, head, phone, firstPerson(value){
     for(const child of root.children)child.visible=!value||arms.has(child);
   } };
 }

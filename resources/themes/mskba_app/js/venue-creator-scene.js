@@ -572,7 +572,30 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  const dispose=()=>{if(disposed)return;stage.removeEventListener("wheel",wheel);ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
- if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId});
+ function phonePhoto({position,direction}){
+  const w=540,h=720;
+  const target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true});
+  target.texture.colorSpace=renderer.outputColorSpace;
+  const lens=new THREE.PerspectiveCamera(54,w/h,.035,120);
+  lens.position.copy(position).addScaledVector(direction,.085);
+  lens.lookAt(lens.position.clone().add(direction));lens.updateMatrixWorld();
+  const previous=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest();
+  const wallStates=walls.map(w=>[w.group,w.group.visible]);
+  try{
+   for(const w of walls)w.group.visible=true;
+   renderer.setRenderTarget(target);renderer.setViewport(0,0,w,h);renderer.setScissorTest(false);
+   renderer.render(scene,lens);
+   const pixels=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+   const ctx=canvas.getContext('2d');const image=ctx.createImageData(w,h);
+   for(let y=0;y<h;y++)image.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
+   ctx.putImageData(image,0,0);return canvas.toDataURL('image/jpeg',.84);
+  }finally{
+   renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+   wallStates.forEach(([group,visible])=>group.visible=visible);target.dispose();
+  }
+ }
+ if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId,phonePhoto});
  rebuild();status.textContent=play?'Потяните игрока к мячу · касание выбранного игрока переключает ведение и бросок · коснитесь площадки для поворота':'Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));

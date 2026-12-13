@@ -1,7 +1,7 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
-export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel}){
-    let menu='',team='own',editBot=null;
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[]}){
+    let menu='',team='own',editBot=null,collapsed=false;
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
@@ -17,7 +17,28 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     const roster=document.createElement('div');roster.className='app-court-live-roster';
     const actions=document.createElement('div');actions.className='app-court-live-actions';
     const error=document.createElement('div');error.setAttribute('role','status');error.className='app-court-live-error';
-    panel.append(title,status,roster,actions,error);stage.append(panel);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='app-court-live-button court-menu-toggle';
+    const body=document.createElement('div');body.className='court-menu-body';
+    body.append(title,status,roster,actions,error);panel.append(toggle,body);stage.append(panel);
+    const photoOverlay=document.createElement('div');photoOverlay.className='court-photo-overlay';photoOverlay.hidden=true;
+    photoOverlay.setAttribute('role','dialog');photoOverlay.setAttribute('aria-label','Снимок бота');
+    const photoImage=document.createElement('img');photoImage.alt='Снимок с телефона бота';
+    const photoClose=document.createElement('button');photoClose.type='button';photoClose.textContent='×';photoClose.setAttribute('aria-label','Закрыть снимок');photoClose.className='app-court-live-button';
+    photoOverlay.append(photoImage,photoClose);stage.append(photoOverlay);
+    function closePhoto(){photoOverlay.hidden=true;photoImage.removeAttribute('src');}
+    photoClose.addEventListener('click',closePhoto);
+    photoOverlay.addEventListener('click',e=>{if(e.target===photoOverlay)closePhoto();});
+    function escapePhoto(e){if(e.code==='Escape'&&!photoOverlay.hidden){e.stopPropagation();closePhoto();}}
+    window.addEventListener('keydown',escapePhoto,true);
+    function syncToggle(){
+        toggle.hidden=!expanded||credentialShown;
+        body.hidden=collapsed&&expanded&&!credentialShown;
+        toggle.textContent=collapsed?'☰ Меню':'⌃ Свернуть меню';
+        toggle.setAttribute('aria-expanded',String(!collapsed));
+        toggle.setAttribute('aria-label',collapsed?'Развернуть меню':'Свернуть меню');
+        panel.classList.toggle('is-collapsed',collapsed&&expanded&&!credentialShown);
+    }
+    toggle.addEventListener('click',()=>{collapsed=!collapsed;syncToggle();request();});
     function button(text,handler){
         const node=document.createElement('button');node.type='button';node.textContent=text;node.className='app-court-live-button';
         node.addEventListener('click',async()=>{
@@ -130,7 +151,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 document.querySelector('meta[name=csrf-token]')?.setAttribute('content',data.csrf_token);
                 // No contact exists yet. Show the temporary credential once;
                 // do not store it in localStorage, URLs or the live channel.
-                credentialShown=true;form.replaceChildren(field('p',{textContent:'Аккаунт создан. Сохраните временный пароль, затем добавьте подтверждённый контакт в кабинете.'}),
+                credentialShown=true;collapsed=false;syncToggle();form.replaceChildren(field('p',{textContent:'Аккаунт создан. Сохраните временный пароль, затем добавьте подтверждённый контакт в кабинете.'}),
                     field('input',{type:'text',readOnly:true,value:data.username}),field('input',{type:'text',readOnly:true,value:data.password}),
                     button('Сохранено — войти в игру',()=>{try{sessionStorage.setItem('mskba:court-game:join:'+courtId,game.id);}catch{}location.reload();}));
                 actions.replaceChildren(form);
@@ -151,9 +172,10 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     let rendered='';
     function render(){
+        syncToggle();
         if(credentialShown){panel.hidden=!expanded;return;}
         const member=own(),isMember=game?.players.some(p=>p.own);
-        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.roster,team,editBot,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.roster,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
         status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
@@ -171,7 +193,20 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
             const show=next=>{menu=next;render();};
             const back=button('Назад',()=>show(''));
-            if(menu==='game'){
+            if(menu==='photos'){
+                actions.append(field('strong',{textContent:'Снимки с площадки'}));
+                const gallery=field('div',{className:'court-photo-gallery'});
+                for(const shot of photos()){
+                    const thumb=field('button',{type:'button',className:'court-photo-thumb'});
+                    thumb.setAttribute('aria-label','Снимок бота '+shot.bot);
+                    thumb.append(field('img',{src:shot.src,alt:'Снимок бота '+shot.bot}),field('small',{textContent:'Бот '+shot.bot}));
+                    thumb.addEventListener('click',()=>{photoImage.src=shot.src;photoOverlay.hidden=false;photoClose.focus();});
+                    gallery.append(thumb);
+                }
+                actions.append(gallery);
+                if(!photos().length)actions.append(field('small',{textContent:'Снимков пока нет. Они появятся, когда бот сделает фото.'}));
+                actions.append(back);
+            }else if(menu==='game'){
                 actions.append(button('Стритбол',()=>show('streetball')),back);
             }else if(menu==='streetball'){
                 actions.append(button('2×2',()=>{bot('team');show('team');}),button('Назад',()=>show('game')));
@@ -264,6 +299,10 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 actions.append(button('Игра',()=>show('game')),button('Добавить игрока',()=>show('add')));
                 if(practice)actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));
             }
+            if(menu!=='photos'){
+                const album=button('Снимки ('+photos().length+')',()=>show('photos'));
+                album.dataset.courtPhotos='true';actions.append(album);
+            }
             return;
         }
         if(!member)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
@@ -297,7 +336,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         const next=root.classList.contains('is-expanded')&&location.hash==='#game';
         if(next===expanded)return;
         expanded=next;
-        if(!expanded){practice=false;menu="";}
+        if(!expanded){practice=false;menu="";collapsed=false;closePhoto();}
         if(!expanded&&joined){joined=false;clearCapture();}
         setLive(game?{capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);render();refresh();
     };
@@ -306,6 +345,6 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     observer.observe(root,{attributes:true,attributeFilter:['class']});
     expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
     render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
-    return {capture,botMenu(){if(duel.mode&&expanded){menu=duel.mode==='team'?'team':'bot';render();}},
-        dispose(){window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();panel.remove();}};
+    return {capture,photosChanged(){if(menu==='photos')render();else{const album=actions.querySelector('[data-court-photos]');if(album)album.textContent='Снимки ('+photos().length+')';}request();},botMenu(){if(duel.mode&&expanded){collapsed=false;menu=duel.mode==='team'?'team':'bot';render();}},
+        dispose(){window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();window.removeEventListener('keydown',escapePhoto,true);photoOverlay.remove();panel.remove();}};
 }

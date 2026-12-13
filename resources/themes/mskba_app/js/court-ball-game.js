@@ -73,7 +73,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     const momentum=new THREE.Vector3();
     let shotQuality=null,passing=false;
     const movement=new THREE.Vector3(),desired=new THREE.Vector3();
-    let botGoal=null,botSpeed=0;
+    let botGoal=null,botSpeed=0,avoidSide=0,avoidTime=0;
     // Human controls and AI goals feed the same acceleration, braking and
     // gait controller. The AI supplies intent, not a velocity override.
     function moveWithIntent(motion,dir,dt,top){
@@ -98,6 +98,34 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         const motion=botGoal?botGoal.clone().sub(feet):new THREE.Vector3();
         const distance=motion.length();
         if(distance<.03)motion.setScalar(0);else motion.normalize();
+        if(motion.lengthSq()&&distance>.15){
+            const obstacles=peers().filter(p=>p.id!==ballId&&p.visible);
+            const clearance=.86;
+            const clear=(direction,range)=>{
+                const end=constrain(feet.clone().addScaledVector(direction,range));
+                const step=end.sub(feet),length=step.length();
+                if(length<.025)return false;
+                step.divideScalar(length);
+                return obstacles.every(p=>{
+                    const delta=p.feet.clone().sub(feet),d=delta.length();
+                    const along=THREE.MathUtils.clamp(delta.dot(step),0,length);
+                    const gap=delta.addScaledVector(step,-along).length();
+                    return gap>=Math.min(clearance,d)-.002;
+                });
+            };
+            const probe=Math.min(distance,1.20);
+            const blocked=!clear(motion,probe);
+            avoidTime=Math.max(0,avoidTime-dt);
+            if(blocked){
+                const side=avoidSide|| (ballId%2?1:-1);
+                const choices=[.65,1.1,1.57,2.1,2.6].flatMap(a=>[a*side,-a*side]);
+                if(avoidTime>0)choices.sort((a,b)=>Number(Math.sign(b)===side)-Number(Math.sign(a)===side));
+                const route=choices.map(a=>({a,dir:motion.clone().applyAxisAngle(new THREE.Vector3(0,1,0),a)}))
+                    .find(c=>clear(c.dir,Math.min(.65,probe)));
+                if(route){motion.copy(route.dir);avoidSide=Math.sign(route.a);avoidTime=.7;}
+                else motion.setScalar(0);
+            }else if(!avoidTime)avoidSide=0;
+        }else{avoidSide=0;avoidTime=0;}
         const dir=guardPoint?guardPoint.clone().sub(feet).setY(0).normalize():motion.clone();
         if(!dir.lengthSq())dir.set(Math.sin(athlete.heading),0,Math.cos(athlete.heading));
         // Slow within stopping distance, just as a human releases movement.
@@ -369,6 +397,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(dualBalls()&&!held&&!dribbling){
             return peers().filter(p=>p.loose).sort((a,b)=>a.ball.distanceToSquared(feet)-b.ball.distanceToSquared(feet))[0]?.ball??null;
         }
+        if(!canClaim(ballId))return null;
         if(parked)return peers().find(p=>p.loose)?.ball;
         return !flying&&!dribbling&&!held?pos:null;
     }
@@ -892,6 +921,14 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get performingFeint(){return athlete.feint||athlete.passFake;},
         configure:athlete.configure,eyes:athlete.eyes,
         signalPass:athlete.signalPass,
+        revealForPhoto:athlete.revealForPhoto,
+        nudgeAside(dir,distance){
+            if(!actorEnabled||!controllable||athlete.jumping||athlete.busy)return false;
+            const before=feet.clone();
+            constrain(feet.addScaledVector(dir,distance));
+            if(moveLeft>0){moveDirection.subVectors(destination,feet);moveLeft=moveDirection.length();moveDirection.normalize();}
+            request();return before.distanceToSquared(feet)>1e-8;
+        },
         get runningVelocity(){return moveLeft>0?moveDirection.clone().multiplyScalar(moveSpeed):new THREE.Vector3();},
         setActor(value){if(actorEnabled!==value){actorEnabled=value;if(!value){athlete.dispose();moveLeft=0;movement.setScalar(0);}}},
         get ballAvailable(){return visibleBall&&!parked&&!held&&!dribbling&&!athlete.picking&&!pendingShot;},
@@ -1110,7 +1147,7 @@ export function createCourtBalls(options) {
         if(type==='jump'){controlled.jump();return;}
         if(type==='fakePass'){controlled.fakePass(quality);return;}
         if(type==='shot'){controlled.shoot(dir,pitch,quality,strength);return;}
-        if(type==='pass'){controlled.pass(dir,strength,null,pitch);return;}
+        if(type==='pass'){if(duel.checking)duel.sendCheck(controlled);else controlled.pass(dir,strength,null,pitch);return;}
         if(duel.mode==='partner')return;
         if(type==='defend'){
             const rivals=players.filter(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne||p.preparing));
@@ -1154,7 +1191,7 @@ export function createCourtBalls(options) {
     }
     if(options.courtId){
         view=createCourtView(options,action,()=>duel.activeBots().sort((a,b)=>a.feet.distanceToSquared(controlled?.feet??players[0].feet)-b.feet.distanceToSquared(controlled?.feet??players[0].feet))[0]??null,()=>controller?.botMenu());
-        controller=createCourtLive({...options,bot,duel,viewer:options.players?.[0]??null,balls,setLive});
+        controller=createCourtLive({...options,bot,duel,viewer:options.players?.[0]??null,balls,setLive,photos:()=>bench.photos});
         setLive(null);
     }
 
@@ -1220,7 +1257,7 @@ export function createCourtBalls(options) {
             const seconds=Math.min(.1,dt/1000);
             let active=view?.tick(seconds,!!duel.mode&&duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne)),!gameState&&duel.canRequestPass)||false;
             if(duel.update(seconds))active=true;
-            if(bench.update(seconds,controlled?.feet??players[0].feet))active=true;
+            if(bench.update(seconds,controlled?.feet??players[0].feet,players))active=true;
             const own=gameState?.ownBall?balls[gameState.ownBall-1]:null;
             const before=own?.stationaryBody();
             // Keep the two locally owned bodies on the same small physics
@@ -1235,6 +1272,7 @@ export function createCourtBalls(options) {
                 for(const ball of balls)if(ball.update(0,viewport))active=true;
             }else for(const ball of balls)if(ball.update(dt,viewport))active=true;
             if(own&&collideOnline(own,before)){own.update(0,viewport);active=true;}
+            if(bench.takePhoto(options.phonePhoto,players))controller?.photosChanged();
             view?.score(balls,duel);
             controller?.capture();return active;
         },

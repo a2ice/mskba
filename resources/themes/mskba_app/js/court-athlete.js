@@ -247,6 +247,14 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         model.head.scale.set(skull,1,skull);
         model.root.position.copy(feet).y=params.jump;
         model.root.rotation.y=headingNow();model.pose({...params,spectator});
+        if(spectator?.photoTarget&&model.phone.visible){
+            // Object3D.lookAt assumes a positive-Z forward vector for meshes.
+            // Convert the target direction to model coordinates explicitly:
+            // a nonuniform build scale must not skew the camera's aim.
+            model.root.updateMatrixWorld(true);
+            const target=model.root.worldToLocal(spectator.photoTarget.clone());
+            model.phone.quaternion.setFromUnitVectors(V(0,0,1),target.sub(model.phone.position).normalize());
+        }
         shade.position.copy(feet).y=.068;
         ring.position.copy(feet).y=.071;
         ring.visible=selected&&!firstPerson;
@@ -299,6 +307,18 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         configure(build,appearance=null){
             height=build?.height||1;width=build?.width||1;
             if(style!==appearance){dispose();style=appearance;}
+        },
+        phonePose(){
+            if(!model?.phone.visible)return null;
+            model.root.updateMatrixWorld(true);
+            return {position:model.phone.getWorldPosition(V()),direction:V(0,0,1).transformDirection(model.phone.matrixWorld)};
+        },
+        revealForPhoto(){
+            if(!model||!firstPerson)return ()=>{};
+            const states=model.root.children.map(child=>[child,child.visible]);
+            model.firstPerson(false);
+            model.phone.visible=false;
+            return ()=>{for(const [child,visible] of states)child.visible=visible;};
         },
         get loading(){return !!loading;},
         get receiving(){return catchTime>.12;},

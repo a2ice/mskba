@@ -147,6 +147,7 @@ export function createDuel(players,request){
     const [human,bot]=players;
     const seats=new Map(), clocks=new Map();
     let teamRim=null,teamArc=null,clearTeam=null,restartTeam=null,lastPossession=null;
+    let check=null;
     const teamScore={own:0,rival:0},tricks=new Map(),marks=new Map();
     let passCall=null;
     const canRequestPass=()=>mode==='partner'||mode==='team'&&seats.has(2);
@@ -207,7 +208,7 @@ export function createDuel(players,request){
         const x=(p.feet.x-teamRim.x)*teamArc.inside;
         return (x>=0?Math.hypot(x,p.feet.z):Math.abs(p.feet.z))>teamArc.threePointRadius+.15;
     };
-    const canClaim=id=>mode!=='team'||!restartTeam||teamOf(players[id-1])===restartTeam;
+    const canClaim=id=>mode!=='team'||(check?teamOf(players[id-1])===(check.flight?check.receiving:check.scoring):!restartTeam||teamOf(players[id-1])===restartTeam);
     const canShoot=id=>mode!=='team'||!restartTeam&&clearTeam!==teamOf(players[id-1]);
     function maybeFeint(p,dt,opponents=[]){
         let timer=(tricks.get(p.id)??(1.5+Math.random()*2))-dt;
@@ -266,7 +267,7 @@ export function createDuel(players,request){
                 for(const p of activeBots()){p.guard(null);p.park(true);}
             }
             seats.clear();clocks.clear();
-            mode=null;const ring=next==='team'?human.basket():null;teamRim=ring?.center.clone()??null;teamArc=ring?.scoring??null;clearTeam=restartTeam=lastPossession=null;tricks.clear();
+            mode=null;const ring=next==='team'?human.basket():null;teamRim=ring?.center.clone()??null;teamArc=ring?.scoring??null;clearTeam=restartTeam=lastPossession=check=null;tricks.clear();
             teamScore.own=teamScore.rival=0;
             mode=next==='team'?'team':null;
             idle=attack=looseTime=cooldown=0;choice=jumpShot=null;
@@ -293,6 +294,7 @@ export function createDuel(players,request){
     }
     function steal(){
         if(mode==='team'){
+            if(check)return;
             const owner=sharedOwner();
             if(canClaim(human.id)&&owner!==human&&teamOf(owner)!=='own'&&owner.carrying&&!owner.locked&&owner.feet.distanceTo(human.feet)<=human.reachRadius&&forward(human.heading).dot(owner.feet.clone().sub(human.feet).normalize())>.15)transfer(owner,human,true);
             return;
@@ -336,9 +338,64 @@ export function createDuel(players,request){
         }
         return false;
     }
+    function checkGoal(p,all){
+        const radius=(teamArc?.threePointRadius??6.75)+.48;
+        const inward=teamArc?.inside??1;
+        const z=all.filter(a=>teamOf(a)===check.receiving).length>1?(p.id%2?1:-1)*Math.min(1.7,radius*.25):0;
+        return V(teamRim.x+inward*Math.sqrt(radius*radius-z*z),0,z);
+    }
+    function checkReceiver(p){
+        return [human,...activeBots()].filter(a=>teamOf(a)===check.receiving&&outside(a))
+            .sort((a,b)=>a.feet.distanceToSquared(p.feet)-b.feet.distanceToSquared(p.feet))[0];
+    }
+    function sendCheck(p){
+        if(!check||check.flight||!p.carrying||p.locked||p.jumping||teamOf(p)!==check.scoring)return false;
+        const receiver=checkReceiver(p);
+        if(!receiver)return false;
+        const to=receiver.feet.clone().sub(p.feet).setY(0),distance=to.length();
+        if(distance<.65)return false;
+        const current=check;
+        p.guard(null);
+        // Same physical pass as in open play; the check is not a teleport.
+        current.flight=true;
+        p.pass(to.normalize(),.48,distance);
+        if(p.carrying){current.flight=false;return false;}
+        return true;
+    }
+    function checkUpdate(owner,all,bots){
+        if(check.flight&&owner.carrying&&teamOf(owner)===check.receiving){
+            lastPossession=check.receiving;
+            restartTeam=null;clearTeam=outside(owner)?null:check.receiving;
+            check=null;request();return false;
+        }
+        const side=check.flight?check.receiving:check.scoring;
+        const eligible=all.filter(p=>teamOf(p)===side);
+        const point=owner.ball.clone().setY(0);
+        const pickup=eligible.slice().sort((a,b)=>a.feet.distanceToSquared(point)-b.feet.distanceToSquared(point))[0];
+        if(!owner.carrying&&owner.loose&&pickup&&pickup!==owner&&!pickup.locked&&pickup.feet.distanceTo(point)<.595){
+            transfer(owner,pickup,false);return true;
+        }
+        for(const p of bots){
+            const spec=levels[seats.get(p.id).level],clock=clocks.get(p.id);
+            clock.attack=0;clock.shot=null;clock.cooldown=0;
+            if(p.locked||p.jumping)continue;
+            if(!check.flight&&teamOf(p)===check.receiving){
+                const goal=checkGoal(p,all);
+                p.guard(outside(p)?p.feet.clone():goal,owner.carrying?owner.feet:point,spec.speed);
+            }else if(!owner.carrying&&p===pickup){
+                const plan=owner.airborne?predictIntercept(owner,p,spec.speed):null;
+                p.guard(plan?.goal??point,plan?.point??point,spec.speed);
+            }else if(owner===p&&owner.carrying&&!check.flight){
+                p.guard(null);
+                if(sendCheck(p))return true;
+            }else p.guard(null);
+        }
+        return true;
+    }
     function teamUpdate(dt){
         const owner=sharedOwner(),all=[human,...activeBots()];
         const bots=activeBots();
+        if(check&&checkUpdate(owner,all,bots))return true;
         if(owner.carrying){
             const side=teamOf(owner);
             if(lastPossession&&lastPossession!==side)clearTeam=side;
@@ -563,13 +620,14 @@ export function createDuel(players,request){
     }
     return {configure,update,steal,addBot,removeBot,teamOf,activeBots,
         get teamRim(){return teamRim;},get teamScore(){return {...teamScore};},
-        requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
+        sendCheck,get checking(){return !!check;},requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
         recordScore(id,earned){
             if(mode==='team'){
                 const side=teamOf(players[id-1]);
                 if(!canShoot(id))return;
                 teamScore[side]+=earned===3?2:1;
                 clearTeam=restartTeam=side==='own'?'rival':'own';
+                check={scoring:side,receiving:restartTeam,flight:false};
             }
         },
         get roster(){return [...seats.values()];},

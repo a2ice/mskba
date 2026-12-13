@@ -10,10 +10,11 @@ const smooth=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*5));
 export function createCourtBench(scene,request){
     const group=new T.Group();scene.add(group);
     const actors=new Map();
-    let seats=[],fallback=null;
+    let seats=[],fallback=null,bounds=null;
+    const photos=[];let serial=0,photoJob=null;
     function clear(){
         for(const actor of actors.values())actor.model.dispose();
-        actors.clear();if(fallback)fallback.visible=false;
+        actors.clear();photoJob=null;if(fallback)fallback.visible=false;
     }
     function remove(id){
         const actor=actors.get(id);
@@ -28,7 +29,7 @@ export function createCourtBench(scene,request){
         fallback=null;
     }
     function rebuild(cfg,model){
-        clear();disposeFallback();seats=[];
+        clear();disposeFallback();seats=[];bounds=cfg;
         model.updateMatrixWorld(true);
         model.traverse(o=>{
             if(o.name!=='bench-seat'||!o.isMesh)return;
@@ -64,7 +65,7 @@ export function createCourtBench(scene,request){
         if(!seat)return false;
         const model=createAthlete(group,player.id,['#e98a32','#428eea','#48aa6d','#bc4545'][player.id-1],request);
         model.configure(build,style);model.feet.copy(player.feet);model.orient(V(Math.sin(player.heading),0,Math.cos(player.heading)));
-        const actor={id:player.id,model,seat,phase:'walk',sit:0,rest:0,phone:0,talk:0,headYaw:0,clock:0,delay:random(1.8,5.8),kind:'watch',target:null,flash:0};
+        const actor={id:player.id,model,seat,phase:'walk',sit:0,rest:0,phone:0,talk:0,headYaw:0,clock:0,delay:random(1.8,5.8),kind:'watch',target:null,flash:0,phoneYaw:0,phonePitch:0,nudge:0,blocked:0,nudgeTime:0,nudgeCooldown:0,waypoint:null,avoidSide:player.id%2?1:-1};
         actors.set(player.id,actor);if(seat.temporary&&fallback)fallback.visible=true;
         request();return true;
     }
@@ -83,15 +84,68 @@ export function createCourtBench(scene,request){
             if(b.kind==='watch'&&Math.random()<.66){setAction(b,'reply',random(2.5,4.2));b.target=a;}
         }else setAction(a,n<.91?'photo':'video',n<.91?random(2.5,4):random(4,9));
     }
-    function update(dt,watch){
+    const radius=.76;
+    function walk(a,dt,players){
+        const {model,seat}=a;
+        const feet=model.feet;
+        const obstacles=[...players.filter(p=>p.visible),...Array.from(actors.values()).filter(b=>b!==a).map(b=>({feet:b.model.feet}))];
+        const safe=p=>obstacles.every(o=>p.distanceToSquared(o.feet)>=radius*radius-1e-5||p.distanceToSquared(o.feet)>feet.distanceToSquared(o.feet)+1e-5);
+        const inside=p=>!bounds||Math.abs(p.x)<bounds.L/2+.5&&Math.abs(p.z)<bounds.W/2+.5;
+        let delta=seat.point.clone().sub(feet),distance=delta.length();
+        if(distance<.025&&safe(seat.point)){a.phase='sit';a.clock=0;feet.copy(seat.point);return;}
+        const toward=delta.normalize();
+        const blocker=obstacles.filter(o=>{
+            const v=o.feet.clone().sub(feet),ahead=v.dot(toward);
+            return ahead>=-.18&&ahead<1.3&&v.clone().addScaledVector(toward,-ahead).length()<radius+.10;
+        }).sort((x,y)=>x.feet.distanceToSquared(feet)-y.feet.distanceToSquared(feet))[0];
+        let dir=toward;
+        a.nudgeCooldown=Math.max(0,a.nudgeCooldown-dt);
+        if(blocker){
+            a.blocked+=dt;
+            const side=V(-toward.z,0,toward.x);
+            if(!a.waypoint||a.waypoint.distanceTo(blocker.feet)>1.65){
+                const choices=[a.avoidSide,-a.avoidSide].map(sign=>blocker.feet.clone().addScaledVector(side,sign*(radius+.29)).addScaledVector(toward,.12));
+                a.waypoint=choices.find(p=>inside(p)&&safe(p))??null;
+            }
+            if(a.waypoint&&a.waypoint.clone().sub(feet).dot(toward)<-.15)a.waypoint=null;
+            if(a.waypoint){
+                const step=a.waypoint.clone().sub(feet);
+                if(step.length()<.10)a.waypoint=null;else dir=step.normalize();
+            }
+            // Only a player standing directly in the path can be nudged.
+            if(a.blocked>1.25&&!a.nudgeCooldown&&blocker.nudgeAside&&blocker.feet.distanceTo(feet)<1.02){
+                const shift=side.clone().multiplyScalar(a.avoidSide);
+                const candidate=blocker.feet.clone().addScaledVector(shift,.3);
+                if(!inside(candidate)||obstacles.some(o=>o!==blocker&&candidate.distanceTo(o.feet)<radius))shift.negate();
+                a.nudge=smooth(a.nudge,1,dt);
+                model.orient(blocker.feet.clone().sub(feet).normalize());
+                if(a.nudge>.4&&obstacles.every(o=>o===blocker||o.feet.distanceTo(blocker.feet.clone().addScaledVector(shift,.73*dt))>=radius))
+                    blocker.nudgeAside(shift,.73*dt);
+                model.walk(V(),0,dt);
+                a.nudgeTime+=dt;
+                if(a.nudgeTime>.65){
+                    a.nudgeTime=0;a.nudgeCooldown=1.6;a.blocked=0;
+                    a.waypoint=null;
+                }
+                return;
+            }
+        }else if(a.waypoint){
+            a.blocked=0;
+            const step=a.waypoint.clone().sub(feet);
+            if(step.length()<.10)a.waypoint=null;else dir=step.normalize();
+        }else a.blocked=0;
+        a.nudge=smooth(a.nudge,0,dt);a.nudgeTime=0;
+        const travel=Math.min(distance,1.45*dt);
+        const candidates=[dir,...[.65,-.65,1.25,-1.25,1.57,-1.57].map(turn=>dir.clone().applyAxisAngle(V(0,1,0),turn*a.avoidSide))];
+        const next=candidates.find(v=>{const p=feet.clone().addScaledVector(v,travel);return inside(p)&&safe(p);});
+        model.walk(next??V(),next?travel:0,dt);
+    }
+    function update(dt,watch,players=[]){
         if(!actors.size)return false;
         for(const a of actors.values()){
             const {model,seat}=a;
             if(a.phase==='walk'){
-                const delta=seat.point.clone().sub(model.feet);
-                const distance=delta.length();
-                model.walk(distance>.005?delta.normalize():V(),Math.min(distance,1.45*dt),dt);
-                if(distance<.025){a.phase='sit';a.clock=0;model.feet.copy(seat.point);}
+                walk(a,dt,players);
             }else{
                 model.walk(V(),0,dt);
                 model.orient(seat.inward);
@@ -101,10 +155,20 @@ export function createCourtBench(scene,request){
                 }else{
                     a.delay-=dt;a.clock+=dt;
                     if(a.delay<=0)choose(a);
-                    if(a.kind==='photo'&&a.clock>=1.15&&a.clock-dt<1.15)a.flash=.105;
+                    const shutter=a.kind==='photo'&&a.clock>=1.15&&a.clock-dt<1.15;
+                    if(shutter)a.flash=.105;
+                    a.shutter=shutter;
                     a.flash=Math.max(0,a.flash-dt);
                     const look=a.target&&actors.has(a.target.id)?a.target.model.feet:watch;
-                    const yaw=look?T.MathUtils.clamp(wrap(angle(look.clone().sub(model.feet))-angle(seat.inward)),-1.2,1.2):0;
+                    const yaw=look?T.MathUtils.clamp(wrap(angle(look.clone().sub(model.feet))-angle(seat.inward)),-1.45,1.45):0;
+                    const subject=players.find(p=>p.feet===watch);
+                    const target=watch?.clone().setY((subject?.height??1.85)*.78+(subject?.lift??0));
+                    a.photoTarget=target?.clone();
+                    if(target){
+                        const delta=target.sub(model.feet);
+                        a.phoneYaw=smooth(a.phoneYaw,wrap(angle(delta)-angle(seat.inward)),dt);
+                        a.phonePitch=smooth(a.phonePitch,Math.atan2(delta.y-seat.top-.53,Math.hypot(delta.x,delta.z)),dt);
+                    }
                     a.headYaw=smooth(a.headYaw,a.kind==='rest'?0:yaw,dt);
                     a.rest=smooth(a.rest,a.kind==='rest'?1:0,dt);
                     a.phone=smooth(a.phone,a.kind==='photo'||a.kind==='video'?1:0,dt);
@@ -112,9 +176,29 @@ export function createCourtBench(scene,request){
                 }
             }
             model.tick(dt);
-            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,talk:a.talk,flash:a.flash/.105});
+            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,talk:a.talk,flash:a.flash/.105,nudge:a.nudge,photoTarget:a.photoTarget});
+            if(a.shutter){
+                a.shutter=false;
+                const pose=model.phonePose();
+                if(pose&&!photoJob)photoJob={...pose,bot:a.id};
+            }
         }
         return true;
     }
-    return {rebuild,send,remove,clear,update,get active(){return actors.size>0;},dispose(){clear();disposeFallback();scene.remove(group);}};
+    return {rebuild,send,remove,clear,update,
+        get photos(){return photos;},
+        takePhoto(capture,players){
+            if(!photoJob)return false;
+            const job=photoJob;photoJob=null;
+            if(!capture)return false;
+            const restore=players.filter(p=>p.visible).map(p=>p.revealForPhoto?.()).filter(Boolean);
+            try{
+                const src=capture(job);
+                if(!src)return false;
+                photos.unshift({id:++serial,bot:job.bot,src,time:Date.now()});
+                if(photos.length>20)photos.pop();
+                return true;
+            }catch{return false;}finally{restore.forEach(fn=>fn());}
+        },
+        get active(){return actors.size>0;},dispose(){clear();disposeFallback();scene.remove(group);}};
 }
