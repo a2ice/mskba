@@ -152,7 +152,7 @@ export function createDuel([human,bot],request){
         // Look ahead through the same gravity as the ball simulation.
         // No teleport and no automatic possession outside actual hand reach.
         const future=t=>owner.ball.clone().addScaledVector(velocity,t).add(V(0,-4.905*t*t,0));
-        for(let t=.28;t<=.70;t+=.06){
+        for(let t=.28;bot.underBasket&&t<=.70;t+=.06){
             const point=future(t);
             const aim=point.clone().sub(bot.feet).setY(0);
             const heading=Math.atan2(aim.x,aim.z);

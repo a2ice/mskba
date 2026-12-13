@@ -1217,3 +1217,34 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .court-points[hidden]{display:none}
 .court-meter[data-kind="pass"]{background:linear-gradient(to right,#122134dd,#167dbf)}
 .app-venue-court-scene.is-expanded[data-court-view="0"] canvas{touch-action:none!important}
+
+/* Court: avatar loading and local keyboard preferences. */
+.app-venue-court-scene .court-avatar-loading,
+.app-venue-court-scene .court-key-overlay{
+ position:absolute;z-index:12;display:grid;place-items:center;
+}
+.app-venue-court-scene .court-avatar-loading{
+ left:50%;top:50%;transform:translate(-50%,-50%);gap:8px;
+ padding:20px 24px;border-radius:16px;background:var(--surface,#fff);color:var(--text,#182230);
+ box-shadow:0 6px 24px #0003;pointer-events:none;
+}
+.court-avatar-loading svg{width:48px;height:48px;opacity:.65}
+.court-avatar-loading progress{width:150px;height:8px;accent-color:var(--primary,#b54b09)}
+.app-venue-court-scene .court-key-settings{
+ position:absolute;z-index:6;right:calc(max(12px,env(safe-area-inset-right)) + 52px);
+ top:calc(max(12px,env(safe-area-inset-top)) + 50px);min-height:36px;border-radius:10px;font-size:12px;
+}
+.app-venue-court-scene .court-key-overlay{inset:0;background:#10182788;padding:14px}
+.court-key-panel{
+ position:relative;width:min(470px,100%);max-height:90%;overflow:auto;box-sizing:border-box;
+ padding:18px;border-radius:14px;background:var(--surface,#fff);color:var(--text,#182230);
+}
+.court-key-panel h3{margin:0 34px 8px 0}
+.court-key-panel p{font-size:13px;margin:6px 0 12px}
+.court-key-close{position:absolute;right:12px;top:12px;min-width:32px}
+.court-key-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px 12px;margin:10px 0}
+.court-key-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.court-key-row button{min-width:56px;min-height:33px;font-weight:600}
+.court-key-row button[aria-pressed=true]{outline:2px solid var(--primary,#b54b09)}
+.app-venue-court-scene :is(.court-avatar-loading,.court-key-settings,.court-key-overlay)[hidden],
+.app-venue-court-scene:not(.is-expanded) :is(.court-avatar-loading,.court-key-settings,.court-key-overlay){display:none!important}

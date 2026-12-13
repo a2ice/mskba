@@ -44,7 +44,14 @@ export function measureFigure(image) {
         if(!rgb[0].length)return null;
         return '#'+rgb.map(list=>list.sort((a,b)=>a-b)[list.length>>1].toString(16).padStart(2,'0')).join('');
     }
-    const skin=sample(face.mid-face.size*.26,.087,9)||sample(face.mid,neck*.34,5);
+    // Sample both cheeks and the lower face, rejecting hair, lips and eyes.
+    // The same robust face colour is used by the head, neck and limbs.
+    const candidates=[[-.30,.64],[.30,.64],[-.25,.72],[.25,.72],[-.32,.56],[.32,.56]]
+        .map(([x,y])=>sample(face.mid+face.size*x,neck*y,5)).filter(Boolean);
+    const channels=candidates.map(c=>c.slice(1).match(/../g).map(v=>parseInt(v,16)))
+        .filter(([r,g,b])=>r>g&&r>b&&r>35);
+    const skin=channels.length?'#'+[0,1,2].map(i=>channels.map(c=>c[i]).sort((a,b)=>a-b)[channels.length>>1].toString(16).padStart(2,'0')).join(''):
+        sample(face.mid-face.size*.26,.087,9)||sample(face.mid,neck*.34,5);
     // Anchor the eye sockets to the darkest bilateral band near mid-face.
     const rgb=c=>c?.slice(1).match(/../g)?.map(v=>parseInt(v,16));
     const luminance=c=>c ? .3*c[0]+.59*c[1]+.11*c[2] : 255;
@@ -113,7 +120,7 @@ export function wrapTexture(part,base,figure,kit,hair) {
                 const face=surface(w,h);
                 figure.draw(face,part);
                 face.save();face.scale(w,h);
-                const mask=face.createRadialGradient(.5,.48,.36,.5,.48,.57);
+                const mask=face.createRadialGradient(.5,.48,.25,.5,.48,.56);
                 mask.addColorStop(0,'black');mask.addColorStop(.97,'transparent');
                 face.globalCompositeOperation='destination-in';
                 face.fillStyle=mask;face.fillRect(0,0,1,1);face.restore();

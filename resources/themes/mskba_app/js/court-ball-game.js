@@ -123,6 +123,11 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     target.className='app-court-ball-target';target.dataset.ballId=String(ballId);
     Object.assign(target.style,{position:'absolute',zIndex:'2',padding:'0',border:'0',background:'transparent',borderRadius:'50%',touchAction:'none',cursor:'grab',transform:'translate(-50%,-50%)'});
     stage.append(target);
+    const loadingAvatar=document.createElement('div');
+    loadingAvatar.className='court-avatar-loading';loadingAvatar.hidden=true;
+    loadingAvatar.setAttribute('role','status');
+    loadingAvatar.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="12" r="8" fill="currentColor"/><path d="M9 43v-7a15 15 0 0 1 30 0v7z" fill="currentColor"/></svg><span>Загрузка игрока…</span><progress aria-label="Загрузка аватара"></progress>';
+    stage.append(loadingAvatar);
     const vector=document.createElement('span');
     Object.assign(vector.style,{position:'absolute',height:'2px',background:'#36b96b',borderRadius:'2px',transformOrigin:'0 50%',pointerEvents:'none',zIndex:'3',display:'none'});
     stage.append(vector);
@@ -515,7 +520,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         // Hands can intercept the ball before the body capsule. Only the
         // local shared-ball simulation may transfer to another player slot.
         for(const other of peers()){
-            if(!other.visible||!other.local||other.locked||other.carrying||other.blocking||
+            if(!other.visible||!other.local||other.locked||other.carrying||other.blocking||other.jumping&&!other.catching||
                 (other.id===ballId?elapsed<.30||transferLock:!other.parked))continue;
             if(other.catching&&pos.distanceToSquared(other.feet.clone().setY(other.height+other.lift))<4)
                 other.trackCatch(pos);
@@ -633,8 +638,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
                 feet.addScaledVector(drive.dir,contact.travel(drive.dir,advance,cfg,false));
             }
             if(athlete.jumping){
-                const dt=Math.min(seconds,athlete.flightRemaining);
-                const travel=contact.travel(momentum,moveSpeed*dt,cfg,false);
+                const travel=contact.travel(momentum,moveSpeed*seconds*athlete.jumpMotion,cfg,false);
                 constrain(feet.addScaledVector(momentum,travel));
             }
             athlete.tick(seconds);
@@ -676,6 +680,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
         if(physicsOnly)return;
         athlete.render(dt/1000,controllable&&isSelected(),dribbling,held,dribbleTime,controllable||remoteAthlete);
+        loadingAvatar.hidden=!athlete.loading||!visibleBall||!controllable||isBot();
         const frame=reduce?0:Math.floor(spin*16)%16;
         if(!parked)sprite.material.map.offset.set((frame%4)/4,(3-Math.floor(frame/4))/4);
         sprite.position.copy(pos);
@@ -715,6 +720,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(controllable&&!control){attempt=null;cancelAim();moveLeft=0;}
         if(control&&!controllable){pendingShot=null;remote=null;remoteSeq=-1;playback.clear();playbackActive=false;}
         controllable=control;visibleBall=visible;group.visible=visible;hud.hidden=!visible;
+        if(!visible||!control)loadingAvatar.hidden=true;
         // Inline display was set on the original HUD; hidden must override it.
         hud.style.display=visible&&control?'flex':'none';
         score.disabled=!control;reset.disabled=!control||isBot()||parked;
@@ -771,7 +777,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     function snapshot(){return {ballId,lift:Number(athlete.lift.toFixed(3)),quickRelease:athlete.quickRelease,defense:[athlete.blocking,swipe].map(n=>Math.round(n*1000)/1000),motion:[...athlete.motion(),...contact.impulse],athlete:athlete.snapshot(),position:pos.toArray(),velocity:vel.toArray(),flying,dribbling,held,spin,score:points,ring:lastScore<0?null:lastScore,resetSerial,dribbleClock:dribbleTime};}
     function dispose(){
         if(disposed)return;disposed=true;cancelAim();scene.remove(group);athlete.dispose();
-        clearTimeout(hintTimer);hintMotion?.cancel();hint.remove();target.remove();vector.remove();hud.remove();texture.dispose();sprite.material.dispose();
+        clearTimeout(hintTimer);hintMotion?.cancel();hint.remove();target.remove();vector.remove();hud.remove();loadingAvatar.remove();texture.dispose();sprite.material.dispose();
         shadow.geometry.dispose();shadow.material.dispose();guide.geometry.dispose();guide.material.dispose();aimRim.geometry.dispose();aimRim.material.dispose();
     }
     const player={
@@ -783,7 +789,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         },
         get lift(){return athlete.lift;},
         get jumping(){return athlete.jumping;},
-        get catching(){return athlete.catching;},
+        get underBasket(){return rings.some(({center})=>Math.hypot(center.x-feet.x,center.z-feet.z)<=2.0);},
+        get catching(){return athlete.catching&&this.underBasket;},
         trackCatch:athlete.trackCatch,
         get flightAge(){return elapsed;},
         get ballVelocity(){return vel;},
@@ -798,10 +805,16 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         },
         jump(){
             if(!controllable||aim||athlete.busy||athlete.jumping||athlete.blocking||contact.stagger)return;
-            momentum.copy(moveDirection).multiplyScalar(moveLeft>0?1:0);
+            const speed=moveLeft>0?moveSpeed:0;
+            momentum.copy(moveDirection).multiplyScalar(speed>0?1:0);
             moveLeft=0;
             if(dribbling){held=true;dribbling=false;}
-            movement.setScalar(0);athlete.jump(!this.carrying);request();return true;
+            athlete.jump(!this.carrying&&this.underBasket,speed);request();return true;
+        },
+        overheadMove(dir){
+            if(!controllable||aim||athlete.busy||athlete.jumping||held)return;
+            const d={left:[-24,0],right:[24,0],forward:[0,-24],back:[0,24]}[dir];
+            if(d){touchBall();move(...d);}
         },
         shoot,pass,basket,feint,
         fakePass(side){

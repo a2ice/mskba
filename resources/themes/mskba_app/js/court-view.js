@@ -3,6 +3,27 @@ import {PerspectiveCamera, Vector3, MathUtils} from 'three';
 const directions={ArrowUp:'forward',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right',
     KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
 const labels=['Общий вид','Со спины','От первого лица'];
+const bindings=[
+    ['KeyW','Вперёд'],['KeyS','Назад'],['KeyA','Влево'],['KeyD','Вправо'],
+    ['ArrowUp','Вперёд (доп.)'],['ArrowDown','Назад (доп.)'],['ArrowLeft','Влево (доп.)'],['ArrowRight','Вправо (доп.)'],
+    ['ShiftLeft','Шаг'],['Space','Бросок / защита'],['AltLeft','Пас'],['KeyR','Прыжок / подбор'],
+    ['KeyE','Отбор'],['KeyQ','Блок'],['KeyF','Ложный пас'],
+    ['KeyZ','Спин влево'],['KeyC','Спин вправо'],['KeyX','Между ног'],['KeyV','Перед собой'],['KeyB','За спиной'],
+];
+const defaults=()=>Object.fromEntries(bindings.map(([code])=>[code,code]));
+const storageKey='mskba:court-controls:v1';
+const validKey=code=>/^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|Alt(Left|Right)|Shift(Left|Right)|Enter|Numpad[0-9])$/.test(code);
+const keyName=code=>({Space:'Пробел',AltLeft:'Alt',AltRight:'Alt (прав.)',ShiftLeft:'Shift',ShiftRight:'Shift (прав.)',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'}[code]||code.replace(/^Key|^Digit/,''));
+function loadBindings(){
+    const result=defaults();
+    try{
+        const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');
+        for(const [code] of bindings)if(typeof saved[code]==='string'&&validKey(saved[code]))result[code]=saved[code];
+        if(new Set(Object.values(result)).size!==bindings.length)return defaults();
+    }catch{}
+    return result;
+}
+
 const forward=yaw=>new Vector3(Math.sin(yaw),0,Math.cos(yaw));
 
 // The original orthographic camera stays untouched, including its orbit pivot.
@@ -49,6 +70,38 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     arrows(turn,['up','west','east','down'],['Смотреть вверх','Поворот влево','Поворот вправо','Смотреть вниз']);
     const jump=button(move,'↥','Прыжок'),primary=button(turn,'◎','Бросок');
     const steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
+    const settings=button(stage,'⌨ Управление','Настройки управления');
+    settings.classList.add('court-key-settings');settings.hidden=true;
+    const overlay=make('div','court-key-overlay',stage);overlay.hidden=true;
+    const panel=make('section','court-key-panel',overlay);
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Управление');
+    make('h3','',panel,'Управление');
+    const close=button(panel,'×','Закрыть');close.classList.add('court-key-close');
+    make('p','',panel,'Нажмите на клавишу действия, затем выберите новую. При совпадении клавиши меняются местами.');
+    const rows=make('div','court-key-rows',panel);
+    make('p','court-key-note',panel,'Мышь: направление взгляда; с зажатой левой кнопкой — обзор вокруг игрока. В общем виде сохраняются жесты мышью.');
+    const resetKeys=button(panel,'Восстановить по умолчанию','Восстановить клавиши');
+    let mapping=loadBindings(),editing=null,settingsOpen=false;
+    const canonical=code=>bindings.find(([name])=>mapping[name]===code)?.[0]||null;
+    function saveKeys(){try{localStorage.setItem(storageKey,JSON.stringify(mapping));}catch{}}
+    function drawKeys(){
+        rows.replaceChildren();
+        for(const [code,label] of bindings){
+            const row=make('div','court-key-row',rows);
+            make('span','',row,label);
+            const key=button(row,editing===code?'Нажмите…':keyName(mapping[code]),label+' — '+keyName(mapping[code]));
+            key.setAttribute('aria-pressed',String(editing===code));
+            key.onclick=()=>{editing=code;drawKeys();};
+        }
+    }
+    function closeSettings(){
+        settingsOpen=false;editing=null;overlay.hidden=true;
+        canvas.focus({preventScroll:true});request();
+    }
+    listen(settings,'click',()=>{clear();settingsOpen=true;overlay.hidden=false;drawKeys();close.focus();});
+    listen(close,'click',closeSettings);
+    listen(overlay,'click',e=>{if(e.target===overlay)closeSettings();});
+    listen(resetKeys,'click',()=>{mapping=defaults();editing=null;saveKeys();drawKeys();});
     const meter=make('div','court-meter',pad),marker=make('span','',meter);
     meter.hidden=true;
     const fire=(type,quality)=>{
@@ -167,45 +220,63 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     listen(picker,'change',()=>{change(Number(picker.value));canvas.focus({preventScroll:true});});
     listen(window,'blur',clear);listen(document,'visibilitychange',clear);
-    listen(window,'keydown',e=>{
+    window.addEventListener('keydown',e=>{
+        if(settingsOpen){
+            if(e.code==='Escape'){e.preventDefault();e.stopPropagation();if(editing){editing=null;drawKeys();}else closeSettings();return;}
+            if(editing){
+                e.preventDefault();e.stopPropagation();
+                if(e.repeat||!validKey(e.code))return;
+                const previous=mapping[editing],other=canonical(e.code);
+                if(other&&other!==editing)mapping[other]=previous;
+                mapping[editing]=e.code;editing=null;saveKeys();drawKeys();
+            }
+            return;
+        }
+        const code=canonical(e.code);
         if(!enabled||location.hash!=='#game'||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
         if(e.code==='Escape'||e.code==='Tab'){clear();return;}
-        if(mode&&(directions[e.code]||e.code==='ShiftLeft')){
-            keys.add(directions[e.code]||'walk');e.preventDefault();request();return;
+        if(!mode&&directions[code]&&e.target.closest?.('.app-court-ball-target')){
+            e.preventDefault();e.stopPropagation();
+            player.overheadMove?.(directions[code]);request();return;
+        }
+        if(mode&&(directions[code]||code==='ShiftLeft')){
+            keys.add(directions[code]||'walk');e.preventDefault();e.stopPropagation();request();return;
         }
         if(e.target.closest?.('button:not(.app-court-ball-target)')||e.defaultPrevented)return;
-        if(e.code==='Space'||e.code==='AltLeft'){
+        if(code||e.target.closest?.('.app-court-ball-target'))e.stopPropagation();
+        if(code==='Space'||code==='AltLeft'){
             e.preventDefault();
             if(e.repeat||player.locked||player.performingFeint)return;
             if(charge){
-                if(charge.id==='AltLeft'&&e.code==='Space'){
+                if(charge.id==='AltLeft'&&code==='Space'){
                     charge.id='Space';meter.dataset.kind='shot';
                 }
                 return;
             }
             if(!player.carrying){
-                if(e.code==='Space')fire('defend');
+                if(code==='Space')fire('defend');
                 return;
             }
-            charge={id:e.code,start:performance.now()};
-            meter.dataset.kind=e.code==='Space'?'shot':'pass';
+            charge={id:code,start:performance.now()};
+            meter.dataset.kind=code==='Space'?'shot':'pass';
             meter.hidden=pad.hidden=false;
             timing();request();return;
         }
-        if(e.repeat||e.altKey||charge)return;
-        if(e.code==='KeyF'){
+        if(e.repeat||charge)return;
+        if(code==='KeyF'){
             e.preventDefault();
             const side=keys.has('left')?1:keys.has('right')?-1:fakeSide;
             fakeSide=-side;fire('fakePass',side);
-        }else if(tricks[e.code]){
-            e.preventDefault();player.feint(tricks[e.code]);request();
-        }else if(['KeyE','KeyQ','KeyR'].includes(e.code)){
-            e.preventDefault();fire(e.code==='KeyR'?'jump':e.code==='KeyE'?'steal':'block');
+        }else if(tricks[code]){
+            e.preventDefault();player.feint(tricks[code]);request();
+        }else if(['KeyE','KeyQ','KeyR'].includes(code)){
+            e.preventDefault();fire(code==='KeyR'?'jump':code==='KeyE'?'steal':'block');
         }
-    });
+    },{signal:abort.signal,capture:true});
     listen(window,'keyup',e=>{
-        keys.delete(e.code==='ShiftLeft'?'walk':directions[e.code]);
-        if(charge&&charge.id===e.code){
+        const code=canonical(e.code);
+        keys.delete(code==='ShiftLeft'?'walk':directions[code]);
+        if(charge&&charge.id===code){
             e.preventDefault?.();releaseKey();
         }
         request();
@@ -216,13 +287,13 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
     });
     listen(canvas,'pointerdown',e=>{
-        if(!enabled||!mode||drag||e.button!==0)return;
+        if(!enabled||settingsOpen||!mode||drag||e.button!==0)return;
         canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,travel:0};
     });
     listen(canvas,'pointermove',e=>{
         const held=!!drag&&drag.id===e.pointerId;
         const mouse=e.pointerType==='mouse';
-        if(!enabled||(!held&&!mouse))return;
+        if(!enabled||settingsOpen||(!held&&!mouse))return;
         if(mouse&&!held&&(!mode||charge)){
             if(!Number.isFinite(e.clientX))return;
             const rect=canvas.getBoundingClientRect();
@@ -272,7 +343,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     listen(canvas,'pointerup',end);
     for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId){drag=null;resetInspection();request();}});
     function tick(dt,opponent){
-        if(!enabled)return false;
+        if(!enabled||settingsOpen)return false;
         const defense=!!opponent&&!player.carrying;
         steal.hidden=!!mode||!defense;
         block.hidden=!defense;
@@ -363,9 +434,10 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     return {tick,frame,score,get mode(){return mode;},rebuild(cfg){bounds=cfg;},
         assign(next){
             if(player!==next){change(0);player=next;}
-            enabled=!!next;picker.hidden=!enabled;
+            enabled=!!next;picker.hidden=settings.hidden=!enabled;
+            if(!enabled&&settingsOpen)closeSettings();
             if(!enabled)pad.hidden=true;
         },
-        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();delete root.dataset.courtView;}
+        dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
     };
 }

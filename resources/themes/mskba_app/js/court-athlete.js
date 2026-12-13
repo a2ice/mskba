@@ -31,11 +31,13 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
     const course=V();
     let push=0,showPass=0,showSide=1,catching=false,catchTime=0;
-    const catchTarget=V(0,1.95,.28);
+    const catchTarget=V(0,1.95,.40);
     const amplitude=()=>.93-.14*run-.16*shield;
     const tempo=()=>.86+.25*gait+.18*run+.16*shield;
     let flight=0,lift=0,quickRelease=false,windup=0,landing=0;
-    const windupDuration=.24,landingDuration=.20;
+    let windupDuration=.24;
+    const landingDuration=.20;
+    let runningJump=0;
     const duration=.66;
     let height=1,width=1,firstPerson=false,block=0,blockingJump=false;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
@@ -49,22 +51,22 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         parent.add(model.root);
     }
     function build(){
-        replaceModel();
         if(style?.image||style?.kit){
             const controller=loading=new AbortController();
-            loadAppearance(style,controller.signal).then(assets=>{
-                if(controller.signal.aborted||(!assets.figure&&!assets.kit))return;
+            loadAppearance(style,controller.signal).catch(()=>({})).then(assets=>{
+                if(controller.signal.aborted)return;
+                loading=null;
                 replaceModel(assets);
                 request();
             });
-        }
+        }else replaceModel();
         ring=new THREE.Mesh(new THREE.RingGeometry(.46,.51,40),new THREE.MeshBasicMaterial({color:accent,side:THREE.DoubleSide,toneMapped:false}));
         shade=new THREE.Mesh(new THREE.CircleGeometry(.37,24),new THREE.MeshBasicMaterial({color:0x151515,opacity:.11,transparent:true,depthWrite:false}));
         ring.rotation.x=shade.rotation.x=-Math.PI/2;
         parent.add(ring,shade);
     }
     function reset(home,cfg){
-        push=showPass=catchTime=0;catching=false;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
+        push=showPass=catchTime=runningJump=0;catching=false;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
         feet.copy(home).setY(0);
         feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
@@ -189,12 +191,14 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             grip.lerp(V(-.074,1.77,.314),smooth((shot-.34)/.18));
             grip.lerp(V(0,finish===2?2.09:2.035,.32),smooth((shot-(finish ? .32 : .52))/(finish ? .245 : .14)));
         }
-        if(windup>0)dip+=1.35*Math.sin(Math.PI*windup/windupDuration)**2;
-        if(landing>0)dip+=.95*Math.sin(Math.PI*landing/landingDuration)**2;
+        if(windup>0)dip+=THREE.MathUtils.lerp(1.35,.48,runningJump)*Math.sin(Math.PI*windup/windupDuration)**2;
+        if(landing>0)dip+=THREE.MathUtils.lerp(.95,.50,runningJump)*Math.sin(Math.PI*landing/landingDuration)**2;
         if(flight>0)dip+=.20*Math.sin(Math.PI*flight/duration);
         if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
         else jump+=run*.046*Math.max(0,-Math.cos(4*Math.PI*(stride-.15)));
         const catchPose=catchTime>0?smooth(catchTime/.20):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
+        const twoHand=held&&!dribbling&&shot<0&&(windup>0||flight>0||landing>0)?1:0;
+        if(twoHand)grip.lerp(V(0,1.35,.43),twoHand);
         if(catchPose&&shot<0){
             if(held)grip.lerp(catchTarget,catchPose);
             else grip.copy(catchTarget);
@@ -206,15 +210,16 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,catchPose,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin),stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
+        return {time,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin)*(flight>0?0:1),runningJump:flight>0?runningJump*Math.sin(Math.PI*flight/duration):0,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
         pos.copy(grip).multiply(V(width,height,width)).applyAxisAngle(up,headingNow()).add(feet);pos.y+=jump;
     }
     function render(dt,selected,dribbling,held,clock,visible){
-        if(!visible){if(model)model.root.visible=shade.visible=ring.visible=false;return;}
-        if(!model)build();
+        if(!visible){if(model)model.root.visible=false;if(shade)shade.visible=ring.visible=false;return;}
+        if(!model&&!loading)build();
+        if(!model){if(shade)shade.visible=ring.visible=false;return;}
         time+=dt;
         const params=poseParams(dribbling,held,clock);
         model.root.visible=true;model.firstPerson(firstPerson);shade.visible=true;
@@ -254,9 +259,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     }
     function dispose(){
         loading?.abort();loading=null;
-        if(!model)return;
-        releaseNodes([model.root,ring,shade]);
-        model=null;
+        releaseNodes([model?.root,ring,shade].filter(Boolean));
+        model=ring=shade=null;
     }
     function releaseNodes(nodes){
         const resources=new Set();
@@ -277,6 +281,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             height=build?.height||1;width=build?.width||1;
             if(style!==appearance){dispose();style=appearance;}
         },
+        get loading(){return !!loading;},
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
         pushPass(){push=.36;trick=phase=showPass=0;},
@@ -291,9 +296,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         drop(){showPass=block=catchTime=0;catching=blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
         gather(seconds){gatherTime=seconds<0?-1:Math.min(.46,seconds);},
         get gathering(){return gatherTime>=0;},
-        jump(rebound=false){
+        jump(rebound=false,speed=0){
+            runningJump=THREE.MathUtils.clamp((speed-1.0)/2.5,0,1);
+            windupDuration=THREE.MathUtils.lerp(.24,.075,runningJump);
             windup=windupDuration;flight=lift=landing=0;catching=rebound;catchTime=0;
-            catchTarget.set(0,1.95,.28);
+            catchTarget.set(0,1.95,.40);
         },
         get catching(){return catching&&!blockingJump;},
         trackCatch(point){
@@ -302,7 +309,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             catchTarget.y=(catchTarget.y-lift)/height;
             catchTarget.x=THREE.MathUtils.clamp(catchTarget.x,-.55,.55);
             catchTarget.y=THREE.MathUtils.clamp(catchTarget.y,1.05,2.1);
-            catchTarget.z=THREE.MathUtils.clamp(catchTarget.z,.12,.72);
+            catchTarget.z=THREE.MathUtils.clamp(catchTarget.z,.30,.68);
         },
         receiveCatch(point){
             catchTarget.copy(point).sub(feet).applyAxisAngle(up,-headingNow());
@@ -310,6 +317,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             catching=false;catchTime=.38;
         },
         get flightRemaining(){return flight;},
+        get jumpMotion(){return windup>0||flight>0?1:landing>0?THREE.MathUtils.lerp(.75,1,landing/landingDuration):0;},
         get jumping(){return windup>0||flight>0||landing>0;},
         get lift(){return lift;},
         get quickRelease(){return quickRelease&&shot>=0;},
