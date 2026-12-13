@@ -1646,7 +1646,6 @@ export function createCourtBalls(options) {
         if(controlled&&local?.appearance&&!previous&&!state)refreshAppearance();
         view?.assign(controlled,!!state?.remoteControl);
         players.forEach(p=>p.shareMap((duel.isBot(p.id)||hostedMembers.has(p.id))&&duel.mode!=='partner'?players[0]:null));
-        panel?.setLive(state,expanded);
         balls.forEach((ball,index)=>{
             const id=index+1,member=state?.players.find(p=>p.ballId===id);
             const visible=state?!!member:expanded&&(index===0||trainingActive&&index===1||spareMode&&id===7||duel.isBot(id)||hostedMembers.has(id));
@@ -1666,6 +1665,7 @@ export function createCourtBalls(options) {
             }else if(visible&&(state||!duel.mode||duel.mode==='partner'))ball.player.park(false);
             ball.setMode(control,visible);
         });
+        panel?.setLive(state,expanded);
     }
     if(options.courtId){
         view=createCourtView(options,action,()=>duel.activeBots().sort((a,b)=>a.feet.distanceToSquared(controlled?.feet??players[0].feet)-b.feet.distanceToSquared(controlled?.feet??players[0].feet))[0]??null,()=>controller?.botMenu());
