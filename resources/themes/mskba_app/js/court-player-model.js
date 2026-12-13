@@ -406,8 +406,16 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     return tip;
   }
+  // Props are entirely local scene objects; no camera capture or recording.
+  const phone=mesh(root,new T.BoxGeometry(.074,.143,.012),'#20252a');
+  const phoneScreen=mesh(phone,new T.PlaneGeometry(.062,.126),'#7a9db7',0,0,-.0065);
+  phoneScreen.rotation.y=Math.PI;
+  const flash=add(phone,new T.PointLight(0xfff6e5,0,3),.023,.053,.035);
+  const flashMark=mesh(phone,new T.SphereGeometry(.016,8,6),'#fff9e8',.023,.053,.015);
+  flashMark.material=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
+  phone.visible=false;flashMark.visible=false;
   function pose({
-    time,
+    time,spectator=null,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
     reach = 0, fakePush=0, showSide=1, catchPose=0, twoHand=0, runningJump=0,
@@ -422,12 +430,13 @@ export function createPlayer(number,trim,style={},assets={}) {
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
-    const lean=.012+.084*reach+.185*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer;
+    const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
+    const lean=(.012+.084*reach+.185*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.48*rest);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
-    const hip=1.011-.115*dip-.044*reach-.423*bend-.043*walking
+    const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
       -.026*walking*Math.cos(2*cycle)-.016*beat+.0015*breath-.043*run
-      -.114*transfer-.095*contest;
+      -.114*transfer-.095*contest,(spectator?.hip??.64),sit);
     body.position.set(
       -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
@@ -442,6 +451,13 @@ export function createPlayer(number,trim,style={},assets={}) {
     head.rotation.y=-body.rotation.y*.8;
     head.rotation.z=-body.rotation.z*.65;
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
+    if(sit){
+      head.rotation.y+=(spectator?.headYaw??0)*sit;
+      head.rotation.x+=rest*.48+Math.sin(time*5.2)*talk*.045;
+    }
+    phone.visible=filming>.12;
+    flash.intensity=filming>.7?(spectator?.flash??0)*7:0;
+    flashMark.visible=flash.intensity>0;
     for (const { s, thigh, shin, shoe, arm, fore, hand, fingers } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
       // Constant speed during support matches the distance-driven stride.
@@ -467,6 +483,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         const pivot=s===spinSide;
         foot.lerp(V(s*(pivot?.07:.23),.095+(pivot?0:.15*spin),pivot?.055:-.28*spin),spin);
       }
+      if(sit)foot.lerp(V(s*.14,.095,.43),sit);
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
@@ -502,6 +519,13 @@ export function createPlayer(number,trim,style={},assets={}) {
       const receive=Math.max(catchPose,twoHand);
       if(receive)target.lerp(V(ball.x+s*.145,ball.y-.075,Math.max(.24,ball.z-.065)),receive);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
+      if(sit){
+        const lap=V(s*.16,hip+.03,.40);
+        lap.lerp(V(s*.12,hip+.37,.37),rest);
+        if(talk&&s<0)lap.lerp(V(-.35,hip+.39,.43+.05*Math.sin(time*6)),talk*.65);
+        target.lerp(lap,sit);
+        if(filming)target.lerp(V(s*.09,hip+.53,.43),filming);
+      }
       hand.position.copy(
         solve(
           arm,
@@ -536,6 +560,16 @@ export function createPlayer(number,trim,style={},assets={}) {
           const palm=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
           hand.quaternion.slerp(palm,receive);
         }
+      }
+      if(sit){
+        const relaxed=new T.Quaternion().setFromEuler(new T.Euler(-.08,s*.22,0));
+        hand.quaternion.slerp(relaxed,sit);
+        if(rest)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-.75,-s*.35,0)),rest);
+        if(filming)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.22,-s*.22,0)),filming);
+      }
+      if(s<0&&filming){
+        phone.position.copy(hand.position).add(V(.087,.071,.036));
+        phone.rotation.set(-.13,spectator?.headYaw??0,0);
       }
       const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive));
       for(const [i,{finger,tip}] of fingers.entries()){

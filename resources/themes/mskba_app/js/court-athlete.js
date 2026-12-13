@@ -216,7 +216,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const {jump}=poseParams(dribbling,true,clock);
         pos.copy(grip).multiply(V(width,height,width)).applyAxisAngle(up,headingNow()).add(feet);pos.y+=jump;
     }
-    function render(dt,selected,dribbling,held,clock,visible){
+    function render(dt,selected,dribbling,held,clock,visible,spectator=null){
         if(!visible){if(model)model.root.visible=false;if(shade)shade.visible=ring.visible=false;return;}
         if(!model&&!loading)build();
         if(!model){if(shade)shade.visible=ring.visible=false;return;}
@@ -228,7 +228,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const skull=(.8*height+.2*width)/width;
         model.head.scale.set(skull,1,skull);
         model.root.position.copy(feet).y=params.jump;
-        model.root.rotation.y=headingNow();model.pose(params);
+        model.root.rotation.y=headingNow();model.pose({...params,spectator});
         shade.position.copy(feet).y=.068;
         ring.position.copy(feet).y=.071;
         ring.visible=selected&&!firstPerson;

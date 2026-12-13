@@ -190,7 +190,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 }
                 const add=button('Добавить игрока',()=>show('team-side'));add.disabled=duel.roster.length>=3;
                 if(add.disabled)add.title='Составы заполнены';
-                actions.append(add,button('Завершить игру',()=>{bot(null);show('');}));
+                actions.append(add,button('На скамейку всех',()=>{bot(null);show('');}));
             }else if(menu==='team-side'){
                 for(const [side,label,capacity] of [['own','Моя команда',1],['rival','Соперник',2]]){
                     const node=button(label,()=>{team=side;editBot=null;show('team-kind');});
@@ -232,7 +232,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                     show('team');
                 });
                 actions.append(form);
-                if(old)actions.append(button('Убрать бота',()=>{bot('team-remove',old.id);show('team');}));
+                if(old)actions.append(button('На скамейку',()=>{bot('team-remove',old.id);show('team');}));
                 actions.append(button('Назад',()=>show(old?'team':'team-kind')));
             }else if(menu==='bot'){
                 const select=field('select');select.setAttribute('aria-label','Сложность бота');
