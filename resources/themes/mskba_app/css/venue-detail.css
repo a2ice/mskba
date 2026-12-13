@@ -1310,3 +1310,35 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
  .app-venue-court-scene.is-expanded .app-court-player-panel{width:min(190px,calc(60vw - 45px))}
  .app-court-player-skill{grid-template-columns:minmax(0,65px) minmax(20px,1fr) 33px}
 }
+
+/* Prevent iOS long-press selection only in the open playable court.
+   Native text editing and scrollable game menus remain available. */
+.app-venue-court-scene-dialog[open]:has([data-court-game-id]),
+.app-venue-court-scene-dialog[open] [data-court-game-id],
+.app-venue-court-scene-dialog[open] [data-court-game-id] *{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.app-venue-court-scene-dialog[open] [data-court-game-id] :is(input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable]:not([contenteditable="false"])),
+.app-venue-court-scene-dialog[open] [data-court-game-id] [contenteditable]:not([contenteditable="false"]) *{
+ -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
+}
+.app-venue-court-scene-dialog[open]:has([data-court-game-id]){overscroll-behavior:none}
+.app-venue-court-scene-dialog [data-court-game-id].is-expanded:fullscreen{
+ width:100%;height:100%;max-width:none;max-height:none;margin:0;background:var(--surface,#fff);
+}
+.app-venue-court-scene-dialog [data-court-game-id].is-expanded:-webkit-full-screen{width:100%;height:100%;max-width:none;max-height:none;margin:0;background:var(--surface,#fff)}
+.app-venue-court-immersive{
+ position:absolute;z-index:6;top:calc(max(12px,env(safe-area-inset-top)) + 52px);
+ right:max(12px,env(safe-area-inset-right));width:44px;height:40px;
+ display:grid;place-items:center;padding:0;border:1px solid #87939e66;
+ border-radius:10px;background:var(--surface,#fff);color:var(--text,#182230);
+ font-size:24px;line-height:1;touch-action:manipulation;
+}
+.app-venue-court-immersive-help{
+ position:absolute;z-index:7;top:calc(max(12px,env(safe-area-inset-top)) + 98px);
+ right:max(12px,env(safe-area-inset-right));width:min(270px,calc(100% - 24px));
+ box-sizing:border-box;padding:12px;border:1px solid #87939e66;border-radius:10px;
+ background:var(--surface,#fff);color:var(--text,#182230);font-size:12px;line-height:1.45;
+ box-shadow:0 3px 12px #0002;
+}
+.app-venue-court-immersive[hidden],.app-venue-court-immersive-help[hidden]{display:none!important}
