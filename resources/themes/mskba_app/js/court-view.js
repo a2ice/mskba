@@ -55,7 +55,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(enabled&&player&&location.hash==='#game'){action(type,forward(yaw),pitch,quality);request();}
     };
     listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
-    let charge=null,cursor=null;
+    let charge=null,cursor=null,fakeSide=1;
     const tricks={KeyZ:-1,KeyX:2,KeyC:1,KeyV:3,KeyB:4};
     const power=()=>MathUtils.clamp((performance.now()-charge.start)/1250,0,1);
     // Intersect the actual screen ray with the receiver or rim depth. This
@@ -65,7 +65,11 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const cam=mode?lens:camera;
         const ring=player.basket(mode?ahead:null);
         const target=pass?getBot()?.feet:ring?.center;
-        if(inspection||!cursor||!cam)return {dir:ahead,elevation:mode?pitch:0,error:0};
+        if(pass&&mode&&!inspection){
+            const ray=cam.getWorldDirection(new Vector3());
+            return {dir:ray.clone().setY(0).normalize(),elevation:Math.asin(ray.y),error:0};
+        }
+        if(inspection||!cursor||!cam)return {dir:ahead,elevation:mode?pitch:pass?null:0,error:0};
         const point=new Vector3(cursor.x,cursor.y,0).unproject(cam);
         const ray=mode?point.clone().sub(cam.position).normalize():cam.getWorldDirection(new Vector3());
         if(mode){
@@ -78,7 +82,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const dir=point.sub(player.feet).setY(0).normalize();
         const goal=pass?null:player.basket(dir);
         const error=mode&&goal?ray.angleTo(goal.center.clone().sub(cam.position)):0;
-        return {dir:dir.lengthSq()?dir:ahead,elevation:mode?Math.asin(ray.y):0,error};
+        return {dir:dir.lengthSq()?dir:ahead,elevation:mode?Math.asin(ray.y):pass?null:0,error};
     }
     function releaseKey(){
         const pass=charge.id==='AltLeft';
@@ -189,7 +193,11 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             timing();request();return;
         }
         if(e.repeat||e.altKey||charge)return;
-        if(tricks[e.code]){
+        if(e.code==='KeyF'){
+            e.preventDefault();
+            const side=keys.has('left')?1:keys.has('right')?-1:fakeSide;
+            fakeSide=-side;fire('fakePass',side);
+        }else if(tricks[e.code]){
             e.preventDefault();player.feint(tricks[e.code]);request();
         }else if(['KeyE','KeyQ','KeyR'].includes(e.code)){
             e.preventDefault();fire(e.code==='KeyR'?'jump':e.code==='KeyE'?'steal':'block');
@@ -244,7 +252,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             inspection.elevation=MathUtils.clamp(inspection.elevation+dy*2/Math.max(1,rect.height),-.16,1.3);
         }else{
             const scale=mouse ? .004 : .006;
-            yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,-1.15,1.08);
+            yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,mode===1?-.62:-1.15,mode===1?-.10:1.08);
         }
         request();
     });
@@ -287,7 +295,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const held=new Set([...contacts.values(),...keys]);
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
         yaw+=axis('west','east')*2.35*dt;
-        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,-1.15,1.08);
+        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,mode===1?-.62:-1.15,mode===1?-.10:1.08);
         yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
         const dir=forward(yaw);
         const motion=dir.clone().multiplyScalar(axis('forward','back'))
@@ -337,8 +345,13 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             pos.x=MathUtils.clamp(pos.x,-bounds.L/2-.24,bounds.L/2+.24);
             pos.z=MathUtils.clamp(pos.z,-bounds.W/2-.24,bounds.W/2+.24);
             dir.multiplyScalar(distance+focus).add(origin).sub(pos).normalize();
-            pos.y=player.height+.7;
-            player.eyes(distance<.72);
+            pos.y=player.height+.7+Math.max(0,1.9-distance)*.78;
+            player.eyes(false);
+            const horizontal=Math.max(.15,Math.hypot(pos.x-player.feet.x,pos.z-player.feet.z));
+            const low=Math.atan2(-pos.y,horizontal),high=Math.atan2(player.height-pos.y,horizontal);
+            const half=lens.fov*Math.PI/360-.065;
+            pitch=MathUtils.clamp(pitch,high-half,Math.max(high-half,low+half));
+            if(distance<1.6)dir.copy(player.feet).sub(pos).setY(0).normalize();
         }else{
             pos.y=player.height-.12;
             pos.addScaledVector(dir,.09);

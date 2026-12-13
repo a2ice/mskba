@@ -63,6 +63,8 @@ final class PlayerCharacterGenerationUxTest extends TestCase
 
         $court = app(CourtGamePlayerData::class)->courtAppearance($user);
         $this->assertStringContainsString($older->public_id, $court['image']);
+        $this->assertSame($older->public_id, $court['generationId']);
+        $this->assertStringStartsWith('/', $court['image']);
         $this->assertSame(route('uniforms.projects.show', 17, false), $court['kit']);
 
         $items = collect($history->json('generations'));

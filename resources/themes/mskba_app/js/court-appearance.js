@@ -113,7 +113,7 @@ export function wrapTexture(part,base,figure,kit,hair) {
                 const face=surface(w,h);
                 figure.draw(face,part);
                 face.save();face.scale(w,h);
-                const mask=face.createRadialGradient(.5,.46,.25,.5,.46,.5);
+                const mask=face.createRadialGradient(.5,.48,.36,.5,.48,.57);
                 mask.addColorStop(0,'black');mask.addColorStop(.97,'transparent');
                 face.globalCompositeOperation='destination-in';
                 face.fillStyle=mask;face.fillRect(0,0,1,1);face.restore();
@@ -135,7 +135,7 @@ export function wrapTexture(part,base,figure,kit,hair) {
 }
 
 async function photo(url,signal){
-    const response=await fetch(url,{signal,credentials:'same-origin'});
+    const response=await fetch(url,{signal,credentials:'same-origin',cache:'no-store'});
     if(!response.ok||!response.headers.get('Content-Type')?.startsWith('image/'))return null;
     const objectUrl=URL.createObjectURL(await response.blob());
     try{

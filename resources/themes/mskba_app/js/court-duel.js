@@ -111,7 +111,7 @@ const levels=[
 
 // A local bot borrows the second simulation slot, never a network membership.
 export function createDuel([human,bot],request){
-    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0;
+    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false;
     function transfer(from,to,controlled){
         const point=from.ball.clone();
         from.park(true);to.take(point,controlled);
@@ -120,7 +120,7 @@ export function createDuel([human,bot],request){
     function configure(next,difficulty=level){
         level=levels[difficulty]?Number(difficulty):1;
         if(next===mode)return;
-        bot.guard(null);idle=attack=looseTime=cooldown=0;
+        bot.guard(null);idle=attack=looseTime=cooldown=0;choice=null;reacted=false;
         if(!next){
             if(human.parked)transfer(bot,human,true);
             bot.park(false);
@@ -144,18 +144,52 @@ export function createDuel([human,bot],request){
         const owner=human.parked?bot:human;
         const other=owner===human?bot:human;
         if(mode==='partner'){
-            bot.guard(null);
             if(owner.passing){
-                const delta=owner.ball.clone().sub(other.feet);
-                if(delta.y>.45&&delta.y<other.height+.25&&delta.setY(0).length()<.64)
-                    transfer(owner,other,true);
-            }else if(owner===bot&&bot.carrying){
-                attack+=dt;
-                const to=human.feet.clone().sub(bot.feet);
+                if(other===bot)bot.guard(null);
+                return true;
+            }
+            if(!owner.carrying){
+                choice=null;attack=0;
+                if(owner.loose){
+                    const goal=owner.ball.clone().setY(0);
+                    if(other===bot&&bot.feet.distanceTo(goal)<.595)transfer(owner,bot,false);
+                    else if(other===human&&human.feet.distanceTo(goal)<.595)transfer(owner,human,false);
+                    else bot.guard(goal,goal,spec.speed);
+                }else bot.guard(null);
+                return true;
+            }
+            if(owner===human){
+                choice=null;attack=0;
+                const offset=human.feet.clone().sub(bot.feet);
+                const goal=bot.feet.clone();
+                if(offset.length()<2.4)goal.addScaledVector(offset.normalize(),-1.6);
+                bot.guard(goal,human.feet,spec.speed);
+                return true;
+            }
+            if(bot.locked){bot.guard(null);return true;}
+            attack+=dt;
+            if(choice===null)choice=Math.random();
+            const to=human.feet.clone().sub(bot.feet);
+            const facing=forward(human.heading).dot(to.clone().normalize().negate())>.35;
+            if(choice<.5&&facing&&attack>.85&&to.length()>1.1){
                 bot.guard(null);
-                if(attack>.72)bot.pass(to.clone().normalize(),.59,to.length());
-            }else if(owner===bot&&bot.loose)transfer(bot,human,false);
-            return owner===bot||owner.passing;
+                if(choice<.25)bot.pass(to.clone().normalize(),.43,to.length(),null,true);
+                else bot.pass(to.clone().normalize(),.50,to.length());
+                choice=null;attack=0;return true;
+            }
+            const ring=bot.basket();
+            if(!ring)return true;
+            const delta=ring.center.clone().sub(bot.feet).setY(0),distance=delta.length(),dir=delta.normalize();
+            const wantsFinish=choice>=.72;
+            if(attack>1.0&&wantsFinish&&distance<(choice>.86?1.55:2.55)&&bot.finishAtRim(dir,choice>.86)){
+                bot.guard(null);choice=null;attack=0;
+            }else if((attack>1.0&&!wantsFinish&&(choice>=.5||attack>3.5)&&distance<4.2)||attack>7){
+                bot.guard(null);bot.shoot(dir,0);choice=null;attack=0;
+            }else{
+                const goal=ring.center.clone().setY(0).addScaledVector(dir,-(wantsFinish?1.1:3.1));
+                bot.guard(goal,ring.center,spec.speed);
+            }
+            return true;
         }
         if(!owner.carrying){
             idle=attack=0;
@@ -195,6 +229,17 @@ export function createDuel([human,bot],request){
             }
             return true;
         }
+        if(human.passFake&&!reacted){
+            reacted=true;
+            const chance=[.92,.76,.53][level];
+            if(Math.random()<chance){
+                const dir=lateral(human.heading).multiplyScalar(human.passFake);
+                bot.guard(bot.feet.clone().addScaledVector(dir,1.0),human.feet,spec.speed);
+                cooldown=.58;idle=0;return true;
+            }
+        }
+        if(!human.passFake)reacted=false;
+        if(cooldown>0&&reacted)return true;
         const offset=bot.feet.clone().sub(human.feet);
         const distance=offset.length();
         const facing=forward(human.heading);

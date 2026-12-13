@@ -14,10 +14,11 @@ const releaseTime=.66;
 export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
     const course=V();
-    let push=0;
+    let push=0,showPass=0,showSide=1;
     const amplitude=()=>.93-.14*run-.16*shield;
     const tempo=()=>.86+.25*gait+.18*run+.16*shield;
-    let flight=0,lift=0,quickRelease=false;
+    let flight=0,lift=0,quickRelease=false,windup=0,landing=0;
+    const windupDuration=.24,landingDuration=.20;
     const duration=.66;
     let height=1,width=1,firstPerson=false,block=0;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
@@ -46,7 +47,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         parent.add(ring,shade);
     }
     function reset(home,cfg){
-        push=0;course.setScalar(0);gatherTime=-1;flight=lift=0;quickRelease=false;
+        push=showPass=0;course.setScalar(0);gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;
         feet.copy(home).setY(0);
         feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
@@ -83,11 +84,15 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         return true;
     }
     function tick(dt){
-        if(flight>0){
+        if(windup>0){
+            windup=Math.max(0,windup-dt);
+            if(!windup)flight=duration;
+        }else if(flight>0){
             flight=Math.max(0,flight-dt);
             lift=4.905*flight*(duration-flight);
-        }
-        push=Math.max(0,push-dt);
+            if(!flight)landing=landingDuration;
+        }else landing=Math.max(0,landing-dt);
+        push=Math.max(0,push-dt);showPass=Math.max(0,showPass-dt);
         block=Math.max(0,block-dt);
         guard=Math.max(0,guard-dt);
         turn+=((guard>0?side*1.04:0)-turn)*(1-Math.exp(-dt*15));
@@ -130,6 +135,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             grip.y=THREE.MathUtils.lerp(grip.y,.12+.93*(1-4*Math.min(phase,1-phase)**2),smooth(Math.min(phase,1-phase)/.18));
             controlSide=phase<.5?side:-side;
         }
+        const fakePush=Math.sin(Math.PI*showPass/.48);
+        if(showPass){
+            grip.lerp(V(showSide*.42,1.30,.52),fakePush);
+            reach=1;dip+=.35*fakePush;
+        }
         if(shot>=0){
             gather=smooth((shot-.05)/.28)*(1-smooth((shot-1.04)/.44));
             extend=smooth((shot-.42)/.24);
@@ -150,7 +160,10 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             grip.lerp(V(-.074,1.77,.314),smooth((shot-.34)/.18));
             grip.lerp(V(0,finish===2?2.09:2.035,.32),smooth((shot-(finish ? .32 : .52))/(finish ? .245 : .14)));
         }
-        if(quickRelease||lift>0)jump=lift;
+        if(windup>0)dip+=1.35*Math.sin(Math.PI*windup/windupDuration)**2;
+        if(landing>0)dip+=.95*Math.sin(Math.PI*landing/landingDuration)**2;
+        if(flight>0)dip+=.20*Math.sin(Math.PI*flight/duration);
+        if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
         else jump+=run*.046*Math.max(0,-Math.cos(4*Math.PI*(stride-.15)));
         const blocking=Math.sin(Math.PI*block/.6);
         jump+=.44*blocking;
@@ -159,7 +172,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),blocking,walking:gait,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,dunk:finish===2,contest};
+        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,dunk:finish===2,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
@@ -170,7 +183,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(!model)build();
         time+=dt;
         const params=poseParams(dribbling,held,clock);
-        model.root.visible=!firstPerson;shade.visible=true;
+        model.root.visible=true;model.firstPerson(firstPerson);shade.visible=true;
         model.root.scale.set(width,height,width);
         // Mass changes the trunk much more than the skull.
         const skull=(.8*height+.2*width)/width;
@@ -232,19 +245,21 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
-        pushPass(){push=.36;trick=phase=0;},
+        pushPass(){push=.36;trick=phase=showPass=0;},
+        fakePass(side){showSide=side;showPass=.48;},
+        get passFake(){return showPass>0?showSide:0;},
         get bounceHeight(){return amplitude()*height;},
         get tempo(){return tempo();},
         block(){block=.6;},
         get blocking(){return block;},
         motion(){return [run,shield,turn,side,trick,phase,finish,contest].map(n=>Math.round(n*1000)/1000);},
         advance(dt){return smooth((shot+dt-.08)/.49)-smooth((shot-.08)/.49);},
-        drop(){gatherTime=-1;flight=lift=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
+        drop(){showPass=0;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
         gather(seconds){gatherTime=seconds<0?-1:Math.min(.46,seconds);},
         get gathering(){return gatherTime>=0;},
-        jump(){flight=duration;},
+        jump(){windup=windupDuration;flight=lift=landing=0;},
         get flightRemaining(){return flight;},
-        get jumping(){return flight>0;},
+        get jumping(){return windup>0||flight>0||landing>0;},
         get lift(){return lift;},
         get quickRelease(){return quickRelease&&shot>=0;},
         startShot(kind=0,quick=false){quickRelease=quick;shot=quick?releaseTime:0;finish=kind;trick=phase=0;},
@@ -261,5 +276,5 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },get picking(){return pickup>=0;},
         get shotTime(){return shot;},
         get preparing(){return shot>=0&&shot<(finish ? .57 : releaseTime);},
-        get busy(){return pickup>=0||shot>=0;},get moving(){return push>0||flight>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
+        get busy(){return pickup>=0||shot>=0;},get moving(){return push>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
 }

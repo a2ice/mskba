@@ -290,6 +290,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       points.needsUpdate=true;
       g.computeVertexNormals();
     });
+    return tube;
   }
   const limbs = [-1, 1].map((s) => {
     const segment = () => add(root, new T.Group());
@@ -341,7 +342,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       [-0.067, 0.068, 0.154, 0.061],
     ]);
     if(!figure)oval(shoe, cloth, 0, -0.013, 0.079, 0.04, 0.018, 0.062).rotation.x = 0.44;
-    joint(arm,fore,[
+    const armSkin=joint(arm,fore,[
       [-.28,.027,.031,0],[-.253,.028,.032,0],[-.206,.032,.037,0],
       [-.155,.041,.046,0],[-.105,.048,.054,0],[-.079,.05,.055,0],
       [-.048,.047,.049,.05],[-.023,.041,.044,.21],[0,.042,.044,.5],
@@ -373,7 +374,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       fingers.push({finger,tip});
     }
     oval(hand,skin,-s*.039,-.012,.055,.014,.015,.04).rotation.y=-s*.51;
-    return { s, thigh, shin, shoe, arm, fore, hand, fingers };
+    return { s, thigh, shin, shoe, arm, fore, hand, fingers, armSkin };
   });
   // Two-link inverse kinematics with a pole vector to choose the bend plane.
   function solve(first, second, start, end, pole, a, b) {
@@ -409,7 +410,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     time,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
-    reach = 0,
+    reach = 0, fakePush=0, showSide=1,
     bend = 0,
     ball,
     beat = 0,
@@ -492,6 +493,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         target.lerp(grip, gather);
       }
       if(push)target.lerp(V(s*.135,1.29,.62),push);
+      if(fakePush)target.lerp(V(ball.x+s*.11,ball.y,ball.z-.09),fakePush);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       hand.position.copy(
         solve(
@@ -525,5 +527,8 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     for(const deform of bends)deform();
   }
-  return { root, pose, head };
+  const arms=new Set(limbs.flatMap(({arm,fore,hand,armSkin})=>[arm,fore,hand,armSkin]));
+  return { root, pose, head, firstPerson(value){
+    for(const child of root.children)child.visible=!value||arms.has(child);
+  } };
 }

@@ -177,7 +177,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 select.value=String(duel.level);
                 select.addEventListener('change',()=>{if(duel.mode)bot(duel.mode,Number(select.value));});
                 const play=mode=>{bot(mode,Number(select.value));show('');};
-                actions.append(select,button('Только защищаться',()=>play('defense')),button('Полноценная игра',()=>play('full')),button('Пасы с партнёром',()=>play('partner')));
+                actions.append(select,button('Только защищаться',()=>play('defense')),button('Полноценная игра',()=>play('full')),button('Совместная тренировка',()=>play('partner')));
                 if(duel.mode)actions.append(button('На скамейку',()=>play(null)));
                 actions.append(back);
             }else if(menu==='online'){
@@ -197,7 +197,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 if(!practice)actions.append(button('Пригласить игрока',()=>show('online')));
                 actions.append(back);
             }else{
-                if(duel.mode)actions.append(button(duel.mode==='partner'?'Бот · пасы':duel.mode==='full'?'Бот · игра':'Бот · защита',()=>show('bot')));
+                if(duel.mode)actions.append(button(duel.mode==='partner'?'Бот · тренировка':duel.mode==='full'?'Бот · игра':'Бот · защита',()=>show('bot')));
                 actions.append(button('Добавить игрока',()=>show('add')));
                 if(practice)actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));
             }

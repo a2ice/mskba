@@ -62,7 +62,12 @@ final class CourtGamePlayerData
             $result[$key] = is_string($saved[$key] ?? null) ? $saved[$key] : $defaults[$key];
         }
         $result['attributes'] = Appearance::normalizeAttributes((array) ($saved['attributes'] ?? []));
-        $result['image'] = $avatars->avatarImage($generation)['image_url'] ?? null;
+        // Use a same-origin URL to the selected, completed generation only.
+        // Uploaded face references are input to generation, never a court texture.
+        $result['generationId'] = $generation?->public_id;
+        $result['image'] = $generation ? route('account.player-character.generations.image', [
+            'generation' => $generation->public_id,
+        ], false).'?v='.$generation->updated_at?->getTimestamp() : null;
 
         // Follow the selected avatar, even when the last generation used a different kit.
         $source = data_get($snapshot, 'uniform.source') ?? $saved['generation_uniform_source'] ?? 'neutral';
