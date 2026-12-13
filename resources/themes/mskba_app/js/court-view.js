@@ -7,7 +7,7 @@ const bindings=[
     ['KeyW','Вперёд'],['KeyS','Назад'],['KeyA','Влево'],['KeyD','Вправо'],
     ['ArrowUp','Вперёд (доп.)'],['ArrowDown','Назад (доп.)'],['ArrowLeft','Влево (доп.)'],['ArrowRight','Вправо (доп.)'],
     ['ShiftLeft','Шаг'],['Space','Бросок / защита'],['AltLeft','Пас'],['KeyR','Прыжок / подбор'],
-    ['KeyE','Отбор'],['KeyQ','Блок'],['KeyF','Ложный пас'],
+    ['KeyE','Отбор'],['KeyQ','Блок'],['KeyF','Ложный пас'],['KeyG','Запросить пас (удерживать)'],
     ['KeyZ','Спин влево'],['KeyC','Спин вправо'],['KeyX','Между ног'],['KeyV','Перед собой'],['KeyB','За спиной'],
 ];
 const defaults=()=>Object.fromEntries(bindings.map(([code])=>[code,code]));
@@ -19,6 +19,10 @@ function loadBindings(){
     try{
         const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');
         for(const [code] of bindings)if(typeof saved[code]==='string'&&validKey(saved[code]))result[code]=saved[code];
+        // Preserve old custom bindings if G was already assigned to another action.
+        if(!saved.KeyG&&Object.entries(result).some(([code,key])=>code!=='KeyG'&&key==='KeyG')){
+            result.KeyG=['KeyT','KeyH','KeyY','KeyU','KeyI','KeyJ','KeyK','KeyL','Digit0'].find(key=>!Object.values(result).includes(key))||'KeyG';
+        }
         if(new Set(Object.values(result)).size!==bindings.length)return defaults();
     }catch{}
     return result;
@@ -71,6 +75,33 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     arrows(turn,['up','west','east','down'],['Смотреть вверх','Поворот влево','Поворот вправо','Смотреть вниз']);
     const jump=button(move,'↥','Прыжок'),primary=button(turn,'◎','Бросок');
     const steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
+    const callPass=button(actions,'Запросить пас','Запросить пас (удерживать)');
+    callPass.hidden=true;callPass.setAttribute('aria-pressed','false');
+    const passInputs=new Set();
+    let passEnabled=false;
+    function setPassInput(source,active){
+        const before=passInputs.size>0;
+        if(active){if(!passEnabled||player?.carrying)return;passInputs.add(source);}
+        else passInputs.delete(source);
+        const after=passInputs.size>0;
+        if(before!==after){
+            callPass.setAttribute('aria-pressed',String(after));
+            fire('requestPass',after);request();
+        }
+    }
+    function clearPass(){
+        if(!passInputs.size)return;
+        passInputs.clear();callPass.setAttribute('aria-pressed','false');
+        player?.signalPass(false);action('requestPass',null,null,false);request();
+    }
+    listen(callPass,'pointerdown',e=>{
+        if(e.button!==0)return;e.preventDefault();
+        callPass.setPointerCapture(e.pointerId);setPassInput(e.pointerId,true);
+    });
+    for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(callPass,event,e=>setPassInput(e.pointerId,false));
+    listen(callPass,'keydown',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();e.stopPropagation();setPassInput('button',true);}});
+    listen(callPass,'keyup',e=>{if(e.code==='Space'||e.code==='Enter'){e.preventDefault();e.stopPropagation();setPassInput('button',false);}});
+    listen(callPass,'blur',()=>setPassInput('button',false));
     const settings=button(stage,'⌨ Управление','Настройки управления');
     settings.classList.add('court-key-settings');settings.hidden=true;
     const overlay=make('div','court-key-overlay',stage);overlay.hidden=true;
@@ -206,7 +237,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){
-        cancel();contacts.clear();keys.clear();
+        clearPass();cancel();contacts.clear();keys.clear();
         const id=drag?.id;
         drag=null;resetInspection();
         if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -240,6 +271,11 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const code=canonical(e.code);
         if(!enabled||location.hash!=='#game'||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
         if(e.code==='Escape'||e.code==='Tab'){clear();return;}
+        if(code==='KeyG'){
+            e.preventDefault();e.stopPropagation();
+            if(!e.repeat)setPassInput('key',true);
+            return;
+        }
         if(!mode&&directions[code]&&e.target.closest?.('.app-court-ball-target')){
             e.preventDefault();e.stopPropagation();
             player.overheadMove?.(directions[code]);request();return;
@@ -280,6 +316,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     },{signal:abort.signal,capture:true});
     listen(window,'keyup',e=>{
         const code=canonical(e.code);
+        if(code==='KeyG'){setPassInput('key',false);e.preventDefault?.();}
         keys.delete(code==='ShiftLeft'?'walk':directions[code]);
         if(charge&&charge.id===code){
             e.preventDefault?.();releaseKey();
@@ -347,7 +384,10 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     listen(canvas,'pointerup',end);
     for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId){drag=null;resetInspection();request();}});
-    function tick(dt,opponent){
+    function tick(dt,opponent,teammate=false){
+        passEnabled=!!teammate&&enabled&&!settingsOpen;
+        if(!passEnabled&&passInputs.size)clearPass();
+        callPass.hidden=!passEnabled||player?.carrying;
         if(!enabled||settingsOpen)return false;
         const defense=!!opponent&&!player.carrying;
         steal.hidden=!!mode||!defense;
@@ -362,12 +402,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             primary.setAttribute('aria-label',player.carrying?'Бросок':'Отобрать мяч');
         }
         primary.disabled=!player.carrying&&!opponent;
-        pad.hidden=!mode&&!defense&&!charge;
+        pad.hidden=!mode&&!defense&&!charge&&callPass.hidden;
         if(cursor&&typeof charge?.id==='string'){
             reticle.style.left=(cursor.x+1)*50+'%';
             reticle.style.top=(1-cursor.y)*50+'%';
         }
-        if(!mode)return !!charge;
+        if(!mode)return !!charge||passInputs.size>0;
         const held=new Set([...contacts.values(),...keys]);
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
         yaw+=axis('west','east')*2.35*dt;
@@ -380,7 +420,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const ring=mode===1&&player.carrying?player.basket(dir):null;
         const range=ring?Math.max(.5,ring.center.clone().sub(player.feet).dot(dir)):3.5;
         focus+=(range-focus)*(1-Math.exp(-dt*10));
-        return !!charge||held.size>0||Math.abs(focus-range)>.01;
+        return !!charge||passInputs.size>0||held.size>0||Math.abs(focus-range)>.01;
     }
     function frame(w,h){
         if(!mode||!player||!bounds)return null;
@@ -441,7 +481,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             if(player!==next){change(0);player=next;}
             enabled=!!next;picker.hidden=settings.hidden=!enabled;
             if(!enabled&&settingsOpen)closeSettings();
-            if(!enabled)pad.hidden=true;
+            if(!enabled){pad.hidden=true;passEnabled=false;callPass.hidden=true;clearPass();}
         },
         dispose(){clear();abort.abort();picker.remove();pad.remove();points.remove();clearNotice.remove();settings.remove();overlay.remove();delete root.dataset.courtView;}
     };

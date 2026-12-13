@@ -891,6 +891,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get passing(){return passing&&flying;},
         get performingFeint(){return athlete.feint||athlete.passFake;},
         configure:athlete.configure,eyes:athlete.eyes,
+        signalPass:athlete.signalPass,
+        get runningVelocity(){return moveLeft>0?moveDirection.clone().multiplyScalar(moveSpeed):new THREE.Vector3();},
         setActor(value){if(actorEnabled!==value){actorEnabled=value;if(!value){athlete.dispose();moveLeft=0;movement.setScalar(0);}}},
         get ballAvailable(){return visibleBall&&!parked&&!held&&!dribbling&&!athlete.picking&&!pendingShot;},
         get hasActor(){return actorEnabled;},
@@ -1100,6 +1102,11 @@ export function createCourtBalls(options) {
     };
     function action(type,dir,pitch,quality,strength){
         if(!controlled)return;
+        if(type==='requestPass'){
+            controlled.signalPass(!!quality&&!controlled.carrying);
+            if(!gameState)duel.requestPass(!!quality);
+            return;
+        }
         if(type==='jump'){controlled.jump();return;}
         if(type==='fakePass'){controlled.fakePass(quality);return;}
         if(type==='shot'){controlled.shoot(dir,pitch,quality,strength);return;}
@@ -1211,7 +1218,7 @@ export function createCourtBalls(options) {
         camera:(width,height)=>view?.frame(width,height),
         update:(dt,viewport)=>{
             const seconds=Math.min(.1,dt/1000);
-            let active=view?.tick(seconds,!!duel.mode&&duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne)))||false;
+            let active=view?.tick(seconds,!!duel.mode&&duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(duel.mode!=='team'||duel.teamOf(p)!=='own')&&(p.carrying||p.airborne)),!gameState&&duel.canRequestPass)||false;
             if(duel.update(seconds))active=true;
             if(bench.update(seconds,controlled?.feet??players[0].feet))active=true;
             const own=gameState?.ownBall?balls[gameState.ownBall-1]:null;

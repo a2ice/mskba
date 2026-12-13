@@ -415,7 +415,7 @@ export function createPlayer(number,trim,style={},assets={}) {
   flashMark.material=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   phone.visible=false;flashMark.visible=false;
   function pose({
-    time,spectator=null,
+    time,spectator=null,passSignal=0,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
     reach = 0, fakePush=0, showSide=1, catchPose=0, twoHand=0, runningJump=0,
@@ -543,6 +543,10 @@ export function createPlayer(number,trim,style={},assets={}) {
       const receive=Math.max(catchPose,twoHand);
       if(receive)target.lerp(V(ball.x+s*.145,ball.y-.075,Math.max(.24,ball.z-.065)),receive);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
+      // One open hand above the shoulder; keep the other arm in its gait.
+      // Receiving, jumping and defensive actions retain priority.
+      const call=s===-1?passSignal*(1-Math.max(receive,blocking,gather,sit)):0;
+      if(call)target.lerp(shoulder.clone().add(V(-.19,.53,.12)),call);
       if(sit){
         const lap=V(s*.16,hip+.03,.40);
         lap.lerp(V(s*.12,hip+.37,.37),rest);
@@ -556,7 +560,7 @@ export function createPlayer(number,trim,style={},assets={}) {
           fore,
           shoulder,
           target,
-          dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
+          call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
               V(s*.36,-.48-.48*gather,-1+1.55*gather).lerp(runningPole,armRun*(1-Math.max(control,gather,contest,shield*reach))),
           0.33,
           0.28,
@@ -599,6 +603,11 @@ export function createPlayer(number,trim,style={},assets={}) {
           hand.quaternion.slerp(palm,receive);
         }
       }
+      if(call){
+        const fingersUp=V(-.13,1,.16).normalize();
+        const palm=new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp);
+        hand.quaternion.slerp(palm,call);
+      }
       if(sit){
         const relaxed=new T.Quaternion().setFromEuler(new T.Euler(-.08,s*.22,0));
         hand.quaternion.slerp(relaxed,sit);
@@ -609,10 +618,10 @@ export function createPlayer(number,trim,style={},assets={}) {
         phone.position.copy(hand.position).add(V(.087,.071,.036));
         phone.rotation.set(-.13,spectator?.headYaw??0,0);
       }
-      const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive));
+      const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
       for(const [i,{finger,tip}] of fingers.entries()){
-        finger.rotation.x=.14+i*.047+.55*curl;
-        tip.rotation.x=.29+.88*curl;
+        finger.rotation.x=(.14+i*.047+.55*curl)*(1-.9*call);
+        tip.rotation.x=(.29+.88*curl)*(1-.9*call);
       }
     }
     for(const deform of bends)deform();
