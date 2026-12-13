@@ -5,6 +5,7 @@ namespace App\Modules\Event\Domain\Enums;
 enum EventResponsibilityPermissionEnum: string
 {
     case UPDATE_EVENT = 'event.update';
+    case MANAGE_TELEGRAM_PUBLICATIONS = 'event.telegram_publications.manage';
     case MANAGE_PARTICIPANTS = 'event.participants.manage';
     case MANAGE_RESPONSIBILITIES = 'event.responsibilities.manage';
     case MANAGE_RESULT = 'event.result.manage';
@@ -24,6 +25,7 @@ enum EventResponsibilityPermissionEnum: string
     {
         return match ($this) {
             self::UPDATE_EVENT => 'Редактировать мероприятие',
+            self::MANAGE_TELEGRAM_PUBLICATIONS => 'Управлять публикациями в Telegram',
             self::MANAGE_PARTICIPANTS => 'Управлять участниками',
             self::MANAGE_RESPONSIBILITIES => 'Назначать ответственных',
             self::MANAGE_RESULT => 'Редактировать итог и фотографии',
@@ -46,6 +48,7 @@ enum EventResponsibilityPermissionEnum: string
     {
         return [
             self::UPDATE_EVENT,
+            self::MANAGE_TELEGRAM_PUBLICATIONS,
             self::MANAGE_PARTICIPANTS,
             self::MANAGE_RESPONSIBILITIES,
             self::MANAGE_RESULT,
@@ -65,7 +68,7 @@ enum EventResponsibilityPermissionEnum: string
     {
         return array_values(array_filter(
             self::cases(),
-            static fn (self $permission): bool => $permission !== self::MANAGE_FUNDS,
+            static fn (self $permission): bool => ! in_array($permission, [self::MANAGE_FUNDS, self::MANAGE_TELEGRAM_PUBLICATIONS], true),
         ));
     }
 

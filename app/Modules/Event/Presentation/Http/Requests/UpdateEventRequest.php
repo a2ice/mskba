@@ -33,6 +33,8 @@ final class UpdateEventRequest extends FormRequest
             'visibility' => ['required', Rule::enum(EventVisibilityEnum::class)],
             'publish_to_telegram' => ['sometimes', 'boolean'],
             'telegram_publication_mode' => ['sometimes', Rule::in(['card', 'card_with_poll'])],
+            'telegram_publication_actions' => ['sometimes', 'array', 'max:50'],
+            'telegram_publication_actions.*' => ['nullable', Rule::in(\App\Modules\Telegram\Application\UseCases\PrepareTelegramEventPublicationsHandler::ACTIONS)],
             'telegram_chat_ids' => [
                 Rule::requiredIf($this->boolean('publish_to_telegram')),
                 'array', 'min:1',

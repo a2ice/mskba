@@ -1,6 +1,7 @@
 <?php
 
 use App\Presentation\Navigation\Menus\EventsSubmenu;
+use App\Presentation\Navigation\Menus\EventShowSubmenu;
 use App\Presentation\Navigation\Menus\VenuesSubmenu;
 use App\Presentation\Navigation\Menus\VenueShowSubmenu;
 
@@ -26,7 +27,13 @@ return [
             'pattern' => '#^/venues(?:/|$)#',
             'handler' => VenuesSubmenu::class,
         ],
-        [
+        'events.show' => [
+            'pattern' => '#^/events/[^/]+(?:/(?:edit|publications|management))?$#',
+            'routes' => ['events.show', 'events.edit', 'events.publications.show', 'events.management'],
+            'parent' => 'events', 'include_parent' => true,
+            'handler' => EventShowSubmenu::class,
+        ],
+        'events' => [
             'exact' => [],
             'pattern' => '#^/events(?:/|$)#',
             'handler' => EventsSubmenu::class,

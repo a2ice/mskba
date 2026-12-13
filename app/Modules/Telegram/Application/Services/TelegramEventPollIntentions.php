@@ -42,6 +42,8 @@ final readonly class TelegramEventPollIntentions
             ->where('publications.event_id', $eventId)
             ->where('publications.mode', TelegramEventPublicationMode::CARD_WITH_POLL->value)
             ->where('publications.status', 'published')
+            ->where(fn ($query) => $query->whereNull('publications.pending_action')
+                ->orWhereNotIn('publications.pending_action', ['delete', 'republish', 'restart_poll']))
             ->whereNotNull('publications.message_id')
             ->where('polls.bot_id', $botId)
             ->where('polls.status', 'open')

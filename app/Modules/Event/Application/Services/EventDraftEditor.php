@@ -144,6 +144,9 @@ final class EventDraftEditor
                 break;
             case 'settings':
                 $ids = filter_var($data['publish_to_telegram'] ?? false, FILTER_VALIDATE_BOOLEAN) ? ($data['telegram_chat_ids'] ?? []) : [];
+                if ($ids !== []) {
+                    abort_unless(app(EventManagementAccess::class)->allows($draft, $actor, \App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum::MANAGE_TELEGRAM_PUBLICATIONS), 403);
+                }
                 if ($ids !== [] && $data['visibility'] !== EventVisibilityEnum::PUBLIC->value) {
                     throw ValidationException::withMessages(['publish_to_telegram' => 'Для публикации в соцсетях мероприятие должно быть открытым.']);
                 }
@@ -234,6 +237,7 @@ final class EventDraftEditor
         $ids = $draft->draft_telegram_chat_ids ?? [];
         if ($ids !== []) {
             try {
+                app(EventManagementAccess::class)->assertAllows($draft, $actor, \App\Modules\Event\Domain\Enums\EventResponsibilityPermissionEnum::MANAGE_TELEGRAM_PUBLICATIONS);
                 app(PrepareTelegramEventPublicationsHandler::class)->handle($draft, $ids, $draft->draft_telegram_publication_mode ?? 'card');
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['telegram_chat_ids' => $exception->getMessage()]);
