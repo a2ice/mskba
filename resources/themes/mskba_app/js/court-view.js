@@ -252,7 +252,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             inspection.elevation=MathUtils.clamp(inspection.elevation+dy*2/Math.max(1,rect.height),-.16,1.3);
         }else{
             const scale=mouse ? .004 : .006;
-            yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,mode===1?-.62:-1.15,mode===1?-.10:1.08);
+            yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,mode===1?-.62:-1.15,mode===1?1.40:1.08);
         }
         request();
     });
@@ -295,7 +295,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const held=new Set([...contacts.values(),...keys]);
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
         yaw+=axis('west','east')*2.35*dt;
-        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,mode===1?-.62:-1.15,mode===1?-.10:1.08);
+        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,mode===1?-.62:-1.15,mode===1?1.40:1.08);
         yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
         const dir=forward(yaw);
         const motion=dir.clone().multiplyScalar(axis('forward','back'))
@@ -347,10 +347,8 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             dir.multiplyScalar(distance+focus).add(origin).sub(pos).normalize();
             pos.y=player.height+.7+Math.max(0,1.9-distance)*.78;
             player.eyes(false);
-            const horizontal=Math.max(.15,Math.hypot(pos.x-player.feet.x,pos.z-player.feet.z));
-            const low=Math.atan2(-pos.y,horizontal),high=Math.atan2(player.height-pos.y,horizontal);
-            const half=lens.fov*Math.PI/360-.065;
-            pitch=MathUtils.clamp(pitch,high-half,Math.max(high-half,low+half));
+            // Upward aim takes priority over full-body framing. Never clamp
+            // the stored look direction based on the projected feet.
             if(distance<1.6)dir.copy(player.feet).sub(pos).setY(0).normalize();
         }else{
             pos.y=player.height-.12;

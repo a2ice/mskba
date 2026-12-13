@@ -418,7 +418,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     extend = 0,
     dip = 0,
     follow = 0,
-    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, dunk = false, contest = 0, blocking = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, contest = 0, blocking = 0,
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
@@ -462,6 +462,11 @@ export function createPlayer(number,trim,style={},assets={}) {
         travel*longitudinal+s*(.055*reach+.07*shuffle)
           +.255*split+.23*highKnee-.16*drive*(s>0?1:0)
       );
+      if(spin){
+        // Pivot on the inside foot; the free foot sweeps behind the body.
+        const pivot=s===spinSide;
+        foot.lerp(V(s*(pivot?.07:.23),.095+(pivot?0:.15*spin),pivot?.055:-.28*spin),spin);
+      }
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),

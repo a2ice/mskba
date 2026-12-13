@@ -23,7 +23,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     let height=1,width=1,firstPerson=false,block=0;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
     let run=0,shield=0,turn=0,guard=0,side=-1,trick=0,phase=0,finish=0,contest=0;
-    const headingNow=()=>heading+turn+(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
+    const headingNow=()=>heading+turn-(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
     let style=null,loading=null;
     function replaceModel(assets){
         const next=createPlayer(id,accent,style||{},assets);
@@ -99,7 +99,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(Math.abs(turn)<.001)turn=0;
         if(trick){
             phase+=dt/(Math.abs(trick)===1 ? .59 : .48);
-            if(phase>=1){if(Math.abs(trick)>=2)side=-side;trick=phase=0;}
+            if(phase>=1){side=-side;trick=phase=0;}
         }
         if(pickup>=0&&(pickup+=dt)>=1.32)pickup=-1;
         if(shot>=0&&(shot+=dt)>=(finish?1.12:1.48)){shot=-1;finish=0;quickRelease=false;side=-1;}
@@ -124,6 +124,18 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             grip.y=.12+amplitude()*4*phase*(1-phase);
             grip.z+=.17*run+.085*beat*longitudinal;
             grip.x+=side*(.053*beat+.041*shield);
+        }
+        const spin=Math.abs(trick)===1?Math.sin(Math.PI*phase):0;
+        const spinSide=spin?-Math.sign(trick):0;
+        if(spin){
+            // Reverse pivot: protect the ball close to the hip, then bounce
+            // it across to the other hand as the back turns to the defense.
+            const lane=smooth((phase-.28)/.44);
+            grip.x=THREE.MathUtils.lerp(side*.424,-side*.424,lane);
+            grip.z=THREE.MathUtils.lerp(grip.z,.46,spin);
+            grip.y=THREE.MathUtils.lerp(grip.y,.12+.68*Math.abs(2*phase-1),spin);
+            controlSide=phase<.5?side:-side;
+            dip+=.55*spin;
         }
         if(Math.abs(trick)>=2){
             const kind=Math.abs(trick);
@@ -172,7 +184,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,dunk:finish===2,contest};
+        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin),stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
