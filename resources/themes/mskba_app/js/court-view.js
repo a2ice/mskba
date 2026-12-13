@@ -71,14 +71,20 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         names.forEach((name,i)=>{
             const b=button(parent,['↑','←','→','↓'][i],labels[i]);
             listen(b,'pointerdown',e=>{
-                e.preventDefault();b.setPointerCapture(e.pointerId);contacts.set(e.pointerId,name);request();
+                e.preventDefault();b.setPointerCapture(e.pointerId);contacts.set(e.pointerId,name);if(name==='back')tryMobileStepBack();request();
             });
             const up=e=>{contacts.delete(e.pointerId);request();};
             for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(b,event,up);
         });
     }
     arrows(move,['forward','left','right','back'],['Вперёд','Шаг влево','Шаг вправо','Назад']);
-    arrows(turn,['up','west','east','down'],['Смотреть вверх','Поворот влево','Поворот вправо','Смотреть вниз']);
+    // The right pad is an action cluster. Swipe the court itself to look around.
+    const topAction=button(turn,'↑','Прыжок / подбор / запрос паса');
+    const spinAction=button(turn,'⟳','Спин-мув');
+    const crossAction=button(turn,'⇄','Перевод мяча');
+    const passAction=button(turn,'➤','Пас / двойной тап — за спиной / свайп — ложный пас');
+    topAction.classList.add('court-context-action');spinAction.classList.add('court-context-action');
+    crossAction.classList.add('court-context-action');passAction.classList.add('court-context-action');
     const jump=button(move,'↥','Прыжок'),primary=button(turn,'◎','Бросок');
     const steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
     const callPass=button(actions,'Запросить пас','Запросить пас (удерживать)');
@@ -92,12 +98,14 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const after=passInputs.size>0;
         if(before!==after){
             callPass.setAttribute('aria-pressed',String(after));
+            topAction.setAttribute('aria-pressed',String(passInputs.has(topPress?.id)));
+            passAction.setAttribute('aria-pressed',String(passInputs.has(lowerPress?.id)));
             fire('requestPass',after);request();
         }
     }
     function clearPass(){
         if(!passInputs.size)return;
-        passInputs.clear();callPass.setAttribute('aria-pressed','false');
+        passInputs.clear();callPass.setAttribute('aria-pressed','false');topAction.setAttribute('aria-pressed','false');passAction.setAttribute('aria-pressed','false');
         player?.signalPass(false);action('requestPass',null,null,false);request();
     }
     listen(callPass,'pointerdown',e=>{
@@ -115,10 +123,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Управление');
     make('h3','',panel,'Управление');
     const close=button(panel,'×','Закрыть');close.classList.add('court-key-close');
-    make('p','',panel,'Нажмите на клавишу действия, затем выберите новую. При совпадении клавиши меняются местами.');
+    make('p','court-key-instructions',panel,'Нажмите на клавишу действия, затем выберите новую. При совпадении клавиши меняются местами.');
     const rows=make('div','court-key-rows',panel);
     make('p','court-key-note',panel,'Мышь: направление взгляда; с зажатой левой кнопкой — обзор вокруг игрока. В общем виде сохраняются жесты мышью.');
-    const resetKeys=button(panel,'Восстановить по умолчанию','Восстановить клавиши');
+    const resetKeys=button(panel,'Восстановить по умолчанию','Восстановить клавиши');resetKeys.classList.add('court-key-reset');
+    const touchGuide=make('p','court-touch-guide',panel,'Сенсорное управление: слева — движение; свайп по площадке — взгляд. Справа: центр — бросок (назад + бросок — стэпбэк), без мяча тап — блок, удержание — отбор. Верх — прыжок/подбор или запрос паса, слева — спин, справа — переводы (свайп вниз — за спиной). Низ — пас, двойной тап — пас за спиной, свайп влево/вправо — ложный пас; без мяча удержание — запрос паса.');
+    panel.insertBefore(touchGuide,rows);
     let mapping=loadBindings(),editing=null,settingsOpen=false;
     const canonical=code=>bindings.find(([name])=>mapping[name]===code)?.[0]||null;
     function saveKeys(){try{localStorage.setItem(storageKey,JSON.stringify(mapping));}catch{}}
@@ -147,6 +157,71 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     };
     listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
     let charge=null,cursor=null,fakeSide=1;
+    let primaryPress=null,defenseTimer=null,lowerPress=null,passTimer=null,topPress=null;
+    let nextTransfer=0;
+    const backHeld=()=>keys.has('back')||[...contacts.values()].includes('back');
+    function tryMobileStepBack(){
+        if(!primaryPress?.ball||primaryPress.used||!backHeld()||!player?.carrying||player.locked||player.performingFeint)return false;
+        primaryPress.used=true;cancel();
+        const {dir}=aimAtCursor(false);action('stepBack',dir,0,null);request();return true;
+    }
+    function clearMobile(){
+        clearTimeout(defenseTimer);clearTimeout(passTimer);
+        defenseTimer=passTimer=null;primaryPress=lowerPress=topPress=null;
+    }
+    function aimPass(type){
+        if(!player?.carrying||player.locked||player.performingFeint||!enabled)return;
+        const {dir,elevation}=aimAtCursor(true);
+        action(type,dir,elevation,null,.48);request();
+    }
+    function pressButton(b,fn){
+        listen(b,'pointerdown',e=>{if(e.button!==0||!enabled||!mode||!player)return;e.preventDefault();b.setPointerCapture(e.pointerId);fn(e);request();});
+    }
+    function finishButton(b,fn){
+        for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(b,event,e=>fn(e,event==='pointerup'));
+    }
+    pressButton(topAction,e=>{
+        if(topPress)return;
+        const call=!player.carrying&&!player.underBasket&&passEnabled;
+        topPress={id:e.pointerId,call};
+        if(call)setPassInput(e.pointerId,true);else fire('jump');
+    });
+    finishButton(topAction,e=>{if(topPress?.id!==e.pointerId)return;setPassInput(e.pointerId,false);topPress=null;});
+    pressButton(spinAction,()=>{
+        if(player.carrying&&!player.locked&&!player.performingFeint)player.feint(player.side<0?-1:1);
+    });
+    pressButton(crossAction,e=>{
+        // Tap cycles between legs and in front; a deliberate drag down goes behind the back.
+        crossAction._press={id:e.pointerId,y:e.clientY};
+    });
+    finishButton(crossAction,(e,commit)=>{
+        const start=crossAction._press;if(start?.id!==e.pointerId)return;crossAction._press=null;
+        if(!commit||!player?.carrying||player.locked||player.performingFeint)return;
+        const kind=e.clientY-start.y>18?4:nextTransfer++%2===0?2:3;
+        player.feint((player.side<0?1:-1)*kind);request();
+    });
+    pressButton(passAction,e=>{
+        if(lowerPress)return;
+        const ball=player.carrying;
+        const second=ball&&passTimer!==null;
+        if(second){clearTimeout(passTimer);passTimer=null;}
+        lowerPress={id:e.pointerId,x:e.clientX,ball,second,fake:false};
+        if(!ball)setPassInput(e.pointerId,true);
+    });
+    listen(passAction,'pointermove',e=>{
+        if(lowerPress?.id!==e.pointerId||!lowerPress.ball||lowerPress.fake)return;
+        const dx=e.clientX-lowerPress.x;
+        if(Math.abs(dx)>=20){lowerPress.fake=true;fire('fakePass',dx<0?1:-1);}
+    });
+    finishButton(passAction,(e,commit)=>{
+        const start=lowerPress;if(start?.id!==e.pointerId)return;lowerPress=null;
+        setPassInput(e.pointerId,false);
+        if(!commit||!start.ball||start.fake||!player?.carrying)return;
+        const dx=e.clientX-start.x;
+        if(Math.abs(dx)>=20){fire('fakePass',dx<0?1:-1);return;}
+        if(start.second){aimPass('behindPass');return;}
+        passTimer=setTimeout(()=>{passTimer=null;aimPass('pass');},250);
+    });
     const shotKeys=new Set();let combo=false;
     const tricks={KeyZ:-1,KeyX:2,KeyC:1,KeyV:3,KeyB:4};
     const power=()=>MathUtils.clamp((performance.now()-charge.start)/1250,0,1);
@@ -211,27 +286,33 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(e.button!==0)return;
         e.preventDefault();fire('jump');
     });
-    listen(primary,'pointerdown',e=>{
-        if(e.button!==0||!mode||!player||charge)return;
-        e.preventDefault();
-        if(!player.carrying){fire('steal');return;}
-        if(player.locked)return;
-        primary.setPointerCapture(e.pointerId);
+    pressButton(primary,e=>{
+        if(primaryPress||charge||player.locked||player.performingFeint)return;
+        primaryPress={id:e.pointerId,ball:player.carrying,used:false};
+        if(!player.carrying){
+            defenseTimer=setTimeout(()=>{
+                if(primaryPress?.id===e.pointerId&&!primaryPress.used&&!player?.carrying){
+                    primaryPress.used=true;fire('steal');
+                }
+            },320);
+            return;
+        }
+        if(tryMobileStepBack())return;
         charge={id:e.pointerId,start:performance.now()};
-        meter.hidden=false;timing();request();
+        meter.dataset.kind='shot';meter.hidden=false;timing();request();
     });
-    listen(primary,'pointerup',e=>{
-        if(charge?.id!==e.pointerId)return;
-        const quality=timing();
-        cancel();
-        if(player.carrying)fire('shot',quality);
-    });
-    for(const event of ['pointercancel','lostpointercapture'])listen(primary,event,e=>{
-        if(charge?.id===e.pointerId)cancel();
+    finishButton(primary,(e,commit)=>{
+        if(primaryPress?.id!==e.pointerId)return;
+        const p=primaryPress;primaryPress=null;
+        clearTimeout(defenseTimer);defenseTimer=null;
+        if(p.used){if(charge?.id===e.pointerId)cancel();return;}
+        if(p.ball&&charge?.id===e.pointerId){
+            if(commit&&player.carrying)releaseKey();else cancel();
+        }else if(commit&&!p.ball&&!player.carrying)fire('block',1);
     });
     // Keyboard and assistive activation of focused buttons.
     listen(jump,'click',e=>{if(!e.pointerType&&e.detail===0)fire('jump');});
-    listen(primary,'click',e=>{if(!e.pointerType&&e.detail===0&&!charge)fire(player.carrying?'shot':'steal');});
+    listen(primary,'click',e=>{if(!e.pointerType&&e.detail===0&&!charge)fire(player.carrying?'shot':'block',player.carrying?undefined:1);});
     function score(balls,duel){
         points.hidden=!enabled||!mode&&duel.mode!=='team';
         if(points.hidden)return;
@@ -242,7 +323,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){
-        clearPass();cancel();contacts.clear();keys.clear();shotKeys.clear();combo=false;
+        clearPass();cancel();clearMobile();crossAction._press=null;contacts.clear();keys.clear();shotKeys.clear();combo=false;
         const id=drag?.id;
         drag=null;resetInspection();
         if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
@@ -402,12 +483,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(seatAction)seatButton.textContent=seatAction==='stand'?'Встать':'Сесть на скамейку';
         passEnabled=!!teammate&&enabled&&!settingsOpen;
         if(!passEnabled&&passInputs.size)clearPass();
-        callPass.hidden=!passEnabled||player?.carrying;
+        callPass.hidden=!!mode||!passEnabled||player?.carrying;
         if(!enabled||settingsOpen)return false;
-        if(player.seated){if(charge)cancel();clearPass();pad.hidden=true;return false;}
+        if(player.seated){if(charge)cancel();clearPass();clearMobile();pad.hidden=true;return false;}
         const defense=!!opponent&&!player.carrying;
         steal.hidden=!!mode||!defense;
-        block.hidden=!defense;
+        block.hidden=!!mode||!defense;
         if(charge){
             if(!player.carrying||player.locked)cancel();
             else timing();
@@ -415,9 +496,14 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const icon=player.carrying?'◎':'✋';
         if(primary.textContent!==icon){
             primary.textContent=icon;
-            primary.setAttribute('aria-label',player.carrying?'Бросок':'Отобрать мяч');
+            primary.setAttribute('aria-label',player.carrying?'Бросок; назад + бросок — стэпбэк':'Тап — блок; удерживать — отбор');
         }
         primary.disabled=!player.carrying&&!opponent;
+        topAction.textContent=!player.carrying&&!player.underBasket&&passEnabled?'✋':'↑';
+        topAction.setAttribute('aria-label',topAction.textContent==='✋'?'Запросить пас (удерживать)':'Прыжок / подбор');
+        spinAction.disabled=crossAction.disabled=!player.carrying;
+        passAction.textContent=player.carrying?'➤':'✋';passAction.disabled=!player.carrying&&!passEnabled;
+        passAction.setAttribute('aria-label',player.carrying?'Пас; двойной тап — за спиной; свайп — ложный пас':'Запросить пас (удерживать)');
         pad.hidden=!mode&&!defense&&!charge&&callPass.hidden;
         if(cursor&&typeof charge?.id==='string'){
             reticle.style.left=(cursor.x+1)*50+'%';
@@ -426,8 +512,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(!mode)return !!charge||passInputs.size>0;
         const held=new Set([...contacts.values(),...keys]);
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
-        yaw+=axis('west','east')*2.35*dt;
-        pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,mode===1?-.62:-1.15,mode===1?1.40:1.08);
+
         yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
         const dir=forward(yaw);
         const motion=dir.clone().multiplyScalar(axis('forward','back'))

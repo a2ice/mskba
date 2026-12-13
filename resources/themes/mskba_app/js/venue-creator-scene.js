@@ -122,15 +122,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   for(let i=1;i<points.length;i++){
    const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a);
    if(v.length()<.001)continue;
-   const geo=new THREE.BoxGeometry(v.length(),.012,width);
-   geo.rotateY(-Math.atan2(v.z,v.x));geo.translate(...a.add(b).multiplyScalar(.5).toArray());pieces.push(geo);
+   // Court markings are paint, not raised rails. Keep the existing
+   // merged geometry, but use horizontal planes a few millimetres above the floor.
+   const geo=new THREE.PlaneGeometry(v.length(),width);
+   geo.rotateX(-Math.PI/2);geo.rotateY(-Math.atan2(v.z,v.x));geo.translate(...a.add(b).multiplyScalar(.5).toArray());pieces.push(geo);
   }
   if(!pieces.length)return;
   const geometry=pieces.length===1?pieces[0]:mergeGeometries(pieces);
   if(pieces.length>1)pieces.forEach(g=>g.dispose());
   if(geometry){const mesh=new THREE.Mesh(geometry,m);mesh.userData.markingSegments=pieces.length;g.add(mesh);}
  };
- const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.042,z+Math.sin(start+(end-start)*i/steps)*r]),m);
+ const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.005,z+Math.sin(start+(end-start)*i/steps)*r]),m);
  let colorMaterials={};
  const bannerTextures=new Set();
  const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set(Object.values(colorMaterials));colorMaterials={};model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());bannerTextures.forEach(t=>t.dispose());bannerTextures.clear();walls=[];};
@@ -143,7 +145,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   return texture;
  };
  const bar=(g,a,b,width,m)=>{const p=new THREE.Vector3(...a),q=new THREE.Vector3(...b),v=q.clone().sub(p);const mesh=addBox(g,width,v.length(),width,...p.add(q).multiplyScalar(.5).toArray(),m);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());return mesh;};
- const disk=(g,x,z,r,m)=>{const mesh=new THREE.Mesh(new THREE.CircleGeometry(r,64),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.023,z);mesh.receiveShadow=true;g.add(mesh);};
+ const disk=(g,x,z,r,m)=>{const mesh=new THREE.Mesh(new THREE.CircleGeometry(r,64),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.002,z);mesh.receiveShadow=true;g.add(mesh);};
  const surfaces={rubber:[0x365f68,0xd78b50],parquet:[0xc79561,0xaf6939],sports_pvc:[0x557ca0,0x446585],asphalt:[0x515b61,0x6a7378],concrete:[0x8d999c,0x6a7d85],acrylic:[0x4c7663,0xc17b4b],rubber_crumb:[0x80584c,0xb47552],other:[0x617580,0x9b775e]};
  // Keep the drawing buffer stable during scroll. Only a genuine width change
  // reallocates it, and that resize is immediately followed by render in the same RAF.
@@ -239,7 +241,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     bannerTextures.add(texture);
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005,toneMapped:false}));
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.renderOrder=-1;mesh.name='court-center-logo';model.add(mesh);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;mesh.renderOrder=-1;mesh.name='court-center-logo';model.add(mesh);
     if(logo.url){
      const img=new Image();
      img.onload=()=>{
@@ -258,8 +260,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   const x=L/2,z=W/2, keyD=Math.min(5.8,L*.42), keyW=Math.min(4.9,W*.48);
   for(const side of (half?[-1]:[-1,1])){
    const edge=side*x, inside=-side;
-   if(keyMarking&&cfg.keyFill)addBox(model,keyD,.018,keyW,edge+inside*keyD/2,.012,0,paint);
-   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],keyLine);
+   if(keyMarking&&cfg.keyFill)addBox(model,keyD,.001,keyW,edge+inside*keyD/2,.0015,0,paint);
+   if(keyMarking)line(model,[[edge,.005,-keyW/2],[edge+inside*keyD,.005,-keyW/2],[edge+inside*keyD,.005,keyW/2],[edge,.005,keyW/2]],keyLine);
    const ft=edge+inside*keyD;
    if(keyMarking&&(cfg.keyMarking!=null||marking==="good")){
     const r=Math.min(1.8,keyW*.42), outerStart=inside===1?-Math.PI/2:Math.PI/2;
@@ -273,7 +275,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    const radius=Math.min(6.75,W*.44,L*(half?.82:.40));
    if(threePoint){
     arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,threePointLine);
-    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],threePointLine);
+    for(const s of [-1,1])line(model,[[edge,.005,s*radius],[hoopX,.005,s*radius]],threePointLine);
    }
    const colliderStart=model.children.length;
    const stand=edge+side*.37, boardX=hoopX+side*.42;
@@ -336,19 +338,19 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     Object.assign(hoop,{mesh,rest:geo.attributes.position.array.slice(),chain});
    }
   }
-  if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
+  if(marking!=="none")line(model,[[-x,.005,-z],[x,.005,-z],[x,.005,z],[-x,.005,z],[-x,.005,-z]],white,.07);
   if(!half&&marking!=="none"&&(marking==="good"||cfg.keyMarking!=null||centerCircle!=="none")){
    // Omit the middle of the halfway stripe under a painted circle, keeping its outline.
    const logoRadius=logo?.backgroundMode==='solid'?Math.min(L,W,Math.max(.1,logo.diameter))/2:0;
    const gap=Math.min(z,Math.max(centerCircle!=='none'?centerRadius:0,logoRadius));
    if(gap>0){
-    line(model,[[0,.042,-z],[0,.042,-gap]],white);
-    line(model,[[0,.042,gap],[0,.042,z]],white);
-   }else line(model,[[0,.042,-z],[0,.042,z]],white);
+    line(model,[[0,.005,-z],[0,.005,-gap]],white);
+    line(model,[[0,.005,gap],[0,.005,z]],white);
+   }else line(model,[[0,.005,-z],[0,.005,z]],white);
    if(centerCircle!=='none')arc(model,0,0,centerRadius,0,Math.PI*2,white);
   }
   if(marking!=='none'&&['rectangle','volleyball'].includes(cfg.innerMarking)){
-   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.052;
+   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.007;
    line(model,[[-a,y,-b],[a,y,-b],[a,y,b],[-a,y,b],[-a,y,-b]],innerLine);
    if(cfg.innerMarking==='volleyball'){
     for(const xx of [-a/3,0,a/3])line(model,[[xx,y,-b],[xx,y,b]],innerLine);
