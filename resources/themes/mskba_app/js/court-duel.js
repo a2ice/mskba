@@ -1,5 +1,5 @@
 import {Vector3,MathUtils} from 'three';
-import {catchInReach,dunkLiftFor,maxDunkLift} from './court-athlete.js';
+import {catchInReach,dunkLiftFor,maxDunkLift,dunkForward,dunkClearance} from './court-athlete.js';
 
 const V=(...xyz)=>new Vector3(...xyz);
 const spacing=.76;
@@ -35,7 +35,7 @@ export function runningFinish(feet,rings,course,dir,length,ms){
     // hands and ball cross above the rim; the torso remains outside.
     if(dunk){
         const approach=ring.center.clone().sub(feet).setY(0);
-        const travel=approach.length()-.46;
+        const travel=approach.length()-dunkForward;
         return {kind:2,dir:approach.normalize(),travel,ring,from:feet.clone()};
     }
     return {kind:1,dir,travel:MathUtils.clamp(along-.9,0,1.22),ring,from:feet.clone()};
@@ -145,7 +145,7 @@ export function predictIntercept(owner,bot,speed){
 // A local bot borrows a simulation slot, never a network membership.
 export function createDuel(players,request){
     const [human,bot]=players;
-    const seats=new Map(), clocks=new Map();
+    const seats=new Map(), clocks=new Map(), resting=new Set();
     let teamRim=null,teamArc=null,clearTeam=null,restartTeam=null,lastPossession=null;
     let check=null;
     const teamScore={own:0,rival:0},tricks=new Map(),marks=new Map();
@@ -168,7 +168,7 @@ export function createDuel(players,request){
             const to=ring.center.clone().sub(p.feet).setY(0),distance=to.length(),dir=to.normalize();
             if(distance<.85||distance>5.2||dir.dot(velocity.clone().normalize())<.78||dunkLiftFor(ring.center.y,p.height)>maxDunkLift)continue;
             const delay=Math.max(0,(distance-1.65)/speed),time=delay+.50;
-            const target=ring.center.clone().addScaledVector(dir,-.14);target.y+=.32;
+            const target=ring.center.clone().addScaledVector(dir,-.14);target.y+=dunkClearance;
             const passDir=target.clone().sub(passer.feet).setY(0),range=passDir.length();
             if(range<1.1||range/time>15||aim&&passDir.normalize().dot(aim)<.60)continue;
             candidates.push({p,plan:{ring,delay,time,target,speed},range});
@@ -267,8 +267,8 @@ export function createDuel(players,request){
         const x=(p.feet.x-teamRim.x)*teamArc.inside;
         return (x>=0?Math.hypot(x,p.feet.z):Math.abs(p.feet.z))>teamArc.threePointRadius+.15;
     };
-    const canClaim=id=>mode!=='team'||(check?teamOf(players[id-1])===(check.flight?check.receiving:check.scoring):!restartTeam||teamOf(players[id-1])===restartTeam);
-    const canShoot=id=>mode!=='team'||!restartTeam&&clearTeam!==teamOf(players[id-1]);
+    const canClaim=id=>mode!=='team'||!resting.has(id)&&!players[id-1]?.seated&&(check?teamOf(players[id-1])===(check.flight?check.receiving:check.scoring):!restartTeam||teamOf(players[id-1])===restartTeam);
+    const canShoot=id=>mode!=='team'||!resting.has(id)&&!players[id-1]?.seated&&!restartTeam&&clearTeam!==teamOf(players[id-1]);
     function maybeFeint(p,dt,opponents=[]){
         let timer=(tricks.get(p.id)??(1.5+Math.random()*2))-dt;
         if(p.performingFeint)return true;
@@ -277,10 +277,12 @@ export function createDuel(players,request){
         const defender=opponents.find(a=>a.feet.distanceTo(p.feet)<1.9);
         if(Math.random()<(defender ? .82 : .35)){
             const sign=Math.random()<.5?-1:1;
-            const kind=defender?Math.random()<.5?1:3:Math.random()<.34?2:Math.random()<.5?3:4;
-            if(p.feint(sign*kind)){
+            const n=Math.random();
+            const kind=n<.20?0:n<.40?1:n<.60?2:n<.80?3:4;
+            const performed=kind===0?p.fakePass?.(sign):p.feint(sign*kind);
+            if(performed){
                 tricks.set(p.id,defender?1.6+Math.random()*1.5:3+Math.random()*4);
-                if(defender){
+                if(defender&&kind!==0){
                     const goal=p.feet.clone().addScaledVector(lateral(p.heading),sign*1.25).addScaledVector(forward(p.heading),1.1);
                     p.guard(goal,goal,3.8);
                     if(defender.ai&&Math.random()<.55)defender.guard(defender.feet.clone().addScaledVector(lateral(p.heading),-sign*.85),p.feet,2.7,true);
@@ -296,7 +298,18 @@ export function createDuel(players,request){
         from.park(true);to.take(point,controlled);
         cooldown=.65;idle=attack=looseTime=0;jumpShot=null;
     }
-    const activeBots=()=>mode==='team'?[...seats.keys()].map(id=>players[id-1]):mode?[bot]:[];
+    const activeBots=()=>mode==='team'?[...seats.keys()].filter(id=>!resting.has(id)).map(id=>players[id-1]):mode?[bot]:[];
+    const activeTeamPlayers=()=>[...(!human.seated?[human]:[]),...activeBots()];
+    function restBot(id){
+        const p=players[id-1];
+        if(mode!=='team'||!seats.has(id)||resting.has(id)||!p.parked||p.locked||p.jumping||p.performingFeint)return false;
+        resting.add(id);p.signalPass?.(false);p.guard(null);p.stop?.();p.setActor(false);
+        marks.delete(id);openings.delete(id);clocks.set(id,{attack:0,cooldown:0});request();return true;
+    }
+    function resumeBot(id){
+        if(!resting.delete(id)||mode!=='team'||!seats.has(id))return false;
+        players[id-1].setActor(true);clocks.set(id,{attack:0,cooldown:0});request();return true;
+    }
     const teamOf=p=>p===human||seats.get(p.id)?.team==='own'?'own':'rival';
     function sharedOwner(){return [human,...activeBots()].find(p=>!p.parked)||human;}
     function addBot(config){
@@ -314,7 +327,7 @@ export function createDuel(players,request){
         const p=players[id-1];
         if(!seats.has(id))return;
         if(!p.parked)transfer(p,human,true);
-        p.signalPass?.(false);openings.delete(id);p.guard(null);p.park(true);seats.delete(id);clocks.delete(id);marks.delete(id);if(id===2)passCall=null;request();
+        p.signalPass?.(false);openings.delete(id);p.guard(null);p.park(true);seats.delete(id);resting.delete(id);clocks.delete(id);marks.delete(id);if(id===2)passCall=null;request();
     }
     function configure(next,difficulty=level){
         if(mode!==next){passCall=null;marks.clear();openings.clear();for(const p of players)p.signalPass?.(false);}
@@ -325,7 +338,7 @@ export function createDuel(players,request){
                 if(owner!==human)transfer(owner,human,true);
                 for(const p of activeBots()){p.guard(null);p.park(true);}
             }
-            seats.clear();clocks.clear();
+            seats.clear();clocks.clear();resting.clear();
             mode=null;const ring=next==='team'?human.basket():null;teamRim=ring?.center.clone()??null;teamArc=ring?.scoring??null;clearTeam=restartTeam=lastPossession=check=null;tricks.clear();
             teamScore.own=teamScore.rival=0;
             mode=next==='team'?'team':null;
@@ -404,7 +417,7 @@ export function createDuel(players,request){
         return V(teamRim.x+inward*Math.sqrt(radius*radius-z*z),0,z);
     }
     function checkReceiver(p){
-        return [human,...activeBots()].filter(a=>teamOf(a)===check.receiving&&outside(a))
+        return activeTeamPlayers().filter(a=>teamOf(a)===check.receiving&&outside(a))
             .sort((a,b)=>a.feet.distanceToSquared(p.feet)-b.feet.distanceToSquared(p.feet))[0];
     }
     function sendCheck(p){
@@ -452,7 +465,7 @@ export function createDuel(players,request){
         return true;
     }
     function teamUpdate(dt){
-        const owner=sharedOwner(),all=[human,...activeBots()];
+        const owner=sharedOwner(),all=activeTeamPlayers();
         const bots=activeBots();
         if(check&&checkUpdate(owner,all,bots))return true;
         if(owner.carrying){
@@ -465,7 +478,7 @@ export function createDuel(players,request){
         const nearest=(list,p)=>list.reduce((best,a)=>!best||a.feet.distanceToSquared(p.feet)<best.feet.distanceToSquared(p.feet)?a:best,null);
         const pursuit=owner.carrying?null:bots.filter(p=>canClaim(p.id)&&!p.locked&&!p.recovering).map(p=>({p,plan:owner.airborne?predictIntercept(owner,p,levels[seats.get(p.id).level].speed):null}))
             .sort((a,b)=>(a.plan?(a.plan.reachable?0:4)+a.plan.time:a.p.feet.distanceTo(owner.ball))-(b.plan?(b.plan.reachable?0:4)+b.plan.time:b.p.feet.distanceTo(owner.ball)))[0]?.p;
-        if(canClaim(human.id)&&owner.loose&&owner!==human&&human.feet.distanceTo(owner.ball.clone().setY(0))<.595){transfer(owner,human,false);return true;}
+        if(!human.seated&&canClaim(human.id)&&owner.loose&&owner!==human&&human.feet.distanceTo(owner.ball.clone().setY(0))<.595){transfer(owner,human,false);return true;}
         for(const p of bots){
             const config=seats.get(p.id),spec=levels[config.level],clock=clocks.get(p.id);
             clock.cooldown=Math.max(0,clock.cooldown-dt);
@@ -533,12 +546,20 @@ export function createDuel(players,request){
                 const primary=nearest(defenders,owner);
                 const mark=p===primary?owner:rivals.find(a=>a!==owner)??owner;
                 const toward=ring.center.clone().sub(mark.feet).setY(0).normalize();
+                if(mark===owner&&owner.passFake&&!clock.fakeSeen){
+                    clock.fakeSeen=true;
+                    if(Math.random()<[.85,.65,.42][config.level]){
+                        p.guard(p.feet.clone().addScaledVector(lateral(owner.heading),owner.passFake*.85),owner.feet,spec.speed,true);
+                        clock.cooldown=.5;continue;
+                    }
+                }
+                if(!owner.passFake)clock.fakeSeen=false;
                 const attentive=guardMark(p,mark,mark.feet.clone().addScaledVector(toward,.95),dt,spec,config.level);
                 const distance=p.feet.distanceTo(owner.feet);
                 if(attentive&&mark===owner&&owner.preparing&&distance<1.4&&!clock.cooldown){p.block();clock.cooldown=1;}
                 else if(attentive&&mark===owner&&distance<1.1&&!clock.cooldown&&owner.idle&&!owner.locked){
                     clock.cooldown=1.1;
-                    if(Math.random()<.15+config.level*.12){transfer(owner,p,true);return true;}
+                    if(p.reach()&&Math.random()<.15+config.level*.12){transfer(owner,p,true);return true;}
                 }
             }
         }
@@ -686,13 +707,14 @@ export function createDuel(players,request){
         idle=exposed&&distance<1.12&&human.idle&&!human.locked?idle+dt:0;
         if(idle>spec.steal+.1*(human.handling-5)){
             idle=0;bot.guard(null);
+            if(!bot.reach())return true;
             if(mode==='full'&&Math.random()<.5)transfer(human,bot,true);
             else human.knock(lateral(human.heading).multiplyScalar(human.side*3.1).addScaledVector(facing,1.2));
             cooldown=1.1;
         }
         return true;
     }
-    return {configure,update,steal,addBot,removeBot,teamOf,activeBots,
+    return {configure,update,steal,addBot,removeBot,teamOf,activeBots,restBot,resumeBot,isResting:id=>resting.has(id),
         get teamRim(){return teamRim;},get teamScore(){return {...teamScore};},
         sendCheck,get checking(){return !!check;},tryLob,requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
         recordScore(id,earned){

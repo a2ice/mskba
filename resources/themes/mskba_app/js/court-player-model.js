@@ -428,26 +428,29 @@ export function createPlayer(number,trim,style={},assets={}) {
     extend = 0,
     dip = 0,
     follow = 0,
-    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, dunkHand=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, dunkHand=0, dunkGather=0, dunkLeg=-1, dunkHop=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
-    const lean=(.012+.084*reach+.13*run+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-sit)+sit*(.13+.83*rest);
+    const running=run*walking*Math.max(0,longitudinal)*(1-sit)*(1-Math.max(contest,transfer,bend,dunkMotion));
+    const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*.131+sit*(.13+.83*rest);
+    const pelvicYaw=.105*running*Math.sin(cycle);
+    const shoulderYaw=-.145*running*Math.sin(cycle);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
-      -.026*walking*Math.cos(2*cycle)-.016*beat+.0015*breath-.043*run
+      -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.051*run
       -.114*transfer-.095*contest,(spectator?.hip??.64),sit);
     body.position.set(
       -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
-      -.052*reach-.168*bend-.046*run,
+      -.052*reach*(1-running)-.168*bend+.075*running,
     );
     body.rotation.set(
       lean,
-      .105*walking*Math.cos(cycle)*longitudinal-side*.095*reach+.17*lateral*walking,
-      -.023*walking*Math.sin(cycle)-.055*lateral*walking,
+      shoulderYaw+.105*walking*(1-running)*Math.cos(cycle)*longitudinal-side*.095*reach*(1-running)+.17*lateral*walking,
+      -.023*walking*(1-running)*Math.sin(cycle)-.055*lateral*walking,
       "YXZ",
     );
     head.rotation.y=-body.rotation.y*.8;
@@ -498,6 +501,20 @@ export function createPlayer(number,trim,style={},assets={}) {
         travel*longitudinal+s*(.055*reach+.07*shuffle)
           +.255*split+.23*highKnee-.16*Math.max(drive,runningJump)*(s>0?1:0)
       );
+      // Contact, toe-off, folded recovery, then forefoot landing.
+      // Support occupies 40% of the cycle, leaving two aerial intervals.
+      const supportEnd=.40;
+      const smoothKey=(t,keys)=>{
+        for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){
+          const a=keys[i-1],b=keys[i],u=T.MathUtils.smoothstep(t,a[0],b[0]);return T.MathUtils.lerp(a[1],b[1],u);
+        }return keys.at(-1)[1];
+      };
+      const rz=step<supportEnd?.15-1.75*step:smoothKey(step,[[.40,-.55],[.53,-.34],[.69,.06],[.81,.34],[1,.15]]);
+      const footPitch=smoothKey(step,[[0,-.045],[.15,0],[.28,.07],[.40,.90],[.55,1.1],[.72,-.12],[.90,-.16],[1,-.045]]);
+      const ry=step<supportEnd?.094*Math.cos(footPitch)+.21*Math.max(0,Math.sin(footPitch)):smoothKey(step,[[.40,.223],[.55,.59],[.69,.57],[.84,.30],[1,.094]]);
+      foot.lerp(V(s*.095,ry,rz),running);
+      if(dunkHop)foot.lerp(V(s*.13,.095+.21*dunkHop,-.16*dunkHop),dunkHop);
+      if(dunk&&dunkMotion&&!dunkHop){const lead=s===dunkLeg;foot.lerp(V(s*.105,.095+(lead?.30:.12)*dunkMotion,lead?.23:-.20),dunkMotion*.85);}
       if(spin){
         // Pivot on the inside foot; the free foot sweeps behind the body.
         const pivot=s===spinSide;
@@ -506,11 +523,12 @@ export function createPlayer(number,trim,style={},assets={}) {
       if(sit)foot.lerp(V(s*.14,.095,.49),sit);
       const kick=s===-1?(spectator?.kick??0):0;
       if(kick)foot.lerp(V(-.15,.18,.51),kick);
-      const base = V(s * 0.092, hip, body.position.z);
+      const base = V(s * 0.092,0,0).applyAxisAngle(V(0,1,0),pelvicYaw).add(V(body.position.x,hip,body.position.z));
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
       );
       shoe.rotation.set(walking*lift*((.52+.46*run)*Math.cos(recovery*Math.PI)+.28*run)+.39*highKnee, s*(.075-.046*walking), 0);
+      shoe.rotation.x=T.MathUtils.lerp(shoe.rotation.x,footPitch,running);shoe.rotation.y*=1-running;
       const knee=shin.position.clone();
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
@@ -519,11 +537,13 @@ export function createPlayer(number,trim,style={},assets={}) {
       // the elbow and wrist from a bent-arm chain instead of pushing both
       // wrists forward with a constant offset. The backward elbow passes
       // behind the torso and the opposite hand comes up near the ribs.
-      const swing=-Math.cos(tau*step)*longitudinal;
-      const armAngle=.04+.63*swing;
-      const elbowAngle=armAngle+(1.40-.17*swing);
-      const upper=V(s*.045,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
-      const lower=V(s*.015,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
+      // High knee and same-side rear elbow are synchronized. The
+      // opposite arm pumps forward in the sagittal plane, at 90°.
+      const swing=Math.cos(tau*(step-.19))*longitudinal;
+      const armAngle=-.12+.78*swing;
+      const elbowAngle=armAngle+Math.PI/2;
+      const upper=V(0,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
+      const lower=V(0,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
       const runTarget=shoulder.clone().add(upper).add(lower);
       const runElbow=shoulder.clone().add(upper);
       const target=shoulder.clone().add(V(
@@ -554,7 +574,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const dunkArm=dunk&&dunkMotion>0&&(dunkHand===0||s===dunkHand);
       if(dunk&&dunkMotion){
         if(dunkArm){
-          const wrist=V(ball.x+s*(dunkHand===0?.105:.055),ball.y-.125,ball.z-.105);
+          const wrist=V(ball.x+s*(dunkHand===0?.095:.035),ball.y-.185,ball.z-.09);
           wrist.y-=.03*dunkFollow;
           target.lerp(wrist,dunkMotion);
         }else{
@@ -563,7 +583,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       }
       if(push)target.lerp(V(s*.135,1.29,.62),push);
       if(fakePush)target.lerp(V(ball.x+s*.11,ball.y,ball.z-.09),fakePush);
-      const receive=Math.max(catchPose,twoHand);
+      const receive=Math.max(catchPose,twoHand,dunkGather);
       if(receive)target.lerp(V(ball.x+s*.145,ball.y-.075,Math.max(.24,ball.z-.065)),receive);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       // One open hand above the shoulder; keep the other arm in its gait.
@@ -670,7 +690,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       }
       if(prop&&s===-1&&spectator.ballKind==='spin')hand.quaternion.setFromUnitVectors(V(0,0,1),V(0,1,0));
       if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
-      const curl=run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
+      const curl=.35*run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
       for(const [i,{finger,tip}] of fingers.entries()){
         finger.rotation.x=(.14+i*.047+.55*curl)*(1-.9*call);
         tip.rotation.x=(.29+.88*curl)*(1-.9*call);

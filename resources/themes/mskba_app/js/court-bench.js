@@ -7,10 +7,33 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const random=(a,b)=>a+Math.random()*(b-a);
 const smooth=(a,b,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-dt*5));
 
+// Horizontal swept body against the actual seat footprint, including
+// the temporary training bench. Starting inside permits an escape, not
+// crossing the entire obstacle.
+export function benchTravel(from,dir,distance,boxes,margin=.28){
+    if(distance<=0)return 0;
+    for(const box of boxes){
+        const minX=box.min.x-margin,maxX=box.max.x+margin,minZ=box.min.z-margin,maxZ=box.max.z+margin;
+        if(from.x>minX&&from.x<maxX&&from.z>minZ&&from.z<maxZ){
+            const edges=[{gap:from.x-minX,out:-dir.x},{gap:maxX-from.x,out:dir.x},{gap:from.z-minZ,out:-dir.z},{gap:maxZ-from.z,out:dir.z}];
+            const nearest=Math.min(...edges.map(e=>e.gap));
+            if(edges.some(e=>e.gap<=nearest+.04&&e.out>1e-5))continue;
+            return 0;
+        }
+        let enter=0,exit=distance;
+        for(const [x,v,lo,hi] of [[from.x,dir.x,minX,maxX],[from.z,dir.z,minZ,maxZ]]){
+            if(Math.abs(v)<1e-8){if(x<=lo||x>=hi){exit=-1;break;}continue;}
+            const t1=(lo-x)/v,t2=(hi-x)/v;
+            enter=Math.max(enter,Math.min(t1,t2));exit=Math.min(exit,Math.max(t1,t2));
+        }
+        if(exit>1e-6&&enter<=exit&&enter<distance)distance=Math.max(0,enter-.002);
+    }
+    return distance;
+}
 export function createCourtBench(scene,request){
     const group=new T.Group();scene.add(group);
     const actors=new Map();
-    let seats=[],fallback=null,bounds=null,humanSeat=null,localOpen=false;
+    let seats=[],footprints=[],temporaryFootprint=null,fallback=null,bounds=null,humanSeat=null,localOpen=false;
     const photos=[];let serial=0,photoJob=null;
     function clear(){
         for(const actor of actors.values()){releaseBall(actor);actor.model.dispose();}
@@ -29,10 +52,11 @@ export function createCourtBench(scene,request){
         fallback=null;
     }
     function rebuild(cfg,model){
-        clear();disposeFallback();seats=[];bounds=cfg;
+        clear();disposeFallback();seats=[];footprints=[];temporaryFootprint=null;bounds=cfg;
         model.updateMatrixWorld(true);
         model.traverse(o=>{
             if(o.name!=='bench-seat'||!o.isMesh)return;
+            footprints.push(new T.Box3().setFromObject(o));
             const center=o.getWorldPosition(V()),short=o.userData.orientation==='short';
             const inward=short?V(-Math.sign(center.x)||1,0,0):V(0,0,-Math.sign(center.z)||1);
             const length=short?o.geometry.parameters.depth:o.geometry.parameters.width;
@@ -53,6 +77,7 @@ export function createCourtBench(scene,request){
                 m.position.set(x,y,z);fallback.add(m);
             };
             box(2.7,.12,.43,center.x,.49,center.z,0x927457);
+            temporaryFootprint=new T.Box3(V(center.x-1.35,0,center.z-.215),V(center.x+1.35,.55,center.z+.215));
             for(const x of [-1.12,1.12])box(.13,.43,.33,x,.215,center.z,0x4c5055);
             for(const x of [-.84,0,.84])seats.push({point:V(x,0,center.z),inward:V(0,0,-1),top:.55,temporary:true});
         }
@@ -69,10 +94,11 @@ export function createCourtBench(scene,request){
         actors.set(player.id,actor);if(seat.temporary&&fallback)fallback.visible=true;
         request();return true;
     }
+    function collisionBoxes(){return temporaryFootprint&&fallback?.visible?[...footprints,temporaryFootprint]:footprints;}
     function nearSeat(player){
         if(!player||player.carrying||player.locked||player.jumping)return null;
         const occupied=new Set([...actors.values()].map(a=>a.seat));
-        return seats.filter(s=>!occupied.has(s)&&s!==humanSeat&&s.point.distanceTo(player.feet)<1.22)
+        return seats.filter(s=>!occupied.has(s)&&s!==humanSeat&&s.point.distanceTo(player.feet)<1.22&&player.feet.clone().sub(s.point).dot(s.inward)>.28)
             .sort((a,b)=>a.point.distanceToSquared(player.feet)-b.point.distanceToSquared(player.feet))[0]??null;
     }
     function reserveSeat(player){
@@ -108,7 +134,7 @@ export function createCourtBench(scene,request){
     }
     const radius=.76;
     function walk(a,dt,players){
-        const {model,seat}=a,feet=model.feet,goal=a.returnGoal??seat.point;
+        const {model,seat}=a,feet=model.feet,goal=a.returnGoal??seat.point.clone().addScaledVector(seat.inward,.64);
         const obstacles=[...players.filter(p=>p.visible),...Array.from(actors.values()).filter(b=>b!==a).map(b=>({feet:b.model.feet}))];
         const safe=p=>obstacles.every(o=>p.distanceToSquared(o.feet)>=radius*radius-1e-5||p.distanceToSquared(o.feet)>feet.distanceToSquared(o.feet)+1e-5);
         const inside=p=>!bounds||Math.abs(p.x)<bounds.L/2+.5&&Math.abs(p.z)<bounds.W/2+.5;
@@ -137,7 +163,7 @@ export function createCourtBench(scene,request){
             a.waypoint=[a.avoidSide,-a.avoidSide].map(sign=>blocker.feet.clone().addScaledVector(side,sign*(radius+.32)).addScaledVector(toward,.35)).find(p=>inside(p)&&safe(p))??null;
         }
         let dir=a.waypoint?a.waypoint.clone().sub(feet).normalize():toward;
-        const pathClear=(v,range)=>inside(feet.clone().addScaledVector(v,range))&&safe(feet.clone().addScaledVector(v,range));
+        const pathClear=(v,range)=>inside(feet.clone().addScaledVector(v,range))&&safe(feet.clone().addScaledVector(v,range))&&benchTravel(feet,v,range,collisionBoxes())>=range-.003;
         a.routeTime=Math.max(0,a.routeTime-dt);
         if(distance<.24&&!blocker){a.route.copy(toward);a.routeTime=0;}
         else if(!a.routeTime||!a.route.lengthSq()||!pathClear(a.route,.14)){
@@ -199,12 +225,14 @@ export function createCourtBench(scene,request){
                 if(!a.kick)a.phase='sit';
             }else if(a.phase==='stand'){
                 a.sit=Math.max(0,a.sit-dt/.55);
+                model.feet.copy(seat.point).addScaledVector(seat.inward,.64*(1-a.sit));
                 if(!a.sit)a.phase='walk';
             }else{
                 model.walk(V(),0,dt);
                 model.orient(seat.inward);
                 if(a.phase==='sit'){
                     a.sit=Math.min(1,a.sit+dt/.6);
+                    model.feet.copy(seat.point).addScaledVector(seat.inward,.64*(1-a.sit));
                     if(a.sit>=1){a.phase='seated';a.clock=0;}
                 }else{
                     a.delay-=dt;a.clock+=dt;
@@ -275,7 +303,7 @@ export function createCourtBench(scene,request){
         }
         return true;
     }
-    return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,
+    return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,collisionBoxes,
         setLocal(value){localOpen=value;if(fallback)fallback.visible=value||actors.size>0;},
         get roster(){return [...actors.values()].map(a=>({id:a.id,config:a.config,returning:!!a.returnGoal,seated:a.phase==='seated',holding:!!a.ball}));},
         get hasBall(){return [...actors.values()].some(a=>!!a.ball);},
