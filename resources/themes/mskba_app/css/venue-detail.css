@@ -1189,6 +1189,8 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
  background:#122134cb;border:1px solid #ffffff85;color:white;touch-action:none;-webkit-touch-callout:none;
  box-shadow:0 2px 6px #0002;
 }
+.court-controls button:disabled{opacity:.42}
+.court-turn .court-context-action{font-size:24px;padding:0;line-height:1}
 .court-controls button:active{background:var(--accent,#b9530c);transform:scale(.94)}
 .court-pad{position:absolute;display:grid;grid-template-columns:repeat(3,var(--key));gap:2px;bottom:var(--edge)}
 .court-move{left:max(10px,env(safe-area-inset-left))}
@@ -1250,6 +1252,8 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
  position:relative;width:min(470px,100%);max-height:90%;overflow:auto;box-sizing:border-box;
  padding:18px;border-radius:14px;background:var(--surface,#fff);color:var(--text,#182230);
 }
+.court-touch-guide{display:none}
+@media (pointer:coarse){.court-key-panel .court-touch-guide{display:block;order:-1}.court-key-panel .court-key-rows{display:none}.court-key-panel .court-key-note{display:none}}
 .court-key-panel h3{margin:0 34px 8px 0}
 .court-key-panel p{font-size:13px;margin:6px 0 12px}
 .court-key-close{position:absolute;right:12px;top:12px;min-width:32px}
