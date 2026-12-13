@@ -1253,7 +1253,8 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
  padding:18px;border-radius:14px;background:var(--surface,#fff);color:var(--text,#182230);
 }
 .court-touch-guide{display:none}
-@media (pointer:coarse){.court-key-panel .court-touch-guide{display:block;order:-1}.court-key-panel .court-key-rows{display:none}.court-key-panel .court-key-note{display:none}}
+@media (pointer:coarse){.court-key-panel .court-touch-guide{display:block}.court-key-panel :is(.court-key-rows,.court-key-note,.court-key-instructions,.court-key-reset){display:none}}
+.court-turn button[aria-pressed=true]{background:var(--primary,#b54b09);border-color:#fff;box-shadow:0 0 0 3px #ffffff45}
 .court-key-panel h3{margin:0 34px 8px 0}
 .court-key-panel p{font-size:13px;margin:6px 0 12px}
 .court-key-close{position:absolute;right:12px;top:12px;min-width:32px}
