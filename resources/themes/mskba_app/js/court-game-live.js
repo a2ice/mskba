@@ -1,12 +1,13 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
-export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[],benchRoster=()=>[],benchCanPass=()=>false}){
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[],benchRoster=()=>[],benchCanPass=()=>false,restingFrames=()=>[]}){
     let menu='',team='own',editBot=null,collapsed=false,nameBot=2;
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
     let game=null,joined=false,expanded=false,disposed=false,sending=false,reading=false,dirty=false,sequence=0,lastSent='',lastTime=0;
     let pending=[],lastCapture=0,lastCaptured='',lastFrameTime=0;
+    let activitySequence=0,activitySent='',activityAt=0,activitySending=false,activityStarting=false,activityOptOut=false,activitySlotKey='',waitingJoin=false,joining=false,requestingJoin=false;
     function clearCapture(){pending=[];lastCapture=0;lastCaptured='';lastFrameTime=0;}
     const url=new URL(location.href);
     const invitation=url.searchParams.get('game_invite'),invitedGame=url.searchParams.get('game_id');
@@ -60,28 +61,113 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     const command=(action,extra={})=>api('/command',{action,tab,id:game?.id,...extra});
     function own(){return !practice&&joined&&expanded&&location.hash==='#game'?game?.players.find(p=>p.own):null;}
+    const hosting=()=>game?.mode==='activity'&&game.owner&&!!own();
+    function showActivity(activity){
+        if(!game||game.mode!=='activity'||hosting()||practice||!activity)return;
+        if(game.activity?.sequence>activity.sequence)return;
+        game.activity=activity;
+        const slots=activity.slots.map(s=>({ballId:s.frame.ballId,membership:game.id+':'+s.frame.ballId,actor:s.actor,parked:s.parked,striped:s.striped,number:s.number,state:{...s.frame,rest:s.rest??null}}));
+        const key=JSON.stringify(slots.map(s=>[s.ballId,s.actor,s.parked,s.striped,s.number]));
+        if(key!==activitySlotKey){
+            activitySlotKey=key;
+            setLive({id:game.id,activity:true,capacity:7,ownBall:null,players:slots});
+        }
+        for(const s of slots)balls[s.ballId-1]?.applyRemote(s.state);
+        request();
+    }
+    function syncScene(){
+        if(game?.mode==='activity'){
+            if(hosting()||practice){activitySlotKey='';setLive(null);}
+            else if(game.activity)showActivity(game.activity);
+            else {activitySlotKey='';setLive({id:game.id,activity:true,capacity:7,ownBall:null,players:[]});}
+        }else{
+            activitySlotKey='';
+            setLive(game&&!practice?{id:game.id,capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);
+        }
+    }
+    async function startActivity(){
+        if(!expanded||!viewer||game||activityStarting||activityOptOut||disposed||practice)return;
+        activityStarting=true;epoch++;
+        try{
+            const data=await command('start',{mode:'activity',capacity:3});
+            if(disposed||!expanded){
+                if(data.game)await command('leave',{id:data.game.id}).catch(()=>{});
+                return;
+            }
+            epoch++;game=data.game;joined=true;activitySequence=0;activitySent='';activityAt=0;
+            accept(data.game);publishActivity(true);
+        }catch(e){if(!game)refresh();}
+        finally{activityStarting=false;}
+    }
+    async function publishActivity(force=false){
+        if(!hosting()||activitySending||disposed||document.hidden)return;
+        const now=Date.now();
+        if(!force&&now-activityAt<190)return;
+        const round=n=>Math.round(n*1000)/1000;
+        const resting=new Map(restingFrames().map(s=>[s.id,s]));
+        const slots=balls.filter(b=>b.player.sceneVisible||resting.has(b.player.id)).map(b=>{
+            const p=b.player,frame=b.snapshot(),rest=resting.get(p.id);
+            if(rest){frame.athlete=rest.athlete;frame.motion=rest.motion;frame.lift=0;frame.defense=[0,0];}
+            return {actor:!!rest||p.hasActor,parked:p.parked||!p.sceneVisible,striped:p.striped,number:rest?.number||p.number||'01',rest:rest?.pose??p.seatPose??null,
+                frame:{...frame,position:frame.position.map(round),velocity:frame.velocity.map(round),spin:round(frame.spin),dribbleClock:round(frame.dribbleClock)}};
+        });
+        if(!slots.length)return;
+        const signature=JSON.stringify([duel.mode,slots]);
+        if(!force&&signature===activitySent&&now-activityAt<10000)return;
+        activitySending=true;activityAt=now;
+        const sequence=++activitySequence,id=game.id;
+        const stamp=Math.max(lastFrameTime+1,now);lastFrameTime=stamp;
+        try{
+            const activity={mode:duel.mode||'practice',sequence,slots:slots.map(s=>({...s,frame:{...s.frame,sequence,time:stamp}}))};
+            await command('activity',{activity});if(game?.id===id&&hosting())activitySent=signature;
+        }catch(e){if(game?.id===id)refresh();}
+        finally{activitySending=false;}
+    }
+    async function askJoin(){
+        if(waitingJoin)return;
+        waitingJoin=requestingJoin=true;epoch++;
+        try{const data=await command('request_join');epoch++;requestingJoin=false;accept(data.game);}
+        catch(e){waitingJoin=false;throw e;}finally{requestingJoin=false;}
+    }
+    async function decideJoin(id,accepted){
+        epoch++;const data=await command('decide_join',{requestId:id,accept:accepted});epoch++;accept(data.game);
+        if(accepted&&game?.mode!=='activity')send(true);
+    }
+
     function accept(next){
         if(disposed)return;
         if(next&&game&&next.id===game.id&&next.revision<game.revision)return;
-        if(game?.id!==next?.id){joined=false;sequence=0;lastSent='';clearCapture();balls.forEach(ball=>ball.resetLocal(true));}
+        if(next?.mode==='activity'&&next.id===game?.id&&game.activity?.sequence>(next.activity?.sequence??0))next.activity=game.activity;
+        if(game?.id!==next?.id){joined=false;sequence=0;lastSent='';activitySlotKey='';clearCapture();balls.forEach(ball=>ball.resetLocal(true));}
         if(next&&game?.id===next.id)for(const player of next.players){
             const previous=game.players.find(p=>p.ballId===player.ballId&&p.membership===player.membership);
             if(!previous)balls[player.ballId-1]?.resetLocal(true);
             if(previous?.state&&(!player.state||previous.state.sequence>player.state.sequence))player.state=previous.state;
         }
+        const oldMode=game?.mode;
         game=next;
+        if(oldMode==='activity'&&next?.mode!=='activity'){
+            sequence=0;clearCapture();lastSent='';
+            // Activity and per-player streams have independent sequence spaces.
+            balls.forEach(ball=>ball.resetLocal(true));
+        }
         if(joined&&!game?.players.some(p=>p.own))joined=false;
         const member=own();
-        setLive(game&&!practice?{capacity:game.capacity,ownBall:member?.ballId??null,players:game.players}:null);
-        for(const player of practice?[]:game?.players??[]){
+        syncScene();
+        for(const player of practice||game?.mode==='activity'?[]:game?.players??[]){
             if(player.ballId===member?.ballId)continue;
             if(player.frames?.length)balls[player.ballId-1]?.applyRemoteBatch(player.frames);
             if(player.state)balls[player.ballId-1]?.applyRemote(player.state);
         }
         render();request();
+        if(expanded&&waitingJoin&&game?.players.some(p=>p.own)&&!joined&&!joining){
+            waitingJoin=false;joining=true;join().catch(e=>error.textContent=e.message).finally(()=>joining=false);
+        }else if(waitingJoin&&!requestingJoin&&game&&!game.requested&&!game.players.some(p=>p.own)){waitingJoin=false;error.textContent='Запрос больше не ожидает решения.';render();}
+        if(!game&&expanded&&!activityOptOut)queueMicrotask(startActivity);
     }
     async function refresh(){
-        if(disposed||reading){dirty=true;return;}
+        if(disposed)return;
+        if(reading){dirty=true;return;}
         reading=true;dirty=false;const generation=epoch;
         try{const data=await api();if(generation===epoch)accept(data.game);}
         catch(e){if(!game)error.textContent=e.message;}
@@ -89,9 +175,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     function invitationData(){return {id:game?.id,token:invitedGame===game?.id?invitation:null};}
     async function join(){
+        const wasActivity=game?.mode==='activity';
         epoch++;const data=await command('join',invitationData());epoch++;joined=true;practice=false;game=data.game;
         const member=game.players.find(p=>p.own);
         sequence=member?.state?.sequence??0;clearCapture();lastFrameTime=member?.state?.time??0;
+        if(wasActivity){activitySequence=game.activity?.sequence??0;activitySent='';activityAt=0;}
         if(member?.state){balls[member.ballId-1]?.applyRemote(member.state,true);balls[member.ballId-1]?.resetLocal(false);}
         else balls[member.ballId-1]?.resetLocal(true);
         invitationPrompt=false;accept(data.game);send(true);
@@ -103,7 +191,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     }
     function capture(force=false){
         updateScores();
-        const member=own();if(!member||disposed)return;
+        const member=own();if(!member||disposed||hosting())return;
         const now=performance.now();
         if(!force&&now-lastCapture<32)return;
         lastCapture=now;
@@ -120,7 +208,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         if(pending.length>180)pending.splice(0,pending.length-180);
     }
     async function send(force=false){
-        const member=own();if(!member||sending||disposed)return;
+        const member=own();if(hosting()){publishActivity(force);return;}if(!member||sending||disposed)return;
         capture(force);
         if(!pending.length)return;
         const frames=pending.splice(0,24);
@@ -176,11 +264,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     function render(){
         syncToggle();
         if(credentialShown){panel.hidden=!expanded;return;}
-        const member=own(),isMember=game?.players.some(p=>p.own);
-        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),duel.nameFor(2),nameBot,benchRoster().map(a=>[a.id,a.name,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        const member=own(),isMember=game?.players.some(p=>p.own),localHost=hosting();
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),duel.nameFor(2),nameBot,benchRoster().map(a=>[a.id,a.name,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt,game?.requested,game?.requests?.map(r=>[r.id,r.name]),game?.activity?.mode,game?.activity?.slots?.filter(s=>s.actor).length]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
-        status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
+        status.textContent=localHost?'Активность в прямом эфире':game?.mode==='activity'?'На площадке идёт '+(game.activity?.mode==='team'?'стритбол':'игра')+' · '+(game.activity?.slots?.filter(s=>s.actor).length??1)+' игрок(ов)':practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
         status.hidden=expanded&&(!game||practice)&&!invitationPrompt;
         roster.replaceChildren();actions.replaceChildren();
         for(const p of game?.players??[]){
@@ -191,7 +279,15 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             roster.append(row);
         }
         if(!expanded)return;
-        if(!game||practice){
+        if(game?.owner&&member&&game.requests?.length){
+            for(const r of game.requests){
+                actions.append(field('strong',{textContent:r.name+' хочет присоединиться'}));
+                actions.append(button(game.mode==='activity'?'Принять · сетевая тренировка': 'Принять',()=>decideJoin(r.id,true)),
+                    button('Отклонить',()=>decideJoin(r.id,false)));
+            }
+            if(game.mode==='activity')actions.append(field('small',{textContent:'При принятии запроса локальная игра с ботами сменится сетевой тренировкой с отдельными мячами.'}));
+        }
+        if(!game||practice||localHost){
             if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
             const show=next=>{menu=next;render();};
             const back=button('Назад',()=>show(''));
@@ -333,7 +429,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 actions.append(back);
             }else if(menu==='add'){
                 actions.append(button('Бот',()=>show('bot')));
-                if(!practice)actions.append(button('Пригласить игрока',()=>show('online')));
+                if(!practice&&!localHost)actions.append(button('Пригласить игрока',()=>show('online')));
+                if(!game&&activityOptOut&&viewer)actions.append(button('Начать трансляцию',()=>{activityOptOut=false;return startActivity();}));
+                if(localHost)actions.append(field('small',{textContent:'Другие пользователи могут прислать запрос на вход.'}),button('Остановить трансляцию',async()=>{
+                    activityOptOut=true;epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);
+                }));
                 actions.append(back);
             }else{
                 if(duel.mode)actions.append(button(duel.mode==='partner'?'Бот · тренировка':duel.mode==='full'?'Бот · игра':'Бот · защита',()=>show('bot')));
@@ -347,18 +447,30 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             }
             return;
         }
+        if(game.mode==='activity'){
+            if(viewer&&isMember)actions.append(button('Вернуться к своей игре',async()=>{await join();}));
+            else if(viewer){const ask=button(game.requested?'Запрос отправлен':'Запросить вход',askJoin);ask.disabled=!!game.requested;actions.append(ask);}
+            else actions.append(button('Войти для участия',auth));
+            return;
+        }
         if(!member)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
         if(member){
-            if(game.owner&&game.players.length<game.capacity)actions.append(button('Добавить игрока',invite));
-            actions.append(button(game.owner?'Завершить игру':'Выйти из игры',async()=>{epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);}));
+            if(game.owner&&game.mode!=='request'&&game.players.length<game.capacity)actions.append(button('Добавить игрока',invite));
+            actions.append(button(game.owner?'Завершить игру':'Выйти из игры',async()=>{activityOptOut=true;epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);}));
+        }else if(viewer&&!isMember&&game.players.length<game.capacity&&game.mode==='request'){
+            const ask=button(game.requested?'Запрос отправлен':'Запросить вход',askJoin);ask.disabled=!!game.requested;actions.append(ask);
         }else if(viewer&&(isMember||game.players.length<game.capacity&&(game.mode==='shared'||invitedGame===game.id&&invitation))){
-            actions.append(button(isMember?'Вернуться в игру':'Присоединиться',join));
+            actions.append(button(isMember?'Вернуться в игру':invitedGame===game.id&&invitation?'Присоединиться':'Запросить вход',isMember||invitedGame===game.id&&invitation?join:askJoin));
         }else if(!viewer&&game.players.length<game.capacity&&(game.mode==='shared'||invitedGame===game.id&&invitation)){
             actions.append(button('Войти в аккаунт',auth));signup();
         }else status.textContent+=' · '+(game.players.length>=game.capacity?'Все места заняты':'По приглашению');
     }
     let refreshTimer=null;
     const unsubscribe=subscribePublic('court-game.'+courtId,'.court.game.changed',event=>{
+        if(event.activity&&game?.id===event.id&&game.mode==='activity'){
+            if(!hosting()&&!practice){showActivity(event.activity);render();}
+            return;
+        }
         if(event.frame&&game?.id===event.id){
             const player=game.players.find(p=>p.ballId===event.frame.ballId&&(!event.membership||p.membership===event.membership));
             if(player){
@@ -372,21 +484,29 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         }
         if(!refreshTimer)refreshTimer=setTimeout(()=>{refreshTimer=null;refresh();},150);
     });
-    let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?700:5000)){lastPoll=now;refresh();}},350);
+    let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?1000:game?15000:10000)){lastPoll=now;refresh();}},350);
     const stream=setInterval(()=>send(),125);
     const sync=()=>{
         const next=root.classList.contains('is-expanded')&&location.hash==='#game';
         if(next===expanded)return;
-        expanded=next;
+        expanded=next;if(expanded)activityOptOut=false;
         if(!expanded){practice=false;menu="";collapsed=false;closePhoto();}
-        if(!expanded&&joined){joined=false;clearCapture();}
-        setLive(game?{capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);render();refresh();
+        if(!expanded&&joined){
+            if(game?.mode==='activity'&&game.owner)command('leave').catch(()=>{});
+            joined=false;clearCapture();
+        }
+        syncScene();render();refresh();
     };
     const observer=new MutationObserver(sync);
+    const leaveActivity=()=>{
+        if(!hosting())return;
+        fetch(base+'/command',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]')?.content||''},body:JSON.stringify({action:'leave',id:game.id,tab})}).catch(()=>{});
+    };
+    window.addEventListener('pagehide',leaveActivity);
     window.addEventListener('hashchange',sync);
     observer.observe(root,{attributes:true,attributeFilter:['class']});
     expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
     render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
     return {capture,benchChanged(){render();request();},photosChanged(){if(menu==='photos')render();else{const album=actions.querySelector('[data-court-photos]');if(album)album.textContent='Снимки ('+photos().length+')';}request();},botMenu(){if(duel.mode&&expanded){collapsed=false;menu=duel.mode==='team'?'team':'bot';render();}},
-        dispose(){window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();window.removeEventListener('keydown',escapePhoto,true);photoOverlay.remove();panel.remove();}};
+        dispose(){leaveActivity();window.removeEventListener('pagehide',leaveActivity);window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();window.removeEventListener('keydown',escapePhoto,true);photoOverlay.remove();panel.remove();}};
 }

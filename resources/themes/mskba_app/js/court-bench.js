@@ -504,6 +504,10 @@ export function createCourtBench(scene,request){
         return true;
     }
     return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,collisionBoxes,
+        frames(){return [...actors.values()].map(a=>({
+            id:a.id,number:a.model.number,athlete:a.model.snapshot(),motion:[...a.model.motion(),0,0],
+            pose:[a.sit,(a.seat.top+.10)/(a.model.height/1.85),a.seat.wall&&!a.seat.hoop&&bounds?.indoor&&a.phase==='wall'?1:0,a.phone,a.headYaw,a.phoneYaw,a.phonePitch,a.rest,a.scroll??0,a.talk,a.headDown??0].map(n=>Math.round((n||0)*1000)/1000),
+        }));},
         setLocal(){},
         setName(id,name){const a=actors.get(id);if(a){a.name=name;a.config={...a.config,name,teamConfig:a.config?.teamConfig?{...a.config.teamConfig,name}:null};}},
         get roster(){return [...actors.values()].map(a=>({id:a.id,name:a.name,config:a.config,returning:!!a.returnGoal,seated:a.phase==='seated',resting:['seated','wall','wait-seat'].includes(a.phase),standing:a.phase==='wall'||a.phase==='wait-seat',holding:!!a.ball}));},

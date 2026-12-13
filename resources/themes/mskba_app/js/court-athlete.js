@@ -52,6 +52,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     const duration=.66;
     let height=1,width=1,firstPerson=false,block=0,blockingJump=false;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
+    const pickupOffset=V();
     let run=0,shield=0,turn=0,guard=0,side=-1,trick=0,phase=0,finish=0,contest=0;
     const headingNow=()=>heading+turn-(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
     let style=null,loading=null,jerseyNumber=String(id).padStart(2,"0");
@@ -108,12 +109,12 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(along<=0||square<0)return distance;
         return Math.min(distance,Math.max(0,along-Math.sqrt(square)));
     }
-    function collect(pos){
+    function collect(pos,maxReach=radius+.015){
         direction.subVectors(pos,feet).setY(0);
-        if(direction.length()>radius+.015)return false;
+        if(direction.length()>maxReach)return false;
         // Put the right hand over the stationary ball before lifting it.
         side=-1;heading=wrap(angle(direction)-angle(hand));
-        feet.copy(pos).sub(offset.copy(hand).applyAxisAngle(up,heading)).setY(0);
+        pickupOffset.copy(direction).applyAxisAngle(up,-heading);
         pickup=0;
         return true;
     }
@@ -155,7 +156,12 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         let gather=0,extend=0,follow=0,dip=0,jump=0;
         grip.copy(hand);grip.x=Math.abs(hand.x)*side;
         let transfer=0,leg=0,drive=0,controlSide=side;
-        if(pickup>=0)grip.y=.12+.93*smooth((pickup-.66)/.66);
+        if(pickup>=0){
+            const raise=smooth((pickup-.66)/.66);
+            grip.x=THREE.MathUtils.lerp(pickupOffset.x,grip.x,raise);
+            grip.z=THREE.MathUtils.lerp(pickupOffset.z,grip.z,raise);
+            grip.y=.12+.93*raise;
+        }
         if(dribbling){
             const phase=(clock/.48+.5)%1;
             grip.y=.12+amplitude()*4*phase*(1-phase);
@@ -285,7 +291,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         heading=from[2]+wrap(to[2]-from[2])*t;
         stride=from[3]+((to[3]-from[3]+1.5)%1-.5)*t;
         gait=blend(4);
-        pickup=from[5]<0||to[5]<0?from[5]:blend(5);
+        pickup=from[5]<0||to[5]<0?from[5]:blend(5);pickupOffset.copy(hand).setY(0);
         shot=from[6]<0||to[6]<0?from[6]:blend(6);
         block=Number(a.defense?.[0]||0);
         const m=a.motion?.map(Number)??[0,0,0,-1,0,0,0,0];

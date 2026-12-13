@@ -55,12 +55,26 @@ final class CourtGameController
         $user = $request->user()?->canonical();
         abort_unless($user && ! $user->isBlocked() && ! $user->trashed(), 403);
         $rules = [
-            'action' => 'required|in:start,join,invite,update,leave',
+            'action' => 'required|in:start,join,invite,update,leave,activity,request_join,decide_join',
             'tab' => 'required|string|size:36|uuid',
             'id' => 'required_unless:action,start|nullable|uuid',
-            'mode' => 'required_if:action,start|in:individual,shared',
+            'mode' => 'required_if:action,start|in:individual,shared,activity,request',
             'capacity' => 'required_if:action,start|integer|in:2,3',
             'token' => 'nullable|string|size:48|regex:/^[a-f0-9]+$/',
+            'requestId' => 'required_if:action,decide_join|uuid',
+            'accept' => 'required_if:action,decide_join|boolean',
+            'activity' => 'required_if:action,activity|array:sequence,mode,slots',
+            'activity.sequence' => 'required_with:activity|integer|min:1|max:9007199254740991',
+            'activity.mode' => 'required_with:activity|in:practice,partner,defense,full,team',
+            'activity.slots' => 'required_with:activity|array|list|min:1|max:7',
+            'activity.slots.*' => 'required|array:actor,parked,striped,number,frame,rest',
+            'activity.slots.*.actor' => 'required|boolean',
+            'activity.slots.*.parked' => 'required|boolean',
+            'activity.slots.*.striped' => 'required|boolean',
+            'activity.slots.*.number' => 'required|string|regex:/^[0-9]{2}$/',
+            'activity.slots.*.rest' => 'nullable|array|list|size:11',
+            'activity.slots.*.rest.*' => 'numeric|between:-6.3,6.3',
+            'activity.slots.*.frame' => 'required|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense,lift,quickRelease',
             'ball' => 'required_if:action,update|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense,lift,quickRelease',
             'ball.resetSerial' => 'nullable|integer|between:0,1000000000',
             'ball.lift' => 'sometimes|numeric|between:0,1',
@@ -91,9 +105,13 @@ final class CourtGameController
         foreach ($rules as $field => $rule) {
             if (str_starts_with($field, 'ball.')) {
                 $rules['frames.*.'.substr($field, 5)] = str_replace('required_with:ball', 'required', $rule);
+                $rules['activity.slots.*.frame.'.substr($field, 5)] = str_replace('required_with:ball', 'required', $rule);
             }
         }
         $rules['frames.*.time'] = 'required|integer|min:1|max:9007199254740991';
+        $rules['activity.slots.*.frame.time'] = $rules['frames.*.time'];
+        $rules['activity.slots.*.frame.ballId'] = 'required|integer|between:1,7|distinct';
+        $rules['activity.slots.*.frame.lift'] = 'sometimes|numeric|between:0,1.5';
         $data = $request->validate($rules);
         // The last frame is the canonical snapshot, never an independent claim.
         if (isset($data['frames'])) $data['ball'] = end($data['frames']);
@@ -109,8 +127,11 @@ final class CourtGameController
             'join' => $this->games->join($item,$user,$id,$data['token']??null,$tab),
             'update' => $this->games->update($item,$user,$id,$tab,$data['ball'],$data['frames']??[]),
             'leave' => $this->games->leave($item,$user,$id,$tab),
+            'activity' => $this->games->activity($item,$user,$id,$tab,$data['activity']),
+            'request_join' => $this->games->requestJoin($item,$user,$id,$tab),
+            'decide_join' => $this->games->decideJoin($item,$user,$id,$tab,$data['requestId'],(bool)$data['accept']),
         };
-        if ($data['action'] === 'update') return response()->json(['revision'=>$state['revision']])->header('Cache-Control','private, no-store');
+        if (in_array($data['action'], ['update','activity'], true)) return response()->json(['revision'=>$state['revision']])->header('Cache-Control','private, no-store');
         return $this->response($state,$request);
     }
 

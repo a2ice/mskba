@@ -16,21 +16,27 @@ final class CourtGameSession
 
     public function read(VenueCourt $court): ?array
     {
-        return $this->cache()->get($this->key($court));
+        return $this->active($this->cache()->get($this->key($court)));
     }
 
-    private function mutate(VenueCourt $court, callable $change, ?array $frame = null, array $frames = []): array
+    private function active(?array $state): ?array
+    {
+        if ($state && $state['mode'] === 'activity' && ! $state['ended'] && ($state['players'][0]['seen'] ?? 0) <= time()-45) return null;
+        return $state;
+    }
+
+    private function mutate(VenueCourt $court, callable $change, ?array $frame = null, array $frames = [], bool $activity = false): array
     {
         $key = $this->key($court);
         $state = $this->cache()->lock($key.':lock', 10)->block(3, function () use ($key, $change) {
-            $state = $change($this->cache()->get($key));
+            $state = $change($this->active($this->cache()->get($key)));
             $state['revision'] = ($state['revision'] ?? 0) + 1;
             $this->cache()->put($key, $state, now()->addMinutes(15));
             return $state;
         });
-        // Only a revision signal goes on the public channel. The snapshot
-        // itself is always retrieved through the court visibility policy.
-        try { if ($court->venue->is_published && $court->venue->status->isPubliclyVisible()) event(new CourtGameChanged((int) $court->id, $state['id'], $state['revision'], $frame, $frames, $frame ? collect($state['players'])->firstWhere('ballId',$frame['ballId'])['membership'] : null)); }
+        // Public motion frames contain only validated scene coordinates. Admission
+        // and profile projections are read through the court visibility policy.
+        try { if ($court->venue->is_published && $court->venue->status->isPubliclyVisible()) event(new CourtGameChanged((int) $court->id, $state['id'], $state['revision'], $frame, $frames, $frame ? collect($state['players'])->firstWhere('ballId',$frame['ballId'])['membership'] : null, $activity ? ($state['activity'] ?? null) : null)); }
         catch (\Throwable $e) { report($e); }
         return $state;
     }
@@ -42,7 +48,7 @@ final class CourtGameSession
             return [
                 'id' => (string) Str::uuid(), 'capacity' => $capacity, 'mode' => $mode,
                 'owner' => (int) $user->id, 'ended' => false, 'revision' => 0,
-                'players' => [$this->member($user, 1, $tab)], 'links' => [],
+                'players' => [$this->member($user, 1, $tab)], 'links' => [], 'requests' => [], 'activity' => null,
             ];
         });
     }
@@ -97,6 +103,7 @@ final class CourtGameSession
             }
             unset($member);
             abort_if(count($state['players']) >= $state['capacity'], 409, 'Все места заняты.');
+            abort_if(in_array($state['mode'], ['activity','request'], true), 403, 'Сначала отправь запрос на вход.');
             $hash = $token ? hash('sha256', $token) : null;
             if ($state['mode'] === 'individual') {
                 abort_unless($hash && isset($state['links'][$hash]) && $state['links'][$hash]['used'] === null, 403, 'Нужно индивидуальное приглашение.');
@@ -111,10 +118,76 @@ final class CourtGameSession
         });
     }
 
+    /** Only the first player may publish their local simulation. No images or personal profile fields are sent. */
+    public function activity(VenueCourt $court, User $user, string $id, string $tab, array $activity): array
+    {
+        return $this->mutate($court, function (?array $state) use ($user, $id, $tab, $activity) {
+            $this->assertGame($state, $id);
+            abort_unless($state['mode'] === 'activity' && $state['owner'] === $user->id && $state['players'][0]['tab'] === hash('sha256', $tab), 403);
+            $previous = $state['activity']['sequence'] ?? 0;
+            abort_if($activity['sequence'] <= $previous, 409, 'Устаревший кадр.');
+            foreach ($activity['slots'] as $slot) {
+                abort_unless($slot['frame']['sequence'] === $activity['sequence'], 422);
+            }
+            $state['activity'] = $activity;
+            $state['players'][0]['seen'] = time();
+            return $state;
+        }, activity: true);
+    }
+
+    public function requestJoin(VenueCourt $court, User $user, string $id, string $tab): array
+    {
+        return $this->mutate($court, function (?array $state) use ($user, $id, $tab) {
+            $this->assertGame($state, $id);
+            abort_if(collect($state['players'])->contains('userId', $user->id), 409, 'Ты уже в игре.');
+            abort_if(count($state['players']) >= $state['capacity'], 409, 'Все места заняты.');
+            $requests = array_filter($state['requests'] ?? [], fn ($r) => $r['expires'] > time());
+            $existing = collect($requests)->firstWhere('userId', $user->id);
+            if ($existing) {
+                abort_unless($existing['tab'] === hash('sha256', $tab), 409, 'Запрос открыт в другой вкладке.');
+                return $state;
+            }
+            abort_if(count($requests) >= 12, 429, 'Слишком много запросов.');
+            $key = (string) Str::uuid();
+            $requests[$key] = ['id'=>$key, 'userId'=>(int) $user->id, 'tab'=>hash('sha256', $tab), 'expires'=>time()+120];
+            $state['requests'] = $requests;
+            return $state;
+        });
+    }
+
+    public function decideJoin(VenueCourt $court, User $user, string $id, string $tab, string $requestId, bool $accept): array
+    {
+        return $this->mutate($court, function (?array $state) use ($user, $id, $tab, $requestId, $accept) {
+            $this->assertGame($state, $id);
+            $owner = collect($state['players'])->firstWhere('userId', $user->id);
+            abort_unless($state['owner'] === $user->id && $owner && $owner['tab'] === hash('sha256', $tab), 403);
+            $pending = $state['requests'][$requestId] ?? null;
+            abort_unless($pending && $pending['expires'] > time(), 410, 'Запрос уже не действует.');
+            unset($state['requests'][$requestId]);
+            if (! $accept) return $state;
+            abort_if(count($state['players']) >= $state['capacity'], 409, 'Все места заняты.');
+            $guest = User::query()->find($pending['userId']);
+            abort_unless($guest && ! $guest->isBlocked() && ! $guest->trashed() && $guest->canonical()->id === $guest->id, 410, 'Игрок недоступен.');
+            abort_if(collect($state['players'])->contains('userId', $guest->id), 409);
+            $ball = array_values(array_diff(range(1, $state['capacity']), array_column($state['players'], 'ballId')))[0];
+            // Membership is reserved atomically by the owner; the same tab
+            // must subsequently join. No unapproved client can submit frames.
+            $member = $this->member($guest, $ball, '');
+            $member['tab'] = $pending['tab'];
+            $state['players'][] = $member;
+            if ($state['mode'] === 'activity') {
+                $state['mode'] = 'request';
+                $state['activity'] = null;
+            }
+            return $state;
+        });
+    }
+
     public function update(VenueCourt $court, User $user, string $id, string $tab, array $ball, array $frames = []): array
     {
         return $this->mutate($court, function (?array $state) use ($user, $id, $tab, $ball, $frames) {
             $this->assertGame($state, $id);
+            abort_if($state['mode'] === 'activity', 409, 'Используй поток активности.');
             foreach ($state['players'] as &$member) {
                 if ($member['userId'] !== $user->id) continue;
                 abort_unless($member['tab'] === hash('sha256', $tab) && $member['ballId'] === $ball['ballId'], 403);
@@ -157,6 +230,13 @@ final class CourtGameSession
         return [
             'id' => $state['id'], 'revision' => $state['revision'], 'capacity' => $state['capacity'],
             'mode' => $state['mode'], 'owner' => $viewer?->id === $state['owner'],
+            'activity' => $state['activity'] ?? null,
+            'requested' => $viewer && collect($state['requests'] ?? [])->contains(fn ($r) => $r['userId'] === $viewer->id && $r['expires'] > time()),
+            'requests' => $viewer?->id === $state['owner'] ? array_values(array_map(function ($r) use ($viewer) {
+                $subject = User::query()->find($r['userId']);
+                $public = $subject ? app(\App\Modules\Identity\Application\Services\PublicUserProfileService::class)->catalogEntry($subject, $viewer) : null;
+                return ['id'=>$r['id'], 'name'=>$public ? (app(CourtGamePlayerData::class)->forViewer($subject)['name'] ?? 'Игрок') : 'Игрок', 'expires'=>$r['expires']];
+            }, array_filter($state['requests'] ?? [], fn ($r) => $r['expires'] > time()))) : [],
             'players' => array_map(function ($member) use ($viewer) {
                 $own = $viewer?->id === $member['userId'];
                 // Do not publish private profile fields without the existing visibility policy.

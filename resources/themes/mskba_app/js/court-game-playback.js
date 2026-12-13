@@ -35,7 +35,7 @@ export function createBallPlayback(){
         if(wait>0){wait=Math.max(0,wait-dt);return {a:first,b:first,t:0,active:true};}
         if(buffer.length>1){
             // A long gap between idle samples is not a motion path.
-            if(buffer[1].time-first.time>250&&!first.flying&&!first.dribbling){
+            if(buffer[1].time-first.time>550&&!first.flying&&!first.dribbling){
                 cursor=Math.max(cursor,buffer[1].time-33);
             }
             const queued=buffer.at(-1).time-cursor;
