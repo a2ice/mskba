@@ -1,5 +1,5 @@
 // Local game rules; the same calculation can later be shared with a session authority.
-export function shotProfile(origin,ring,scoring,length,skills) {
+export function shotProfile(origin,ring,scoring,length,skills,quality=null) {
     const forward=(origin.x-ring.x)*scoring.inside;
     const distance=forward>=0?Math.hypot(forward,origin.z-ring.z):Math.abs(origin.z-ring.z);
     const radius=scoring.threePointRadius;
@@ -17,7 +17,8 @@ export function shotProfile(origin,ring,scoring,length,skills) {
         key='mid';maximum=.95-.05*Math.min(1,Math.hypot(origin.x-ring.x,origin.z-ring.z)/Math.max(.01,radius));
     }
     const skill=skills?.[key];
-    return {key,zone,maximum,probability:skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10};
+    const base=skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10;
+    return {key,zone,maximum,probability:quality==null?base:(base??maximum)*quality};
 }
 // For a miss that did not touch the target, classify the basket toward
 // which the player actually aimed. Do not silently drop inaccurate throws.
@@ -88,11 +89,11 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
     return best;
 }
 
-export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin){
+export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin,quality=null){
     const target=intendedTarget(origin,velocity,rings,gravity);
     if(!target){report({qualified:false,reason:'off_target'});return velocity;}
     const {center,scoring}=target.entry;
-    const profile=shotProfile(stance,center,scoring,length,skills);
+    const profile=shotProfile(stance,center,scoring,length,skills,quality);
     const {probability}=profile;
     if(probability===null){report({qualified:true,...profile,reason:'no_skill'});return velocity;}
     const roll=random(),success=roll<probability;

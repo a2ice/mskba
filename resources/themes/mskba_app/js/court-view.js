@@ -39,9 +39,56 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
     }
     arrows(move,['forward','left','right','back'],['Вперёд','Шаг влево','Шаг вправо','Назад']);
     arrows(turn,['up','west','east','down'],['Смотреть вверх','Поворот влево','Поворот вправо','Смотреть вниз']);
-    const shot=button(actions,'Бросок','Бросок'),steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
-    const fire=type=>{if(enabled&&player&&location.hash==='#game'){action(type,forward(yaw),pitch);request();}};
-    listen(shot,'click',()=>fire('shot'));listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
+    const jump=button(move,'↥','Прыжок'),primary=button(turn,'◎','Бросок');
+    const steal=button(actions,'Отбор','Отобрать мяч'),block=button(actions,'Блок','Блокировать бросок');
+    const meter=make('div','court-meter',pad),marker=make('span','',meter);
+    meter.hidden=true;
+    const fire=(type,quality)=>{
+        if(enabled&&player&&location.hash==='#game'){action(type,forward(yaw),pitch,quality);request();}
+    };
+    listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
+    let charge=null;
+    function cancel(){
+        if(charge)player.gather(-1);
+        charge=null;meter.hidden=true;request();
+    }
+    function timing(){
+        const elapsed=(performance.now()-charge.start)/1000;
+        player.gather(elapsed);
+        marker.style.left=Math.min(100,elapsed*80)+'%';
+        // Green window 550–700 ms. Holding longer never fires automatically.
+        const precision=MathUtils.clamp(Math.min(elapsed/.55,(1.25-elapsed)/.55),0,1);
+        const ring=player.basket(forward(yaw));
+        if(!ring)return 0;
+        const aim=ring.center.clone().sub(lens.position).normalize();
+        const error=aim.angleTo(lens.getWorldDirection(new Vector3()));
+        return (.25+.75*precision)*MathUtils.clamp(1-error*error*1.6,.15,1);
+    }
+    listen(jump,'pointerdown',e=>{
+        if(e.button!==0)return;
+        e.preventDefault();fire('jump');
+    });
+    listen(primary,'pointerdown',e=>{
+        if(e.button!==0||!mode||!player||charge)return;
+        e.preventDefault();
+        if(!player.carrying){fire('steal');return;}
+        if(player.locked)return;
+        primary.setPointerCapture(e.pointerId);
+        charge={id:e.pointerId,start:performance.now()};
+        meter.hidden=false;timing();request();
+    });
+    listen(primary,'pointerup',e=>{
+        if(charge?.id!==e.pointerId)return;
+        const quality=timing();
+        cancel();
+        if(player.carrying)fire('shot',quality);
+    });
+    for(const event of ['pointercancel','lostpointercapture'])listen(primary,event,e=>{
+        if(charge?.id===e.pointerId)cancel();
+    });
+    // Keyboard and assistive activation of focused buttons.
+    listen(jump,'click',e=>{if(!e.pointerType&&e.detail===0)fire('jump');});
+    listen(primary,'click',e=>{if(!e.pointerType&&e.detail===0&&!charge)fire(player.carrying?'shot':'steal');});
     function score(balls,duel){
         points.hidden=!enabled||!mode;
         if(points.hidden)return;
@@ -50,7 +97,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){
-        contacts.clear();keys.clear();drag=null;
+        cancel();contacts.clear();keys.clear();drag=null;
         if(mode)player?.stop();
     }
     function change(next){
@@ -59,7 +106,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         focus=3.5;mode=next;pitch=mode===2?-.23:-.19;
         picker.value=String(mode);root.dataset.courtView=String(mode);
         player?.eyes(mode===2);
-        points.hidden=true;pad.hidden=!mode;turn.hidden=mode!==1;
+        points.hidden=true;pad.hidden=!mode;turn.hidden=!mode;
         orbit.enabled=!mode;canvas.style.touchAction=mode?'none':'pan-y';
         if(mode){player.stop();orbit.enabled=false;canvas.focus({preventScroll:true});}
         request();
@@ -70,6 +117,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         if(!enabled||location.hash!=='#game'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
         if(mode&&directions[e.code]){keys.add(directions[e.code]);e.preventDefault();request();}
         if(!mode||e.repeat||e.target.closest?.('button'))return;
+        if(e.code==='Space'&&charge){e.preventDefault();return;}
         if(['Space','KeyE','KeyQ'].includes(e.code)){
             e.preventDefault();fire(e.code==='Space'?'shot':e.code==='KeyE'?'steal':'block');
         }
@@ -105,8 +153,18 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
     function tick(dt,opponent){
         if(!enabled)return false;
         const defense=!!opponent&&!player.carrying;
-        shot.hidden=!mode||!player.carrying;
-        steal.hidden=block.hidden=!defense;
+        steal.hidden=!!mode||!defense;
+        block.hidden=!defense;
+        if(charge){
+            if(!player.carrying||player.locked)cancel();
+            else timing();
+        }
+        const icon=player.carrying?'◎':'✋';
+        if(primary.textContent!==icon){
+            primary.textContent=icon;
+            primary.setAttribute('aria-label',player.carrying?'Бросок':'Отобрать мяч');
+        }
+        primary.disabled=!player.carrying&&!opponent;
         pad.hidden=!mode&&!defense;
         if(!mode)return false;
         const held=new Set([...contacts.values(),...keys]);
@@ -121,7 +179,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         const ring=mode===1&&player.carrying?player.basket(dir):null;
         const range=ring?Math.max(.5,ring.center.clone().sub(player.feet).dot(dir)):3.5;
         focus+=(range-focus)*(1-Math.exp(-dt*10));
-        return held.size>0||Math.abs(focus-range)>.01;
+        return !!charge||held.size>0||Math.abs(focus-range)>.01;
     }
     function frame(w,h){
         if(!mode||!player||!bounds)return null;
@@ -151,6 +209,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
             pos.y=player.height-.12;
             pos.addScaledVector(dir,.09);
         }
+        pos.y+=player.lift;
         lens.lookAt(pos.clone().add(dir).setY(pos.y+Math.tan(pitch)));
         lens.updateMatrixWorld();
         return lens;
