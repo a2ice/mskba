@@ -1196,18 +1196,22 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .court-pad button:first-child{grid-column:2}
 .court-pad button:nth-child(2){grid-column:1}
 .court-pad button:nth-child(3){grid-column:3}
-.court-pad button:last-child{grid-column:2}
+.court-pad button:nth-child(4){grid-column:2;grid-row:3}
+.court-pad button:last-child{grid-area:2/2;padding:0;background:var(--primary,#b54b09);color:var(--on-primary,#fff)}
+.court-pad button:last-child:disabled{opacity:.55}
+.court-meter{position:absolute;top:calc(50% + 24px);left:50%;transform:translateX(-50%);width:112px;height:9px;border-radius:8px;border:1px solid white;background:linear-gradient(to right,#122134dd 44%,#49da84 44% 56%,#122134dd 56%)}
+.court-meter span{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;border-radius:3px;background:white;box-shadow:0 0 3px #122134}
 .court-actions{position:absolute;display:flex;gap:6px;bottom:var(--edge);right:max(12px,env(safe-area-inset-right))}
 .court-actions button{width:auto;padding:0 14px;border-radius:26px;font-size:15px;font-weight:700}
 .court-actions button:first-child{background:var(--primary,#b54b09);color:var(--on-primary,#fff)}
-[data-court-view="1"] .court-actions{bottom:calc(var(--edge) + 3 * var(--key) + 16px)}
+:is([data-court-view="1"],[data-court-view="2"]) .court-actions{bottom:calc(var(--edge) + 3 * var(--key) + 16px)}
 .court-sight{position:absolute;top:50%;left:50%;width:7px;height:7px;background:white;border:1px solid #142233;box-shadow:0 0 0 4px #ffffff38;border-radius:50%;transform:translate(-50%,-50%)}
 [data-court-view="0"] :is(.court-pad,.court-sight){display:none}
 :is([data-court-view="1"],[data-court-view="2"]) :is(.app-court-player-panel,.app-court-ball-hud,.app-court-ball-hint){display:none!important}
 :is([data-court-view="1"],[data-court-view="2"]) canvas{touch-action:none!important;cursor:crosshair}
 @media(max-height:500px){
  .court-controls{--key:42px}
- [data-court-view="1"] .court-actions{bottom:var(--edge);right:calc(max(10px,env(safe-area-inset-right)) + 3 * var(--key) + 16px)}
+ :is([data-court-view="1"],[data-court-view="2"]) .court-actions{bottom:var(--edge);right:calc(max(10px,env(safe-area-inset-right)) + 3 * var(--key) + 16px)}
 }
 .court-points{position:absolute;z-index:3;top:calc(max(12px,env(safe-area-inset-top)) + 52px);left:50%;transform:translateX(-50%);background:#122134cb;color:white;border:1px solid #ffffff50;border-radius:20px;padding:4px 14px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;pointer-events:none}
 .court-points[hidden]{display:none}

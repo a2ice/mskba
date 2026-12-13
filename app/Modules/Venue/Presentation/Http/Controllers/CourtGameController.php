@@ -49,8 +49,10 @@ final class CourtGameController
             'mode' => 'required_if:action,start|in:individual,shared',
             'capacity' => 'required_if:action,start|integer|in:2,3',
             'token' => 'nullable|string|size:48|regex:/^[a-f0-9]+$/',
-            'ball' => 'required_if:action,update|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense',
+            'ball' => 'required_if:action,update|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense,lift,quickRelease',
             'ball.resetSerial' => 'nullable|integer|between:0,1000000000',
+            'ball.lift' => 'sometimes|numeric|between:0,1',
+            'ball.quickRelease' => 'sometimes|boolean',
             'ball.defense' => 'sometimes|array|list|size:2',
             'ball.defense.*' => 'numeric|between:0,1',
             'ball.motion' => 'sometimes|array|list|size:10',
@@ -72,7 +74,7 @@ final class CourtGameController
             'ball.ring' => 'nullable|integer|between:0,1',
             'ball.sequence' => 'required_with:ball|integer|min:1|max:9007199254740991',
             'frames' => 'sometimes|array|list|min:1|max:24',
-            'frames.*' => 'required|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense',
+            'frames.*' => 'required|array:ballId,position,velocity,flying,dribbling,held,spin,score,sequence,ring,time,resetSerial,dribbleClock,athlete,motion,defense,lift,quickRelease',
         ];
         foreach ($rules as $field => $rule) {
             if (str_starts_with($field, 'ball.')) {

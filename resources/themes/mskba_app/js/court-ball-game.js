@@ -68,6 +68,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
     }
     let lastSlope=1,transferLock=0;
+    const momentum=new THREE.Vector3();
+    let shotQuality=null;
     let pendingShot=null,remoteAthlete=false;
     const texture=new THREE.TextureLoader().load(atlasUrl,request,undefined,()=>request());
     texture.colorSpace=THREE.SRGBColorSpace;
@@ -145,7 +147,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(captured){if(target.hasPointerCapture(captured.id))target.releasePointerCapture(captured.id);onAimChange(false);}guide.visible=false;aimRim.visible=false;vector.style.display='none';target.style.cursor='grab';
     }
     function retrieve(){
-        stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=null;defending=false;transferLock=idleTime=0;
+        shotQuality=null;stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=null;defending=false;transferLock=idleTime=0;
         finishAttempt(false);resetSerial++;bankPlan=null;cancelAim();flying=false;dribbling=false;held=false;target.setAttribute('aria-label','Игрок. Потяните к мячу для подбора');moveLeft=0;pendingShot=null;remoteAthlete=false;if(cfg)athlete.reset(home,cfg);vel.set(0,0,0);pos.copy(home);elapsed=0;accumulator=0;spin=0;lastScore=-1;if(everTouched)scheduleHint();request();
     }
     reset.addEventListener('click',e=>{e?.stopPropagation();if(controllable){selectBall();retrieve();}});
@@ -204,13 +206,16 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
         return best;
     }
-    function shoot(dir,pitch){
+    function shoot(dir,pitch,quality=null){
         if(!controllable||(!held&&!dribbling)||athlete.busy||aim)return;
         const ring=basket(dir);
         if(!ring)return;
-        const finish=dribbling&&moveLeft>0&&moveSpeed>2.38&&runningFinish(feet,rings,moveDirection,dir,55,120);
+        shotQuality=quality;
+        const finish=!athlete.jumping&&(dribbling||quality!==null)&&moveLeft>0&&moveSpeed>2.38&&runningFinish(feet,rings,moveDirection,dir,55,120);
         if(finish){closeShot(finish);return;}
         athlete.face(dir);moveLeft=0;dribbling=false;held=true;lastFinish=null;
+        const quick=athlete.jumping||quality!==null;
+        athlete.startShot(0,quick);
         const origin=athlete.release();
         const to=ring.center.clone().sub(origin);
         const horizontal=Math.max(.2,to.dot(dir));
@@ -218,7 +223,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         const time=THREE.MathUtils.clamp(.75+.068*horizontal+.24*pitch,.7,1.95);
         pendingShot=dir.clone().multiplyScalar(horizontal/time);
         pendingShot.y=(to.y+.5*G*time*time)/time;
-        athlete.startShot();request();
+        if(quick)launch();
+        request();
     }
     function launch(){
         const raw=pendingShot;pendingShot=null;blocked=false;
@@ -232,17 +238,18 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
         bankPlan=null;
         const skills=getSkills();
+        const quality=shotQuality;shotQuality=null;
         let velocity;
         if(drive?.kind===2){
             // The ball is already above the hoop. Keep its downward velocity.
             const {center,scoring}=drive.ring;
-            const profile=shotProfile(shotOrigin,center,scoring,cfg.L,skills);
+            const profile=shotProfile(shotOrigin,center,scoring,cfg.L,skills,quality);
             const qualified=!!intendedTarget(pos,raw,rings,G);
             const success=qualified&&(profile.probability==null||Math.random()<profile.probability);
             velocity=raw.clone();
             if(qualified&&!success)velocity.addScaledVector(new THREE.Vector3(drive.dir.z,0,-drive.dir.x),2.45);
             lastShot={...profile,qualified,success};
-        }else velocity=assistedVelocity(pos,raw,rings,cfg.L,skills,Math.random,G,result=>{lastShot=result;bankPlan=result.bank??null;},shotOrigin);
+        }else velocity=assistedVelocity(pos,raw,rings,cfg.L,skills,Math.random,G,result=>{lastShot=result;bankPlan=result.bank??null;},shotOrigin,quality);
         drive=null;
         const record=startAttempt(),profile=attemptProfile(pos,raw,rings,cfg.L,shotOrigin);
         attempt=record&&profile?{record,profile}:null;
@@ -530,10 +537,15 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
                 const advance=athlete.advance(seconds)*drive.travel;
                 feet.addScaledVector(drive.dir,contact.travel(drive.dir,advance,cfg,false));
             }
+            if(athlete.jumping){
+                const dt=Math.min(seconds,athlete.flightRemaining);
+                const travel=contact.travel(momentum,moveSpeed*dt,cfg,false);
+                constrain(feet.addScaledVector(momentum,travel));
+            }
             athlete.tick(seconds);
             if(pendingShot&&!athlete.preparing)launch();
             if(picking&&!athlete.picking){held=true;toggleDribble();}
-            const canWalk=!aim&&!athlete.busy&&!contact.stagger&&!contact.waiting;
+            const canWalk=!athlete.jumping&&!aim&&!athlete.busy&&!contact.stagger&&!contact.waiting;
             let travel=canWalk?Math.min(moveLeft,moveSpeed*seconds):0;
             if(travel>0){
                 moveDirection.subVectors(destination,feet).normalize();
@@ -556,7 +568,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             if(headingLock&&!athlete.busy)athlete.orient(headingLock);
             if(guardPoint&&!athlete.busy)athlete.face(guardPoint.clone().sub(feet));
             idleTime=travel||athlete.feint||aim?0:idleTime+seconds;
-            if(!parked&&!athlete.busy&&!flying&&!held&&!dribbling&&!aim&&!transferLock&&pos.y<=R+.01&&athlete.collect(pos)){
+            if(!parked&&!athlete.jumping&&!athlete.busy&&!flying&&!held&&!dribbling&&!aim&&!transferLock&&pos.y<=R+.01&&athlete.collect(pos)){
                 moveLeft=0;hideHint();
             }
             if(dribbling&&!aim)dribbleTime+=seconds;
@@ -660,7 +672,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(!flying){target.setAttribute('aria-label','Игрок. Потяните к мячу для подбора');shotOrigin.copy(pos);elapsed=0;accumulator=0;lastScore=-1;flying=true;hideHint();}
         vel.copy(incoming).add(impulse);request();
     }
-    function snapshot(){return {ballId,defense:[athlete.blocking,swipe].map(n=>Math.round(n*1000)/1000),motion:[...athlete.motion(),...contact.impulse],athlete:athlete.snapshot(),position:pos.toArray(),velocity:vel.toArray(),flying,dribbling,held,spin,score:points,ring:lastScore<0?null:lastScore,resetSerial,dribbleClock:dribbleTime};}
+    function snapshot(){return {ballId,lift:Number(athlete.lift.toFixed(3)),quickRelease:athlete.quickRelease,defense:[athlete.blocking,swipe].map(n=>Math.round(n*1000)/1000),motion:[...athlete.motion(),...contact.impulse],athlete:athlete.snapshot(),position:pos.toArray(),velocity:vel.toArray(),flying,dribbling,held,spin,score:points,ring:lastScore<0?null:lastScore,resetSerial,dribbleClock:dribbleTime};}
     function dispose(){
         if(disposed)return;disposed=true;cancelAim();scene.remove(group);athlete.dispose();
         clearTimeout(hintTimer);hintMotion?.cancel();hint.remove();target.remove();vector.remove();hud.remove();texture.dispose();sprite.material.dispose();
@@ -672,6 +684,18 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             if(!controllable||target.hidden||athlete.busy&&!isBot())return Infinity;
             const s=gestureStart(e);
             return Math.hypot(s.x-s.cx,s.y-s.cy);
+        },
+        get lift(){return athlete.lift;},
+        gather(seconds){
+            if(seconds>=0&&dribbling){held=true;dribbling=false;}
+            athlete.gather(seconds);
+        },
+        jump(){
+            if(!controllable||aim||athlete.busy||athlete.jumping||athlete.blocking||contact.stagger)return;
+            momentum.copy(moveDirection).multiplyScalar(moveLeft>0?1:0);
+            moveLeft=0;
+            if(dribbling){held=true;dribbling=false;}
+            athlete.jump();request();
         },
         shoot,basket,configure:athlete.configure,eyes:athlete.eyes,
         shareMap(from){
@@ -687,16 +711,17 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get airborne(){return flying;},
         get handling(){return getSkills()?.handling??5;},
         get reachRadius(){return 1.15+.05*(getSkills()?.defense??5);},
-        block(){if(recovery||athlete.busy)return;athlete.block();recovery=1.14-.04*(getSkills()?.defense??5);},
+        block(){if(athlete.jumping||recovery||athlete.busy)return;athlete.block();recovery=1.14-.04*(getSkills()?.defense??5);},
         reach(){if(recovery||athlete.busy)return false;swipe=.36;recovery=.86;return true;},
         stop(){cancelAim();headingLock=null;moveLeft=0;stoppedByContact=false;},
         steer(motion,dir){
             if(!cfg||!controllable||athlete.busy||aim)return;
             headingLock=dir;
+            if(athlete.jumping)return;
             if(!motion.lengthSq()){moveLeft=0;stoppedByContact=false;return;}
             if(stoppedByContact&&moveDirection.dot(motion)>.95)return;
             stoppedByContact=false;
-            if(held)toggleDribble();
+            if(held&&!athlete.gathering)toggleDribble();
             destination.copy(feet).addScaledVector(motion,1);
             constrain(destination);moveDirection.subVectors(destination,feet);
             moveLeft=moveDirection.length();moveDirection.normalize();
@@ -750,7 +775,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             return end=>feint(cross(start,end.clientX,end.clientY));
         },
     };
-    return {player,hud,select:selectBall,rebuild,update,dispose,setMode,applyRemote,applyRemoteBatch,resetLocal,snapshot,collisionBody,stationaryBody,remoteSweep:()=>remoteSweep,consumeRemoteImpact,receiveImpact,score:()=>points,active:()=>visibleBall&&(playbackActive||flying||!!aim||dribbling||moveLeft>0||athlete.busy),aiming:()=>!!aim,touched:()=>everTouched,
+    return {player,hud,select:selectBall,rebuild,update,dispose,setMode,applyRemote,applyRemoteBatch,resetLocal,snapshot,collisionBody,stationaryBody,remoteSweep:()=>remoteSweep,consumeRemoteImpact,receiveImpact,score:()=>points,active:()=>visibleBall&&(playbackActive||athlete.jumping||flying||!!aim||dribbling||moveLeft>0||athlete.busy),aiming:()=>!!aim,touched:()=>everTouched,
         inspect:()=>({ballId,visible:visibleBall,controllable,blocked,height:athlete.height,parked,defending,lastFinish,motion:athlete.motion(),athlete:athlete.snapshot(),held,selected:isSelected(),position:pos.toArray(),velocity:vel.toArray(),flying,aiming:!!aim,dribbling,touched:everTouched,moveLeft,moveSpeed,lastShot,aimTarget:aimRim.visible?aimRim.position.toArray():null,score:points,colliders:boxes.length,rings:rings.length})};
 }
 
@@ -798,12 +823,13 @@ export function createCourtBalls(options) {
         if(gameState||!controlled)return;
         duel.configure(mode,level);setLive(null);
     };
-    function action(type,dir,pitch){
+    function action(type,dir,pitch,quality){
         if(!controlled)return;
-        if(type==='shot'){controlled.shoot(dir,pitch);return;}
+        if(type==='jump'){controlled.jump();return;}
+        if(type==='shot'){controlled.shoot(dir,pitch,quality);return;}
         if(controlled.carrying)return;
         if(type==='block')controlled.block();
-        else if(controlled.reach())duel.steal();
+        else if(players.some(p=>p!==controlled&&p.visible&&p.carrying&&p.feet.distanceTo(controlled.feet)<=controlled.reachRadius)&&controlled.reach())duel.steal();
     }
     function setLive(state){
         const previous=gameState;gameState=state;
