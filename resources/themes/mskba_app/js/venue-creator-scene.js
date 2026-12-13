@@ -136,7 +136,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
-  const auto=isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
+  const auto=!ballGame?.perspective&&isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
   const physicsDt=lastTime?Math.min(150,t-lastTime):0;
   const dt=Math.min(50,physicsDt);lastTime=t;
   if(auto&&dt){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dt*0.000075);camera.position.copy(orbit.target).add(p);}
@@ -145,12 +145,12 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   if(model){const y=fade?-.14*Math.pow((animUntil-t)/220,2):0;if(model.position.y!==y){model.position.y=y;renderer.shadowMap.needsUpdate=true;}}
   // Architectural cutaway: keep only walls facing away from the viewer.
   const c=camera.position.clone().sub(orbit.target);
-  for(const w of walls){const visible=c.dot(w.normal)<0;if(w.group.visible!==visible){w.group.visible=visible;renderer.shadowMap.needsUpdate=true;}}
+  for(const w of walls){const visible=ballGame?.perspective||c.dot(w.normal)<0;if(w.group.visible!==visible){w.group.visible=visible;renderer.shadowMap.needsUpdate=true;}}
   const width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight);
   fit(width,height);
   const playing=ballGame?.update(physicsDt,{width,height});
   const netMoving=updateNets(physicsDt);
-  renderer.render(scene,camera);
+  renderer.render(scene,ballGame?.camera(width,height)??camera);
   fallback.hidden=true;
   if(playing||netMoving||changing||fade||auto||(isPinned()&&!reduce&&t<touchResume))request();else lastTime=0;
  }
@@ -511,7 +511,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  renderer.domElement.addEventListener('focus',()=>{focused=renderer.domElement.matches(':focus-visible');});
  renderer.domElement.addEventListener('blur',()=>{focused=false;request();});
  const rotate=dir=>{const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dir*Math.PI/12);camera.position.copy(orbit.target).add(p);orbit.update();request();};
- renderer.domElement.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
+ renderer.domElement.addEventListener('keydown',e=>{if(!ballGame?.perspective&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
  // Touch input: allow page scrolling on vertical gestures, horizontal drag turns model.
  let touchStart=null;
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!ballGame?.aiming()){touchStart={x:e.clientX,y:e.clientY};interacting=true;orbit.enabled=false;}},{capture:true});

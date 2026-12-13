@@ -166,6 +166,7 @@ final class CourtGameSession
                 return ['ballId' => $member['ballId'], 'membership' => $member['membership'], 'own' => $own,
                     'name' => $visible ? $member['name'] : ($member['gameAlias'] ?? 'Игрок '.$member['ballId']),
                     'avatar' => $own ? $member['avatar'] : ($visible ? ($public['avatar_url'] ?? null) : null),
+                    'build' => $visible && $subject ? app(CourtGamePlayerData::class)->buildFor($subject, $viewer) : null,
                     'state' => $member['state'], 'frames' => $member['frames'] ?? [], 'online' => $member['seen'] > time()-45];
             }, $state['players']),
         ];

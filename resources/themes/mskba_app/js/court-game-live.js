@@ -1,6 +1,7 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
-export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,setDefense,defending}){
+export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel}){
+    let menu='';
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
@@ -11,7 +12,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     const invitation=url.searchParams.get('game_invite'),invitedGame=url.searchParams.get('game_id');
     let invitationPrompt=!!invitedGame,credentialShown=false,practice=false,epoch=0;
     const panel=document.createElement('section');panel.className='app-court-live-panel';
-    const title=document.createElement('strong');title.textContent='Игра';
+    const title=document.createElement('strong');title.textContent='Игра';title.hidden=true;
     const status=document.createElement('div');status.className='app-court-live-status';
     const roster=document.createElement('div');roster.className='app-court-live-roster';
     const actions=document.createElement('div');actions.className='app-court-live-actions';
@@ -19,7 +20,11 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     panel.append(title,status,roster,actions,error);stage.append(panel);
     function button(text,handler){
         const node=document.createElement('button');node.type='button';node.textContent=text;node.className='app-court-live-button';
-        node.addEventListener('click',async()=>{error.textContent='';try{await handler();}catch(e){error.textContent=e.message;}});return node;
+        node.addEventListener('click',async()=>{
+            if(!expanded||location.hash!=='#game')return;
+            error.textContent='';node.disabled=true;
+            try{await handler();}catch(e){error.textContent=e.message;}finally{node.disabled=false;}
+        });return node;
     }
     function field(tag,options={}){const node=document.createElement(tag);Object.assign(node,options);return node;}
     async function api(path='',data=null){
@@ -31,7 +36,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         return body;
     }
     const command=(action,extra={})=>api('/command',{action,tab,id:game?.id,...extra});
-    function own(){return !practice&&joined&&expanded?game?.players.find(p=>p.own):null;}
+    function own(){return !practice&&joined&&expanded&&location.hash==='#game'?game?.players.find(p=>p.own):null;}
     function accept(next){
         if(disposed)return;
         if(next&&game&&next.id===game.id&&next.revision<game.revision)return;
@@ -137,14 +142,22 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     function updateScores(){roster.querySelectorAll('b').forEach((node,i)=>{
         const p=game?.players[i];if(p){const value=displayedScore(p);if(node.textContent!==value)node.textContent=value;}
     });}
+    async function invite(){
+        const result=await command('invite');accept(result.game);
+        const input=field('input',{readOnly:true,value:result.url});input.setAttribute('aria-label','Ссылка приглашения');
+        actions.append(input);input.select();
+        try{await navigator.clipboard.writeText(result.url);error.textContent='Ссылка скопирована';}
+        catch{error.textContent='Скопируйте ссылку';}
+    }
     let rendered='';
     function render(){
-        if(credentialShown)return;
+        if(credentialShown){panel.hidden=!expanded;return;}
         const member=own(),isMember=game?.players.some(p=>p.own);
-        const key=JSON.stringify([expanded,practice,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
         status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
+        status.hidden=expanded&&(!game||practice)&&!invitationPrompt;
         roster.replaceChildren();actions.replaceChildren();
         for(const p of game?.players??[]){
             const row=field('div',{className:'app-court-live-player'});
@@ -155,31 +168,44 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         }
         if(!expanded)return;
         if(!game||practice){
-            const toggle=button('',()=>{setDefense(!defending());refreshToggle();});
-            function refreshToggle(){
-                toggle.textContent=defending()?'Защита 1×1 · вкл':'Защита 1×1 · выкл';
-                toggle.setAttribute('aria-pressed',String(defending()));
+            if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
+            const show=next=>{menu=next;render();};
+            const back=button('Назад',()=>show(''));
+            if(menu==='bot'){
+                const select=field('select');select.setAttribute('aria-label','Сложность бота');
+                ['Лёгкий','Средний','Сложный'].forEach((text,i)=>select.append(field('option',{value:String(i),textContent:text})));
+                select.value=String(duel.level);
+                select.addEventListener('change',()=>{if(duel.mode)bot(duel.mode,Number(select.value));});
+                const play=mode=>{bot(mode,Number(select.value));show('');};
+                actions.append(select,button('Только защищаться',()=>play('defense')),button('Полноценная игра',()=>play('full')));
+                if(duel.mode)actions.append(button('На скамейку',()=>play(null)));
+                actions.append(back);
+            }else if(menu==='online'){
+                if(viewer){
+                    const mode=field('select');mode.setAttribute('aria-label','Тип приглашения');
+                    mode.append(field('option',{value:'shared',textContent:'Общая ссылка · 2 игрока'}),field('option',{value:'individual',textContent:'Индивидуальные ссылки'}));
+                    const cap=field('select');cap.setAttribute('aria-label','Количество игроков');
+                    cap.append(field('option',{value:'2',textContent:'2 игрока'}),field('option',{value:'3',textContent:'3 игрока'}));cap.hidden=true;
+                    mode.addEventListener('change',()=>cap.hidden=mode.value==='shared');
+                    actions.append(mode,cap,button('Создать игру и ссылку',async()=>{
+                        await start(mode.value,Number(cap.value));menu='';await invite();
+                    }));
+                }else actions.append(button('Войти для онлайн-игры',auth));
+                actions.append(back);
+            }else if(menu==='add'){
+                actions.append(button('Бот',()=>show('bot')));
+                if(!practice)actions.append(button('Пригласить игрока',()=>show('online')));
+                actions.append(back);
+            }else{
+                if(duel.mode)actions.append(button(duel.mode==='full'?'Бот · игра':'Бот · защита',()=>show('bot')));
+                actions.append(button('Добавить игрока',()=>show('add')));
+                if(practice)actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));
             }
-            refreshToggle();actions.append(toggle);
-        }
-        if(practice){actions.append(button('Вернуться к трансляции',()=>{practice=false;accept(game);refresh();}));return;}
-        if(game&&!member&&!viewer)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
-        if(!game){
-            if(invitationPrompt){status.textContent='Приглашение больше не действует';invitationPrompt=false;}
-            if(viewer){
-                const mode=field('select');mode.append(field('option',{value:'shared',textContent:'Общая ссылка · 2 игрока'}),field('option',{value:'individual',textContent:'Индивидуальные ссылки'}));
-                const cap=field('select');cap.append(field('option',{value:'2',textContent:'2 игрока'}),field('option',{value:'3',textContent:'3 игрока'}));cap.hidden=true;
-                mode.addEventListener('change',()=>cap.hidden=mode.value==='shared');
-                actions.append(mode,cap,button('Начать онлайн-игру',()=>start(mode.value,Number(cap.value))));
-            }else actions.append(button('Войти для онлайн-игры',auth));
             return;
         }
+        if(!member)actions.append(button('Тренироваться отдельно',()=>{practice=true;accept(game);balls.forEach(ball=>ball.resetLocal(true));}));
         if(member){
-            if(game.owner&&game.players.length<game.capacity)actions.append(button('Пригласить',async()=>{
-                const result=await command('invite');accept(result.game);
-                const input=field('input',{readOnly:true,value:result.url});input.setAttribute('aria-label','Ссылка приглашения');actions.append(input);input.select();
-                try{await navigator.clipboard.writeText(result.url);error.textContent='Ссылка скопирована';}catch{error.textContent='Скопируйте ссылку';}
-            }));
+            if(game.owner&&game.players.length<game.capacity)actions.append(button('Добавить игрока',invite));
             actions.append(button(game.owner?'Завершить игру':'Выйти из игры',async()=>{epoch++;const result=await command('leave');epoch++;joined=false;accept(result.game);}));
         }else if(viewer&&(isMember||game.players.length<game.capacity&&(game.mode==='shared'||invitedGame===game.id&&invitation))){
             actions.append(button(isMember?'Вернуться в игру':'Присоединиться',join));
@@ -204,16 +230,19 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     });
     let lastPoll=0;const poll=setInterval(()=>{const now=Date.now();if(!document.hidden&&now-lastPoll>=(game&&realtimeState()!=='connected'?700:5000)){lastPoll=now;refresh();}},350);
     const stream=setInterval(()=>send(),125);
-    const observer=new MutationObserver(()=>{
+    const sync=()=>{
         const next=root.classList.contains('is-expanded')&&location.hash==='#game';
         if(next===expanded)return;
         expanded=next;
-        if(!expanded){practice=false;}
+        if(!expanded){practice=false;menu="";}
         if(!expanded&&joined){joined=false;clearCapture();}
         setLive(game?{capacity:game.capacity,ownBall:own()?.ballId??null,players:game.players}:null);render();refresh();
-    });
+    };
+    const observer=new MutationObserver(sync);
+    window.addEventListener('hashchange',sync);
     observer.observe(root,{attributes:true,attributeFilter:['class']});
     expanded=root.classList.contains('is-expanded')&&location.hash==='#game';
     render();refresh().then(()=>{try{const key='mskba:court-game:join:'+courtId;if(viewer&&expanded&&game&&sessionStorage.getItem(key)===game.id){sessionStorage.removeItem(key);join().catch(e=>error.textContent=e.message);}}catch{}});
-    return {capture,dispose(){disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();panel.remove();}};
+    return {capture,botMenu(){if(duel.mode&&expanded){menu='bot';render();}},
+        dispose(){window.removeEventListener('hashchange',sync);disposed=true;clearTimeout(refreshTimer);clearInterval(poll);clearInterval(stream);observer.disconnect();unsubscribe();panel.remove();}};
 }

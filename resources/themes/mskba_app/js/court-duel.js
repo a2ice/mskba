@@ -103,56 +103,102 @@ export function createContact(id,athlete,peers){
         reset(){blockedBy=window=waiting=stagger=recover=pushId=pushSerial=0;seen.clear();}};
 }
 
-// Only standalone training uses a shared ball. No ownership changes cross the network.
-export function createDuel(players,request){
-    let enabled=false,idle=0,cooldown=0;
-    const pair=players.slice(0,2);
-    function toggle(value,index){
-        if(enabled===value)return;
-        enabled=value;idle=cooldown=0;
-        const keep=pair.find(p=>p.carrying)??pair[index]??pair[0];
-        for(const p of pair){
-            p.guard(null);
-            if(!enabled&&p.parked)p.restore();
-            p.park(enabled&&p!==keep);
-        }
-        request();
+const levels=[
+    {speed:2.55,delay:1.55,steal:3.1,skill:4},
+    {speed:3.65,delay:.95,steal:2.15,skill:6.5},
+    {speed:4.85,delay:.55,steal:1.35,skill:9},
+];
+
+// A local bot borrows the second simulation slot, never a network membership.
+export function createDuel([human,bot],request){
+    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0;
+    function transfer(from,to,controlled){
+        const point=from.ball.clone();
+        from.park(true);to.take(point,controlled);
+        cooldown=.65;idle=attack=looseTime=0;
     }
-    function update(dt,selected){
-        if(!enabled)return false;
-        const owner=pair.find(p=>!p.parked),defender=pair.find(p=>p.parked);
-        if(!owner||!defender)return false;
-        cooldown=Math.max(0,cooldown-dt);
-        if(!owner.carrying){
-            defender.guard(null);idle=0;
-            if(owner.loose&&!cooldown&&selected===defender.id-1&&
-               defender.feet.distanceToSquared(owner.ball.clone().setY(0))<.595**2){
-                const point=owner.ball.clone();
-                owner.park(true);defender.take(point,false);
-            }
-            return owner.loose&&cooldown>0;
+    function configure(next,difficulty=level){
+        level=levels[difficulty]?Number(difficulty):1;
+        if(next===mode)return;
+        bot.guard(null);idle=attack=looseTime=cooldown=0;
+        if(!next){
+            if(human.parked)transfer(bot,human,true);
+            bot.park(false);
+        }else if(!mode){
+            bot.restore();bot.park(true);
+        }else if(next==='defense'&&human.parked){
+            transfer(bot,human,true);
         }
-        const offset=defender.feet.clone().sub(owner.feet);
+        mode=next;request();
+    }
+    function steal(){
+        if(!mode||!bot.carrying||bot.locked||cooldown||bot.feet.distanceTo(human.feet)>human.reachRadius)return;
+        const to=bot.feet.clone().sub(human.feet).normalize();
+        if(to.dot(forward(human.heading))<.15)return;
+        bot.guard(null);transfer(bot,human,true);
+    }
+    function update(dt){
+        if(!mode)return false;
+        const spec=levels[level];
+        cooldown=Math.max(0,cooldown-dt);
+        const owner=human.parked?bot:human;
+        const other=owner===human?bot:human;
+        if(!owner.carrying){
+            idle=attack=0;
+            if(!owner.loose){
+                bot.guard(null);looseTime=0;
+                // A stopped shot remains playable from either side.
+                return true;
+            }
+            looseTime+=dt;
+            const goal=owner.ball.clone().setY(0);
+            if(!cooldown&&other.feet.distanceTo(goal)<.595&&(other===human||mode==='full')){
+                transfer(owner,other,false);bot.guard(null);return true;
+            }
+            if(mode==='full'&&looseTime>spec.delay&&!bot.locked&&!bot.recovering){
+                bot.guard(goal,goal,spec.speed);
+            }else bot.guard(null);
+            return mode==='full'||cooldown>0;
+        }
+        looseTime=0;
+        if(owner===bot){
+            if(mode==='defense'){
+                bot.guard(null);
+                if(!cooldown){bot.knock(forward(bot.heading).multiplyScalar(1.7));cooldown=.8;}
+                return true;
+            }
+            const ring=bot.basket();
+            if(!ring||bot.locked||bot.recovering){bot.guard(null);return true;}
+            attack+=dt;
+            const to=ring.center.clone().sub(bot.feet).setY(0);
+            const distance=to.length();
+            if(attack>spec.delay&&(distance<4.2||attack>4.5)){
+                bot.guard(null);bot.shoot(to.normalize(),0);attack=0;
+            }else{
+                const goal=ring.center.clone().setY(0).addScaledVector(to.normalize(),-2.8);
+                if(human.feet.distanceTo(bot.feet)<1.55)goal.addScaledVector(lateral(bot.heading),2);
+                bot.guard(goal,ring.center,spec.speed);
+            }
+            return true;
+        }
+        const offset=bot.feet.clone().sub(human.feet);
         const distance=offset.length();
-        const facing=forward(owner.heading);
+        const facing=forward(human.heading);
         const exposed=offset.normalize().dot(facing)>.6;
-        const manual=selected===defender.id-1;
-        const defend=!manual&&!defender.recovering&&!defender.locked&&!owner.locked&&!cooldown;
-        if(defend){
-            // Close down the ball side, without circling through the attacker.
-            const goal=owner.feet.clone().addScaledVector(offset,.87);
-            if(distance>1.3)goal.addScaledVector(lateral(owner.heading),owner.side*.24);
-            defender.guard(goal,owner.feet);
-        }else defender.guard(null);
-        idle=defend&&exposed&&distance<1.12&&owner.idle?idle+dt:0;
-        if(idle>2.2){
-            idle=0;cooldown=1.4;
-            defender.guard(null);
-            if(Math.random()<.5){
-                owner.park(true);defender.take(null,true);
-            }else owner.knock(lateral(owner.heading).multiplyScalar(owner.side*3.1).addScaledVector(facing,1.2));
+        if(bot.recovering||bot.locked||cooldown){bot.guard(null);idle=0;return true;}
+        const goal=human.feet.clone().addScaledVector(offset,.87);
+        if(distance>1.3)goal.addScaledVector(lateral(human.heading),human.side*.24);
+        bot.guard(goal,human.feet,spec.speed);
+        if(human.preparing&&distance<1.38&&level>0&&human.shotTime>.28)bot.block();
+        idle=exposed&&distance<1.12&&human.idle&&!human.locked?idle+dt:0;
+        if(idle>spec.steal+.1*(human.handling-5)){
+            idle=0;bot.guard(null);
+            if(mode==='full'&&Math.random()<.5)transfer(human,bot,true);
+            else human.knock(lateral(human.heading).multiplyScalar(human.side*3.1).addScaledVector(facing,1.2));
+            cooldown=1.1;
         }
         return true;
     }
-    return {toggle,update,get enabled(){return enabled;}};
+    return {configure,update,steal,get mode(){return mode;},get level(){return level;},
+        get skills(){const value=levels[level].skill;return {mid:value,three:value,freeThrow:value};}};
 }
