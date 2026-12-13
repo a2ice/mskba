@@ -11,6 +11,14 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     const abort=new AbortController(),keys=new Set(),contacts=new Map();
     const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal});
     let focus=3.5,mode=0,player=null,yaw=0,pitch=0,drag=null,bounds=null,enabled=false;
+    // Camera orbit is local to this viewer. It never feeds steering or the
+    // heading published to the other players.
+    let inspection=null;
+    function resetInspection(){
+        inspection=null;
+        reticle.hidden=false;
+        if(mode)player?.eyes(mode===2);
+    }
     const make=(tag,cls,parent,text='')=>{
         const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el;
     };
@@ -57,7 +65,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const cam=mode?lens:camera;
         const ring=player.basket(mode?ahead:null);
         const target=pass?getBot()?.feet:ring?.center;
-        if(!cursor||!cam)return {dir:ahead,elevation:mode?pitch:0,error:0};
+        if(inspection||!cursor||!cam)return {dir:ahead,elevation:mode?pitch:0,error:0};
         const point=new Vector3(cursor.x,cursor.y,0).unproject(cam);
         const ray=mode?point.clone().sub(cam.position).normalize():cam.getWorldDirection(new Vector3());
         if(mode){
@@ -85,6 +93,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     function cancel(){
         if(charge)player.gather(-1);
+        if(mode)cursor=null;
         charge=null;meter.hidden=true;meter.dataset.kind='';
         reticle.style.left=reticle.style.top='50%';
         request();
@@ -135,7 +144,10 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(points.textContent!==value)points.textContent=value;
     }
     function clear(){
-        cancel();contacts.clear();keys.clear();drag=null;
+        cancel();contacts.clear();keys.clear();
+        const id=drag?.id;
+        drag=null;resetInspection();
+        if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
         cursor=null;if(mode)player?.stop();
     }
     function change(next){
@@ -153,7 +165,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     listen(window,'blur',clear);listen(document,'visibilitychange',clear);
     listen(window,'keydown',e=>{
         if(!enabled||location.hash!=='#game'||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
-        if(e.code==='Escape'||e.code==='Tab'){cancel();return;}
+        if(e.code==='Escape'||e.code==='Tab'){clear();return;}
         if(mode&&(directions[e.code]||e.code==='ShiftLeft')){
             keys.add(directions[e.code]||'walk');e.preventDefault();request();return;
         }
@@ -196,31 +208,51 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
     });
     listen(canvas,'pointerdown',e=>{
-        if(!mode||drag||e.button!==0)return;
-        canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+        if(!enabled||!mode||drag||e.button!==0)return;
+        canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,travel:0};
     });
     listen(canvas,'pointermove',e=>{
         const held=!!drag&&drag.id===e.pointerId;
-        if(e.pointerType==='mouse'&&Number.isFinite(e.clientX)){
+        const mouse=e.pointerType==='mouse';
+        if(!enabled||(!held&&!mouse))return;
+        if(mouse&&!held&&(!mode||charge)){
+            if(!Number.isFinite(e.clientX))return;
             const rect=canvas.getBoundingClientRect();
-            if(!held||charge){
-                cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
-                if(mode||charge)request();
-                return;
-            }
-            cursor=null;reticle.style.left=reticle.style.top='50%';
+            cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
+            if(charge)request();
+            return;
         }
-        if(!mode)return;
-        if(!held&&e.pointerType!=='mouse')return;
-        const dx=held?e.clientX-drag.x:e.movementX,dy=held?e.clientY-drag.y:e.movementY;
-        if(held){drag.x=e.clientX;drag.y=e.clientY;drag.travel+=Math.hypot(dx,dy);}
-        const scale=e.pointerType==='mouse' ? .004 : .006;
-        yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,-1.15,1.08);request();
+        if(!mode||(!held&&e.buttons))return;
+        const dx=held?e.clientX-drag.x:e.movementX||0;
+        const dy=held?e.clientY-drag.y:e.movementY||0;
+        if(held){
+            drag.travel=Math.max(drag.travel,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY));
+            if(mouse&&!drag.orbit){
+                if(drag.travel<5)return;
+                drag.orbit=true;cursor=null;
+                reticle.style.left=reticle.style.top='50%';
+                inspection={angle:0,elevation:.36};
+                reticle.hidden=true;
+                player.eyes(false);
+            }
+            drag.x=e.clientX;drag.y=e.clientY;
+        }
+        if(mouse&&held){
+            const rect=canvas.getBoundingClientRect();
+            // A sweep from the centre to either edge can complete a turn.
+            inspection.angle-=dx*4*Math.PI/Math.max(1,rect.width);
+            inspection.elevation=MathUtils.clamp(inspection.elevation+dy*2/Math.max(1,rect.height),-.16,1.3);
+        }else{
+            const scale=mouse ? .004 : .006;
+            yaw-=dx*scale;pitch=MathUtils.clamp(pitch-dy*scale,-1.15,1.08);
+        }
+        request();
     });
     function end(e){
         if(!drag||drag.id!==e.pointerId)return;
-        const bot=getBot(),tap=drag.travel<7;
+        const bot=getBot(),tap=!drag.orbit&&drag.travel<7;
         drag=null;
+        if(inspection){resetInspection();request();}
         if(!mode||!tap||!bot)return;
         const rect=canvas.getBoundingClientRect();
         const center=bot.feet.clone().setY(bot.height/2).project(lens);
@@ -230,7 +262,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(Math.abs(x-e.clientX)<Math.max(20,.44*radius)&&Math.abs(y-e.clientY)<Math.max(22,bot.height*radius/2))botMenu();
     }
     listen(canvas,'pointerup',end);
-    for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId)drag=null;});
+    for(const event of ['pointercancel','lostpointercapture'])listen(canvas,event,e=>{if(drag?.id===e.pointerId){drag=null;resetInspection();request();}});
     function tick(dt,opponent){
         if(!enabled)return false;
         const defense=!!opponent&&!player.carrying;
@@ -247,7 +279,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         }
         primary.disabled=!player.carrying&&!opponent;
         pad.hidden=!mode&&!defense&&!charge;
-        if(cursor&&(!charge||typeof charge.id==='string')){
+        if(cursor&&typeof charge?.id==='string'){
             reticle.style.left=(cursor.x+1)*50+'%';
             reticle.style.top=(1-cursor.y)*50+'%';
         }
@@ -273,6 +305,23 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         lens.fov=mode===2?76:65;
         lens.updateProjectionMatrix();
         const pos=lens.position.copy(player.feet);
+        if(inspection){
+            const axis=forward(yaw+inspection.angle);
+            const center=player.feet.clone().setY(player.height*.55+player.lift);
+            const elevation=inspection.elevation;
+            let radius=3.55*Math.cos(elevation);
+            for(const [key,extent] of [['x',bounds.L],['z',bounds.W]]){
+                if(Math.abs(axis[key])<.001)continue;
+                radius=Math.min(radius,(extent/2+.24+Math.sign(axis[key])*center[key])/Math.abs(axis[key]));
+            }
+            pos.copy(center).addScaledVector(axis,-radius);
+            // Raise the camera progressively where a wall shortens the boom.
+            const rise=3.55*Math.sin(elevation);
+            pos.y+=MathUtils.lerp(Math.max(rise,2.1),rise,MathUtils.smoothstep(radius,.55,2.25));
+            lens.lookAt(center);
+            lens.updateMatrixWorld();
+            return lens;
+        }
         if(mode===1){
             // Shorten the boom at the wall instead of looking through the wall.
             let distance=3.45;
