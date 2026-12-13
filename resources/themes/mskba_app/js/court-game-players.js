@@ -17,7 +17,8 @@ function avatar(player){
 }
 
 // Holds only local game-session data. No player profile writes, no camera state.
-export function createCourtPlayerPanel(stage,players,balls,request,courtId=null){
+export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,changeKit=null){
+    let resetKit=()=>{};
     const cards=new Map(),assignments=new Map(),snapshots=new Map();
     const overridden=new Set(),controls=new Map();
     let progressStatus=null;
@@ -32,6 +33,17 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
         request();
     },message=>{if(progressStatus)progressStatus.textContent=message;}):null;
     const panel=element('div','app-court-player-panel');
+    const toggle=element('button','app-court-live-button court-player-toggle','Характеристики');
+    toggle.type='button';
+    const body=element('div','court-player-body');
+    let collapsed=false;
+    function syncCollapse(){
+        body.hidden=collapsed;
+        toggle.setAttribute('aria-expanded',String(!collapsed));
+        toggle.textContent=collapsed?'⌄ Характеристики':'⌃ Характеристики';
+    }
+    toggle.addEventListener('click',()=>{collapsed=!collapsed;syncCollapse();request();});
+    panel.append(toggle,body);syncCollapse();
     const pool=element('div','app-court-player-pool');
     pool.setAttribute('aria-label','Свободные мячи');
     let active=0,dragged=null,live=false,savedAssignments=null;
@@ -51,7 +63,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
         balls.forEach((ball,index)=>{
             if(![...assignments.values()].includes(index))pool.append(ball.hud);
         });
-        pool.classList.toggle('is-empty',pool.children.length===0);
+        pool.classList.toggle('is-empty',![...pool.children].some(node=>!node.hidden&&node.style.display!=='none'));
         request();
     }
     function assign(id,index){
@@ -106,6 +118,24 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
         }
         if(Object.keys(labels).some(key=>skills[key]==null))fields.append(element('small','app-court-player-note','— нет данных'));
         if(player.canOverride)fields.append(element('small','app-court-player-note','Изменения только для этой игры'));
+        if(changeKit&&player.appearance?.projects?.length){
+            const kit=element('select','app-court-live-button');
+            kit.setAttribute('aria-label','Форма в этой игре');
+            kit.style.width='100%';
+            const option=(title,value)=>{
+                const item=element('option','',title);
+                item.value=value;kit.append(item);
+            };
+            resetKit=()=>{
+                kit.replaceChildren();
+                option('Форма игрока','default');
+                for(const project of player.appearance.projects)option(project.name,project.url);
+                if(player.appearance.kit)option('Как на аватаре','');
+            };
+            resetKit();
+            kit.addEventListener('change',()=>changeKit(kit.value==='default'?player.appearance.kit:kit.value));
+            fields.append(kit);
+        }
         const assignmentNote=element('small','app-court-player-note','Характеристики действуют на все ваши броски и дриблинг');fields.append(assignmentNote);
         if(progress&&player.id===players[0]?.id){
             progressStatus=element('small','app-court-player-note','');progressStatus.setAttribute('role','status');
@@ -119,10 +149,10 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
         const returnButton=element('button','app-court-player-release','×');returnButton.type='button';returnButton.title='Вернуть мяч в список свободных';
         returnButton.setAttribute('aria-label',returnButton.title);returnButton.addEventListener('click',()=>release(id));
         slot.append(prompt,returnButton);dropZone(slot,index=>assign(id,index));
-        card.append(slot);panel.append(card);
+        card.append(slot);body.append(card);
         cards.set(id,{slot,prompt,release:returnButton,assignmentNote});
     }
-    panel.append(pool);stage.append(panel);
+    body.append(pool);stage.append(panel);
     balls.forEach((ball,index)=>{
         ball.hud.classList.add('is-assignable');ball.hud.draggable=true;
         ball.hud.addEventListener('dragstart',event=>{
@@ -146,6 +176,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null)
             for(const [id,n] of assignments)if(n===index)return snapshots.get(id);
             return null;
         },
+        resetKit:()=>resetKit(),
         shotRecorder:index=>{
             if(!progress)return null;
             const id=players[0]?.id;

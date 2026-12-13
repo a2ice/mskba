@@ -55,8 +55,13 @@ final class PlayerCharacterInitialRenderService
     /** @return array{generation_id: string, image_url: string}|null */
     public function initialAvatar(User $user): ?array
     {
+        return $this->avatarImage($this->selectedGeneration($user));
+    }
+
+    public function selectedGeneration(User $user): ?PlayerCharacterGeneration
+    {
         $preferredId = (string) data_get(
-            $user->playerProfile?->extra,
+            $user->playerProfile()->first(['extra'])?->extra,
             'character.primary_generation_id',
             '',
         );
@@ -73,7 +78,11 @@ final class PlayerCharacterInitialRenderService
             ? (clone $completed)->where('public_id', $preferredId)->first()
             : null;
 
-        $generation ??= $completed->first();
+        return $generation ?? $completed->first();
+    }
+
+    public function avatarImage(?PlayerCharacterGeneration $generation): ?array
+    {
         if ($generation === null) {
             return null;
         }
