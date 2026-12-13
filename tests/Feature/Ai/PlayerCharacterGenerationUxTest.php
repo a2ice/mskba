@@ -11,6 +11,7 @@ use App\Modules\Identity\Domain\Enums\UserParticipationRoleStatusEnum;
 use App\Modules\Identity\Domain\Enums\UserSystemRoleEnum;
 use App\Modules\Identity\Domain\Models\User;
 use App\Modules\Uniform\Domain\Models\UniformDesign;
+use App\Modules\Venue\Application\Services\CourtGamePlayerData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -24,6 +25,11 @@ final class PlayerCharacterGenerationUxTest extends TestCase
         $user = $this->player();
         $older = $this->completedGeneration($user, now()->subMinutes(5));
         $newer = $this->completedGeneration($user, now()->subMinute());
+
+        $older->update(['payload_snapshot' => [
+            'appearance' => ['generation_uniform_source' => 'mine', 'generation_uniform_design_id' => 17],
+        ]]);
+        $user->load('playerProfile');
 
         $this->actingAs($user)
             ->getJson(route('account.player-character.generations.show', 'latest'))
@@ -54,6 +60,12 @@ final class PlayerCharacterGenerationUxTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('primary_generation_id', $older->public_id);
+
+        $court = app(CourtGamePlayerData::class)->courtAppearance($user);
+        $this->assertStringContainsString($older->public_id, $court['image']);
+        $this->assertSame($older->public_id, $court['generationId']);
+        $this->assertStringStartsWith('/', $court['image']);
+        $this->assertSame(route('uniforms.projects.show', 17, false), $court['kit']);
 
         $items = collect($history->json('generations'));
         $this->assertTrue((bool) $items->firstWhere('generation_id', $older->public_id)['is_primary']);

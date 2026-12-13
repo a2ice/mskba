@@ -45,27 +45,68 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  const platform=new THREE.Group(); scene.add(platform);
  let ballGame=null;
  let hoopNets=[];
- // Only the loose ends move: the upper rim attachments remain fixed.
- const swayNet=(index,velocity)=>{
-  const net=hoopNets[index];if(!net||reduce)return;
-  net.age=0;net.dx=THREE.MathUtils.clamp(velocity.x*.025,-.18,.18);net.dz=THREE.MathUtils.clamp(velocity.z*.025,-.18,.18);
+ // The mounting plate is the hinge of a breakaway rim. The top
+ // of the net follows the rim; the loose ends deform independently.
+ const impactHoop=(index,strength,kind,velocity)=>{
+  const hoop=hoopNets[index];if(!hoop||reduce)return;
+  if(kind==='dunk'){
+   hoop.load=.16;hoop.v=Math.min(hoop.v,-1.7);
+  }else{
+   hoop.v=Math.max(-1.6,hoop.v-Math.min(.85,.055*strength));
+  }
+  hoop.active=true;request();
+ };
+ const swayNet=(index,velocity,earned,kind)=>{
+  const hoop=hoopNets[index];if(!hoop||reduce)return;
+  hoop.age=0;hoop.dx=THREE.MathUtils.clamp(velocity.x*.034,-.22,.22);hoop.dz=THREE.MathUtils.clamp(velocity.z*.034,-.22,.22);
+  hoop.power=THREE.MathUtils.clamp(Math.abs(velocity.y)/6,.7,1.45);
+  if(kind==='dunk')impactHoop(index,9,'dunk',velocity);
+  else impactHoop(index,Math.abs(velocity.y)*.28,'rim',velocity);
   request();
  };
  const updateNets=dt=>{
   let active=false;
-  for(const net of hoopNets){
-   if(!net||net.age===null)continue;
-   net.age+=dt/1000;
-   const a=net.age, attr=net.mesh.geometry.attributes.position,rest=net.rest;
-   const decay=a<1.6?Math.exp(-4*a):0;
-   const wave=Math.sin(a*(net.chain?23:19))*decay*(net.chain ? .65:1),flare=Math.sin(a*15)*decay*(net.chain ? .035:.075);
-   for(let i=0;i<attr.count;i++){
-    const j=i*3,weight=THREE.MathUtils.clamp((3.05-rest[j+1])/.37,0,1);
-    const x=rest[j]-net.x,z=rest[j+2];
-    attr.setXYZ(i,rest[j]+weight*(net.dx*wave+x/.16*flare),rest[j+1]+weight*.055*wave,rest[j+2]+weight*(net.dz*wave+z/.16*flare));
+  for(const hoop of hoopNets){
+   if(!hoop)continue;
+   if(hoop.active){
+    let remaining=Math.min(.15,dt/1000);
+    while(remaining>1e-7){
+     const step=Math.min(1/240,remaining);remaining-=step;
+     hoop.load=Math.max(0,hoop.load-step);
+     const target=hoop.load>0?-.22:0;
+     hoop.v+=((target-hoop.angle)*360-hoop.v*13)*step;
+     hoop.angle=THREE.MathUtils.clamp(hoop.angle+hoop.v*step,-.27,.065);
+    }
+    if(!hoop.load&&Math.abs(hoop.angle)<.00025&&Math.abs(hoop.v)<.005){hoop.angle=hoop.v=0;hoop.active=false;}
    }
-   attr.needsUpdate=true;
-   if(a>=1.6)net.age=null;else active=true;
+   const a=hoop.angle,rotation=a*hoop.inside;
+   const c=Math.cos(rotation),s=Math.sin(rotation);
+   // Ring centre moves along the hinge arc, not vertically through its mounting.
+   hoop.ring.position.set(hoop.pivot+(hoop.x-hoop.pivot)*c,3.05+(hoop.x-hoop.pivot)*s,0);
+   hoop.ring.quaternion.copy(hoop.base).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),rotation));
+   if(hoop.mesh){
+    const moving=hoop.age!==null;
+    if(moving)hoop.age+=dt/1000;
+    const t=moving?hoop.age:3,decay=t<2.1?Math.exp(-2.7*t):0;
+    const attr=hoop.mesh.geometry.attributes.position,rest=hoop.rest;
+    if(moving||hoop.active||hoop.dirty){
+     for(let i=0;i<attr.count;i++){
+      const j=i*3,weight=THREE.MathUtils.clamp((3.05-rest[j+1])/.37,0,1);
+      const x=rest[j]-hoop.x,z=rest[j+2];
+      const wave=Math.sin(t*(hoop.chain?22:17)-weight*1.6)*decay*hoop.power;
+      const burst=Math.sin(Math.PI*THREE.MathUtils.clamp((t-weight*.08)/.25,0,1));
+      const flare=(.105*burst+.085*wave)*weight*(hoop.chain?.55:1);
+      const px=rest[j]+weight*hoop.dx*wave+x/.16*flare;
+      const py=rest[j+1]-weight*(.145*burst+.07*wave)*(hoop.chain?.55:1);
+      const pz=z+weight*hoop.dz*wave+z/.16*flare;
+      attr.setXYZ(i,hoop.pivot+(px-hoop.pivot)*c-(py-3.05)*s,3.05+(px-hoop.pivot)*s+(py-3.05)*c,pz);
+     }
+     attr.needsUpdate=true;
+    }
+    if(t>=2.1)hoop.age=null;
+   }
+   hoop.dirty=hoop.active||hoop.age!==null;
+   if(hoop.dirty)active=true;
   }
   return active;
  };
@@ -81,15 +122,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   for(let i=1;i<points.length;i++){
    const a=new THREE.Vector3(...points[i-1]),b=new THREE.Vector3(...points[i]),v=b.clone().sub(a);
    if(v.length()<.001)continue;
-   const geo=new THREE.BoxGeometry(v.length(),.012,width);
-   geo.rotateY(-Math.atan2(v.z,v.x));geo.translate(...a.add(b).multiplyScalar(.5).toArray());pieces.push(geo);
+   // Court markings are paint, not raised rails. Keep the existing
+   // merged geometry, but use horizontal planes a few millimetres above the floor.
+   const geo=new THREE.PlaneGeometry(v.length(),width);
+   geo.rotateX(-Math.PI/2);geo.rotateY(-Math.atan2(v.z,v.x));geo.translate(...a.add(b).multiplyScalar(.5).toArray());pieces.push(geo);
   }
   if(!pieces.length)return;
   const geometry=pieces.length===1?pieces[0]:mergeGeometries(pieces);
   if(pieces.length>1)pieces.forEach(g=>g.dispose());
   if(geometry){const mesh=new THREE.Mesh(geometry,m);mesh.userData.markingSegments=pieces.length;g.add(mesh);}
  };
- const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.042,z+Math.sin(start+(end-start)*i/steps)*r]),m);
+ const arc=(g,x,z,r,start,end,m,steps=64)=>line(g,Array.from({length:steps+1},(_,i)=>[x+Math.cos(start+(end-start)*i/steps)*r,.005,z+Math.sin(start+(end-start)*i/steps)*r]),m);
  let colorMaterials={};
  const bannerTextures=new Set();
  const clear=()=>{if(!model)return;platform.remove(model);const gs=new Set(),ms=new Set(Object.values(colorMaterials));colorMaterials={};model.traverse(o=>{if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());bannerTextures.forEach(t=>t.dispose());bannerTextures.clear();walls=[];};
@@ -102,7 +145,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   return texture;
  };
  const bar=(g,a,b,width,m)=>{const p=new THREE.Vector3(...a),q=new THREE.Vector3(...b),v=q.clone().sub(p);const mesh=addBox(g,width,v.length(),width,...p.add(q).multiplyScalar(.5).toArray(),m);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),v.normalize());return mesh;};
- const disk=(g,x,z,r,m)=>{const mesh=new THREE.Mesh(new THREE.CircleGeometry(r,64),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.023,z);mesh.receiveShadow=true;g.add(mesh);};
+ const disk=(g,x,z,r,m)=>{const mesh=new THREE.Mesh(new THREE.CircleGeometry(r,64),m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,.002,z);mesh.receiveShadow=true;g.add(mesh);};
  const surfaces={rubber:[0x365f68,0xd78b50],parquet:[0xc79561,0xaf6939],sports_pvc:[0x557ca0,0x446585],asphalt:[0x515b61,0x6a7378],concrete:[0x8d999c,0x6a7d85],acrylic:[0x4c7663,0xc17b4b],rubber_crumb:[0x80584c,0xb47552],other:[0x617580,0x9b775e]};
  // Keep the drawing buffer stable during scroll. Only a genuine width change
  // reallocates it, and that resize is immediately followed by render in the same RAF.
@@ -136,7 +179,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
-  const auto=isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
+  if(camera.zoom!==1&&!root.classList.contains("is-expanded"))resetZoom();
+  const auto=camera.zoom===1&&!ballGame?.perspective&&isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
   const physicsDt=lastTime?Math.min(150,t-lastTime):0;
   const dt=Math.min(50,physicsDt);lastTime=t;
   if(auto&&dt){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dt*0.000075);camera.position.copy(orbit.target).add(p);}
@@ -145,12 +189,12 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   if(model){const y=fade?-.14*Math.pow((animUntil-t)/220,2):0;if(model.position.y!==y){model.position.y=y;renderer.shadowMap.needsUpdate=true;}}
   // Architectural cutaway: keep only walls facing away from the viewer.
   const c=camera.position.clone().sub(orbit.target);
-  for(const w of walls){const visible=c.dot(w.normal)<0;if(w.group.visible!==visible){w.group.visible=visible;renderer.shadowMap.needsUpdate=true;}}
+  for(const w of walls){const visible=ballGame?.perspective||c.dot(w.normal)<0;if(w.group.visible!==visible){w.group.visible=visible;renderer.shadowMap.needsUpdate=true;}}
   const width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight);
   fit(width,height);
   const playing=ballGame?.update(physicsDt,{width,height});
   const netMoving=updateNets(physicsDt);
-  renderer.render(scene,camera);
+  renderer.render(scene,ballGame?.camera(width,height)??camera);
   fallback.hidden=true;
   if(playing||netMoving||changing||fade||auto||(isPinned()&&!reduce&&t<touchResume))request();else lastTime=0;
  }
@@ -197,7 +241,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
     bannerTextures.add(texture);
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(span,span),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,alphaTest:.005,toneMapped:false}));
-    mesh.rotation.x=-Math.PI/2;mesh.position.y=.033;mesh.renderOrder=-1;mesh.name='court-center-logo';model.add(mesh);
+    mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;mesh.renderOrder=-1;mesh.name='court-center-logo';model.add(mesh);
     if(logo.url){
      const img=new Image();
      img.onload=()=>{
@@ -216,8 +260,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   const x=L/2,z=W/2, keyD=Math.min(5.8,L*.42), keyW=Math.min(4.9,W*.48);
   for(const side of (half?[-1]:[-1,1])){
    const edge=side*x, inside=-side;
-   if(keyMarking&&cfg.keyFill)addBox(model,keyD,.018,keyW,edge+inside*keyD/2,.012,0,paint);
-   if(keyMarking)line(model,[[edge,.042,-keyW/2],[edge+inside*keyD,.042,-keyW/2],[edge+inside*keyD,.042,keyW/2],[edge,.042,keyW/2]],keyLine);
+   if(keyMarking&&cfg.keyFill)addBox(model,keyD,.001,keyW,edge+inside*keyD/2,.0015,0,paint);
+   if(keyMarking)line(model,[[edge,.005,-keyW/2],[edge+inside*keyD,.005,-keyW/2],[edge+inside*keyD,.005,keyW/2],[edge,.005,keyW/2]],keyLine);
    const ft=edge+inside*keyD;
    if(keyMarking&&(cfg.keyMarking!=null||marking==="good")){
     const r=Math.min(1.8,keyW*.42), outerStart=inside===1?-Math.PI/2:Math.PI/2;
@@ -231,7 +275,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    const radius=Math.min(6.75,W*.44,L*(half?.82:.40));
    if(threePoint){
     arc(model,hoopX,0,radius,inside===1?-Math.PI/2:Math.PI/2,inside===1?Math.PI/2:3*Math.PI/2,threePointLine);
-    for(const s of [-1,1])line(model,[[edge,.042,s*radius],[hoopX,.042,s*radius]],threePointLine);
+    for(const s of [-1,1])line(model,[[edge,.005,s*radius],[hoopX,.005,s*radius]],threePointLine);
    }
    const colliderStart=model.children.length;
    const stand=edge+side*.37, boardX=hoopX+side*.42;
@@ -264,6 +308,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    for(const yy of [3.05,4.11])addBox(model,.1,.04,1.8,boardX,yy,0,metal);
    for(const object of model.children.slice(colliderStart))if(object.geometry?.type==='BoxGeometry'&&object.name!=='backboard-target')object.userData.ballCollider=true;
    const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.025,10,40),orange);ring.userData.ballRim=true;ring.userData.ballScoring={freeThrowX:ft,keyHalfWidth:keyW/2,threePointRadius:radius,inside};ring.rotation.x=Math.PI/2;ring.position.set(hoopX,3.05,0);ring.castShadow=true;model.add(ring);
+   const hoop={ring,base:ring.quaternion.clone(),x:hoopX,pivot:hoopX-inside*.36,inside,angle:0,v:0,load:0,active:false,dirty:false,mesh:null,age:null,dx:0,dz:0,power:1};
+   hoopNets.push(hoop);
    if(net){
     const chain=cfg.netType==='metal';
     const nmat=new THREE.LineBasicMaterial({color:chain?0xc1c8cc:0xf4f0e2,transparent:true,opacity:chain?1:.9,vertexColors:chain});
@@ -289,22 +335,22 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     if(chain)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     const mesh=new THREE.LineSegments(geo,nmat);geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
     mesh.name='basket-net';mesh.userData.netType=chain?'metal':'rope';model.add(mesh);
-    hoopNets.push({mesh,rest:geo.attributes.position.array.slice(),x:hoopX,age:null,dx:0,dz:0,chain});
-   }else hoopNets.push(null);
+    Object.assign(hoop,{mesh,rest:geo.attributes.position.array.slice(),chain});
+   }
   }
-  if(marking!=="none")line(model,[[-x,.042,-z],[x,.042,-z],[x,.042,z],[-x,.042,z],[-x,.042,-z]],white,.07);
+  if(marking!=="none")line(model,[[-x,.005,-z],[x,.005,-z],[x,.005,z],[-x,.005,z],[-x,.005,-z]],white,.07);
   if(!half&&marking!=="none"&&(marking==="good"||cfg.keyMarking!=null||centerCircle!=="none")){
    // Omit the middle of the halfway stripe under a painted circle, keeping its outline.
    const logoRadius=logo?.backgroundMode==='solid'?Math.min(L,W,Math.max(.1,logo.diameter))/2:0;
    const gap=Math.min(z,Math.max(centerCircle!=='none'?centerRadius:0,logoRadius));
    if(gap>0){
-    line(model,[[0,.042,-z],[0,.042,-gap]],white);
-    line(model,[[0,.042,gap],[0,.042,z]],white);
-   }else line(model,[[0,.042,-z],[0,.042,z]],white);
+    line(model,[[0,.005,-z],[0,.005,-gap]],white);
+    line(model,[[0,.005,gap],[0,.005,z]],white);
+   }else line(model,[[0,.005,-z],[0,.005,z]],white);
    if(centerCircle!=='none')arc(model,0,0,centerRadius,0,Math.PI*2,white);
   }
   if(marking!=='none'&&['rectangle','volleyball'].includes(cfg.innerMarking)){
-   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.052;
+   const a=Math.min(x-.035,Math.max(.4,(cfg.innerMarkingLength||18)/2)),b=Math.min(z-.035,Math.max(.4,(cfg.innerMarkingWidth||9)/2)),y=.007;
    line(model,[[-a,y,-b],[a,y,-b],[a,y,b],[-a,y,b],[-a,y,-b]],innerLine);
    if(cfg.innerMarking==='volleyball'){
     for(const xx of [-a/3,0,a/3])line(model,[[xx,y,-b],[xx,y,b]],innerLine);
@@ -511,21 +557,98 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  renderer.domElement.addEventListener('focus',()=>{focused=renderer.domElement.matches(':focus-visible');});
  renderer.domElement.addEventListener('blur',()=>{focused=false;request();});
  const rotate=dir=>{const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dir*Math.PI/12);camera.position.copy(orbit.target).add(p);orbit.update();request();};
- renderer.domElement.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
- // Touch input: allow page scrolling on vertical gestures, horizontal drag turns model.
- let touchStart=null;
- renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!ballGame?.aiming()){touchStart={x:e.clientX,y:e.clientY};interacting=true;orbit.enabled=false;}},{capture:true});
- renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&touchStart){const dx=e.clientX-touchStart.x,dy=e.clientY-touchStart.y;if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>5){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),-dx*.009);camera.position.copy(orbit.target).add(p);orbit.update();request();touchStart={x:e.clientX,y:e.clientY};}}});
- for(const type of ['pointerup','pointercancel','pointerleave'])renderer.domElement.addEventListener(type,e=>{if(e.pointerType==='touch')touchResume=performance.now()+900;touchStart=null;interacting=false;if(!ballGame?.aiming())orbit.enabled=true;request();});
+ renderer.domElement.addEventListener('keydown',e=>{if(!ballGame?.perspective&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
+ // The orthographic frustum is fitted every frame. Keep the zoom anchor
+ // in viewport fractions so a resize cannot move the court out of reach.
+ const touches=new Map();
+ let anchorX=0,anchorY=0;
+ function resetZoom(){
+  camera.zoom=1;anchorX=anchorY=0;
+  camera.clearViewOffset();request();
+ }
+ function zoomAt(x,y,factor,dx=0,dy=0){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const old=camera.zoom,next=THREE.MathUtils.clamp(old*factor,1,6);
+  if(next===1){resetZoom();return;}
+  const limit=(next-1)/2;
+  const offset=(prev,pos,delta,size)=>THREE.MathUtils.clamp(
+   (prev+pos/size-.5)*next/old-(pos+delta)/size+.5,-limit,limit);
+  anchorX=offset(anchorX,x-rect.left,dx,rect.width);
+  anchorY=offset(anchorY,y-rect.top,dy,rect.height);
+  camera.zoom=next;
+  camera.setViewOffset(1,1,anchorX,anchorY,1,1);request();
+ }
+ const overview=()=>play&&root.classList.contains('is-expanded')&&!ballGame?.aiming();
+ const wheel=e=>{
+  if(!overview()||e.target.closest('button:not(.app-court-ball-target),input,select,.app-court-player-panel,.app-court-live-panel'))return;
+  e.preventDefault();
+  zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.deltaMode ? .08 : .0018)));
+ };
+ stage.addEventListener('wheel',wheel,{passive:false});
+ renderer.domElement.addEventListener('dblclick',()=>{if(overview())resetZoom();});
+ renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||ballGame?.aiming())return;
+  touches.set(e.pointerId,e);interacting=true;orbit.enabled=false;
+  if(overview())renderer.domElement.setPointerCapture(e.pointerId);
+ },{capture:true});
+ renderer.domElement.addEventListener('pointermove',e=>{
+  const before=touches.get(e.pointerId);
+  if(!before)return;
+  const dx=e.clientX-before.clientX,dy=e.clientY-before.clientY;
+  if(touches.size===2&&overview()){
+   const other=[...touches.values()].find(p=>p.pointerId!==e.pointerId);
+   const distance=p=>Math.max(1,Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY));
+   zoomAt((before.clientX+other.clientX)/2,(before.clientY+other.clientY)/2,distance(e)/distance(before),dx/2,dy/2);
+  }else if(touches.size===1){
+   if(Math.abs(dx)<=Math.abs(dy)||Math.abs(dx)<=5)return;
+   const p=camera.position.clone().sub(orbit.target);
+   p.applyAxisAngle(new THREE.Vector3(0,1,0),-dx*.009);camera.position.copy(orbit.target).add(p);orbit.update();request();
+  }
+  touches.set(e.pointerId,e);
+ });
+ for(const type of ['pointerup','pointercancel','lostpointercapture','pointerleave'])renderer.domElement.addEventListener(type,e=>{
+  if(!touches.delete(e.pointerId)||touches.size)return;
+  touchResume=performance.now()+900;interacting=false;if(!ballGame?.aiming())orbit.enabled=true;request();
+ });
  // OrbitControls sets touch-action:none; restore vertical scrolling after construction.
  renderer.domElement.style.touchAction='pan-y';
  const ro=new ResizeObserver(request);ro.observe(stage);
  const io=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)request();else if(frame){cancelAnimationFrame(frame);frame=0;}});io.observe(root);
- const dispose=()=>{if(disposed)return;ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
+ const dispose=()=>{if(disposed)return;stage.removeEventListener("wheel",wheel);ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
- if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId});
- rebuild();status.textContent=play?'Потяните мяч для броска · два касания — дриблинг · одно касание при дриблинге — прицеливание':'Интерактивный предпросмотр';
+ function phonePhoto({position,direction,selfie=false}){
+  const w=540,h=720;
+  const target=new THREE.WebGLRenderTarget(w,h,{depthBuffer:true});
+  target.texture.colorSpace=renderer.outputColorSpace;
+  const lens=new THREE.PerspectiveCamera(selfie?86:54,w/h,.035,120);
+  lens.position.copy(position).addScaledVector(direction,.085);
+  lens.lookAt(lens.position.clone().add(direction));lens.updateMatrixWorld();
+  const previous=renderer.getRenderTarget(),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),scissorTest=renderer.getScissorTest();
+  const wallStates=walls.map(w=>[w.group,w.group.visible]);
+  const background=scene.background,overlayStates=[];
+  scene.traverse(o=>{if(o.userData.gameOverlay)overlayStates.push([o,o.visible]);});
+  try{
+   for(const w of walls)w.group.visible=true;
+   for(const [object] of overlayStates)object.visible=false;
+   // The interactive canvas normally has a transparent CSS background.
+   // JPEG has no alpha, so without an opaque sky those pixels turn black.
+   scene.background=new THREE.Color(readConfig().indoor?0xdbe4ec:0xb8dcf8);
+   renderer.setRenderTarget(target);renderer.setScissorTest(false);
+   renderer.render(scene,lens);
+   const pixels=new Uint8Array(w*h*4);renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+   const ctx=canvas.getContext('2d');const image=ctx.createImageData(w,h);
+   for(let y=0;y<h;y++)image.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
+   ctx.putImageData(image,0,0);return canvas.toDataURL('image/jpeg',.84);
+  }finally{
+   renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+   scene.background=background;overlayStates.forEach(([object,visible])=>object.visible=visible);
+   wallStates.forEach(([group,visible])=>group.visible=visible);target.dispose();
+  }
+ }
+ if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,onHoopContact:impactHoop,players,courtId,phonePhoto});
+ rebuild();status.textContent=play?'Потяните игрока к мячу · касание выбранного игрока переключает ведение и бросок · коснитесь площадки для поворота':'Интерактивный предпросмотр';
  const setView=progress=>{
   const p=Math.max(0,Math.min(1,progress));
   viewPolar=THREE.MathUtils.lerp(startPolar,Math.PI/2-(compact?20:10)*Math.PI/180,p);
@@ -548,7 +671,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   });
   return {cameraHeight:camera.top-camera.bottom,azimuth:orbit.getAzimuthalAngle(),floorUnlit:colorMaterials.surfaceColor?.isMeshBasicMaterial===true,markingSegments:model?.children.filter(o=>[colorMaterials.lineColor,colorMaterials.threePointColor,colorMaterials.keyLineColor,colorMaterials.innerMarkingColor].includes(o.material)).reduce((n,o)=>n+(o.userData.markingSegments||1),0)||0,benches,windows,wallPanels,banners,entrances,outdoorLights,boards,lighting:[hemi.intensity,sun.intensity,fill.intensity],hasTexture:!!colorMaterials.surfaceColor?.map};
  };
- return {rebuild, request, dispose, setView, setColor, inspect, inspectBall:()=>ballGame?.inspect(),inspectBalls:()=>ballGame?.inspectAll(),inspectPlayers:()=>ballGame?.inspectPlayers(),inspectNets:()=>hoopNets.map(n=>n?{type:n.chain?'metal':'rope',moving:n.age!==null,age:n.age,displacement:Math.max(...n.mesh.geometry.attributes.position.array.map((x,i)=>Math.abs(x-n.rest[i])))}:null), getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
+ return {rebuild, request, dispose, setView, setColor, inspect, inspectBall:()=>ballGame?.inspect(),inspectBalls:()=>ballGame?.inspectAll(),inspectPlayers:()=>ballGame?.inspectPlayers(),inspectNets:()=>hoopNets.map(n=>n?{type:n.mesh?(n.chain?'metal':'rope'):null,moving:n.age!==null||n.active,age:n.age,rimDrop:3.05-n.ring.position.y,displacement:n.mesh?Math.max(...n.mesh.geometry.attributes.position.array.map((x,i)=>Math.abs(x-n.rest[i]))):0}:null), getColor:name=>colorMaterials[name]?.color.getHexString(), getModelId:()=>model?.uuid};
  }
  return null;
 }

@@ -3,7 +3,8 @@
 export function createBallPlayback(){
     const buffer=[];
     let cursor=null,wait=0,latest=-1,previous=null;
-    const delay=420;
+    let delay=420;
+    function setDelay(value){delay=value;}
     function clear(){buffer.length=0;cursor=null;wait=0;latest=-1;previous=null;}
     function push(frames){
         let added=false;
@@ -24,7 +25,7 @@ export function createBallPlayback(){
         else if(added&&starved&&buffer.length>1){
             const a=buffer[0],b=buffer[1];
             if(!a.flying&&!a.dribbling&&(b.flying||b.dribbling||a.position.some((v,i)=>Math.abs(v-b.position[i])>.001)))wait=delay;
-            else if(a.flying||a.dribbling)wait=120;
+            else if(a.flying||a.dribbling)wait=Math.min(120,delay/2);
         }
         return added;
     }
@@ -35,7 +36,7 @@ export function createBallPlayback(){
         if(wait>0){wait=Math.max(0,wait-dt);return {a:first,b:first,t:0,active:true};}
         if(buffer.length>1){
             // A long gap between idle samples is not a motion path.
-            if(buffer[1].time-first.time>250&&!first.flying&&!first.dribbling){
+            if(buffer[1].time-first.time>550&&!first.flying&&!first.dribbling){
                 cursor=Math.max(cursor,buffer[1].time-33);
             }
             const queued=buffer.at(-1).time-cursor;
@@ -47,5 +48,5 @@ export function createBallPlayback(){
         const t=b===a||(a.resetSerial!=null&&b.resetSerial!=null&&a.resetSerial!==b.resetSerial)?0:Math.max(0,Math.min(1,(cursor-a.time)/Math.max(1,b.time-a.time)));
         return {a,b,t,active:buffer.length>1||wait>0};
     }
-    return {push,advance,clear};
+    return {push,advance,clear,setDelay};
 }

@@ -1126,7 +1126,7 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-court-player-avatar svg{width:20px;height:20px}
 .app-court-player-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .app-court-player-skills{display:grid;gap:3px;margin-bottom:6px}
-.app-court-player-skill{display:grid;grid-template-columns:74px minmax(32px,1fr) 25px;align-items:center;gap:4px;font-size:10px}
+.app-court-player-skill{display:grid;grid-template-columns:74px minmax(32px,1fr) 41px;align-items:center;gap:4px;font-size:10px}
 .app-court-player-skill input[type=range],.app-court-player-skill meter{min-width:0;width:100%;height:13px;margin:0;accent-color:#e98a32}
 .app-court-player-value{text-align:right;font-variant-numeric:tabular-nums;grid-column:3}
 .app-court-player-slot,.app-court-player-pool{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:26px;border:1px dashed #9ca3af88;border-radius:5px;padding:3px}
@@ -1140,7 +1140,7 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-venue-court-scene:not(.is-expanded) .app-court-player-card{padding:4px}
 .app-venue-court-scene:not(.is-expanded) .app-court-player-header{margin-bottom:3px}
 .app-venue-court-scene:not(.is-expanded) .app-court-player-avatar{width:20px;height:20px}
-@media(max-width:600px){.app-court-player-panel{max-width:min(190px,52%);left:5px;bottom:5px}.app-court-player-card{padding:5px}.app-court-player-skill{grid-template-columns:65px minmax(25px,1fr) 23px;font-size:9px}}
+@media(max-width:600px){.app-court-player-panel{max-width:min(190px,52%);left:5px;bottom:5px}.app-court-player-card{padding:5px}.app-court-player-skill{grid-template-columns:65px minmax(25px,1fr) 38px;font-size:9px}}
 
 .app-court-player-note{font-size:9px;opacity:.75}
 .app-court-player-value.is-overridden{color:#d97706;font-weight:600}
@@ -1156,3 +1156,189 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .app-court-live-button{cursor:pointer}
 .app-court-live-error{color:#c45c22;overflow-wrap:anywhere}
 .app-court-live-error:empty{display:none}
+
+/* Virtual court — the controls belong to the full-screen game only. */
+.app-venue-court-scene .court-view-select,
+.app-venue-court-scene .court-controls{position:absolute;z-index:5}
+.app-venue-court-scene .court-view-select{
+ top:max(12px,env(safe-area-inset-top));right:calc(max(12px,env(safe-area-inset-right)) + 52px);
+ width:min(38vw,166px);min-height:44px;border-radius:12px;padding:0 6px;font-size:13px;font-weight:600;
+ color:var(--text);background:var(--surface);
+}
+.app-venue-court-scene.is-expanded .app-court-live-panel{
+ top:max(12px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));padding:0;
+ max-width:min(230px,calc(60vw - 83px));max-height:calc(100% - 88px);overflow:auto;
+ border:0;background:transparent;gap:4px;
+}
+.app-venue-court-scene.is-expanded .app-court-live-panel :is(button,select,input:not([type=checkbox])){
+ min-height:44px;border-radius:11px;font-size:13px;font-weight:600;white-space:normal;
+}
+.app-venue-court-scene.is-expanded .app-court-live-actions{grid-template-columns:minmax(0,1fr)}
+.app-venue-court-scene.is-expanded :is(.app-court-live-roster,.app-court-live-status,.app-court-live-error,.app-court-live-actions>span):not(:empty){
+ padding:6px;border-radius:8px;background:var(--surface,#fff);overflow-wrap:anywhere;
+}
+.app-venue-court-scene .app-court-live-roster:empty,.app-venue-court-scene .app-court-live-panel>strong[hidden],
+.app-venue-court-scene .court-controls [hidden],.app-venue-court-scene .court-controls[hidden],
+.app-venue-court-scene .court-view-select[hidden],.app-venue-court-scene:not(.is-expanded) :is(.court-controls,.court-view-select,.app-court-ball-target,.app-court-ball-hud,.app-court-player-panel){display:none!important}
+.app-venue-court-scene .court-controls{
+ --key:clamp(42px,12vw,56px);--edge:max(12px,env(safe-area-inset-bottom));
+ inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;
+}
+.court-controls button{
+ width:var(--key);height:var(--key);border-radius:50%;font-size:23px;pointer-events:auto;
+ background:#122134cb;border:1px solid #ffffff85;color:white;touch-action:none;-webkit-touch-callout:none;
+ box-shadow:0 2px 6px #0002;
+}
+.court-controls button:disabled{opacity:.42}
+.court-turn .court-context-action{font-size:24px;padding:0;line-height:1}
+.court-controls button:active{background:var(--accent,#b9530c);transform:scale(.94)}
+.court-pad{position:absolute;display:grid;grid-template-columns:repeat(3,var(--key));gap:2px;bottom:var(--edge)}
+.court-move{left:max(10px,env(safe-area-inset-left))}
+.court-turn{right:max(10px,env(safe-area-inset-right))}
+.court-pad button:first-child{grid-column:2}
+.court-pad button:nth-child(2){grid-column:1}
+.court-pad button:nth-child(3){grid-column:3}
+.court-pad button:nth-child(4){grid-column:2;grid-row:3}
+.court-pad button:last-child{grid-area:2/2;padding:0;background:var(--primary,#b54b09);color:var(--on-primary,#fff)}
+.court-pad button:last-child:disabled{opacity:.55}
+.court-meter{position:absolute;top:calc(50% + 24px);left:50%;transform:translateX(-50%);width:112px;height:9px;border-radius:8px;border:1px solid white;background:linear-gradient(to right,#122134dd 44%,#49da84 44% 56%,#122134dd 56%)}
+.court-meter span{position:absolute;top:-4px;bottom:-4px;width:4px;margin-left:-2px;border-radius:3px;background:white;box-shadow:0 0 3px #122134}
+.court-actions{position:absolute;display:flex;gap:6px;bottom:var(--edge);right:max(12px,env(safe-area-inset-right))}
+.court-actions button{width:auto;padding:0 14px;border-radius:26px;font-size:15px;font-weight:700}
+.court-actions button:first-child{background:var(--primary,#b54b09);color:var(--on-primary,#fff)}
+:is([data-court-view="1"],[data-court-view="2"]) .court-actions{bottom:calc(var(--edge) + 3 * var(--key) + 16px)}
+.court-sight{position:absolute;top:50%;left:50%;width:7px;height:7px;background:white;border:1px solid #142233;box-shadow:0 0 0 4px #ffffff38;border-radius:50%;transform:translate(-50%,-50%)}
+[data-court-view="0"] :is(.court-pad,.court-sight){display:none}
+:is([data-court-view="1"],[data-court-view="2"]) :is(.app-court-player-panel,.app-court-ball-hud,.app-court-ball-hint){display:none!important}
+:is([data-court-view="1"],[data-court-view="2"]) canvas{touch-action:none!important;cursor:crosshair}
+@media(max-height:500px){
+ .court-controls{--key:42px}
+ :is([data-court-view="1"],[data-court-view="2"]) .court-actions{bottom:var(--edge);right:calc(max(10px,env(safe-area-inset-right)) + 3 * var(--key) + 16px)}
+}
+.court-points{position:absolute;z-index:3;top:calc(max(12px,env(safe-area-inset-top)) + 52px);left:50%;transform:translateX(-50%);background:#122134cb;color:white;border:1px solid #ffffff50;border-radius:20px;padding:4px 14px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;pointer-events:none}
+.court-points[hidden]{display:none}
+.court-meter[data-kind="pass"]{background:linear-gradient(to right,#122134dd,#167dbf)}
+.app-venue-court-scene.is-expanded[data-court-view="0"] canvas{touch-action:none!important}
+
+/* Court: avatar loading and local keyboard preferences. */
+.app-venue-court-scene .court-avatar-loading,
+.app-venue-court-scene .court-key-overlay{
+ position:absolute;z-index:12;display:grid;place-items:center;
+}
+.app-venue-court-scene .court-avatar-loading{
+ left:50%;top:50%;transform:translate(-50%,-50%);gap:9px;
+ padding:15px 19px 13px;border-radius:19px;
+ color:#152332;background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(240,245,250,.48));
+ border:1px solid rgba(255,255,255,.68);
+ -webkit-backdrop-filter:blur(16px) saturate(135%);backdrop-filter:blur(16px) saturate(135%);
+ box-shadow:0 8px 26px #15233229,inset 0 1px 0 #ffffff9e;pointer-events:none;
+ font-size:12px;font-weight:600;
+}
+.court-avatar-portrait{display:grid;place-items:center;position:relative;width:52px;height:52px;
+ border-radius:50%;overflow:hidden;background:#ffffff68;border:1px solid #ffffffac}
+.court-avatar-portrait svg{width:34px;height:34px;opacity:.55}
+.court-avatar-portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.court-avatar-portrait img[hidden]{display:none}
+.court-avatar-loading progress{width:132px;height:4px;border:0;border-radius:99px;overflow:hidden;
+ background:#20364b20;accent-color:#537a96}
+.court-avatar-loading progress::-webkit-progress-bar{background:#20364b20;border-radius:99px}
+.court-avatar-loading progress::-webkit-progress-value{background:#537a96;border-radius:99px}
+.app-venue-court-scene .court-key-settings{
+ position:absolute;z-index:6;right:calc(max(12px,env(safe-area-inset-right)) + 52px);
+ top:calc(max(12px,env(safe-area-inset-top)) + 50px);min-height:36px;border-radius:10px;font-size:12px;
+}
+.app-venue-court-scene .court-key-overlay{inset:0;background:#10182788;padding:14px}
+.court-key-panel{
+ position:relative;width:min(470px,100%);max-height:90%;overflow:auto;box-sizing:border-box;
+ padding:18px;border-radius:14px;background:var(--surface,#fff);color:var(--text,#182230);
+}
+.court-touch-guide{display:none}
+@media (pointer:coarse){.court-key-panel .court-touch-guide{display:block}.court-key-panel :is(.court-key-rows,.court-key-note,.court-key-instructions,.court-key-reset){display:none}}
+.court-turn button[aria-pressed=true]{background:var(--primary,#b54b09);border-color:#fff;box-shadow:0 0 0 3px #ffffff45}
+.court-key-panel h3{margin:0 34px 8px 0}
+.court-key-panel p{font-size:13px;margin:6px 0 12px}
+.court-key-close{position:absolute;right:12px;top:12px;min-width:32px}
+.court-key-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:5px 12px;margin:10px 0}
+.court-key-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.court-key-row button{min-width:56px;min-height:33px;font-weight:600}
+.court-key-row button[aria-pressed=true]{outline:2px solid var(--primary,#b54b09)}
+.app-venue-court-scene :is(.court-avatar-loading,.court-key-settings,.court-key-overlay)[hidden],
+.app-venue-court-scene:not(.is-expanded) :is(.court-avatar-loading,.court-key-settings,.court-key-overlay){display:none!important}
+
+.app-court-team-form{display:grid;gap:6px;padding:8px;background:var(--surface,#fff);border-radius:8px}
+.app-court-team-form label{display:grid;gap:3px;font-size:12px}
+.app-court-team-form :is(input,select){width:100%;box-sizing:border-box}
+
+.court-actions button[aria-pressed="true"]{background:var(--primary,#b54b09);border-color:#fff;box-shadow:0 0 0 3px #ffffff45}
+.court-actions button[aria-label="Запросить пас (удерживать)"]{white-space:nowrap;font-size:13px}
+.court-menu-body{display:grid;gap:4px;min-width:0}
+.court-menu-body[hidden],.court-menu-toggle[hidden],.court-photo-overlay[hidden]{display:none!important}
+.app-court-live-panel:not(.is-collapsed) .court-menu-toggle{justify-self:start}
+.app-venue-court-scene.is-expanded .court-menu-toggle{min-height:32px!important;padding:5px 11px;background:#ffffffb8;backdrop-filter:blur(10px)}
+.court-menu-body>strong[hidden],.court-menu-body :is(.app-court-live-roster,.app-court-live-status)[hidden]{display:none}
+.court-photo-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.court-photo-thumb{padding:3px;border:1px solid #87939e66;border-radius:8px;background:var(--surface,#fff);color:var(--text,#222);cursor:pointer}
+.court-photo-thumb img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:5px}
+.court-photo-thumb small{font-size:11px}
+.court-photo-overlay{position:absolute;inset:0;z-index:18;background:#101827c9;display:grid;place-items:center;padding:20px;box-sizing:border-box}
+.court-photo-overlay img{max-width:90%;max-height:90%;object-fit:contain;border-radius:12px;box-shadow:0 10px 40px #0005}
+.court-photo-overlay button{position:absolute;top:15px;right:15px;min-width:44px;min-height:44px;font-size:22px}
+.app-venue-court-scene .court-seat-action{position:absolute;z-index:7;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:9px 16px;min-height:40px;border-radius:20px;background:#ffffffd9;backdrop-filter:blur(12px);box-shadow:0 3px 14px #0002}
+.app-venue-court-scene .court-seat-action[hidden],.app-venue-court-scene:not(.is-expanded) .court-seat-action{display:none!important}
+
+.court-photo-thumb{text-align:left;align-self:start;min-width:0}
+.court-photo-caption,.court-photo-author{display:block;overflow-wrap:anywhere;line-height:1.28;padding:4px 3px 1px;font-size:10px;font-weight:400}
+.court-photo-thumb .court-photo-author{font-size:9px;opacity:.65;padding-top:1px}
+.court-photo-card{margin:0;max-width:90%;max-height:90%;display:flex;flex-direction:column;align-items:center;min-height:0;color:#fff}
+.court-photo-overlay .court-photo-card img{max-width:100%;max-height:min(72vh,70dvh);min-height:0;flex:0 1 auto}
+.court-photo-card figcaption{font-size:12px;line-height:1.4;margin-top:8px;max-width:34em;text-align:center;overflow-wrap:anywhere}
+
+/* Player characteristics: same compact disclosure pattern as the game menu. */
+.app-venue-court-scene.is-expanded .app-court-player-panel{
+ left:auto;bottom:auto;right:calc(max(12px,env(safe-area-inset-right)) + 52px);
+ top:calc(max(12px,env(safe-area-inset-top)) + 92px);
+ width:min(220px,calc(50vw - 42px));max-width:none;align-items:flex-end;
+ max-height:calc(100% - max(12px,env(safe-area-inset-top)) - 104px);
+}
+.court-player-body{display:grid;gap:6px;min-width:0;width:100%;overflow:auto;overscroll-behavior:contain}
+.court-player-body[hidden],.app-court-player-pool.is-empty{display:none!important}
+.app-venue-court-scene.is-expanded .court-player-toggle{
+ min-height:32px;padding:5px 11px;border-radius:10px;font-size:12px;
+ background:var(--surface,#fff);color:var(--text,#222);text-align:left;
+}
+@media(max-width:600px){
+ .app-venue-court-scene.is-expanded .app-court-player-panel{width:min(190px,calc(60vw - 45px))}
+ .app-court-player-skill{grid-template-columns:minmax(0,65px) minmax(20px,1fr) 33px}
+}
+
+/* Prevent iOS long-press selection only in the open playable court.
+   Native text editing and scrollable game menus remain available. */
+.app-venue-court-scene-dialog[open]:has([data-court-game-id]),
+.app-venue-court-scene-dialog[open] [data-court-game-id],
+.app-venue-court-scene-dialog[open] [data-court-game-id] *{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.app-venue-court-scene-dialog[open] [data-court-game-id] :is(input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable]:not([contenteditable="false"])),
+.app-venue-court-scene-dialog[open] [data-court-game-id] [contenteditable]:not([contenteditable="false"]) *{
+ -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
+}
+.app-venue-court-scene-dialog[open]:has([data-court-game-id]){overscroll-behavior:none}
+.app-venue-court-scene-dialog [data-court-game-id].is-expanded:fullscreen{
+ width:100%;height:100%;max-width:none;max-height:none;margin:0;background:var(--surface,#fff);
+}
+.app-venue-court-scene-dialog [data-court-game-id].is-expanded:-webkit-full-screen{width:100%;height:100%;max-width:none;max-height:none;margin:0;background:var(--surface,#fff)}
+.app-venue-court-immersive{
+ position:absolute;z-index:6;top:calc(max(12px,env(safe-area-inset-top)) + 52px);
+ right:max(12px,env(safe-area-inset-right));width:44px;height:40px;
+ display:grid;place-items:center;padding:0;border:1px solid #87939e66;
+ border-radius:10px;background:var(--surface,#fff);color:var(--text,#182230);
+ font-size:24px;line-height:1;touch-action:manipulation;
+}
+.app-venue-court-immersive-help{
+ position:absolute;z-index:7;top:calc(max(12px,env(safe-area-inset-top)) + 98px);
+ right:max(12px,env(safe-area-inset-right));width:min(270px,calc(100% - 24px));
+ box-sizing:border-box;padding:12px;border:1px solid #87939e66;border-radius:10px;
+ background:var(--surface,#fff);color:var(--text,#182230);font-size:12px;line-height:1.45;
+ box-shadow:0 3px 12px #0002;
+}
+.app-venue-court-immersive[hidden],.app-venue-court-immersive-help[hidden]{display:none!important}

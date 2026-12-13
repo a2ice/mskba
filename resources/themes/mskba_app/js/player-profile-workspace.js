@@ -403,6 +403,9 @@ if (workspace) {
     let availableAvatars = [];
     let selectedAvatarId = null;
     let primaryAvatarId = null;
+    const notifyCourt = () => {
+        try { localStorage.setItem('mskba:primary-avatar-changed', String(Date.now())); } catch {}
+    };
     let selectingPrimary = false;
 
     const ownImageUrl = value => {
@@ -524,6 +527,7 @@ if (workspace) {
             const result = await jsonMutation({mutation:'generation_primary', generation_id:selectedAvatarId});
             if (result.generation_id !== selectedAvatarId) throw new Error('Не удалось подтвердить выбор.');
             primaryAvatarId = selectedAvatarId;
+            notifyCourt();
             avatarStatus('Основной аватар обновлён.');
         } catch (error) {
             avatarStatus(error.message || 'Не удалось выбрать основной аватар.', true);
@@ -557,16 +561,19 @@ if (workspace) {
             }
             if (data.status === 'completed' && data.image_url) {
                 await setImage(data.image_url);
-                let selectedAsPrimary = false;
-                try {
-                    await jsonMutation({mutation:'generation_primary',generation_id:id});
-                    selectedAsPrimary = true;
-                } catch { /* Avatar is ready even if making it primary failed. */ }
+                // Only the very first avatar becomes primary automatically.
+                const first = !primaryAvatarId && availableAvatars.length === 0;
                 selectedAvatarId = id;
                 await showExisting({generation_id:id, image_url:data.image_url});
                 // History refresh does not overwrite the decoded image with an interim sprite.
                 workspace.dispatchEvent(new CustomEvent('mskba:avatar-generated'));
-                message(selectedAsPrimary
+                if (first && primaryAvatarId === id && availableAvatars.length === 1) {
+                    try {
+                        await jsonMutation({mutation:'generation_primary',generation_id:id});
+                    } catch { /* History already resolves the sole avatar. */ }
+                }
+                if (primaryAvatarId === id) notifyCourt();
+                message(primaryAvatarId === id
                     ? 'Готово! Аватар создан и установлен как основной.'
                     : 'Готово! Аватар создан. При необходимости выберите его основным.');
                 requestAnimationFrame(scrollToGeneratedAvatar);

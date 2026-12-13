@@ -1,5 +1,5 @@
 // Local game rules; the same calculation can later be shared with a session authority.
-export function shotProfile(origin,ring,scoring,length,skills) {
+export function shotProfile(origin,ring,scoring,length,skills,quality=null) {
     const forward=(origin.x-ring.x)*scoring.inside;
     const distance=forward>=0?Math.hypot(forward,origin.z-ring.z):Math.abs(origin.z-ring.z);
     const radius=scoring.threePointRadius;
@@ -17,7 +17,26 @@ export function shotProfile(origin,ring,scoring,length,skills) {
         key='mid';maximum=.95-.05*Math.min(1,Math.hypot(origin.x-ring.x,origin.z-ring.z)/Math.max(.01,radius));
     }
     const skill=skills?.[key];
-    return {key,zone,maximum,probability:skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10};
+    const base=skill==null?null:maximum*Math.max(0,Math.min(10,Number(skill)))/10;
+    return {key,zone,maximum,probability:quality==null?base:(base??maximum)*quality};
+}
+// For a miss that did not touch the target, classify the basket toward
+// which the player actually aimed. Do not silently drop inaccurate throws.
+export function attemptProfile(origin,velocity,rings,length,stance=origin){
+    const intended=intendedTarget(origin,velocity,rings);
+    let entry=intended?.entry;
+    if(!entry){
+        let best=-Infinity;
+        const speed=Math.hypot(velocity.x,velocity.z);
+        for(const candidate of rings){
+            const x=candidate.center.x-origin.x,z=candidate.center.z-origin.z;
+            const distance=Math.hypot(x,z);
+            const alignment=speed>1e-8&&distance>1e-8?(x*velocity.x+z*velocity.z)/(speed*distance):0;
+            const rank=alignment-distance*.000001;
+            if(rank>best){best=rank;entry=candidate;}
+        }
+    }
+    return entry?shotProfile(stance,entry.center,entry.scoring,length,null):null;
 }
 export function dribbleSpeed(vectorLength,maxVectorLength,skill){
     const ratio=Math.max(0,Math.min(1,vectorLength/Math.max(1,maxVectorLength)));
@@ -70,11 +89,11 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
     return best;
 }
 
-export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{}){
+export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin,quality=null){
     const target=intendedTarget(origin,velocity,rings,gravity);
     if(!target){report({qualified:false,reason:'off_target'});return velocity;}
     const {center,scoring}=target.entry;
-    const profile=shotProfile(origin,center,scoring,length,skills);
+    const profile=shotProfile(stance,center,scoring,length,skills,quality);
     const {probability}=profile;
     if(probability===null){report({qualified:true,...profile,reason:'no_skill'});return velocity;}
     const roll=random(),success=roll<probability;
