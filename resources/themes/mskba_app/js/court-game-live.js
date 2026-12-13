@@ -77,7 +77,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     function guestAction(type,dir,pitch,quality,strength){
         if(!guest()||inputActions.length>=16)return;
         if(type==='requestPass'){guestCall(quality);return;}
-        if(!['shot','pass','stepBack','jump','fakePass','block','steal','defend','feint'].includes(type))return;
+        if(!['shot','pass','behindPass','stepBack','jump','fakePass','block','steal','defend','feint'].includes(type))return;
         inputActions.push({type,dir:axis(dir),pitch:Number.isFinite(pitch)?pitch:null,quality:Number.isFinite(quality)?quality:null,strength:Number.isFinite(strength)?strength:null});
     }
     async function sendControl(){
