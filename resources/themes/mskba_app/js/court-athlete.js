@@ -308,6 +308,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             height=build?.height||1;width=build?.width||1;
             if(style!==appearance){dispose();style=appearance;}
         },
+        spinTip(){return model?.spinTip()??null;},
         phonePose(){
             if(!model?.phone.visible)return null;
             model.root.updateMatrixWorld(true);

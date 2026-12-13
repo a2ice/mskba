@@ -484,6 +484,8 @@ export function createPlayer(number,trim,style={},assets={}) {
         foot.lerp(V(s*(pivot?.07:.23),.095+(pivot?0:.15*spin),pivot?.055:-.28*spin),spin);
       }
       if(sit)foot.lerp(V(s*.14,.095,.49),sit);
+      const kick=s===-1?(spectator?.kick??0):0;
+      if(kick)foot.lerp(V(-.15,.18,.51),kick);
       const base = V(s * 0.092, hip, body.position.z);
       shoe.position.copy(
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
@@ -566,6 +568,13 @@ export function createPlayer(number,trim,style={},assets={}) {
         const wrist=elbowRest.clone().add(chin.clone().sub(elbowRest).normalize().multiplyScalar(.28));
         target.lerp(wrist,restWeight);
       }
+      const prop=spectator?.ballProp;
+      if(prop&&s===-1&&spectator.ballKind!=='kick'){
+        const grip=prop.clone();
+        if(spectator.ballKind==='spin')grip.add(V(0,-.17,0));
+        else grip.setY(Math.max(.76,prop.y+.12));
+        target.lerp(grip,1);
+      }
       const nudge=s===-1?(spectator?.nudge??0):0;
       if(nudge)target.lerp(shoulder.clone().add(V(-.13,-.13,.53)),nudge);
       hand.position.copy(
@@ -631,6 +640,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         }
         if(filming)hand.quaternion.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.22,-s*.22,0)),filming);
       }
+      if(prop&&s===-1&&spectator.ballKind==='spin')hand.quaternion.setFromUnitVectors(V(0,0,1),V(0,1,0));
       if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
       if(s<0&&filming){
         phone.position.copy(hand.position).add(V(.075*Math.cos(phoneYaw),.063,-.075*Math.sin(phoneYaw)));
@@ -640,12 +650,17 @@ export function createPlayer(number,trim,style={},assets={}) {
       for(const [i,{finger,tip}] of fingers.entries()){
         finger.rotation.x=(.14+i*.047+.55*curl)*(1-.9*call);
         tip.rotation.x=(.29+.88*curl)*(1-.9*call);
+        if(prop&&s===-1&&spectator.ballKind==='spin'){
+          finger.rotation.x=i===0?0:1.04;tip.rotation.x=i===0?0:1.18;
+        }
       }
     }
     for(const deform of bends)deform();
   }
   const arms=new Set(limbs.flatMap(({arm,fore,hand,armSkin})=>[arm,fore,hand,armSkin]));
-  return { root, pose, head, phone, firstPerson(value){
+  return { root, pose, head, phone,
+    spinTip(){root.updateMatrixWorld(true);return limbs[0].fingers[0].tip.localToWorld(V(0,0,.076*.56));},
+    firstPerson(value){
     for(const child of root.children)child.visible=!value||arms.has(child);
   } };
 }
