@@ -314,6 +314,32 @@ final class VenueCatalogLandingRoutingTest extends TestCase
         $this->get('https://mskba.ru/sitemap.xml')->assertOk()->assertDontSee($url($ready), false);
     }
 
+    public function test_catalog_footer_links_only_to_active_moscow_rental_collection(): void
+    {
+        $city = City::factory()->create();
+        $landing = $this->landing($city);
+        $landing->update(['slug' => 'rent/moscow', 'h1' => 'Аренда залов для баскетбола в Москве']);
+        $this->venue($city, 'RentalEntryHall');
+        $url = route('venues.collections.show', ['landingSlug' => 'rent/moscow']);
+
+        foreach (['mskba_app', 'mskba_dark'] as $theme) {
+            $this->theme($theme);
+            config(['features.venue_catalog_landings.enabled' => true]);
+            $landing->update(['is_active' => true]);
+            $this->get(route('venues'))->assertOk()
+                ->assertSee('href="'.$url.'" data-venue-rental-entry', false)
+                ->assertSee($landing->h1);
+            $this->get($url)->assertOk()->assertDontSee('data-venue-rental-entry', false);
+
+            $landing->update(['is_active' => false]);
+            $this->get(route('venues'))->assertOk()->assertDontSee('data-venue-rental-entry', false);
+
+            $landing->update(['is_active' => true]);
+            config(['features.venue_catalog_landings.enabled' => false]);
+            $this->get(route('venues'))->assertOk()->assertDontSee('data-venue-rental-entry', false);
+        }
+    }
+
     public function test_existing_venue_and_court_routes_are_not_captured(): void
     {
         $this->assertSame('venues.show', Route::getRoutes()->match(Request::create('/venues/collections'))->getName());
