@@ -9,6 +9,12 @@ const smooth=t=>THREE.MathUtils.smoothstep(t,0,1);
 const angle=v=>Math.atan2(v.x,v.z);
 const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
 const releaseTime=.66;
+// Ball centre clearance above the hoop; one shared geometry for all dunk styles.
+export const dunkReach=2.06, dunkForward=.46, dunkClearance=.34, maxDunkLift=1.38;
+export function dunkLiftFor(rimHeight,playerHeight){
+    return Math.max(.22,rimHeight+dunkClearance-dunkReach*playerHeight/1.85);
+}
+
 
 // Shared catch envelope in world metres. Test the hands before the torso:
 // a falling rebound need not have horizontal velocity toward the chest.
@@ -37,7 +43,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     let flight=0,lift=0,quickRelease=false,windup=0,landing=0;
     let windupDuration=.24;
     const landingDuration=.20;
-    let runningJump=0;
+    let runningJump=0,dunkHand=0,dunkLift=1.27;
     const duration=.66;
     let height=1,width=1,firstPerson=false,block=0,blockingJump=false;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
@@ -73,7 +79,10 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         blockingJump=false;block=stride=gait=run=shield=turn=guard=trick=phase=finish=contest=0;side=-1;pickup=shot=-1;
     }
     function face(vector){heading=angle(vector);turn=guard=0;}
-    function release(){return V(0,finish===2?3.23:finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:.19),.32).applyAxisAngle(up,heading).add(feet);}
+    function release(){
+        if(finish===2){const point=V();carry(point,false,0);return point;}
+        return V(0,finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:.19),.32).applyAxisAngle(up,heading).add(feet);
+    }
     function walk(vector,metres,dt){
         const speed=dt>0?metres/dt:0;
         run+=(smooth((speed-2.38)/1.14)-run)*(1-Math.exp(-dt*12));
@@ -184,12 +193,19 @@ export function createAthlete(parent,id,accent,request=()=>{}){
                 extend=smooth((shot-.25)/.29);follow=smooth((shot-.54)/.15);
                 dip=.8*Math.sin(Math.PI*THREE.MathUtils.clamp(shot/.24,0,1))**2+.48*Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.97)/.15,0,1))**2;
                 reach=1-smooth((shot-.14)/.22);
-                jump=(finish===2?3.23-2.09*height:.635)*Math.max(0,1-((shot-.57)/.43)**2);
+                jump=finish===2?Math.max(0,dunkLift-4.905*(shot-.57)**2):.635*Math.max(0,1-((shot-.57)/.43)**2);
             }
             if(!finish)reach=1-smooth((shot-.34)/.21);
             grip.lerp(V(-.078,1.35,.405),smooth((shot-.06)/.29));
             grip.lerp(V(-.074,1.77,.314),smooth((shot-.34)/.18));
-            grip.lerp(V(0,finish===2?2.09:2.035,.32),smooth((shot-(finish ? .32 : .52))/(finish ? .245 : .14)));
+            if(finish===2){
+                // First raise the ball outside the cylinder, then extend forward
+                // over the opening. The ball follows the same pose as the hands.
+                grip.lerp(V(dunkHand*.27,1.72,.24),smooth((shot-.12)/.20));
+                grip.lerp(V(dunkHand*.19,dunkReach,.28),smooth((shot-.28)/.16));
+                grip.lerp(V(0,dunkReach,dunkForward),smooth((shot-.43)/.125));
+                grip.lerp(V(0,1.80,.49),smooth((shot-.575)/.18));
+            }else grip.lerp(V(0,2.035,.32),smooth((shot-(finish ? .32 : .52))/(finish ? .245 : .14)));
         }
         if(windup>0)dip+=THREE.MathUtils.lerp(1.35,.48,runningJump)*Math.sin(Math.PI*windup/windupDuration)**2;
         if(landing>0)dip+=THREE.MathUtils.lerp(.95,.50,runningJump)*Math.sin(Math.PI*landing/landingDuration)**2;
@@ -210,7 +226,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin)*(flight>0?0:1),runningJump:flight>0?runningJump*Math.sin(Math.PI*flight/duration):0,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,contest};
+        return {time,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,blocking,walking:gait*(1-.85*spin)*(flight>0?0:1),runningJump:flight>0?runningJump*Math.sin(Math.PI*flight/duration):0,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,dunkHand,dunkMotion:finish===2?smooth(shot/.22)*(1-smooth((shot-.82)/.23)):0,dunkFollow:finish===2?smooth((shot-.57)/.16):0,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
@@ -254,6 +270,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         block=Number(a.defense?.[0]||0);
         const m=a.motion?.map(Number)??[0,0,0,-1,0,0,0,0];
         [run,shield,turn,side,trick,phase,finish,contest]=m;
+        if(finish===2){dunkHand=0;dunkLift=dunkLiftFor(3.05,height*1.85);}
         if(trick&&b.motion?.[4]===trick)phase=THREE.MathUtils.lerp(phase,Number(b.motion[5]),t);
         return true;
     }
@@ -321,9 +338,12 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get flightRemaining(){return flight;},
         get jumpMotion(){return windup>0||flight>0?1:landing>0?THREE.MathUtils.lerp(.75,1,landing/landingDuration):0;},
         get jumping(){return windup>0||flight>0||landing>0;},
-        get lift(){return lift;},
+        get lift(){return finish===2&&shot>=0?Math.max(0,dunkLift-4.905*(shot-.57)**2):lift;},
         get quickRelease(){return quickRelease&&shot>=0;},
-        startShot(kind=0,quick=false){quickRelease=quick;shot=quick?releaseTime:0;finish=kind;trick=phase=0;},
+        startShot(kind=0,quick=false,rimHeight=3.05,variant=0){
+            quickRelease=quick;shot=quick?releaseTime:0;finish=kind;trick=phase=0;
+            if(kind===2){dunkLift=dunkLiftFor(rimHeight,height*1.85);dunkHand=variant;}
+        },
         get heading(){return heading;},get side(){return side;},
         get feint(){return trick;},
         fake(kind){if(trick||shot>=0||pickup>=0)return;trick=kind;phase=0;},

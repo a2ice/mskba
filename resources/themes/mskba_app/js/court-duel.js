@@ -30,9 +30,15 @@ export function runningFinish(feet,rings,course,dir,length,ms){
     if(!ring)return null;
     const delta=ring.center.clone().sub(feet).setY(0);
     const along=delta.dot(dir),error=delta.addScaledVector(dir,-along).length();
-    const dunk=length>=48&&along>=.32&&along<1.72&&error<.21;
-    const travel=dunk?along-.32:MathUtils.clamp(along-.9,0,1.22);
-    return {kind:dunk?2:1,dir,travel,ring,from:feet.clone()};
+    const dunk=length>=48&&along>=.66&&along<2.10&&error<.21;
+    // The jumper stops short of the cylinder, facing its centre. Only the
+    // hands and ball cross above the rim; the torso remains outside.
+    if(dunk){
+        const approach=ring.center.clone().sub(feet).setY(0);
+        const travel=approach.length()-.46;
+        return {kind:2,dir:approach.normalize(),travel,ring,from:feet.clone()};
+    }
+    return {kind:1,dir,travel:MathUtils.clamp(along-.9,0,1.22),ring,from:feet.clone()};
 }
 
 // Movement uses a swept circle so fast players cannot tunnel through another body.
@@ -116,10 +122,12 @@ export function predictIntercept(owner,bot,speed){
     const p=owner.ball.clone(),v=owner.ballVelocity.clone();
     const samples=[];
     for(let i=1;i<=80;i++){
-        const dt=.04,t=i*dt;
-        p.addScaledVector(v,dt);p.y-=4.905*dt*dt;v.y-=9.81*dt;
-        if(p.y<.12){p.y=.12;v.y=Math.abs(v.y)*.64;if(v.y<.35)v.y=0;v.x*=.975;v.z*=.975;}
-        if(p.y<=.125&&!v.y){v.x*=.87;v.z*=.87;}
+        const dt=1/240,t=i*10*dt;
+        for(let j=0;j<10;j++){
+            p.addScaledVector(v,dt);p.y-=4.905*dt*dt;v.y-=9.81*dt;
+            if(p.y<.12){p.y=.12;v.y=Math.abs(v.y)*.64;if(v.y<.35)v.y=0;v.x*=.975;v.z*=.975;}
+            if(p.y<=.125&&!v.y){v.x*=.986;v.z*=.986;}
+        }
         const goal=p.clone().setY(0);
         const delta=goal.clone().sub(bot.feet);
         const distance=delta.length();

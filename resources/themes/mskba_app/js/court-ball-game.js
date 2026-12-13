@@ -1,7 +1,7 @@
 import {createCourtView} from './court-view.js';
 import {createCourtBench} from './court-bench.js';
 import {createContact,createDuel,crossStroke,runningFinish} from './court-duel.js';
-import {createAthlete,catchInReach} from './court-athlete.js';
+import {createAthlete,catchInReach,dunkLiftFor,maxDunkLift} from './court-athlete.js';
 import * as THREE from 'three';
 import {assistedVelocity,dribbleSpeed,intendedTarget,shotProfile,attemptProfile} from './court-game-rules.js';
 import {createCourtPlayerPanel} from './court-game-players.js';
@@ -231,9 +231,14 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         request();
     }
     function closeShot(info){
+        // Shorter players / higher hoops must not acquire impossible lift.
+        if(info.kind===2&&dunkLiftFor(info.ring.center.y,athlete.height)>maxDunkLift){
+            info={...info,kind:1,travel:Math.max(0,info.travel-.44)};
+        }
         drive=info;lastFinish=info.kind===2?'dunk':'layup';
         moveLeft=0;held=true;dribbling=false;
-        athlete.face(info.dir);athlete.startShot(info.kind);
+        const variant=info.kind===2?[-1,0,1][Math.floor(Math.random()*3)]:0;
+        athlete.face(info.dir);athlete.startShot(info.kind,false,info.ring.center.y,variant);
         pendingShot=info.dir.clone();
         request();
     }
@@ -302,9 +307,18 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         shotOrigin.copy(drive?.from??feet);
         if(drive){
             const to=drive.ring.center.clone().sub(pos);
-            const duration=drive.kind===2 ? .095 : .58;
-            raw.copy(drive.dir).multiplyScalar(Math.max(0,to.dot(drive.dir))/duration);
-            raw.y=(to.y+.5*G*duration**2)/duration;
+            if(drive.kind===2){
+                // Release from the real animated grip above the rim. A blocked
+                // approach does not teleport the ball to the cylinder.
+                const drop=Math.max(0,-to.y),speed=3.8;
+                const duration=Math.max(.045,(Math.sqrt(speed*speed+2*G*drop)-speed)/G);
+                raw.copy(to).setY(0).divideScalar(duration).clampLength(0,1.1);
+                raw.y=-speed;
+            }else{
+                const duration=.58;
+                raw.copy(drive.dir).multiplyScalar(Math.max(0,to.dot(drive.dir))/duration);
+                raw.y=(to.y+.5*G*duration**2)/duration;
+            }
         }
         bankPlan=null;
         const skills=getSkills();
@@ -314,7 +328,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             // The ball is already above the hoop. Keep its downward velocity.
             const {center,scoring}=drive.ring;
             const profile=shotProfile(shotOrigin,center,scoring,cfg.L,skills,quality);
-            const qualified=!!intendedTarget(pos,raw,rings,G);
+            const qualified=pos.y>center.y+.15&&!!intendedTarget(pos,raw,[drive.ring],G);
             const success=qualified&&(profile.probability==null||Math.random()<profile.probability);
             velocity=raw.clone();
             if(qualified&&!success)velocity.addScaledVector(new THREE.Vector3(drive.dir.z,0,-drive.dir.x),2.45);

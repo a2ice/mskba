@@ -426,7 +426,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     extend = 0,
     dip = 0,
     follow = 0,
-    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, contest = 0, blocking = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, dunkHand=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
@@ -514,6 +514,16 @@ export function createPlayer(number,trim,style={},assets={}) {
         grip.lerp(wrist, extend);
         target.lerp(grip, gather);
       }
+      const dunkArm=dunk&&dunkMotion>0&&(dunkHand===0||s===dunkHand);
+      if(dunk&&dunkMotion){
+        if(dunkArm){
+          const wrist=V(ball.x+s*(dunkHand===0?.105:.055),ball.y-.125,ball.z-.105);
+          wrist.y-=.03*dunkFollow;
+          target.lerp(wrist,dunkMotion);
+        }else{
+          target.lerp(V(s*.31,hip+.28,.08),dunkMotion);
+        }
+      }
       if(push)target.lerp(V(s*.135,1.29,.62),push);
       if(fakePush)target.lerp(V(ball.x+s*.11,ball.y,ball.z-.09),fakePush);
       const receive=Math.max(catchPose,twoHand);
@@ -532,7 +542,7 @@ export function createPlayer(number,trim,style={},assets={}) {
           fore,
           shoulder,
           target,
-          receive?V(s*.85,-.65,.32):V(s*.36,-.48-.48*gather,-1+1.55*gather),
+          dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):V(s*.36,-.48-.48*gather,-1+1.55*gather),
           0.33,
           0.28,
         ),
@@ -547,6 +557,12 @@ export function createPlayer(number,trim,style={},assets={}) {
       const release=new T.Quaternion().setFromEuler(new T.Euler(
         -.77+follow*(s<0?1.76:.59),-s*.45,0));
       hand.quaternion.slerp(release,gather);
+      if(dunkArm){
+        // Fingers point up along the ball before the release, then flex
+        // down with the follow-through instead of bending the wrist backwards.
+        const palm=new T.Quaternion().setFromEuler(new T.Euler(-1.04+1.65*dunkFollow,-s*.18,0));
+        hand.quaternion.slerp(palm,dunkMotion);
+      }
       const defend=new T.Quaternion().setFromEuler(new T.Euler(
         -Math.PI/2,-s*.12,Math.PI));
       hand.quaternion.slerp(defend,blocking);
