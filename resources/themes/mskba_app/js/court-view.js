@@ -10,7 +10,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
     const lens=new PerspectiveCamera(66,1,.045,160),canvas=orbit.domElement;
     const abort=new AbortController(),keys=new Set(),contacts=new Map();
     const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal});
-    let mode=0,player=null,yaw=0,pitch=0,drag=null,bounds=null,enabled=false;
+    let focus=3.5,mode=0,player=null,yaw=0,pitch=0,drag=null,bounds=null,enabled=false;
     const make=(tag,cls,parent,text='')=>{
         const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el;
     };
@@ -56,7 +56,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
     function change(next){
         clear();player?.eyes(false);
         if(next&&!mode&&player)yaw=player.heading;
-        mode=next;pitch=mode===2?-.23:-.19;
+        focus=3.5;mode=next;pitch=mode===2?-.23:-.19;
         picker.value=String(mode);root.dataset.courtView=String(mode);
         player?.eyes(mode===2);
         points.hidden=true;pad.hidden=!mode;turn.hidden=mode!==1;
@@ -113,11 +113,15 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
         yaw+=axis('west','east')*2.35*dt;
         pitch=MathUtils.clamp(pitch+axis('up','down')*1.6*dt,-1.15,1.08);
+        yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));
         const dir=forward(yaw);
         const motion=dir.clone().multiplyScalar(axis('forward','back'))
             .addScaledVector(new Vector3(-dir.z,0,dir.x),axis('right','left')).normalize();
         player.steer(motion,dir);
-        return held.size>0;
+        const ring=mode===1&&player.carrying?player.basket(dir):null;
+        const range=ring?Math.max(.5,ring.center.clone().sub(player.feet).dot(dir)):3.5;
+        focus+=(range-focus)*(1-Math.exp(-dt*10));
+        return held.size>0||Math.abs(focus-range)>.01;
     }
     function frame(w,h){
         if(!mode||!player||!bounds)return null;
@@ -134,6 +138,13 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
                 distance=Math.min(distance,(extent/2+.24+Math.sign(dir[axis])*pos[axis])/Math.abs(dir[axis]));
             }
             pos.addScaledVector(dir,-Math.max(.22,distance));
+            // Look over the shoulder so the torso does not mask a loose ball straight ahead.
+            const shoulder=new Vector3(-dir.z,0,dir.x);
+            const origin=pos.clone();
+            pos.addScaledVector(shoulder,Math.min(.86,distance*.25));
+            pos.x=MathUtils.clamp(pos.x,-bounds.L/2-.24,bounds.L/2+.24);
+            pos.z=MathUtils.clamp(pos.z,-bounds.W/2-.24,bounds.W/2+.24);
+            dir.multiplyScalar(distance+focus).add(origin).sub(pos).normalize();
             pos.y=player.height+.7;
             player.eyes(distance<.72);
         }else{
