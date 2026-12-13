@@ -98,12 +98,14 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const after=passInputs.size>0;
         if(before!==after){
             callPass.setAttribute('aria-pressed',String(after));
+            topAction.setAttribute('aria-pressed',String(passInputs.has(topPress?.id)));
+            passAction.setAttribute('aria-pressed',String(passInputs.has(lowerPress?.id)));
             fire('requestPass',after);request();
         }
     }
     function clearPass(){
         if(!passInputs.size)return;
-        passInputs.clear();callPass.setAttribute('aria-pressed','false');
+        passInputs.clear();callPass.setAttribute('aria-pressed','false');topAction.setAttribute('aria-pressed','false');passAction.setAttribute('aria-pressed','false');
         player?.signalPass(false);action('requestPass',null,null,false);request();
     }
     listen(callPass,'pointerdown',e=>{
@@ -121,11 +123,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Управление');
     make('h3','',panel,'Управление');
     const close=button(panel,'×','Закрыть');close.classList.add('court-key-close');
-    make('p','',panel,'Нажмите на клавишу действия, затем выберите новую. При совпадении клавиши меняются местами.');
+    make('p','court-key-instructions',panel,'Нажмите на клавишу действия, затем выберите новую. При совпадении клавиши меняются местами.');
     const rows=make('div','court-key-rows',panel);
     make('p','court-key-note',panel,'Мышь: направление взгляда; с зажатой левой кнопкой — обзор вокруг игрока. В общем виде сохраняются жесты мышью.');
-    const resetKeys=button(panel,'Восстановить по умолчанию','Восстановить клавиши');
-    make('p','court-touch-guide',panel,'Сенсорное управление: слева — движение; свайп по площадке — взгляд. Справа: центр — бросок (назад + бросок — стэпбэк), без мяча тап — блок, удержание — отбор. Верх — прыжок/подбор или запрос паса, слева — спин, справа — переводы (свайп вниз — за спиной). Низ — пас, двойной тап — пас за спиной, свайп влево/вправо — ложный пас; без мяча удержание — запрос паса.');
+    const resetKeys=button(panel,'Восстановить по умолчанию','Восстановить клавиши');resetKeys.classList.add('court-key-reset');
+    const touchGuide=make('p','court-touch-guide',panel,'Сенсорное управление: слева — движение; свайп по площадке — взгляд. Справа: центр — бросок (назад + бросок — стэпбэк), без мяча тап — блок, удержание — отбор. Верх — прыжок/подбор или запрос паса, слева — спин, справа — переводы (свайп вниз — за спиной). Низ — пас, двойной тап — пас за спиной, свайп влево/вправо — ложный пас; без мяча удержание — запрос паса.');
+    panel.insertBefore(touchGuide,rows);
     let mapping=loadBindings(),editing=null,settingsOpen=false;
     const canonical=code=>bindings.find(([name])=>mapping[name]===code)?.[0]||null;
     function saveKeys(){try{localStorage.setItem(storageKey,JSON.stringify(mapping));}catch{}}
