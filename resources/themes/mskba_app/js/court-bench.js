@@ -83,6 +83,11 @@ export function createCourtBench(scene,request){
     function releaseSeat(){humanSeat=null;request();}
     function setAction(a,kind,time){
         a.kind=kind;a.delay=time;a.clock=0;a.target=null;
+        // A gesture belongs to a single conversational turn, not every frame.
+        // Most exchanges use just the head and gaze.
+        a.gesture=(kind==='talk'||kind==='reply')&&Math.random()<.35;
+        a.gestureAt=random(.35,.8);a.gestureDuration=random(.55,1.15);
+
     }
     function choose(a){
         const n=Math.random();
@@ -180,7 +185,7 @@ export function createCourtBench(scene,request){
         releaseBall(a);
         a.returnGoal=a.seat.point.clone().addScaledVector(a.seat.inward,1.45);
         a.finishReturn=finish;a.phase=a.sit>.02?'stand':'walk';
-        a.rest=a.phone=a.talk=a.kick=a.scroll=a.show=a.headDown=0;a.waypoint=null;a.routeTime=0;a.velocity.setScalar(0);
+        a.rest=a.phone=a.talk=a.kick=a.scroll=a.show=a.headDown=a.gestureWeight=0;a.waypoint=null;a.routeTime=0;a.velocity.setScalar(0);
         return true;
     }
     function update(dt,watch,players=[]){
@@ -227,6 +232,15 @@ export function createCourtBench(scene,request){
                     a.rest=smooth(a.rest,a.kind==='rest'?1:0,dt);
                     a.phone=smooth(a.phone,a.kind==='photo'||a.kind==='video'||scrolling||showing?1:0,dt);
                     a.talk=smooth(a.talk,a.kind==='talk'||a.kind==='reply'&&a.clock>1?1:0,dt);
+                    const conversing=a.kind==='talk'||a.kind==='reply';
+                    if(conversing&&a.target&&actors.has(a.target.id)){
+                        // Local +X is the positive-side limb, irrespective of bench orientation.
+                        const right=V(seat.inward.z,0,-seat.inward.x);
+                        a.gestureSide=Math.sign(a.target.model.feet.clone().sub(model.feet).dot(right))||1;
+                    }
+                    const t=a.clock-a.gestureAt-(a.kind==='reply'?.7:0);
+                    a.gestureWeight=smooth(a.gestureWeight??0,conversing&&a.gesture&&a.target&&t>=0&&t<a.gestureDuration?1:0,dt);
+
                 }
             }
             let prop=null;
@@ -234,7 +248,7 @@ export function createCourtBench(scene,request){
             if(a.ball){
                 a.ballClock+=dt;
                 const t=a.ballClock,kind=a.ballKind;
-                a.rest=a.phone=a.talk=a.scroll=a.show=a.headDown=0;a.flash=0;
+                a.rest=a.phone=a.talk=a.scroll=a.show=a.headDown=a.gestureWeight=0;a.flash=0;
                 if(kind==='kick'){
                     a.sit=Math.max(0,a.sit-dt/.6);
                     a.kick=T.MathUtils.clamp((t-.75)/.22,0,1);
@@ -251,7 +265,7 @@ export function createCourtBench(scene,request){
                 else if(t>5){releaseBall(a);a.delay=2;}
             }
             model.tick(dt);
-            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,scroll:a.scroll??0,showPhone:a.show??0,showSide:a.showSide??1,headDown:a.headDown??0,talk:a.talk,flash:a.flash/.105,nudge:a.nudge,photoTarget:a.kind==='photo'||a.kind==='video'?a.photoTarget:null,ballProp:prop,ballKind:a.ballKind,kick:a.kick??0});
+            model.render(dt,false,false,false,0,true,{sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,scroll:a.scroll??0,showPhone:a.show??0,showSide:a.showSide??1,headDown:a.headDown??0,talk:a.talk,talkGesture:a.gestureWeight??0,talkSide:a.gestureSide??1,flash:a.flash/.105,nudge:a.nudge,photoTarget:a.kind==='photo'||a.kind==='video'?a.photoTarget:null,ballProp:prop,ballKind:a.ballKind,kick:a.kick??0});
             if(a.ball&&a.ballKind==='spin'){const tip=model.spinTip();if(tip)a.ball.positionBench(tip.add(V(0,.12,0)),a.ballClock*2);}
             if(a.shutter){
                 a.shutter=false;
@@ -276,7 +290,7 @@ export function createCourtBench(scene,request){
                 const src=capture(job);
                 if(!src)return false;
                 photos.unshift({id:++serial,bot:job.bot,src,time:Date.now()});
-                if(photos.length>25)photos.pop();
+                if(photos.length>10)photos.pop();
                 return true;
             }catch{return false;}finally{restore.forEach(fn=>fn());}
         },

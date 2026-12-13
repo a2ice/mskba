@@ -576,7 +576,8 @@ export function createPlayer(number,trim,style={},assets={}) {
 
       if(sit){
         const lap=V(s*.16,hip+.03,.40);
-        if(talk&&s<0)lap.lerp(V(-.35,hip+.39,.43+.05*Math.sin(time*6)),talk*.65);
+        const gesture=s===(spectator?.talkSide??1)?(spectator?.talkGesture??0)*(1-filming)*(1-rest):0;
+        if(gesture)lap.lerp(V(s*.37,hip+.25,.38+.045*Math.sin(time*5)),gesture*.85);
         target.lerp(lap,sit);
         if(filming)target.lerp(phoneGrip,filming);
       }
