@@ -366,7 +366,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             const progress=t=>ground*smooth(t/Math.max(.01,takeoff))+(1-ground)*smooth((t-takeoff)/dunkAir());
             return progress(shot+dt)-progress(shot);
         },
-        drop(){passWanted=false;passSignal=0;showPass=block=catchTime=0;catching=blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
+        drop(){passWanted=false;passSignal=0;showPass=behindPass=block=catchTime=0;catching=blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
         gather(seconds){gatherTime=seconds<0?-1:Math.min(.46,seconds);},
         get gathering(){return gatherTime>=0;},
         jump(rebound=false,speed=0){
@@ -417,5 +417,5 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get shotTime(){return shot;},
         get dunkStyle(){return finish===2?dunkStyle:null;},get dunkHand(){return dunkHand;},
         get preparing(){return shot>=0&&shot<(finish===2?dunkRelease:finish ? .57 : releaseTime);},
-        get busy(){return pickup>=0||shot>=0;},get moving(){return passSignal>0||passWanted||catchTime>0||push>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
+        get busy(){return pickup>=0||shot>=0;},get moving(){return passSignal>0||passWanted||catchTime>0||push>0||behindPass>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
 }
