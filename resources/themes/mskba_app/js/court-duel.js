@@ -413,28 +413,74 @@ export function createDuel(players,request){
     };
     const canClaim=id=>mode!=='team'||!resting.has(id)&&!players[id-1]?.seated&&!players[id-1]?.spareBall&&(opening?id===opening.id:check?teamOf(players[id-1])===(check.flight?check.receiving:check.scoring):!restartTeam||teamOf(players[id-1])===restartTeam);
     const canShoot=id=>mode!=='team'||!resting.has(id)&&!players[id-1]?.seated&&(opening?id===opening.id&&(opening.fired||outside(players[id-1])):started&&!restartTeam&&clearTeam!==teamOf(players[id-1]));
-    function maybeFeint(p,dt,opponents=[],spec=null){
-        let timer=(tricks.get(p.id)??(1.5+Math.random()*2))-dt;
+    const escapes=new Map(),escapeCooldowns=new Map();
+    function pressureEscape(p,dt,opponents,spec,ring){
+        let state=escapes.get(p.id);
+        const cooldown=Math.max(0,(escapeCooldowns.get(p.id)??0)-dt);
+        escapeCooldowns.set(p.id,cooldown);
+        if(!p.carrying||p.jumping||p.locked){
+            escapes.delete(p.id);return false;
+        }
+        if(state){
+            if(p.performingFeint)return true;
+            if(state.phase==='feint'){
+                // Re-evaluate the exit after the defender has reacted.
+                state.goal=escapeGoal(p,opponents,ring,state.sign);
+                state.phase='drive';state.time=.64;
+            }
+            state.time-=dt;
+            if(state.time>0&&p.feet.distanceTo(state.goal)>.22){
+                p.guard(state.goal,state.goal,spec.speed);
+                return true;
+            }
+            escapes.delete(p.id);
+            escapeCooldowns.set(p.id,.55+Math.random()*.55);
+            return false;
+        }
         if(p.performingFeint)return true;
-        if(!p.carrying||p.locked||p.jumping){tricks.set(p.id,Math.max(0,timer));return false;}
+        const defender=opponents.filter(a=>a.feet.distanceTo(p.feet)<1.50)
+            .sort((a,b)=>a.feet.distanceToSquared(p.feet)-b.feet.distanceToSquared(p.feet))[0];
+        if(!defender)return false;
+        if(cooldown>0)return false;
+        const goal=escapeGoal(p,opponents,ring);
+        const dir=ground(goal).sub(p.feet).normalize();
+        const sign=dir.dot(lateral(p.heading))>=0?1:-1;
+        const roll=Math.random();
+        const kind=roll<.64?2:roll<.90?3:roll<.96?4:1;
+        // First complete the dribble transfer; then accelerate using the
+        // regular movement controller and its existing speed/collision cap.
+        if(!p.feint(sign*kind))return false;
+        p.guard(null);
+        escapes.set(p.id,{phase:'feint',goal,sign,time:0});
+        return true;
+    }
+    function escapeGoal(p,opponents,ring,preferred=0){
+        const from=ground(p.feet);
+        const ahead=ring?ground(ring.center).sub(from).normalize():forward(p.heading);
+        const side=V(ahead.z,0,-ahead.x);
+        const options=[];
+        for(const sign of [-1,1])for(const offset of [1.35,1.9]){
+            const goal=from.clone().addScaledVector(side,sign*offset).addScaledVector(ahead,.95);
+            const lane=laneRoom(from,goal,opponents),space=room(goal,opponents);
+            const rank=lane*1.6+space+(sign===preferred?.12:0);
+            options.push({goal,rank});
+        }
+        return options.sort((a,b)=>b.rank-a.rank)[0].goal;
+    }
+    function maybeFeint(p,dt,opponents=[],spec=null){
+        if(p.performingFeint)return true;
+        if(!p.carrying||p.locked||p.jumping)return false;
+        // Pressure-triggered moves have their own priority. Here we retain
+        // occasional freestyle moves and fake passes away from tight defense.
+        if(opponents.some(a=>a.feet.distanceTo(p.feet)<1.50))return false;
+        let timer=(tricks.get(p.id)??(1.5+Math.random()*2))-dt;
         if(timer>0){tricks.set(p.id,timer);return false;}
         const defender=opponents.find(a=>a.feet.distanceTo(p.feet)<1.9);
-        if(Math.random()<(spec?.elite?(defender ? .93 :0):(defender ? .82 : .35))){
-            let sign=Math.random()<.5?-1:1;
-            if(spec?.elite&&defender){
-                const side=lateral(p.heading);
-                sign=room(ground(p.feet).addScaledVector(side,1.4),opponents)>room(ground(p.feet).addScaledVector(side,-1.4),opponents)?1:-1;
-            }
-            const n=Math.random();
-            const kind=n<.20?0:n<.40?1:n<.60?2:n<.80?3:4;
-            const performed=kind===0?p.fakePass?.(sign):p.feint(sign*kind);
-            if(performed){
+        if(Math.random()<(spec?.elite?(defender ? .93 : 0):(defender ? .82 : .35))){
+            const sign=Math.random()<.5?-1:1;
+            const n=Math.random(),kind=n<.20?0:n<.40?1:n<.60?2:n<.80?3:4;
+            if(kind===0?p.fakePass?.(sign):p.feint(sign*kind)){
                 tricks.set(p.id,defender?1.6+Math.random()*1.5:3+Math.random()*4);
-                if(defender&&kind!==0){
-                    const goal=p.feet.clone().addScaledVector(lateral(p.heading),sign*1.25).addScaledVector(forward(p.heading),1.1);
-                    p.guard(goal,goal,3.8);
-                    if(!spec?.elite&&defender.ai&&Math.random()<.55)defender.guard(defender.feet.clone().addScaledVector(lateral(p.heading),-sign*.85),p.feet,2.7,true);
-                }
                 return true;
             }
         }
@@ -443,6 +489,7 @@ export function createDuel(players,request){
     let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false,jumpShot=null,reboundDelay=0;
     function transfer(from,to,controlled){
         const point=from.ball.clone();
+        escapes.delete(from.id);escapes.delete(to.id);escapeCooldowns.delete(from.id);escapeCooldowns.delete(to.id);
         from.park(true);to.take(point,controlled);
         cooldown=.65;idle=attack=looseTime=0;jumpShot=null;
     }
@@ -479,7 +526,7 @@ export function createDuel(players,request){
         p.signalPass?.(false);openings.delete(id);p.guard(null);p.park(true);seats.delete(id);resting.delete(id);clocks.delete(id);marks.delete(id);if(id===2)passCall=null;request();
     }
     function configure(next,difficulty=level){
-        if(mode!==next){passCall=null;marks.clear();openings.clear();for(const p of players)p.signalPass?.(false);}
+        if(mode!==next){passCall=null;marks.clear();openings.clear();escapes.clear();escapeCooldowns.clear();for(const p of players)p.signalPass?.(false);}
         if(mode==='team'||next==='team'){
             if(mode===next)return;
             if(mode){
@@ -642,7 +689,7 @@ export function createDuel(players,request){
             }
             if(p.jumping)continue;
             if(!owner.carrying){
-                p.signalPass?.(false);clock.attack=0;clock.plan=null;
+                escapes.delete(p.id);p.signalPass?.(false);clock.attack=0;clock.plan=null;
                 if(p!==pursuit){
                     if(spec.elite&&owner.airborne&&!owner.passing){
                         const ring=p.basket();
@@ -668,12 +715,13 @@ export function createDuel(players,request){
             if(owner===p){
                 p.signalPass?.(false);openings.delete(p.id);
                 if(requestedPass(p,dt)){clock.attack=0;continue;}
+                const rivals=all.filter(a=>teamOf(a)!==teamOf(p));
+                if(pressureEscape(p,dt,rivals,spec,ring)){clock.plan=null;continue;}
                 if(clearTeam===teamOf(p)&&teamArc){
                     const goal=V(teamRim.x+teamArc.inside*(teamArc.threePointRadius+.45),0,0);
                     p.guard(goal,goal,spec.speed);
                     continue;
                 }
-                const rivals=all.filter(a=>teamOf(a)!==teamOf(p));
                 const ally=all.filter(a=>a!==p&&teamOf(a)===teamOf(p)).sort((a,b)=>{const rank=q=>(q.callingPass?2:0)+Math.min(4,...rivals.map(r=>r.feet.distanceTo(q.feet)))-.13*q.feet.distanceTo(p.feet);return rank(b)-rank(a);})[0];
                 clock.attack+=dt;
                 if(!spec.elite&&ally!==human&&ally?.callingPass&&tryLob(p,null,ally)){clock.attack=0;clock.plan=null;continue;}
@@ -724,10 +772,10 @@ export function createDuel(players,request){
                 if(maybeFeint(p,dt,rivals,spec))continue;
                 p.guard(goal,ring.center,spec.speed);
             }else if(teamOf(owner)===teamOf(p)){
-                clock.attack=0;
+                escapes.delete(p.id);clock.attack=0;
                 clock.plan=null;openForPass(p,owner,ring,all,dt,spec);
             }else{
-                p.signalPass?.(false);openings.delete(p.id);clock.attack=0;clock.plan=null;
+                escapes.delete(p.id);p.signalPass?.(false);openings.delete(p.id);clock.attack=0;clock.plan=null;
                 const rivals=all.filter(a=>teamOf(a)!==teamOf(p));
                 const defenders=all.filter(a=>teamOf(a)===teamOf(p));
                 const primary=nearest(defenders,owner);
@@ -846,7 +894,7 @@ export function createDuel(players,request){
 
         if((mode==='partner'||mode==='full')&&pursueRebound(owner,dt,spec))return true;
         if(!owner.carrying){
-            choice=null;idle=attack=0;
+            escapes.delete(bot.id);choice=null;idle=attack=0;
             if(!owner.loose){
                 bot.guard(null);looseTime=0;
                 // A stopped shot remains playable from either side.
@@ -871,6 +919,7 @@ export function createDuel(players,request){
             }
             const ring=bot.basket();
             if(!ring||bot.locked||bot.recovering){bot.guard(null);return true;}
+            if(pressureEscape(bot,dt,[human],spec,ring)){choice=null;return true;}
             if(maybeFeint(bot,dt,[human],spec))return true;
             attack+=dt;
             const to=ring.center.clone().sub(bot.feet).setY(0);
@@ -885,6 +934,7 @@ export function createDuel(players,request){
             }else bot.guard(choice.goal,ring.center,spec.speed);
             return true;
         }
+        escapes.delete(bot.id);
         if(human.passFake&&!reacted){
             reacted=true;
             const chance=[.92,.76,.53,.18,.04][level];

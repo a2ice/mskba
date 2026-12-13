@@ -98,7 +98,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     }
     function steerBot(dt){
         if(athlete.jumping)return;
-        if(athlete.busy||aim||contact.stagger){movement.setScalar(0);moveLeft=0;return;}
+        if(athlete.busy||athlete.feint||aim||contact.stagger){movement.setScalar(0);moveLeft=0;return;}
         const motion=botGoal?botGoal.clone().sub(feet):new THREE.Vector3();
         const distance=motion.length();
         if(distance<.03)motion.setScalar(0);else motion.normalize();
