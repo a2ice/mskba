@@ -1676,8 +1676,9 @@ export function createCourtBalls(options) {
     const contactNormal=new THREE.Vector3();
     function collideBalls(){
         let changed=false;
+        const bodies=balls.map(ball=>ball.collisionBody());
         for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){
-            const a=balls[i].collisionBody(),b=balls[j].collisionBody();
+            const a=bodies[i],b=bodies[j];
             if(!a||!b||!a.moving&&!b.moving)continue;
             contactNormal.copy(b.position).sub(a.position);
             const distance=contactNormal.length();
@@ -1691,6 +1692,7 @@ export function createCourtBalls(options) {
                 const impulse=approaching*(1+.78)/2;
                 balls[i].receiveImpact(contactNormal.clone().multiplyScalar(-impulse),a.velocity);
                 balls[j].receiveImpact(contactNormal.clone().multiplyScalar(impulse),b.velocity);
+                bodies[i]=balls[i].collisionBody();bodies[j]=balls[j].collisionBody();
             }
             changed=true;
         }
@@ -1748,7 +1750,7 @@ export function createCourtBalls(options) {
             const before=own?.stationaryBody();
             // Keep the two locally owned bodies on the same small physics
             // timestep; render their DOM/WebGL overlays only once per frame.
-            if(!gameState&&dt>0&&balls.some(ball=>ball.collisionBody()?.moving)){
+            if(!gameState&&dt>0&&balls.filter(ball=>ball.collisionBody()).length>=2&&balls.some(ball=>ball.collisionBody()?.moving)){
                 let remaining=Math.min(150,dt);
                 while(remaining>1e-6){
                     const slice=Math.min(1000/240,remaining);

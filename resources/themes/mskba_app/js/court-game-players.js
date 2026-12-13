@@ -33,6 +33,17 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
         request();
     },message=>{if(progressStatus)progressStatus.textContent=message;}):null;
     const panel=element('div','app-court-player-panel');
+    const toggle=element('button','app-court-live-button court-player-toggle','Характеристики');
+    toggle.type='button';
+    const body=element('div','court-player-body');
+    let collapsed=false;
+    function syncCollapse(){
+        body.hidden=collapsed;
+        toggle.setAttribute('aria-expanded',String(!collapsed));
+        toggle.textContent=collapsed?'⌄ Характеристики':'⌃ Характеристики';
+    }
+    toggle.addEventListener('click',()=>{collapsed=!collapsed;syncCollapse();request();});
+    panel.append(toggle,body);syncCollapse();
     const pool=element('div','app-court-player-pool');
     pool.setAttribute('aria-label','Свободные мячи');
     let active=0,dragged=null,live=false,savedAssignments=null;
@@ -52,7 +63,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
         balls.forEach((ball,index)=>{
             if(![...assignments.values()].includes(index))pool.append(ball.hud);
         });
-        pool.classList.toggle('is-empty',pool.children.length===0);
+        pool.classList.toggle('is-empty',![...pool.children].some(node=>!node.hidden&&node.style.display!=='none'));
         request();
     }
     function assign(id,index){
@@ -138,10 +149,10 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
         const returnButton=element('button','app-court-player-release','×');returnButton.type='button';returnButton.title='Вернуть мяч в список свободных';
         returnButton.setAttribute('aria-label',returnButton.title);returnButton.addEventListener('click',()=>release(id));
         slot.append(prompt,returnButton);dropZone(slot,index=>assign(id,index));
-        card.append(slot);panel.append(card);
+        card.append(slot);body.append(card);
         cards.set(id,{slot,prompt,release:returnButton,assignmentNote});
     }
-    panel.append(pool);stage.append(panel);
+    body.append(pool);stage.append(panel);
     balls.forEach((ball,index)=>{
         ball.hud.classList.add('is-assignable');ball.hud.draggable=true;
         ball.hud.addEventListener('dragstart',event=>{
