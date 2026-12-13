@@ -71,6 +71,39 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     const momentum=new THREE.Vector3();
     let shotQuality=null,passing=false;
     const movement=new THREE.Vector3(),desired=new THREE.Vector3();
+    let botGoal=null,botSpeed=0;
+    // Human controls and AI goals feed the same acceleration, braking and
+    // gait controller. The AI supplies intent, not a velocity override.
+    function moveWithIntent(motion,dir,dt,top){
+        const fatigue=Math.max(0,runningTime-3-(getSkills()?.stamina??5)*.8);
+        const alignment=motion.dot(dir);
+        const targetSpeed=top/(1+.035*fatigue)*(alignment<0?.69:.79+.21*alignment);
+        const braking=!motion.lengthSq()||movement.dot(motion)<0;
+        desired.copy(motion).multiplyScalar(targetSpeed).sub(movement).clampLength(0,dt*(braking?22:14));
+        movement.add(desired);
+        if(movement.lengthSq()<.001){movement.setScalar(0);moveLeft=0;stoppedByContact=false;return;}
+        if(stoppedByContact&&moveDirection.dot(motion)>.95){movement.setScalar(0);return;}
+        stoppedByContact=false;
+        if(held&&!athlete.gathering&&!athlete.passFake&&motion.lengthSq())toggleDribble();
+        moveSpeed=movement.length();
+        destination.copy(feet).addScaledVector(movement,1/moveSpeed);
+        constrain(destination);moveDirection.subVectors(destination,feet);
+        moveLeft=moveDirection.length();moveDirection.normalize();
+    }
+    function steerBot(dt){
+        if(athlete.jumping)return;
+        if(athlete.busy||aim||contact.stagger){movement.setScalar(0);moveLeft=0;return;}
+        const motion=botGoal?botGoal.clone().sub(feet):new THREE.Vector3();
+        const distance=motion.length();
+        if(distance<.03)motion.setScalar(0);else motion.normalize();
+        const dir=guardPoint?guardPoint.clone().sub(feet).setY(0).normalize():motion.clone();
+        if(!dir.lengthSq())dir.set(Math.sin(athlete.heading),0,Math.cos(athlete.heading));
+        // Slow within stopping distance, just as a human releases movement.
+        const top=Math.min(botSpeed,Math.sqrt(2*22*distance));
+        moveWithIntent(motion,dir,dt,top);
+        if(botGoal&&moveLeft>distance&&movement.dot(motion)>0)moveLeft=distance;
+    }
+
     let pendingShot=null,remoteAthlete=false;
     const texture=new THREE.TextureLoader().load(atlasUrl,request,undefined,()=>request());
     texture.colorSpace=THREE.SRGBColorSpace;
@@ -148,7 +181,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(captured){if(target.hasPointerCapture(captured.id))target.releasePointerCapture(captured.id);onAimChange(false);}guide.visible=false;aimRim.visible=false;vector.style.display='none';target.style.cursor='grab';
     }
     function retrieve(){
-        passing=false;movement.setScalar(0);shotQuality=null;stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=null;defending=false;transferLock=idleTime=0;
+        passing=false;movement.setScalar(0);shotQuality=null;stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=botGoal=null;botSpeed=0;defending=false;transferLock=idleTime=0;
         finishAttempt(false);resetSerial++;bankPlan=null;cancelAim();flying=false;dribbling=false;held=false;target.setAttribute('aria-label','Игрок. Потяните к мячу для подбора');moveLeft=0;pendingShot=null;remoteAthlete=false;if(cfg)athlete.reset(home,cfg);vel.set(0,0,0);pos.copy(home);elapsed=0;accumulator=0;spin=0;lastScore=-1;if(everTouched)scheduleHint();request();
     }
     reset.addEventListener('click',e=>{e?.stopPropagation();if(controllable){selectBall();retrieve();}});
@@ -599,6 +632,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             athlete.tick(seconds);
             if(pendingShot&&!athlete.preparing)launch();
             if(picking&&!athlete.picking){passing=false;held=true;toggleDribble();}
+            if(isBot())steerBot(seconds);
             const canWalk=!athlete.jumping&&!aim&&!athlete.busy&&!contact.stagger&&!contact.waiting;
             let travel=canWalk?Math.min(moveLeft,moveSpeed*seconds):0;
             if(travel>0){
@@ -607,7 +641,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
                 travel=Math.min(travel,moveLeft);
                 const point=pickupTarget();
                 if(point)travel=athlete.stopAtBall(point,moveDirection,travel);
-                const allowed=contact.travel(moveDirection,travel,cfg,!defending);
+                const allowed=contact.travel(moveDirection,travel,cfg,!defending&&!isBot());
                 if(allowed<travel&&!contact.waiting){
                     moveLeft=0;
                     if(headingLock)stoppedByContact=true;
@@ -618,7 +652,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             }
             athlete.walk(moveDirection,travel,seconds);
             runningTime=THREE.MathUtils.clamp(runningTime+(travel&&moveSpeed>3?seconds:-seconds*2),0,15);
-            if(travel>0&&!defending)checkExit();
+            if(travel>0&&!defending&&!isBot())checkExit();
             if(headingLock&&!athlete.busy)athlete.orient(headingLock);
             if(guardPoint&&!athlete.busy)athlete.face(guardPoint.clone().sub(feet));
             idleTime=travel||athlete.feint||aim?0:idleTime+seconds;
@@ -740,6 +774,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             return Math.hypot(s.x-s.cx,s.y-s.cy);
         },
         get lift(){return athlete.lift;},
+        get jumping(){return athlete.jumping;},
         gather(seconds){
             if(seconds>=0&&dribbling){held=true;dribbling=false;}
             athlete.gather(seconds);
@@ -749,7 +784,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             momentum.copy(moveDirection).multiplyScalar(moveLeft>0?1:0);
             moveLeft=0;
             if(dribbling){held=true;dribbling=false;}
-            movement.setScalar(0);athlete.jump();request();
+            movement.setScalar(0);athlete.jump();request();return true;
         },
         shoot,pass,basket,feint,
         fakePass(side){
@@ -780,7 +815,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get airborne(){return flying;},
         get handling(){return getSkills()?.handling??5;},
         get reachRadius(){return 1.15+.05*(getSkills()?.defense??5);},
-        block(){if(athlete.jumping||recovery||athlete.busy)return;athlete.block();recovery=1.14-.04*(getSkills()?.defense??5);},
+        block(){if(recovery||!this.jump())return;athlete.block();recovery=1.14-.04*(getSkills()?.defense??5);},
         reach(){if(recovery||athlete.busy)return false;swipe=.36;recovery=.86;return true;},
         stop(){movement.setScalar(0);cancelAim();headingLock=null;moveLeft=0;stoppedByContact=false;},
         steer(motion,dir,dt,walk){
@@ -788,22 +823,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             headingLock=dir;
             if(athlete.jumping)return;
             if(athlete.busy||contact.stagger){movement.setScalar(0);return;}
-            const skills=getSkills();
-            const fatigue=Math.max(0,runningTime-3-(skills?.stamina??5)*.8);
-            const top=walk?1.65:(3.7+.17*(skills?.speed??5))/(1+.035*fatigue);
-            const alignment=motion.dot(dir);
-            const targetSpeed=top*(alignment<0 ? .69 : .79+.21*alignment);
-            const braking=!motion.lengthSq()||movement.dot(motion)<0;
-            desired.copy(motion).multiplyScalar(targetSpeed).sub(movement).clampLength(0,dt*(braking?22:14));
-            movement.add(desired);
-            if(movement.lengthSq()<.001){moveLeft=0;stoppedByContact=false;return;}
-            if(stoppedByContact&&moveDirection.dot(motion)>.95){movement.setScalar(0);return;}
-            stoppedByContact=false;
-            if(held&&!athlete.gathering&&!athlete.passFake)toggleDribble();
-            moveSpeed=movement.length();
-            destination.copy(feet).addScaledVector(movement,1/moveSpeed);
-            constrain(destination);moveDirection.subVectors(destination,feet);
-            moveLeft=moveDirection.length();moveDirection.normalize();
+            moveWithIntent(motion,dir,dt,walk?1.65:3.7+.17*(getSkills()?.speed??5));
         },
         get recovering(){return contact.recovering;},
         get local(){return controllable;},
@@ -816,15 +836,9 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get idle(){return idleTime>.15&&!athlete.feint&&!moveLeft;},
         get loose(){return !parked&&!flying&&!held&&!dribbling&&!athlete.picking&&!transferLock;},
         yieldTo(dir,bounds){if(!this.locked){moveLeft=0;contact.recoil(dir,bounds);}},
-        guard(goal,point,speed=3.55){
-            if(!goal){if(defending)moveLeft=0;defending=false;guardPoint=null;return;}
-            defending=true;guardPoint=point;
-            destination.copy(goal);
-            destination.x=THREE.MathUtils.clamp(destination.x,-cfg.L/2+.38,cfg.L/2-.38);
-            destination.z=THREE.MathUtils.clamp(destination.z,-cfg.W/2+.38,cfg.W/2-.38);
-            moveLeft=destination.distanceTo(feet);
-            if(moveLeft<.03)moveLeft=0;
-            moveSpeed=Math.min(speed,moveLeft*5);
+        guard(goal,point,speed=3.55,defense=false){
+            botGoal=goal?constrain(goal.clone().setY(0)):null;
+            botSpeed=goal?speed:0;guardPoint=goal?point:null;defending=!!goal&&defense;
         },
         park(value){
             if(value&&!parked){

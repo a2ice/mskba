@@ -111,16 +111,16 @@ const levels=[
 
 // A local bot borrows the second simulation slot, never a network membership.
 export function createDuel([human,bot],request){
-    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false;
+    let mode=null,level=1,idle=0,cooldown=0,attack=0,looseTime=0,choice=null,reacted=false,jumpShot=null;
     function transfer(from,to,controlled){
         const point=from.ball.clone();
         from.park(true);to.take(point,controlled);
-        cooldown=.65;idle=attack=looseTime=0;
+        cooldown=.65;idle=attack=looseTime=0;jumpShot=null;
     }
     function configure(next,difficulty=level){
         level=levels[difficulty]?Number(difficulty):1;
         if(next===mode)return;
-        bot.guard(null);idle=attack=looseTime=cooldown=0;choice=null;reacted=false;
+        bot.guard(null);idle=attack=looseTime=cooldown=0;choice=null;reacted=false;jumpShot=null;
         if(!next){
             if(human.parked)transfer(bot,human,true);
             bot.park(false);
@@ -137,12 +137,27 @@ export function createDuel([human,bot],request){
         if(to.dot(forward(human.heading))<.15)return;
         bot.guard(null);transfer(bot,human,true);
     }
+    function startJumpShot(dir){
+        bot.guard(null);
+        if(bot.jump())jumpShot=dir.clone();
+        else bot.shoot(dir,0);
+    }
     function update(dt){
         if(!mode)return false;
         const spec=levels[level];
         cooldown=Math.max(0,cooldown-dt);
         const owner=human.parked?bot:human;
         const other=owner===human?bot:human;
+        if(jumpShot){
+            if(owner!==bot||!bot.carrying)jumpShot=null;
+            else{
+                if(bot.lift>=.47||!bot.jumping){
+                    const dir=jumpShot;jumpShot=null;bot.shoot(dir,0);
+                }
+                return true;
+            }
+        }
+
         if(mode==='partner'){
             if(owner.passing){
                 if(other===bot)bot.guard(null);
@@ -184,7 +199,7 @@ export function createDuel([human,bot],request){
             if(attack>1.0&&wantsFinish&&distance<(choice>.86?1.55:2.55)&&bot.finishAtRim(dir,choice>.86)){
                 bot.guard(null);choice=null;attack=0;
             }else if((attack>1.0&&!wantsFinish&&(choice>=.5||attack>3.5)&&distance<4.2)||attack>7){
-                bot.guard(null);bot.shoot(dir,0);choice=null;attack=0;
+                startJumpShot(dir);choice=null;attack=0;
             }else{
                 const goal=ring.center.clone().setY(0).addScaledVector(dir,-(wantsFinish?1.1:3.1));
                 bot.guard(goal,ring.center,spec.speed);
@@ -221,7 +236,7 @@ export function createDuel([human,bot],request){
             const to=ring.center.clone().sub(bot.feet).setY(0);
             const distance=to.length();
             if(attack>spec.delay&&(distance<4.2||attack>4.5)){
-                bot.guard(null);bot.shoot(to.normalize(),0);attack=0;
+                startJumpShot(to.normalize());attack=0;
             }else{
                 const goal=ring.center.clone().setY(0).addScaledVector(to.normalize(),-2.8);
                 if(human.feet.distanceTo(bot.feet)<1.55)goal.addScaledVector(lateral(bot.heading),2);
@@ -234,7 +249,7 @@ export function createDuel([human,bot],request){
             const chance=[.92,.76,.53][level];
             if(Math.random()<chance){
                 const dir=lateral(human.heading).multiplyScalar(human.passFake);
-                bot.guard(bot.feet.clone().addScaledVector(dir,1.0),human.feet,spec.speed);
+                bot.guard(bot.feet.clone().addScaledVector(dir,1.0),human.feet,spec.speed,true);
                 cooldown=.58;idle=0;return true;
             }
         }
@@ -247,7 +262,7 @@ export function createDuel([human,bot],request){
         if(bot.recovering||bot.locked||cooldown){bot.guard(null);idle=0;return true;}
         const goal=human.feet.clone().addScaledVector(offset,.87);
         if(distance>1.3)goal.addScaledVector(lateral(human.heading),human.side*.24);
-        bot.guard(goal,human.feet,spec.speed);
+        bot.guard(goal,human.feet,spec.speed,true);
         if(human.preparing&&distance<1.38&&level>0&&human.shotTime>.28)bot.block();
         idle=exposed&&distance<1.12&&human.idle&&!human.locked?idle+dt:0;
         if(idle>spec.steal+.1*(human.handling-5)){

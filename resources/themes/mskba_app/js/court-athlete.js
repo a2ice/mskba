@@ -20,7 +20,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     let flight=0,lift=0,quickRelease=false,windup=0,landing=0;
     const windupDuration=.24,landingDuration=.20;
     const duration=.66;
-    let height=1,width=1,firstPerson=false,block=0;
+    let height=1,width=1,firstPerson=false,block=0,blockingJump=false;
     let model=null,ring=null,shade=null,heading=0,stride=0,gait=0,pickup=-1,shot=-1,time=0;
     let run=0,shield=0,turn=0,guard=0,side=-1,trick=0,phase=0,finish=0,contest=0;
     const headingNow=()=>heading+turn-(Math.abs(trick)===1?trick*Math.PI*2*smooth(phase):0);
@@ -51,7 +51,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         feet.copy(home).setY(0);
         feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
-        block=stride=gait=run=shield=turn=guard=trick=phase=finish=contest=0;side=-1;pickup=shot=-1;
+        blockingJump=false;block=stride=gait=run=shield=turn=guard=trick=phase=finish=contest=0;side=-1;pickup=shot=-1;
     }
     function face(vector){heading=angle(vector);turn=guard=0;}
     function release(){return V(0,finish===2?3.23:finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:.19),.32).applyAxisAngle(up,heading).add(feet);}
@@ -86,11 +86,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     function tick(dt){
         if(windup>0){
             windup=Math.max(0,windup-dt);
-            if(!windup)flight=duration;
+            if(!windup){flight=duration;if(blockingJump)block=.6;}
         }else if(flight>0){
             flight=Math.max(0,flight-dt);
             lift=4.905*flight*(duration-flight);
-            if(!flight)landing=landingDuration;
+            if(!flight){landing=landingDuration;blockingJump=false;}
         }else landing=Math.max(0,landing-dt);
         push=Math.max(0,push-dt);showPass=Math.max(0,showPass-dt);
         block=Math.max(0,block-dt);
@@ -178,7 +178,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
         else jump+=run*.046*Math.max(0,-Math.cos(4*Math.PI*(stride-.15)));
         const blocking=Math.sin(Math.PI*block/.6);
-        jump+=.44*blocking;
+        // The defensive jump uses the same ballistic lift as every jump.
         // Feet and ball stay in world metres. Convert the grip target to model space.
         if(shot<0)grip.y=.12+(grip.y-.12)*height;
         else grip.y*=height;
@@ -262,11 +262,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get passFake(){return showPass>0?showSide:0;},
         get bounceHeight(){return amplitude()*height;},
         get tempo(){return tempo();},
-        block(){block=.6;},
+        block(){blockingJump=true;},
         get blocking(){return block;},
         motion(){return [run,shield,turn,side,trick,phase,finish,contest].map(n=>Math.round(n*1000)/1000);},
         advance(dt){return smooth((shot+dt-.08)/.49)-smooth((shot-.08)/.49);},
-        drop(){showPass=0;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
+        drop(){showPass=block=0;blockingJump=false;gatherTime=-1;flight=lift=windup=landing=0;quickRelease=false;shot=pickup=-1;trick=phase=finish=guard=turn=0;side=-1;},
         gather(seconds){gatherTime=seconds<0?-1:Math.min(.46,seconds);},
         get gathering(){return gatherTime>=0;},
         jump(){windup=windupDuration;flight=lift=landing=0;},
