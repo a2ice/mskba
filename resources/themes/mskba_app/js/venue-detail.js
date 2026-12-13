@@ -1694,7 +1694,7 @@ function initPublicCourtScenes(){
                 fullscreenPending=true;
                 try{
                     // Call inside the trusted click, before any asynchronous work.
-                    Promise.resolve(requestNative.call(root)).then(()=>{
+                    Promise.resolve(requestNative===root.requestFullscreen?requestNative.call(root,{navigationUI:'hide'}):requestNative.call(root)).then(()=>{
                         if(!dialog.open)leaveNative();
                         else updateImmersion();
                     }).catch(()=>{if(showHelp&&dialog.open)immersiveHelp.hidden=false;})
@@ -1710,7 +1710,7 @@ function initPublicCourtScenes(){
                 enterNative(true);
             });
             const editable=node=>(node instanceof Element?node:node?.parentElement)
-                ?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+                ?.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable="false"])');
             function startImmersion(){
                 if(!playable)return;
                 immersion?.abort();
@@ -1726,7 +1726,7 @@ function initPublicCourtScenes(){
                 document.addEventListener('selectionchange',()=>{
                     if(!dialog.open||editable(document.activeElement))return;
                     const selection=window.getSelection();
-                    if(selection&&!selection.isCollapsed&&!editable(selection.anchorNode)&&!editable(selection.focusNode))
+                    if(selection&&!selection.isCollapsed&&selection.rangeCount&&selection.getRangeAt(0).intersectsNode(dialog)&&!editable(selection.anchorNode)&&!editable(selection.focusNode))
                         selection.removeAllRanges();
                 },{signal});
                 document.addEventListener('fullscreenchange',updateImmersion,{signal});
