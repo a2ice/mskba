@@ -134,7 +134,7 @@ final class CourtGameSessionTest extends TestCase
         $id = $command(0, ['action'=>'start','capacity'=>3,'mode'=>'activity'])->assertOk()->json('game.id');
         $activity['match'] = ['rim'=>[9,3.05,0],'score'=>[4,2],'opening'=>0,'checking'=>false,'started'=>true];
         $activity['slots'][0] = ['actor'=>true,'parked'=>true,'striped'=>false,'number'=>'03','rest'=>null,'frame'=>[...$frame,'ballId'=>3]];
-        $activity['slots'][] = ['actor'=>true,'parked'=>true,'striped'=>false,'number'=>'02','rest'=>null,'frame'=>[...$frame,'ballId'=>2]];
+        $activity['slots'][] = ['actor'=>true,'parked'=>true,'striped'=>false,'number'=>'02','rest'=>null,'frame'=>[...$frame,'ballId'=>2,'gesture'=>[0.2,-1,0]]];
         $command(0, ['action'=>'activity','id'=>$id,'activity'=>$activity])->assertOk();
         $command(1, ['action'=>'request_join','id'=>$id])->assertOk();
         $owner = $this->actingAs($users[0])->getJson(route('court-games.show',$court->id))->assertOk();
@@ -145,7 +145,7 @@ final class CourtGameSessionTest extends TestCase
         $command(1, ['action'=>'join','id'=>$id])->assertOk();
         $control = ['action'=>'control','id'=>$id,'control'=>[
             'sequence'=>1,'motion'=>[1,0],'heading'=>[1,0],'walk'=>false,'gather'=>-1,'call'=>false,
-            'actions'=>[['type'=>'pass','dir'=>[1,0],'pitch'=>0.1,'quality'=>null,'strength'=>0.5]],
+            'actions'=>[['type'=>'behindPass','dir'=>[1,0],'pitch'=>0.1,'quality'=>null,'strength'=>0.5]],
         ]];
         $command(2, $control)->assertForbidden();
         $command(0, $control)->assertForbidden();
@@ -161,6 +161,7 @@ final class CourtGameSessionTest extends TestCase
         $service = app(CourtGameSession::class);
         $stored = $service->read($court);
         $this->assertSame(2,$stored['players'][1]['input']['ballId']);
+        $this->assertSame('behindPass',$stored['players'][1]['input']['actions'][0]['type']);
         $stored['players'][1]['input']['received'] = (int) floor(microtime(true)*1000)+1000;
         $this->assertSame(2,$service->projection($stored,$users[0])['controls'][0]['ballId']);
         $this->assertSame([],$service->projection($stored,$users[2])['controls']);
