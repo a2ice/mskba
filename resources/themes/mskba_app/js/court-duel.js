@@ -1,3 +1,4 @@
+import {randomBotName,normalizeBotName} from './court-photo-captions.js';
 import {Vector3,MathUtils} from 'three';
 import {catchInReach,dunkLiftFor,maxDunkLift,dunkForward,dunkClearance} from './court-athlete.js';
 
@@ -232,6 +233,14 @@ export function createDuel(players,request){
         return true;
     }
     const numbers=new Map();
+    const botNames=new Map();
+    function nameFor(id){if(id===1)return 'Игрок';if(!botNames.has(id))botNames.set(id,randomBotName([...botNames.values()]));return botNames.get(id);}
+    function setName(id,value){
+        if(id<2||id>6)return false;
+        const name=normalizeBotName(value)||randomBotName([...botNames].filter(([key])=>key!==id).map(([,n])=>n));
+        botNames.set(id,name);if(seats.has(id))seats.get(id).name=name;request();return name;
+    }
+
     function numberFor(id){return numbers.get(id)??setNumber(id,'');}
     function setNumber(id,value){
         const raw=String(value??'').trim();
@@ -515,7 +524,8 @@ export function createDuel(players,request){
         if(!levels[config.level]||!Number.isFinite(config.height)||!Number.isFinite(config.weight)||config.height<140||config.height>230||config.weight<45||config.weight>180)return false;
         const existing=seats.has(id);
         const number=config.number===undefined?numberFor(id):setNumber(id,config.number);if(!number)return false;
-        seats.set(id,{...config,id,number});clocks.set(id,{attack:0,cooldown:0});
+        const name=config.name===undefined?nameFor(id):setName(id,config.name);
+        seats.set(id,{...config,id,number,name});clocks.set(id,{attack:0,cooldown:0});
         if(!existing){players[id-1].restore();players[id-1].park(true);}
         request();return true;
     }
@@ -966,7 +976,7 @@ export function createDuel(players,request){
         return true;
     }
     return {configure,update,steal,addBot,removeBot,teamOf,activeBots,restBot,resumeBot,isResting:id=>resting.has(id),
-        startMatch,openingShot,numberFor,setNumber,capacity,setTeamSize,randomRoster,get teamSize(){return teamSize;},get started(){return started;},get opening(){return opening?{id:opening.id,turn:opening.turn}:null;},
+        startMatch,openingShot,numberFor,setNumber,nameFor,setName,capacity,setTeamSize,randomRoster,get teamSize(){return teamSize;},get started(){return started;},get opening(){return opening?{id:opening.id,turn:opening.turn}:null;},
         get teamRim(){return teamRim;},get teamScore(){return {...teamScore};},
         sendCheck,get checking(){return !!check;},tryLob,requestPass,get canRequestPass(){return canRequestPass();},canShoot,canClaim,get clearRequired(){return clearTeam;},get restartTeam(){return restartTeam;},
         recordScore(id,earned){

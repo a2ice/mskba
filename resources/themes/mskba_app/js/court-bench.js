@@ -1,3 +1,4 @@
+import {photoCaption} from './court-photo-captions.js';
 import * as T from 'three';
 import {createAthlete} from './court-athlete.js';
 
@@ -134,7 +135,7 @@ export function createCourtBench(scene,request){
         if(!seat)return false;
         const model=createAthlete(group,player.id,['#e98a32','#428eea','#48aa6d','#bc4545','#428eea','#bc4545'][player.id-1]??'#428eea',request);
         model.configure(build,style);model.setNumber(player.number??String(player.id).padStart(2,"0"));model.feet.copy(player.feet);model.orient(V(Math.sin(player.heading),0,Math.cos(player.heading)));
-        const actor={id:player.id,config,model,seat,speed:0,velocity:V(),routeTime:0,route:V(),phase:'walk',sit:0,rest:0,phone:0,talk:0,headYaw:0,clock:0,delay:random(1.8,5.8),kind:'watch',target:null,flash:0,phoneYaw:0,phonePitch:0,nudge:0,blocked:0,nudgeTime:0,nudgeCooldown:0,waypoint:null,avoidSide:player.id%2?1:-1};
+        const actor={id:player.id,name:config?.name??config?.teamConfig?.name,config,model,seat,speed:0,velocity:V(),routeTime:0,route:V(),phase:'walk',sit:0,rest:0,phone:0,talk:0,headYaw:0,clock:0,delay:random(1.8,5.8),kind:'watch',target:null,flash:0,phoneYaw:0,phonePitch:0,nudge:0,blocked:0,nudgeTime:0,nudgeCooldown:0,waypoint:null,avoidSide:player.id%2?1:-1};
         actor.pauseBeforeSit=Math.random()<.4?random(2,8):0;actor.relocate=random(9,24);actor.patrol=[];actors.set(player.id,actor);
         request();return true;
     }
@@ -152,7 +153,7 @@ export function createCourtBench(scene,request){
     }
     function releaseSeat(){humanSeat=null;request();}
     function setAction(a,kind,time){
-        a.kind=kind;a.delay=time;a.clock=0;a.target=null;a.photoSubject=null;a.expression=null;
+        a.kind=kind;a.delay=time;a.clock=0;a.target=null;a.photoSubject=null;a.expression=null;a.selfieGesture=kind==='selfie'?photoGesture():null;
         if(kind==='selfie')a.expression=['smile','grin','surprise','serious'][Math.floor(Math.random()*4)];
         // A gesture belongs to a single conversational turn, not every frame.
         // Most exchanges use just the head and gaze.
@@ -330,7 +331,17 @@ export function createCourtBench(scene,request){
         a.rest=a.phone=a.talk=a.kick=a.scroll=a.show=a.headDown=a.gestureWeight=0;a.waypoint=null;a.routeTime=0;a.velocity.setScalar(0);
         return true;
     }
-    function update(dt,watch,players=[],eligible=()=>true){
+    const gestures=['thumb','horns','victory'];
+    const photoGesture=()=>gestures[Math.floor(Math.random()*gestures.length)];
+    const canPose=b=>b&&!b.ball&&!b.returnGoal&&['seated','wall','wait-seat','walk'].includes(b.phase)&&b.phone<.12&&!['photo','video','selfie'].includes(b.kind);
+    function poseSubject(b,from){
+        if(!canPose(b))return;
+        setAction(b,'watch',2.5);
+        b.rest=b.headDown=b.talk=b.gestureWeight=0;
+        b.photoExpression='smile';b.photoExpressionTime=2.1;
+        b.photoGesture=photoGesture();b.poseFrom=from.clone();b.poseTime=2.1;
+    }
+    function update(dt,watch,players=[],eligible=()=>true,nameFor=id=>'Игрок '+id){
         if(!actors.size)return false;
         for(const a of actors.values()){
             const {model,seat}=a;
@@ -343,6 +354,9 @@ export function createCourtBench(scene,request){
             }else if(a.phase==='ball-play'){
                 model.walk(V(),0,dt);
                 if(!a.ball)resumeWalk(a);
+            }else if(a.phase==='walk'&&a.poseTime>0&&!a.ball&&!a.returnGoal){
+                model.walk(V(),0,dt);
+                if(a.poseFrom)model.orient(a.poseFrom.clone().sub(model.feet).setY(0).normalize());
             }else if(a.phase==='walk'){
                 walk(a,dt,players);if(!actors.has(a.id))continue;
             }else if(a.phase==='kick-follow'){
@@ -373,7 +387,7 @@ export function createCourtBench(scene,request){
                     if(a.sit>=1){a.phase='seated';a.clock=0;}
                 }else{
                     a.delay-=dt;a.clock+=dt;
-                    if(a.phase!=='walk'&&a.delay<=0&&!a.ball)choose(a);
+                    if(a.phase!=='walk'&&a.delay<=0&&!a.ball&&!(a.poseTime>0))choose(a);
                     const shutter=(a.kind==='photo'||a.kind==='selfie')&&a.clock>=1.35&&a.clock-dt<1.35;
                     if(shutter)a.flash=.105;
                     a.shutter=shutter;
@@ -383,18 +397,18 @@ export function createCourtBench(scene,request){
                     const filmingNow=a.kind==='photo'||a.kind==='video'||a.kind==='selfie';
                     if(filmingNow&&!a.photoSubject){
                         const subjects=players.filter(p=>p.visible&&p.hasActor!==false&&p.feet.distanceTo(model.feet)>1.3&&p.feet.clone().sub(model.feet).normalize().dot(seat.inward)>.15);
-                        const neighbors=[...actors.values()].filter(b=>b!==a&&b.model.feet.distanceTo(model.feet)>1.05&&b.model.feet.distanceTo(model.feet)<10);
+                        const neighbors=[...actors.values()].filter(b=>b!==a&&canPose(b)&&b.model.feet.distanceTo(model.feet)>1.05&&b.model.feet.distanceTo(model.feet)<10);
                         if(a.kind==='selfie'){
                             const neighbor=neighbors.filter(b=>b.model.feet.distanceTo(model.feet)<2.1&&!b.returnGoal)[0];
                             a.photoSubject={selfie:true,neighbor:neighbor&&Math.random()<.45?neighbor:null};
-                            if(a.photoSubject.neighbor){const b=a.photoSubject.neighbor;b.photoExpression=a.expression==='serious'?'smile':a.expression;b.photoExpressionTime=2.3;}
+                            if(a.photoSubject.neighbor)poseSubject(a.photoSubject.neighbor,model.feet);
                         }
-                        else if(neighbors.length&&Math.random()<.47)a.photoSubject={spectator:neighbors[Math.floor(Math.random()*neighbors.length)]};
-                        else if(seat.hoop)a.photoSubject={point:seat.hoop.clone()};
-                        else if(subjects.length&&Math.random()<.55)a.photoSubject={actor:subjects[Math.floor(Math.random()*subjects.length)]};
+                        else if(neighbors.length&&Math.random()<.47){const b=neighbors[Math.floor(Math.random()*neighbors.length)];a.photoSubject={spectator:b};poseSubject(b,model.feet);}
+                        else if(seat.hoop)a.photoSubject={point:seat.hoop.clone(),hoop:true};
+                        else if(subjects.length&&Math.random()<.55){const p=subjects[Math.floor(Math.random()*subjects.length)];a.photoSubject={actor:p};p.poseForPhoto?.(photoGesture(),model.feet);}
                         else {
                             const points=hoops.filter(h=>h.clone().sub(model.feet).setY(0).normalize().dot(seat.inward)>.15);
-                            a.photoSubject={point:points.length&&Math.random()<.7?points[Math.floor(Math.random()*points.length)].clone():V(0,1.15,0)};
+                            const hoop=points.length&&Math.random()<.7; a.photoSubject={point:hoop?points[Math.floor(Math.random()*points.length)].clone():V(0,1.15,0),hoop:!!hoop};
                         }
                     }
                     const subject=a.photoSubject?.actor;
@@ -437,6 +451,9 @@ export function createCourtBench(scene,request){
                 a.phone=a.scroll=a.show=a.flash=0;a.shutter=false;a.photoTarget=null;
             }
             if(a.photoExpressionTime>0)a.photoExpressionTime=Math.max(0,a.photoExpressionTime-dt);
+            a.poseTime=Math.max(0,(a.poseTime??0)-dt);
+            const posing=a.poseTime>0&&!a.ball&&!a.returnGoal&&a.phone<.12;
+            const poseYaw=posing&&a.poseFrom?T.MathUtils.clamp(wrap(angle(a.poseFrom.clone().sub(model.feet))-model.heading),-1.35,1.35):a.headYaw;
             let prop=null,pickupBend=0,kickPoint=null;
             if(a.ball?.benchHolding===false){a.ball=null;a.ballKind=null;a.kick=0;if(a.resumePhase)resumeWalk(a);}
             if(a.ball){
@@ -471,19 +488,25 @@ export function createCourtBench(scene,request){
                 else if(t>5){releaseBall(a);a.delay=2;if(a.resumePhase)resumeWalk(a);}
             }
             model.tick(dt);
-            model.render(dt,false,false,false,0,true,{standing:seat.wall&&a.phase==='wall'||a.phase==='wait-seat'?1:0,wallLean:seat.wall&&!seat.hoop&&bounds?.indoor&&a.phase==='wall'?1:0,sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:a.headYaw,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,scroll:a.scroll??0,showPhone:a.show??0,showSide:a.showSide??1,headDown:a.headDown??0,talk:a.talk,talkGesture:a.gestureWeight??0,talkSide:a.gestureSide??1,flash:a.flash/.105,nudge:a.nudge,photoTarget:phoneAllowed&&['photo','video','selfie'].includes(a.kind)?a.photoTarget:null,selfie:phoneAllowed&&a.kind==='selfie',expression:phoneAllowed&&a.kind==='selfie'?a.expression:a.photoExpressionTime>0?a.photoExpression:null,ballProp:prop,ballKind:a.ballKind,pickupBend,kickPoint:kickPoint??(a.groundPoint&&a.phase==='kick-follow'?a.groundPoint.clone().sub(model.feet).applyAxisAngle(V(0,1,0),-model.heading):null),kick:a.kick??0});
+            model.render(dt,false,false,false,0,true,{standing:seat.wall&&a.phase==='wall'||a.phase==='wait-seat'?1:0,wallLean:seat.wall&&!seat.hoop&&bounds?.indoor&&a.phase==='wall'?1:0,sit:a.sit,hip:(seat.top+.10)/(model.height/1.85),rest:a.rest,headYaw:poseYaw,photoGesture:posing?a.photoGesture:phoneAllowed&&a.kind==='selfie'?a.selfieGesture:null,photoGestureWeight:posing?Math.min(1,a.poseTime*4):phoneAllowed&&a.kind==='selfie'?a.phone:0,phone:a.phone,phoneYaw:a.phoneYaw,phonePitch:a.phonePitch,scroll:a.scroll??0,showPhone:a.show??0,showSide:a.showSide??1,headDown:a.headDown??0,talk:a.talk,talkGesture:a.gestureWeight??0,talkSide:a.gestureSide??1,flash:a.flash/.105,nudge:a.nudge,photoTarget:phoneAllowed&&['photo','video','selfie'].includes(a.kind)?a.photoTarget:null,selfie:phoneAllowed&&a.kind==='selfie',expression:phoneAllowed&&a.kind==='selfie'?a.expression:a.photoExpressionTime>0?a.photoExpression:null,ballProp:prop,ballKind:a.ballKind,pickupBend,kickPoint:kickPoint??(a.groundPoint&&a.phase==='kick-follow'?a.groundPoint.clone().sub(model.feet).applyAxisAngle(V(0,1,0),-model.heading):null),kick:a.kick??0});
             if(a.ball&&a.ballKind==='spin'){const tip=model.spinTip();if(tip)a.ball.positionBench(tip.add(V(0,.12,0)),a.ballClock*2,true);}
             if(a.shutter){
                 a.shutter=false;
                 const pose=model.phonePose(a.kind==='selfie');
-                if(pose&&!photoJob)photoJob={...pose,bot:a.id,selfie:a.kind==='selfie'};
+                if(pose&&!photoJob){
+                    const subject=a.photoSubject??{},other=subject.spectator,player=subject.actor,friend=subject.neighbor;
+                    const kind=a.kind==='selfie'?(friend&&actors.has(friend.id)?'group':'selfie'):other&&actors.has(other.id)?(other.phase==='walk'?'walk':other.sit>.5?'bench':'portrait'):player?.visible?'play':subject.hoop?'hoop':'court';
+                    const name=kind==='group'||kind==='selfie'?nameFor(a.id):other&&actors.has(other.id)?nameFor(other.id):player?.visible?nameFor(player.id):nameFor(a.id);
+                    photoJob={...pose,bot:a.id,selfie:a.kind==='selfie',caption:photoCaption(kind,name,friend?nameFor(friend.id):''),author:nameFor(a.id),kind};
+                }
             }
         }
         return true;
     }
     return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,collisionBoxes,
         setLocal(){},
-        get roster(){return [...actors.values()].map(a=>({id:a.id,config:a.config,returning:!!a.returnGoal,seated:a.phase==='seated',resting:['seated','wall','wait-seat'].includes(a.phase),standing:a.phase==='wall'||a.phase==='wait-seat',holding:!!a.ball}));},
+        setName(id,name){const a=actors.get(id);if(a){a.name=name;a.config={...a.config,name,teamConfig:a.config?.teamConfig?{...a.config.teamConfig,name}:null};}},
+        get roster(){return [...actors.values()].map(a=>({id:a.id,name:a.name,config:a.config,returning:!!a.returnGoal,seated:a.phase==='seated',resting:['seated','wall','wait-seat'].includes(a.phase),standing:a.phase==='wall'||a.phase==='wait-seat',holding:!!a.ball}));},
         get hasBall(){return [...actors.values()].some(a=>!!a.ball);},
         target(id){const a=actors.get(id);return a&&['seated','wall','wait-seat'].includes(a.phase)&&!a.ball?a.model.feet.clone().addScaledVector(a.seat.inward,.4).setY(1.15):null;},
         get photos(){return photos;},
@@ -495,7 +518,7 @@ export function createCourtBench(scene,request){
             try{
                 const src=capture(job);
                 if(!src)return false;
-                photos.unshift({id:++serial,bot:job.bot,src,time:Date.now()});
+                photos.unshift({id:++serial,bot:job.bot,author:job.author,caption:job.caption,kind:job.kind,src,time:Date.now()});
                 if(photos.length>10)photos.pop();
                 return true;
             }catch{return false;}finally{restore.forEach(fn=>fn());}

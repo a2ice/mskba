@@ -1,7 +1,7 @@
 import {subscribePublic,realtimeState} from '../../../js/realtime.js';
 
 export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive,bot,duel,photos=()=>[],benchRoster=()=>[],benchCanPass=()=>false}){
-    let menu='',team='own',editBot=null,collapsed=false;
+    let menu='',team='own',editBot=null,collapsed=false,nameBot=2;
     const base='/court-games/'+courtId;
     const tabKey='mskba:court-game:tab:'+courtId;
     let tab=crypto.randomUUID();try{tab=sessionStorage.getItem(tabKey)||tab;sessionStorage.setItem(tabKey,tab);}catch{}
@@ -24,7 +24,9 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
     photoOverlay.setAttribute('role','dialog');photoOverlay.setAttribute('aria-label','Снимок бота');
     const photoImage=document.createElement('img');photoImage.alt='Снимок с телефона бота';
     const photoClose=document.createElement('button');photoClose.type='button';photoClose.textContent='×';photoClose.setAttribute('aria-label','Закрыть снимок');photoClose.className='app-court-live-button';
-    photoOverlay.append(photoImage,photoClose);stage.append(photoOverlay);
+    const photoCard=document.createElement('figure');photoCard.className='court-photo-card';
+    const photoCaption=document.createElement('figcaption');
+    photoCard.append(photoImage,photoCaption);photoOverlay.append(photoCard,photoClose);stage.append(photoOverlay);
     function closePhoto(){photoOverlay.hidden=true;photoImage.removeAttribute('src');}
     photoClose.addEventListener('click',closePhoto);
     photoOverlay.addEventListener('click',e=>{if(e.target===photoOverlay)closePhoto();});
@@ -175,7 +177,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
         syncToggle();
         if(credentialShown){panel.hidden=!expanded;return;}
         const member=own(),isMember=game?.players.some(p=>p.own);
-        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),benchRoster().map(a=>[a.id,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
+        const key=JSON.stringify([expanded,practice,menu,duel.mode,duel.teamSize,duel.roster,duel.started,duel.opening,duel.numberFor(1),duel.nameFor(2),nameBot,benchRoster().map(a=>[a.id,a.name,a.returning,a.seated,a.standing,a.holding]),menu==='bench'?benchCanPass():null,team,editBot,menu==='photos'?photos()[0]?.id:null,game?.id,game?.mode,game?.owner,game?.capacity,game?.players.map(p=>[p.ballId,p.name,p.avatar,p.online,p.own]),joined,invitationPrompt]);
         if(rendered===key){updateScores();return;}rendered=key;
         panel.hidden=!expanded&&!game;
         status.textContent=practice?'Локальная тренировка':game?(game.players.length+'/'+game.capacity+' · '+(member?'Вы в игре':'Просмотр')):(expanded?'Локальная тренировка':'');
@@ -193,7 +195,14 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             if(invitationPrompt&&!game){status.hidden=false;status.textContent='Приглашение больше не действует';invitationPrompt=false;}
             const show=next=>{menu=next;render();};
             const back=button('Назад',()=>show(''));
-            if(menu==='my-number'){
+            if(menu==='bot-name'){
+                const form=field('form',{className:'app-court-team-form'});
+                const label=field('label',{textContent:'Имя бота'});
+                const input=field('input',{type:'text',maxLength:32,value:duel.nameFor(nameBot),placeholder:'Случайное имя'});
+                label.append(input);form.append(label,field('button',{type:'submit',className:'app-court-live-button',textContent:'Сохранить'}));
+                form.addEventListener('submit',e=>{e.preventDefault();if(bot('bot-name',{id:nameBot,name:input.value}))show(benchRoster().some(a=>a.id===nameBot)?'bench':'bot');});
+                actions.append(form,back);
+            }else if(menu==='my-number'){
                 const form=field('form',{className:'app-court-team-form'});
                 const label=field('label',{textContent:'Номер на форме'});
                 const input=field('input',{type:'text',inputMode:'numeric',maxLength:2,pattern:'[0-9]{1,2}',value:duel.numberFor(1),placeholder:'Случайный'});
@@ -204,13 +213,13 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
             }else if(menu==='bench'){
                 actions.append(field('strong',{textContent:'На скамейке'}));
                 for(const a of benchRoster()){
-                    const label='Бот '+a.id+(a.returning?' · возвращается':a.seated?' · сидит':a.standing?' · отдыхает':' · идёт отдыхать');
-                    actions.append(field('span',{textContent:label}));
+                    const label=(a.name||duel.nameFor(a.id))+(a.returning?' · возвращается':a.seated?' · сидит':a.standing?' · отдыхает':' · идёт отдыхать');
+                    actions.append(button(label,()=>{nameBot=a.id;show('bot-name');}));
                     const backToCourt=button('Вернуть на площадку',()=>{bot('bench-return',a.id);render();});
                     backToCourt.disabled=a.returning||!!duel.mode&&duel.mode!==a.config?.mode;
                     actions.append(backToCourt);
                     if(a.resting&&!a.returning){
-                        const pass=button(a.holding?'Мяч у бота':'Пас боту '+a.id,()=>bot('bench-pass',a.id));
+                        const pass=button(a.holding?'Мяч у бота':'Пас · '+(a.name||duel.nameFor(a.id)),()=>bot('bench-pass',a.id));
                         pass.disabled=a.holding||!benchCanPass();actions.append(pass);
                     }
                 }
@@ -220,9 +229,9 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 const gallery=field('div',{className:'court-photo-gallery'});
                 for(const shot of photos()){
                     const thumb=field('button',{type:'button',className:'court-photo-thumb'});
-                    thumb.setAttribute('aria-label','Снимок бота '+shot.bot);
-                    thumb.append(field('img',{src:shot.src,alt:'Снимок бота '+shot.bot}),field('small',{textContent:'Бот '+shot.bot}));
-                    thumb.addEventListener('click',()=>{photoImage.src=shot.src;photoOverlay.hidden=false;photoClose.focus();});
+                    thumb.setAttribute('aria-label',shot.caption||'Снимок');
+                    thumb.append(field('img',{src:shot.src,alt:shot.caption||'Снимок'}),field('small',{className:'court-photo-caption',textContent:shot.caption||''}),field('small',{className:'court-photo-author',textContent:'Фото: '+(shot.author||duel.nameFor(shot.bot))}));
+                    thumb.addEventListener('click',()=>{photoImage.src=shot.src;photoImage.alt=shot.caption||'Снимок';photoCaption.textContent=(shot.caption||'')+' · Фото: '+(shot.author||duel.nameFor(shot.bot));photoOverlay.hidden=false;photoClose.focus();});
                     gallery.append(thumb);
                 }
                 actions.append(gallery);
@@ -240,7 +249,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                     actions.append(header);
                     if(side==='own')actions.append(button('Вы · № '+duel.numberFor(1),()=>show('my-number')));
                     for(const member of members){
-                        actions.append(button('Бот '+member.id+' · № '+member.number+' · '+['Новичок','Средний','Опытный','Профи','Батя в здании'][member.level]+' · '+member.height+' см / '+member.weight+' кг',()=>{
+                        actions.append(button((member.name||duel.nameFor(member.id))+' · № '+member.number+' · '+['Новичок','Средний','Опытный','Профи','Батя в здании'][member.level]+' · '+member.height+' см / '+member.weight+' кг',()=>{
                             team=side;editBot=member.id;show('team-config');
                         }));
                     }
@@ -285,6 +294,8 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 const uniforms=[['street_black','Чёрная'],['mskba_light','Светлая'],['city_night','Фиолетовая']];
                 if(team==='own')uniforms.unshift(['same','Как у меня']);
                 const uniform=select('Форма',uniforms,old?.uniform??(team==='own'?'same':'mskba_light'));
+                const botName=field('input',{type:'text',maxLength:32,value:old?.name??'',placeholder:'Случайное имя'});
+                const nameLabel=field('label',{textContent:'Имя'});nameLabel.append(botName);form.append(nameLabel);
                 const jersey=field('input',{type:'text',inputMode:'numeric',maxLength:2,pattern:'[0-9]{1,2}',value:old?.number??'',placeholder:'Случайный'});
                 const jerseyLabel=field('label',{textContent:'Номер на форме'});jerseyLabel.append(jersey);form.append(jerseyLabel);
                 const warning=field('small');form.append(warning);
@@ -293,7 +304,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 form.addEventListener('submit',e=>{
                     e.preventDefault();
                     if(!form.reportValidity())return;
-                    if(bot('team-add',{id:editBot??undefined,team,level:Number(difficulty.value),height:Number(height.value),weight:Number(weight.value),body:body.value,uniform:uniform.value,number:jersey.value}))show('team');
+                    if(bot('team-add',{id:editBot??undefined,team,level:Number(difficulty.value),height:Number(height.value),weight:Number(weight.value),body:body.value,uniform:uniform.value,number:jersey.value,name:botName.value}))show('team');
                     else warning.textContent='Номер занят или недопустим.';
                 });
                 actions.append(form);
@@ -305,7 +316,7 @@ export function createCourtLive({stage,root,courtId,viewer,balls,request,setLive
                 select.value=String(duel.level);
                 select.addEventListener('change',()=>{if(duel.mode)bot(duel.mode,Number(select.value));});
                 const play=mode=>{bot(mode,Number(select.value));show('');};
-                actions.append(select,button('Только защищаться',()=>play('defense')),button('Полноценная игра',()=>play('full')),button('Совместная тренировка',()=>play('partner')));
+                actions.append(button('Имя · '+duel.nameFor(2),()=>{nameBot=2;show('bot-name');}),select,button('Только защищаться',()=>play('defense')),button('Полноценная игра',()=>play('full')),button('Совместная тренировка',()=>play('partner')));
                 if(duel.mode)actions.append(button('На скамейку',()=>play(null)));
                 actions.append(back);
             }else if(menu==='online'){

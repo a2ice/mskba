@@ -422,8 +422,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       oval(tip,skin,0,0,length*.23,.01,.01,length*.33);
       fingers.push({finger,tip});
     }
-    oval(hand,skin,-s*.039,-.012,.055,.014,.015,.04).rotation.y=-s*.51;
-    return { s, thigh, shin, shoe, arm, fore, hand, fingers, armSkin };
+    const thumb=oval(hand,skin,-s*.039,-.012,.055,.014,.015,.04);thumb.rotation.y=-s*.51;
+    return { s, thigh, shin, shoe, arm, fore, hand, fingers, thumb, armSkin };
   });
   // Two-link inverse kinematics with a pole vector to choose the bend plane.
   function solve(first, second, start, end, pole, a, b) {
@@ -513,6 +513,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
     expressFace(spectator?.expression??'neutral');
     const selfie=!!spectator?.selfie;
+    const photoGesture=spectator?.photoGesture,photoWeight=spectator?.photoGestureWeight??0;
     phone.visible=filming>.12;
     flash.intensity=filming>.7?(spectator?.flash??0)*7:0;
     flashMark.visible=flash.intensity>0;
@@ -537,7 +538,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       row.position.y=y;row.visible=filming>.5&&(scroll>.3||show>.3)&&Math.abs(y)<.046;
     }
 
-    for (const { s, thigh, shin, shoe, arm, fore, hand, fingers } of limbs) {
+    for (const { s, thigh, shin, shoe, arm, fore, hand, fingers, thumb } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
       // Constant speed during support matches the distance-driven stride.
       // Swing returns the foot along a smooth heel-to-toe arc.
@@ -657,7 +658,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       // Receiving, jumping and defensive actions retain priority.
       const call=s===-1?passSignal*(1-Math.max(receive,blocking,gather,sit)):0;
       if(call)target.lerp(shoulder.clone().add(V(-.19,.53,.12)),call);
-      const restWeight=sit*rest*(1-filming);
+      const posing=s===1&&photoGesture?photoWeight*(1-Math.max(reach,gather,blocking,transfer)):0;
+      const restWeight=sit*rest*(1-filming)*(1-posing);
       const swipe=s>0?scroll*.025*Math.sin(time*5.8):0;
       const phoneGrip=phoneCenter.clone().addScaledVector(phoneRight,s*(.092-(s>0?scroll*.035:0))).addScaledVector(phoneUp,-.085+swipe).addScaledVector(phoneAim,-.025);
 
@@ -668,7 +670,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         target.lerp(lap,sit);
         if(standing&&gesture)target.lerp(shoulder.clone().add(V(s*.22,-.27,.28)),gesture*.7);
         if(filming&&(!selfie||s===-1))target.lerp(phoneGrip,filming);
-        if(selfie&&s===1&&spectator?.expression==='grin')target.lerp(shoulder.clone().add(V(.25,.25,.24)),filming*.85);
+        if(selfie&&s===1&&spectator?.expression==='grin'&&!posing)target.lerp(shoulder.clone().add(V(.25,.25,.24)),filming*.85);
       }
       // Resting elbows are anchored on the actual solved knees. The forearm
       // reaches toward the chin, rather than floating in front of the chest.
@@ -686,6 +688,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         else grip.setY(Math.max(.76,prop.y+.12));
         target.lerp(grip,1);
       }
+      if(posing&&!prop)target.lerp(shoulder.clone().add(V(.20,.20,.28)),posing);
       const nudge=s===-1?(spectator?.nudge??0):0;
       if(nudge)target.lerp(shoulder.clone().add(V(-.13,-.13,.53)),nudge);
       hand.position.copy(
@@ -769,6 +772,14 @@ export function createPlayer(number,trim,style={},assets={}) {
       }
       if(prop&&s===-1&&spectator.ballKind==='spin')hand.quaternion.setFromUnitVectors(V(0,0,1),V(0,1,0));
       if(nudge)hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(V(0,0,1),V(0,1,.12).normalize()),nudge);
+      if(posing&&!prop){
+        // Palm faces the camera, with fingers pointing up. Thumb-up uses
+        // a sideways fist so the thumb, not the knuckles, points upward.
+        const gestureRotation=new T.Quaternion().setFromEuler(new T.Euler(photoGesture==='thumb'?0:-Math.PI/2,spectator?.headYaw??0,photoGesture==='thumb'?-Math.PI/2:0,'YXZ'));
+        hand.quaternion.slerp(gestureRotation,posing);
+      }
+      thumb.rotation.set(0,-s*.51,0);
+      if(posing&&photoGesture==='thumb')thumb.rotation.y=T.MathUtils.lerp(-s*.51,-s*1.35,posing);
       const curl=.35*run*(1-Math.max(control,gather,push,blocking,contest,receive,call));
       for(const [i,{finger,tip}] of fingers.entries()){
         finger.rotation.x=(.14+i*.047+.55*curl)*(1-.9*call);
@@ -777,6 +788,13 @@ export function createPlayer(number,trim,style={},assets={}) {
           finger.rotation.x=T.MathUtils.lerp(finger.rotation.x,.30+i*.045,filming);
           tip.rotation.x=T.MathUtils.lerp(tip.rotation.x,.48,filming);
           if(scroll&&s>0&&i===0){finger.rotation.x*=1-scroll;tip.rotation.x*=1-scroll;}
+        }
+        finger.rotation.y=s*(i-1.5)*.045;
+        if(posing&&!prop){
+          const open=photoGesture==='victory'?i<2:photoGesture==='horns'?(i===0||i===3):false;
+          finger.rotation.x=T.MathUtils.lerp(finger.rotation.x,open?.04:1.28,posing);
+          tip.rotation.x=T.MathUtils.lerp(tip.rotation.x,open?.03:1.42,posing);
+          if(photoGesture==='victory'&&i<2)finger.rotation.y=T.MathUtils.lerp(finger.rotation.y,(i===0?-.23:.23),posing);
         }
         if(prop&&s===-1&&spectator.ballKind==='spin'){
           finger.rotation.x=i===0?0:1.04;tip.rotation.x=i===0?0:1.18;

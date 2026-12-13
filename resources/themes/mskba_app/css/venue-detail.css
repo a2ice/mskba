@@ -1280,3 +1280,10 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 .court-photo-overlay button{position:absolute;top:15px;right:15px;min-width:44px;min-height:44px;font-size:22px}
 .app-venue-court-scene .court-seat-action{position:absolute;z-index:7;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);padding:9px 16px;min-height:40px;border-radius:20px;background:#ffffffd9;backdrop-filter:blur(12px);box-shadow:0 3px 14px #0002}
 .app-venue-court-scene .court-seat-action[hidden],.app-venue-court-scene:not(.is-expanded) .court-seat-action{display:none!important}
+
+.court-photo-thumb{text-align:left;align-self:start;min-width:0}
+.court-photo-caption,.court-photo-author{display:block;overflow-wrap:anywhere;line-height:1.28;padding:4px 3px 1px;font-size:10px;font-weight:400}
+.court-photo-thumb .court-photo-author{font-size:9px;opacity:.65;padding-top:1px}
+.court-photo-card{margin:0;max-width:90%;max-height:90%;display:flex;flex-direction:column;align-items:center;min-height:0;color:#fff}
+.court-photo-overlay .court-photo-card img{max-width:100%;max-height:min(72vh,70dvh);min-height:0;flex:0 1 auto}
+.court-photo-card figcaption{font-size:12px;line-height:1.4;margin-top:8px;max-width:34em;text-align:center;overflow-wrap:anywhere}
