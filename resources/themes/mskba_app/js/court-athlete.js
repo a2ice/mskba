@@ -13,6 +13,10 @@ const releaseTime=.66;
 // One local controller per ball. Spectators use the same pose from the playback buffer.
 export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
+    const course=V();
+    let push=0;
+    const amplitude=()=>.93-.14*run-.16*shield;
+    const tempo=()=>.86+.25*gait+.18*run+.16*shield;
     let flight=0,lift=0,quickRelease=false;
     const duration=.66;
     let height=1,width=1,firstPerson=false,block=0;
@@ -42,7 +46,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         parent.add(ring,shade);
     }
     function reset(home,cfg){
-        gatherTime=-1;flight=lift=0;quickRelease=false;
+        push=0;course.setScalar(0);gatherTime=-1;flight=lift=0;quickRelease=false;
         feet.copy(home).setY(0);
         feet.x+=(id===2?1:-1)*Math.min(3,cfg.L*.22);
         heading=angle(direction.subVectors(home,feet));
@@ -57,9 +61,10 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         gait+=(Math.min(1,speed/1.6)-gait)*(1-Math.exp(-dt*20));
         if(gait<.002)gait=0;
         if(!metres)return;
+        course.copy(vector);
         heading=wrap(heading+THREE.MathUtils.clamp(wrap(angle(vector)-heading),-12*dt,12*dt));
         feet.addScaledVector(vector,metres);
-        stride=(stride+metres/Math.max(1.34+run*.82,speed/2.13))%1;
+        stride=(stride+metres/((1.34+run*.82)*height))%1;
     }
     function stopAtBall(pos,dir,distance){
         direction.subVectors(pos,feet).setY(0);
@@ -82,13 +87,14 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             flight=Math.max(0,flight-dt);
             lift=4.905*flight*(duration-flight);
         }
+        push=Math.max(0,push-dt);
         block=Math.max(0,block-dt);
         guard=Math.max(0,guard-dt);
         turn+=((guard>0?side*1.04:0)-turn)*(1-Math.exp(-dt*15));
         if(Math.abs(turn)<.001)turn=0;
         if(trick){
             phase+=dt/(Math.abs(trick)===1 ? .59 : .48);
-            if(phase>=1){if(Math.abs(trick)===2)side=-side;trick=phase=0;}
+            if(phase>=1){if(Math.abs(trick)>=2)side=-side;trick=phase=0;}
         }
         if(pickup>=0&&(pickup+=dt)>=1.32)pickup=-1;
         if(shot>=0&&(shot+=dt)>=(finish?1.12:1.48)){shot=-1;finish=0;quickRelease=false;side=-1;}
@@ -101,21 +107,27 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const bend=pickup<0?0:Math.sin(Math.PI*pickup/1.32)**2;
         let reach=pickup>=0?smooth(pickup/.6):dribbling||held?1:0;
         const beat=dribbling ? .5-.5*Math.cos(Math.PI*2*clock/.48):0;
+        const axis=headingNow();
+        const lateral=course.x*Math.cos(axis)-course.z*Math.sin(axis);
+        const longitudinal=course.z*Math.cos(axis)+course.x*Math.sin(axis);
         let gather=0,extend=0,follow=0,dip=0,jump=0;
         grip.copy(hand);grip.x=Math.abs(hand.x)*side;
         let transfer=0,leg=0,drive=0,controlSide=side;
         if(pickup>=0)grip.y=.12+.93*smooth((pickup-.66)/.66);
         if(dribbling){
             const phase=(clock/.48+.5)%1;
-            grip.y=.12+.93*4*phase*(1-phase);
+            grip.y=.12+amplitude()*4*phase*(1-phase);
+            grip.z+=.17*run+.085*beat*longitudinal;
+            grip.x+=side*(.053*beat+.041*shield);
         }
-        if(Math.abs(trick)===2){
-            leg=Math.sign(trick);
+        if(Math.abs(trick)>=2){
+            const kind=Math.abs(trick);
+            leg=kind===2?Math.sign(trick):0;
             transfer=Math.sin(Math.PI*phase);
             const lane=smooth((phase-.12)/.76);
             grip.x=THREE.MathUtils.lerp(side*.424,-side*.424,lane);
-            grip.z=.398-.49*transfer;
-            grip.y=THREE.MathUtils.lerp(grip.y,.12+.93*(2*phase-1)**2,smooth(Math.min(phase,1-phase)/.18));
+            grip.z=.398+(kind===2?-.49:kind===3 ? .18:-.74)*transfer;
+            grip.y=THREE.MathUtils.lerp(grip.y,.12+.93*(1-4*Math.min(phase,1-phase)**2),smooth(Math.min(phase,1-phase)/.18));
             controlSide=phase<.5?side:-side;
         }
         if(shot>=0){
@@ -146,7 +158,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         if(shot<0)grip.y=.12+(grip.y-.12)*height;
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
-        return {time,blocking,walking:gait,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,dunk:finish===2,contest};
+        if(dribbling)grip.y-=jump/height;
+        return {time,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),blocking,walking:gait,stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run,shield,side:controlSide,transfer,leg,drive,dunk:finish===2,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
@@ -179,6 +192,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const blend=i=>THREE.MathUtils.lerp(from[i],to[i],t);
         lift=THREE.MathUtils.lerp(Number(a.lift??0),Number(b.lift??0),t);
         quickRelease=!!a.quickRelease;
+        if(from[0]!==to[0]||from[1]!==to[1])course.set(to[0]-from[0],0,to[1]-from[1]).normalize();
         feet.set(blend(0),0,blend(1));
         heading=from[2]+wrap(to[2]-from[2])*t;
         stride=from[3]+((to[3]-from[3]+1.5)%1-.5)*t;
@@ -218,6 +232,9 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
+        pushPass(){push=.36;trick=phase=0;},
+        get bounceHeight(){return amplitude()*height;},
+        get tempo(){return tempo();},
         block(){block=.6;},
         get blocking(){return block;},
         motion(){return [run,shield,turn,side,trick,phase,finish,contest].map(n=>Math.round(n*1000)/1000);},
@@ -244,5 +261,5 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },get picking(){return pickup>=0;},
         get shotTime(){return shot;},
         get preparing(){return shot>=0&&shot<(finish ? .57 : releaseTime);},
-        get busy(){return pickup>=0||shot>=0;},get moving(){return flight>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
+        get busy(){return pickup>=0||shot>=0;},get moving(){return push>0||flight>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
 }

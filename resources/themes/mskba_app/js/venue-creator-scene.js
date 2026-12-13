@@ -136,7 +136,8 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  };
  const request=()=>{if(!frame&&!disposed&&visible)frame=requestAnimationFrame(draw);};
  function draw(t){frame=0;if(!visible||disposed)return;
-  const auto=!ballGame?.perspective&&isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
+  if(camera.zoom!==1&&!root.classList.contains("is-expanded"))resetZoom();
+  const auto=camera.zoom===1&&!ballGame?.perspective&&isPinned()&&!reduce&&!interacting&&!hovering&&!focused&&!ballGame?.active()&&!ballGame?.touched()&&t>=touchResume;
   const physicsDt=lastTime?Math.min(150,t-lastTime):0;
   const dt=Math.min(50,physicsDt);lastTime=t;
   if(auto&&dt){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dt*0.000075);camera.position.copy(orbit.target).add(p);}
@@ -512,16 +513,63 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  renderer.domElement.addEventListener('blur',()=>{focused=false;request();});
  const rotate=dir=>{const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),dir*Math.PI/12);camera.position.copy(orbit.target).add(p);orbit.update();request();};
  renderer.domElement.addEventListener('keydown',e=>{if(!ballGame?.perspective&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();rotate(e.key==='ArrowLeft'?-1:1);}});
- // Touch input: allow page scrolling on vertical gestures, horizontal drag turns model.
- let touchStart=null;
- renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!ballGame?.aiming()){touchStart={x:e.clientX,y:e.clientY};interacting=true;orbit.enabled=false;}},{capture:true});
- renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerType==='touch'&&touchStart){const dx=e.clientX-touchStart.x,dy=e.clientY-touchStart.y;if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>5){const p=camera.position.clone().sub(orbit.target);p.applyAxisAngle(new THREE.Vector3(0,1,0),-dx*.009);camera.position.copy(orbit.target).add(p);orbit.update();request();touchStart={x:e.clientX,y:e.clientY};}}});
- for(const type of ['pointerup','pointercancel','pointerleave'])renderer.domElement.addEventListener(type,e=>{if(e.pointerType==='touch')touchResume=performance.now()+900;touchStart=null;interacting=false;if(!ballGame?.aiming())orbit.enabled=true;request();});
+ // The orthographic frustum is fitted every frame. Keep the zoom anchor
+ // in viewport fractions so a resize cannot move the court out of reach.
+ const touches=new Map();
+ let anchorX=0,anchorY=0;
+ function resetZoom(){
+  camera.zoom=1;anchorX=anchorY=0;
+  camera.clearViewOffset();request();
+ }
+ function zoomAt(x,y,factor,dx=0,dy=0){
+  const rect=renderer.domElement.getBoundingClientRect();
+  const old=camera.zoom,next=THREE.MathUtils.clamp(old*factor,1,6);
+  if(next===1){resetZoom();return;}
+  const limit=(next-1)/2;
+  const offset=(prev,pos,delta,size)=>THREE.MathUtils.clamp(
+   (prev+pos/size-.5)*next/old-(pos+delta)/size+.5,-limit,limit);
+  anchorX=offset(anchorX,x-rect.left,dx,rect.width);
+  anchorY=offset(anchorY,y-rect.top,dy,rect.height);
+  camera.zoom=next;
+  camera.setViewOffset(1,1,anchorX,anchorY,1,1);request();
+ }
+ const overview=()=>play&&root.classList.contains('is-expanded')&&!ballGame?.aiming();
+ const wheel=e=>{
+  if(!overview()||e.target.closest('button:not(.app-court-ball-target),input,select,.app-court-player-panel,.app-court-live-panel'))return;
+  e.preventDefault();
+  zoomAt(e.clientX,e.clientY,Math.exp(-e.deltaY*(e.deltaMode ? .08 : .0018)));
+ };
+ stage.addEventListener('wheel',wheel,{passive:false});
+ renderer.domElement.addEventListener('dblclick',()=>{if(overview())resetZoom();});
+ renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||ballGame?.aiming())return;
+  touches.set(e.pointerId,e);interacting=true;orbit.enabled=false;
+  if(overview())renderer.domElement.setPointerCapture(e.pointerId);
+ },{capture:true});
+ renderer.domElement.addEventListener('pointermove',e=>{
+  const before=touches.get(e.pointerId);
+  if(!before)return;
+  const dx=e.clientX-before.clientX,dy=e.clientY-before.clientY;
+  if(touches.size===2&&overview()){
+   const other=[...touches.values()].find(p=>p.pointerId!==e.pointerId);
+   const distance=p=>Math.max(1,Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY));
+   zoomAt((before.clientX+other.clientX)/2,(before.clientY+other.clientY)/2,distance(e)/distance(before),dx/2,dy/2);
+  }else if(touches.size===1){
+   if(Math.abs(dx)<=Math.abs(dy)||Math.abs(dx)<=5)return;
+   const p=camera.position.clone().sub(orbit.target);
+   p.applyAxisAngle(new THREE.Vector3(0,1,0),-dx*.009);camera.position.copy(orbit.target).add(p);orbit.update();request();
+  }
+  touches.set(e.pointerId,e);
+ });
+ for(const type of ['pointerup','pointercancel','lostpointercapture','pointerleave'])renderer.domElement.addEventListener(type,e=>{
+  if(!touches.delete(e.pointerId)||touches.size)return;
+  touchResume=performance.now()+900;interacting=false;if(!ballGame?.aiming())orbit.enabled=true;request();
+ });
  // OrbitControls sets touch-action:none; restore vertical scrolling after construction.
  renderer.domElement.style.touchAction='pan-y';
  const ro=new ResizeObserver(request);ro.observe(stage);
  const io=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)request();else if(frame){cancelAnimationFrame(frame);frame=0;}});io.observe(root);
- const dispose=()=>{if(disposed)return;ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
+ const dispose=()=>{if(disposed)return;stage.removeEventListener("wheel",wheel);ballGame?.dispose();textures.forEach(t=>t.dispose());disposed=true;cancelAnimationFrame(frame);ro.disconnect();io.disconnect();orbit.dispose();clear();renderer.dispose();};
  addEventListener('pagehide',e=>{if(!e.persisted)dispose();},{once:true});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();status.textContent='3D временно недоступно';fallback.hidden=false;renderer.domElement.hidden=true;dispose();});
  if(play)ballGame=createCourtBalls({stage,root,scene,camera,orbit,request,reduce,onScore:swayNet,players,courtId});

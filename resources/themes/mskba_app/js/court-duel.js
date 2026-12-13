@@ -126,7 +126,7 @@ export function createDuel([human,bot],request){
             bot.park(false);
         }else if(!mode){
             bot.restore();bot.park(true);
-        }else if(next==='defense'&&human.parked){
+        }else if(next!=='full'&&human.parked){
             transfer(bot,human,true);
         }
         mode=next;request();
@@ -143,6 +143,20 @@ export function createDuel([human,bot],request){
         cooldown=Math.max(0,cooldown-dt);
         const owner=human.parked?bot:human;
         const other=owner===human?bot:human;
+        if(mode==='partner'){
+            bot.guard(null);
+            if(owner.passing){
+                const delta=owner.ball.clone().sub(other.feet);
+                if(delta.y>.45&&delta.y<other.height+.25&&delta.setY(0).length()<.64)
+                    transfer(owner,other,true);
+            }else if(owner===bot&&bot.carrying){
+                attack+=dt;
+                const to=human.feet.clone().sub(bot.feet);
+                bot.guard(null);
+                if(attack>.72)bot.pass(to.clone().normalize(),.59,to.length());
+            }else if(owner===bot&&bot.loose)transfer(bot,human,false);
+            return owner===bot||owner.passing;
+        }
         if(!owner.carrying){
             idle=attack=0;
             if(!owner.loose){

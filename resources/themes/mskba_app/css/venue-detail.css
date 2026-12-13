@@ -1215,3 +1215,5 @@ dialog.app-venue-day-dialog[data-venue-inline-calendar]>.app-venue-day-dialog__f
 }
 .court-points{position:absolute;z-index:3;top:calc(max(12px,env(safe-area-inset-top)) + 52px);left:50%;transform:translateX(-50%);background:#122134cb;color:white;border:1px solid #ffffff50;border-radius:20px;padding:4px 14px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;pointer-events:none}
 .court-points[hidden]{display:none}
+.court-meter[data-kind="pass"]{background:linear-gradient(to right,#122134dd,#167dbf)}
+.app-venue-court-scene.is-expanded[data-court-view="0"] canvas{touch-action:none!important}

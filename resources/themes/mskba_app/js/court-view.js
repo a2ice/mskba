@@ -6,7 +6,7 @@ const labels=['Общий вид','Со спины','От первого лиц�
 const forward=yaw=>new Vector3(Math.sin(yaw),0,Math.cos(yaw));
 
 // The original orthographic camera stays untouched, including its orbit pivot.
-export function createCourtView({stage,root,orbit,request},action,getBot,botMenu){
+export function createCourtView({stage,root,orbit,request,camera},action,getBot,botMenu){
     const lens=new PerspectiveCamera(66,1,.045,160),canvas=orbit.domElement;
     const abort=new AbortController(),keys=new Set(),contacts=new Map();
     const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal});
@@ -47,21 +47,59 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         if(enabled&&player&&location.hash==='#game'){action(type,forward(yaw),pitch,quality);request();}
     };
     listen(steal,'click',()=>fire('steal'));listen(block,'click',()=>fire('block'));
-    let charge=null;
+    let charge=null,cursor=null;
+    const tricks={KeyZ:-1,KeyX:2,KeyC:1,KeyV:3,KeyB:4};
+    const power=()=>MathUtils.clamp((performance.now()-charge.start)/1250,0,1);
+    // Intersect the actual screen ray with the receiver or rim depth. This
+    // also compensates for the off-centre over-the-shoulder camera.
+    function aimAtCursor(pass){
+        const ahead=mode?forward(yaw):forward(player.heading);
+        const cam=mode?lens:camera;
+        const ring=player.basket(mode?ahead:null);
+        const target=pass?getBot()?.feet:ring?.center;
+        if(!cursor||!cam)return {dir:ahead,elevation:mode?pitch:0,error:0};
+        const point=new Vector3(cursor.x,cursor.y,0).unproject(cam);
+        const ray=mode?point.clone().sub(cam.position).normalize():cam.getWorldDirection(new Vector3());
+        if(mode){
+            const distance=target?Math.max(.5,target.clone().sub(cam.position).dot(ahead)):6;
+            point.copy(cam.position).addScaledVector(ray,distance/Math.max(.1,ray.dot(ahead)));
+        }else{
+            const plane=pass?1.25:3.05;
+            point.addScaledVector(ray,(plane-point.y)/Math.min(-.01,ray.y));
+        }
+        const dir=point.sub(player.feet).setY(0).normalize();
+        const goal=pass?null:player.basket(dir);
+        const error=mode&&goal?ray.angleTo(goal.center.clone().sub(cam.position)):0;
+        return {dir:dir.lengthSq()?dir:ahead,elevation:mode?Math.asin(ray.y):0,error};
+    }
+    function releaseKey(){
+        const pass=charge.id==='AltLeft';
+        const {dir,elevation,error}=aimAtCursor(pass);
+        const strength=power();
+        const quality=timing(error);
+        cancel();
+        if(player.carrying&&enabled&&location.hash==='#game'){
+            action(pass?'pass':'shot',dir,elevation,quality,strength);
+            request();
+        }
+    }
     function cancel(){
         if(charge)player.gather(-1);
-        charge=null;meter.hidden=true;request();
+        charge=null;meter.hidden=true;meter.dataset.kind='';
+        reticle.style.left=reticle.style.top='50%';
+        request();
     }
-    function timing(){
+    function timing(cursorError){
         const elapsed=(performance.now()-charge.start)/1000;
-        player.gather(elapsed);
+        player.gather(charge.id==='AltLeft'?Math.min(.29,elapsed):elapsed);
         marker.style.left=Math.min(100,elapsed*80)+'%';
         // Green window 550–700 ms. Holding longer never fires automatically.
         const precision=MathUtils.clamp(Math.min(elapsed/.55,(1.25-elapsed)/.55),0,1);
+        if(cursorError!==undefined&&!mode)return .25+.75*precision;
         const ring=player.basket(forward(yaw));
         if(!ring)return 0;
         const aim=ring.center.clone().sub(lens.position).normalize();
-        const error=aim.angleTo(lens.getWorldDirection(new Vector3()));
+        const error=cursorError??aim.angleTo(lens.getWorldDirection(new Vector3()));
         return (.25+.75*precision)*MathUtils.clamp(1-error*error*1.6,.15,1);
     }
     listen(jump,'pointerdown',e=>{
@@ -98,7 +136,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
     }
     function clear(){
         cancel();contacts.clear();keys.clear();drag=null;
-        if(mode)player?.stop();
+        cursor=null;if(mode)player?.stop();
     }
     function change(next){
         clear();player?.eyes(false);
@@ -111,25 +149,68 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         if(mode){player.stop();orbit.enabled=false;canvas.focus({preventScroll:true});}
         request();
     }
-    listen(picker,'change',()=>change(Number(picker.value)));
+    listen(picker,'change',()=>{change(Number(picker.value));canvas.focus({preventScroll:true});});
     listen(window,'blur',clear);listen(document,'visibilitychange',clear);
     listen(window,'keydown',e=>{
-        if(!enabled||location.hash!=='#game'||e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
-        if(mode&&directions[e.code]){keys.add(directions[e.code]);e.preventDefault();request();}
-        if(!mode||e.repeat||e.target.closest?.('button'))return;
-        if(e.code==='Space'&&charge){e.preventDefault();return;}
-        if(['Space','KeyE','KeyQ'].includes(e.code)){
-            e.preventDefault();fire(e.code==='Space'?'shot':e.code==='KeyE'?'steal':'block');
+        if(!enabled||location.hash!=='#game'||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select,[contenteditable]'))return;
+        if(e.code==='Escape'||e.code==='Tab'){cancel();return;}
+        if(mode&&(directions[e.code]||e.code==='ShiftLeft')){
+            keys.add(directions[e.code]||'walk');e.preventDefault();request();return;
+        }
+        if(e.target.closest?.('button:not(.app-court-ball-target)')||e.defaultPrevented)return;
+        if(e.code==='Space'||e.code==='AltLeft'){
+            e.preventDefault();
+            if(e.repeat||player.locked||player.performingFeint)return;
+            if(charge){
+                if(charge.id==='AltLeft'&&e.code==='Space'){
+                    charge.id='Space';meter.dataset.kind='shot';
+                }
+                return;
+            }
+            if(!player.carrying){
+                if(e.code==='Space')fire('defend');
+                return;
+            }
+            charge={id:e.code,start:performance.now()};
+            meter.dataset.kind=e.code==='Space'?'shot':'pass';
+            meter.hidden=pad.hidden=false;
+            timing();request();return;
+        }
+        if(e.repeat||e.altKey||charge)return;
+        if(tricks[e.code]){
+            e.preventDefault();player.feint(tricks[e.code]);request();
+        }else if(['KeyE','KeyQ','KeyR'].includes(e.code)){
+            e.preventDefault();fire(e.code==='KeyR'?'jump':e.code==='KeyE'?'steal':'block');
         }
     });
-    listen(window,'keyup',e=>{keys.delete(directions[e.code]);request();});
+    listen(window,'keyup',e=>{
+        keys.delete(e.code==='ShiftLeft'?'walk':directions[e.code]);
+        if(charge&&charge.id===e.code){
+            e.preventDefault?.();releaseKey();
+        }
+        request();
+    });
+    listen(stage,'pointermove',e=>{
+        if(mode||!enabled||e.pointerType!=='mouse'||e.target===canvas)return;
+        const rect=canvas.getBoundingClientRect();
+        cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
+    });
     listen(canvas,'pointerdown',e=>{
         if(!mode||drag||e.button!==0)return;
         canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
     });
     listen(canvas,'pointermove',e=>{
+        const held=!!drag&&drag.id===e.pointerId;
+        if(e.pointerType==='mouse'&&Number.isFinite(e.clientX)){
+            const rect=canvas.getBoundingClientRect();
+            if(!held||charge){
+                cursor={x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height};
+                if(mode||charge)request();
+                return;
+            }
+            cursor=null;reticle.style.left=reticle.style.top='50%';
+        }
         if(!mode)return;
-        const held=drag?.id===e.pointerId;
         if(!held&&e.pointerType!=='mouse')return;
         const dx=held?e.clientX-drag.x:e.movementX,dy=held?e.clientY-drag.y:e.movementY;
         if(held){drag.x=e.clientX;drag.y=e.clientY;drag.travel+=Math.hypot(dx,dy);}
@@ -165,8 +246,12 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
             primary.setAttribute('aria-label',player.carrying?'Бросок':'Отобрать мяч');
         }
         primary.disabled=!player.carrying&&!opponent;
-        pad.hidden=!mode&&!defense;
-        if(!mode)return false;
+        pad.hidden=!mode&&!defense&&!charge;
+        if(cursor&&(!charge||typeof charge.id==='string')){
+            reticle.style.left=(cursor.x+1)*50+'%';
+            reticle.style.top=(1-cursor.y)*50+'%';
+        }
+        if(!mode)return !!charge;
         const held=new Set([...contacts.values(),...keys]);
         const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
         yaw+=axis('west','east')*2.35*dt;
@@ -175,7 +260,7 @@ export function createCourtView({stage,root,orbit,request},action,getBot,botMenu
         const dir=forward(yaw);
         const motion=dir.clone().multiplyScalar(axis('forward','back'))
             .addScaledVector(new Vector3(-dir.z,0,dir.x),axis('right','left')).normalize();
-        player.steer(motion,dir);
+        player.steer(motion,dir,dt,held.has('walk'));
         const ring=mode===1&&player.carrying?player.basket(dir):null;
         const range=ring?Math.max(.5,ring.center.clone().sub(player.feet).dot(dir)):3.5;
         focus+=(range-focus)*(1-Math.exp(-dt*10));

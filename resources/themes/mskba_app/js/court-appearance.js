@@ -45,7 +45,21 @@ export function measureFigure(image) {
         return '#'+rgb.map(list=>list.sort((a,b)=>a-b)[list.length>>1].toString(16).padStart(2,'0')).join('');
     }
     const skin=sample(face.mid-face.size*.26,.087,9)||sample(face.mid,neck*.34,5);
-    const hair=sample(face.mid-face.size*.36,.035,4)||sample(face.mid,.018);
+    // Anchor the eye sockets to the darkest bilateral band near mid-face.
+    const rgb=c=>c?.slice(1).match(/../g)?.map(v=>parseInt(v,16));
+    const luminance=c=>c ? .3*c[0]+.59*c[1]+.11*c[2] : 255;
+    let eye=.5,darkest=Infinity;
+    for(let i=40;i<=57;i++){
+        const samples=[-1,1].map(side=>luminance(rgb(sample(face.mid+side*face.size*.18,neck*i/100,2))));
+        const cost=Math.max(...samples)+Math.abs(i-49)*2;
+        if(cost<darkest){darkest=cost;eye=i/100;}
+    }
+    const crown=sample(face.mid,.016,4),temple=sample(face.mid-face.size*.34,.035,4);
+    const contrast=c=>c&&skin&&(luminance(rgb(c))<luminance(rgb(skin))*.74||
+        Math.abs(rgb(c)[0]-rgb(c)[2])<Math.abs(rgb(skin)[0]-rgb(skin)[2])*.46);
+    const hair=contrast(crown)?crown:contrast(temple)?temple:null;
+    const fringe=!!hair&&!contrast(crown);
+    const jaw=Math.max(.78,Math.min(1.09,(line(neck*.81)?.size||face.size)/face.size));
     const cloth=sample(center,.32,20);
     const shoes=sample(line(.961)?.left+size*.032,.961,15);
     const regions={
@@ -57,7 +71,7 @@ export function measureFigure(image) {
         const foot=line(.965);
         if(foot)regions['shoe'+side]=[(side<0?foot.left:foot.right)-side*.046*size,.047*size,.91,.996];
     }
-    return {skin,hair,cloth,shoes,draw(ctx,part){
+    return {skin,hair,fringe,eye,jaw,cloth,shoes,draw(ctx,part){
         const region=regions[part];
         if(!region)return;
         const [x,r,a,b]=region;
@@ -83,12 +97,31 @@ export function wrapTexture(part,base,figure,kit,hair) {
             const radius=jersey?98:51;
             layer.drawImage(rear?kit.back:kit.front,2*(x-radius),jersey?164:878,
                 radius*4,jersey?676:470,0,0,w,h);
+        }else if(part==='head'){
+            // Continuous scalp on both UV panels, feathered down to the nape.
+            if(figure.hair){
+                const shade=layer.createLinearGradient(0,0,0,h);
+                const start=figure.fringe?.13:0;
+                shade.addColorStop(0,figure.fringe?'transparent':hair);
+                shade.addColorStop(start+.12,hair);
+                shade.addColorStop(rear?.54:.32,hair);
+                shade.addColorStop(rear?.81:.51,'transparent');
+                layer.fillStyle=shade;layer.fillRect(0,0,w,h);
+            }
+            if(!rear){
+                const face=surface(w,h);
+                figure.draw(face,part);
+                face.save();face.scale(w,h);
+                const mask=face.createRadialGradient(.5,.46,.25,.5,.46,.5);
+                mask.addColorStop(0,'black');mask.addColorStop(.97,'transparent');
+                face.globalCompositeOperation='destination-in';
+                face.fillStyle=mask;face.fillRect(0,0,1,1);face.restore();
+                layer.drawImage(face.canvas,0,0);
+            }
+            dest.drawImage(layer.canvas,rear?w:0,0);
+            continue;
         }else if(!rear)figure?.draw(layer,part);
-        else if(part==='head'&&hair){
-            layer.fillStyle=hair;
-            layer.beginPath();layer.moveTo(0,0);layer.lineTo(w,0);
-            layer.lineTo(w,h*.42);layer.quadraticCurveTo(w*.5,h*1.12,0,h*.42);layer.fill();
-        }else continue;
+        else continue;
         const fade=layer.createLinearGradient(0,0,w,0);
         const edge=outfit ? .035 : .14;
         for(const [x,color] of [[0,'transparent'],[edge,'black'],[1-edge,'black'],[1,'transparent']])fade.addColorStop(x,color);

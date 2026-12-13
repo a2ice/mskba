@@ -69,7 +69,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     }
     let lastSlope=1,transferLock=0;
     const momentum=new THREE.Vector3();
-    let shotQuality=null;
+    let shotQuality=null,passing=false;
+    const movement=new THREE.Vector3(),desired=new THREE.Vector3();
     let pendingShot=null,remoteAthlete=false;
     const texture=new THREE.TextureLoader().load(atlasUrl,request,undefined,()=>request());
     texture.colorSpace=THREE.SRGBColorSpace;
@@ -147,7 +148,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         if(captured){if(target.hasPointerCapture(captured.id))target.releasePointerCapture(captured.id);onAimChange(false);}guide.visible=false;aimRim.visible=false;vector.style.display='none';target.style.cursor='grab';
     }
     function retrieve(){
-        shotQuality=null;stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=null;defending=false;transferLock=idleTime=0;
+        passing=false;movement.setScalar(0);shotQuality=null;stoppedByContact=exitPending=blocked=false;runningTime=defenseAge=0;defenseFrame=-1;swipe=recovery=0;headingLock=null;drive=null;lastFinish=null;contact.reset();guardPoint=null;defending=false;transferLock=idleTime=0;
         finishAttempt(false);resetSerial++;bankPlan=null;cancelAim();flying=false;dribbling=false;held=false;target.setAttribute('aria-label','Игрок. Потяните к мячу для подбора');moveLeft=0;pendingShot=null;remoteAthlete=false;if(cfg)athlete.reset(home,cfg);vel.set(0,0,0);pos.copy(home);elapsed=0;accumulator=0;spin=0;lastScore=-1;if(everTouched)scheduleHint();request();
     }
     reset.addEventListener('click',e=>{e?.stopPropagation();if(controllable){selectBall();retrieve();}});
@@ -206,11 +207,23 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         }
         return best;
     }
-    function shoot(dir,pitch,quality=null){
+    function pass(dir,strength=.5,distance=null){
+        if(!controllable||(!held&&!dribbling)||athlete.busy||aim)return;
+        const speed=5.5+10*strength;
+        const time=distance==null ? .32+.54*strength : THREE.MathUtils.clamp((distance-.42)/speed,.15,1.25);
+        athlete.face(dir);athlete.pushPass();
+        pos.copy(feet).addScaledVector(dir,.42).setY(athlete.height*.68+athlete.lift);
+        const velocity=dir.clone().multiplyScalar(speed);
+        velocity.y=(1.22-pos.y)/time+.5*G*time;
+        lastShot=null;pendingShot=drive=null;passing=true;blocked=false;
+        movement.setScalar(0);
+        receiveImpact(velocity,new THREE.Vector3());
+    }
+    function shoot(dir,pitch,quality=null,strength=null){
         if(!controllable||(!held&&!dribbling)||athlete.busy||aim)return;
         const ring=basket(dir);
         if(!ring)return;
-        shotQuality=quality;
+        passing=false;movement.setScalar(0);shotQuality=quality;
         const finish=!athlete.jumping&&(dribbling||quality!==null)&&moveLeft>0&&moveSpeed>2.38&&runningFinish(feet,rings,moveDirection,dir,55,120);
         if(finish){closeShot(finish);return;}
         athlete.face(dir);moveLeft=0;dribbling=false;held=true;lastFinish=null;
@@ -221,7 +234,10 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         const horizontal=Math.max(.2,to.dot(dir));
         // Elevation shapes the arc. A horizontal aiming error still misses the hoop.
         const time=THREE.MathUtils.clamp(.75+.068*horizontal+.24*pitch,.7,1.95);
-        pendingShot=dir.clone().multiplyScalar(horizontal/time);
+        // The middle band reaches the hoop. Outside it the ball physically
+        // falls short or travels long before the accuracy calculation.
+        const power=strength==null?1:1+Math.min(0,strength-.44)*1.25+Math.max(0,strength-.56)*.82;
+        pendingShot=dir.clone().multiplyScalar(horizontal*power/time);
         pendingShot.y=(to.y+.5*G*time*time)/time;
         if(quick)launch();
         request();
@@ -274,7 +290,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             if(Math.hypot(start.x+dx-rect.left-(1+ball.x)*rect.width/2,start.y+dy-rect.top-(1-ball.y)*rect.height/2)<20)
                 return point.clone().setY(0);
         }
-        const scale=(camera.top-camera.bottom)/Math.max(1,stage.clientHeight);
+        const scale=(camera.top-camera.bottom)/(camera.zoom||1)/Math.max(1,stage.clientHeight);
         const right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
         right.y=0;right.normalize();
         const forward=camera.getWorldDirection(new THREE.Vector3());
@@ -313,7 +329,9 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         request();
     }
     function feint(kind){
-        if(!dribbling||athlete.feint||!kind)return false;
+        if(!controllable||athlete.busy||athlete.jumping||athlete.gathering||aim||athlete.feint||!kind)return false;
+        if(held)toggleDribble();
+        if(!dribbling)return false;
         const leg=moveLeft>0?lastSlope:-athlete.side;
         athlete.fake(Math.abs(kind)===2?2*leg:kind);
         idleTime=0;request();return true;
@@ -431,7 +449,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             normal.divideScalar(distance);pos.addScaledVector(normal,R+.025-distance+.0001);if(vel.dot(normal)<0)bankPlan=null;reflect(normal,.72);
             return;
         }
-        if(lastScore!==index&&vel.y<0&&prev.y>ring.y&&pos.y<=ring.y){
+        if(!passing&&lastScore!==index&&vel.y<0&&prev.y>ring.y&&pos.y<=ring.y){
             const t=(prev.y-ring.y)/(prev.y-pos.y);
             const x=THREE.MathUtils.lerp(prev.x,pos.x,t)-ring.x,z=THREE.MathUtils.lerp(prev.z,pos.z,t)-ring.z;
             if(Math.hypot(x,z)<.23-.025-R){lastScore=index;const earned=pointsForShot(shotOrigin,ring.x,scoring);points+=earned;displayScore();finishAttempt(true,ring,scoring);onScore(index,vel.clone(),earned);}
@@ -486,7 +504,8 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
                 // Recreate the same bounce cycle between samples, including floor contact.
                 if(!a.motion?.[4]&&!b.motion?.[4]&&a.dribbling&&b.dribbling&&a.resetSerial===b.resetSerial&&Number.isFinite(a.dribbleClock)&&Number.isFinite(b.dribbleClock)&&b.dribbleClock>=a.dribbleClock){
                     const phase=(THREE.MathUtils.lerp(a.dribbleClock,b.dribbleClock,t)/.48+.5)%1;
-                    pos.y=R+.93*(athlete.height/1.85)*4*phase*(1-phase);
+                    const amplitude=.93-.14*(a.motion?.[0]??0)-.16*(a.motion?.[1]??0);
+                    pos.y=R+amplitude*(athlete.height/1.85)*4*phase*(1-phase);
                 }
                 flying=a.flying;dribbling=a.dribbling;held=a.held;
                 vel.fromArray(a.velocity);
@@ -544,7 +563,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             }
             athlete.tick(seconds);
             if(pendingShot&&!athlete.preparing)launch();
-            if(picking&&!athlete.picking){held=true;toggleDribble();}
+            if(picking&&!athlete.picking){passing=false;held=true;toggleDribble();}
             const canWalk=!athlete.jumping&&!aim&&!athlete.busy&&!contact.stagger&&!contact.waiting;
             let travel=canWalk?Math.min(moveLeft,moveSpeed*seconds):0;
             if(travel>0){
@@ -571,7 +590,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             if(!parked&&!athlete.jumping&&!athlete.busy&&!flying&&!held&&!dribbling&&!aim&&!transferLock&&pos.y<=R+.01&&athlete.collect(pos)){
                 moveLeft=0;hideHint();
             }
-            if(dribbling&&!aim)dribbleTime+=seconds;
+            if(dribbling&&!aim)dribbleTime+=seconds*athlete.tempo;
             if(held||dribbling||athlete.picking){
                 athlete.carry(pos,dribbling,dribbleTime);
                 vel.set(0,0,0);
@@ -591,7 +610,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         // A stable touch target spans the torso and feet even when the ball is elsewhere.
         projected.copy(feet).setY(.92).project(camera);
         const x=(projected.x+1)*width/2,y=(1-projected.y)*height/2;
-        const scale=height/(camera.top-camera.bottom);
+        const scale=height*(camera.zoom||1)/(camera.top-camera.bottom);
         const hit=Math.max(40,.65*scale+16),targetHeight=Math.max(44,1.85*scale+12);
         target.style.width=hit+'px';target.style.height=targetHeight+'px';
         target.style.left=x+'px';target.style.top=y+'px';target.style.borderRadius='999px';
@@ -656,7 +675,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             velocity=new THREE.Vector3();
             if(moveLeft>0)velocity.copy(moveDirection).setY(0).normalize().multiplyScalar(moveSpeed);
             const phase=(dribbleTime/.48+.5)%1;
-            velocity.y=.93*4*(1-2*phase)/.48;
+            velocity.y=athlete.bounceHeight*4*(1-2*phase)*athlete.tempo/.48;
         }
         return {position:pos,velocity,moving:flying||dribbling};
     }
@@ -695,9 +714,12 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
             momentum.copy(moveDirection).multiplyScalar(moveLeft>0?1:0);
             moveLeft=0;
             if(dribbling){held=true;dribbling=false;}
-            athlete.jump();request();
+            movement.setScalar(0);athlete.jump();request();
         },
-        shoot,basket,configure:athlete.configure,eyes:athlete.eyes,
+        shoot,pass,basket,feint,
+        get passing(){return passing&&flying;},
+        get performingFeint(){return athlete.feint;},
+        configure:athlete.configure,eyes:athlete.eyes,
         shareMap(from){
             const map=from?.map??texture;
             if(sprite.material.map!==map){sprite.material.map=map;ballIcon.style.backgroundImage='url("'+(from?defaultAtlas:atlasUrl)+'")';}
@@ -713,21 +735,28 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         get reachRadius(){return 1.15+.05*(getSkills()?.defense??5);},
         block(){if(athlete.jumping||recovery||athlete.busy)return;athlete.block();recovery=1.14-.04*(getSkills()?.defense??5);},
         reach(){if(recovery||athlete.busy)return false;swipe=.36;recovery=.86;return true;},
-        stop(){cancelAim();headingLock=null;moveLeft=0;stoppedByContact=false;},
-        steer(motion,dir){
-            if(!cfg||!controllable||athlete.busy||aim)return;
+        stop(){movement.setScalar(0);cancelAim();headingLock=null;moveLeft=0;stoppedByContact=false;},
+        steer(motion,dir,dt,walk){
+            if(!cfg||!controllable||aim)return;
             headingLock=dir;
             if(athlete.jumping)return;
-            if(!motion.lengthSq()){moveLeft=0;stoppedByContact=false;return;}
-            if(stoppedByContact&&moveDirection.dot(motion)>.95)return;
-            stoppedByContact=false;
-            if(held&&!athlete.gathering)toggleDribble();
-            destination.copy(feet).addScaledVector(motion,1);
-            constrain(destination);moveDirection.subVectors(destination,feet);
-            moveLeft=moveDirection.length();moveDirection.normalize();
+            if(athlete.busy||contact.stagger){movement.setScalar(0);return;}
             const skills=getSkills();
             const fatigue=Math.max(0,runningTime-3-(skills?.stamina??5)*.8);
-            moveSpeed=(3.7+.17*(skills?.speed??5))/(1+.035*fatigue);
+            const top=walk?1.65:(3.7+.17*(skills?.speed??5))/(1+.035*fatigue);
+            const alignment=motion.dot(dir);
+            const targetSpeed=top*(alignment<0 ? .69 : .79+.21*alignment);
+            const braking=!motion.lengthSq()||movement.dot(motion)<0;
+            desired.copy(motion).multiplyScalar(targetSpeed).sub(movement).clampLength(0,dt*(braking?22:14));
+            movement.add(desired);
+            if(movement.lengthSq()<.001){moveLeft=0;stoppedByContact=false;return;}
+            if(stoppedByContact&&moveDirection.dot(motion)>.95){movement.setScalar(0);return;}
+            stoppedByContact=false;
+            if(held&&!athlete.gathering)toggleDribble();
+            moveSpeed=movement.length();
+            destination.copy(feet).addScaledVector(movement,1/moveSpeed);
+            constrain(destination);moveDirection.subVectors(destination,feet);
+            moveLeft=moveDirection.length();moveDirection.normalize();
         },
         get recovering(){return contact.recovering;},
         get local(){return controllable;},
@@ -752,7 +781,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         },
         park(value){
             if(value&&!parked){
-                cancelAim();finishAttempt(false);flying=held=dribbling=false;pendingShot=drive=null;
+                passing=false;movement.setScalar(0);cancelAim();finishAttempt(false);flying=held=dribbling=false;pendingShot=drive=null;
                 athlete.drop();moveLeft=0;vel.set(0,0,0);hideHint();
             }
             parked=value;sprite.visible=shadow.visible=!value;
@@ -830,10 +859,19 @@ export function createCourtBalls(options) {
         if(gameState||!controlled)return;
         duel.configure(mode,level);setLive(null);
     };
-    function action(type,dir,pitch,quality){
+    function action(type,dir,pitch,quality,strength){
         if(!controlled)return;
         if(type==='jump'){controlled.jump();return;}
-        if(type==='shot'){controlled.shoot(dir,pitch,quality);return;}
+        if(type==='shot'){controlled.shoot(dir,pitch,quality,strength);return;}
+        if(type==='pass'){controlled.pass(dir,strength);return;}
+        if(duel.mode==='partner')return;
+        if(type==='defend'){
+            const rivals=players.filter(p=>p!==controlled&&p.visible&&(p.carrying||p.airborne||p.preparing));
+            const distance=p=>controlled.feet.distanceToSquared(p.feet);
+            const nearest=rivals.sort((a,b)=>distance(a)-distance(b))[0];
+            if(!nearest)return;
+            type=nearest.preparing||nearest.airborne||nearest.lift>.05?'block':'steal';
+        }
         if(controlled.carrying)return;
         if(type==='block')controlled.block();
         else if(players.some(p=>p!==controlled&&p.visible&&p.carrying&&p.feet.distanceTo(controlled.feet)<=controlled.reachRadius)&&controlled.reach())duel.steal();
@@ -926,7 +964,7 @@ export function createCourtBalls(options) {
         camera:(width,height)=>view?.frame(width,height),
         update:(dt,viewport)=>{
             const seconds=Math.min(.1,dt/1000);
-            let active=view?.tick(seconds,players.some(p=>p!==controlled&&p.visible&&(p.carrying||p.airborne)))||false;
+            let active=view?.tick(seconds,duel.mode!=='partner'&&players.some(p=>p!==controlled&&p.visible&&(p.carrying||p.airborne)))||false;
             if(duel.update(seconds))active=true;
             const own=gameState?.ownBall?balls[gameState.ownBall-1]:null;
             const before=own?.stationaryBody();

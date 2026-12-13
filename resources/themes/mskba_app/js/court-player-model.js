@@ -44,14 +44,30 @@ export function createPlayer(number,trim,style={},assets={}) {
   function form(parent, color, rows, part=null) {
     const pos = [],
       idx = [],
-      N = part ? 32 : 16;
+      N = part==='head' ? 56 : part ? 32 : 16;
     for (let [j, [y, w, d, z = 0]] of rows.entries()) {
       for (let i = 0; i < N; i++) {
         const a = (tau * i) / N;
         const x=w*Math.sin(a);
-        const bridge=part==='head'&&Math.cos(a)>0
-          ? .021*Math.exp(-((x/.018)**2)-(((y-.085)/.031)**2)) : 0;
-        pos.push(x,y,z+d*Math.cos(a)+bridge);
+        const front=Math.cos(a);
+        let depth=z+d*front;
+        if(part==='head'&&front>0){
+          const eye=.23-.233*figure.eye;
+          const bump=(u,v,s,t)=>Math.exp(-(((Math.abs(x)-u)/s)**2)-(((y-v)/t)**2));
+          depth+=front*(.013*bump(0,eye-.019,.014,.036)
+            +.012*bump(0,eye-.038,.019,.016)
+            -.006*bump(.036,eye,.021,.014)
+            +.007*bump(.036,eye+.018,.031,.011)
+            +.009*bump(.052,eye-.024,.029,.022)
+            +.006*bump(0,.044,.032,.011));
+        }
+        // Let the jaw project in front while the occiput flows into the nape.
+        if(part==='head'&&y>=-.003&&y<.064){
+          const nape=T.MathUtils.smoothstep(-front,-.08,.88);
+          const f=T.MathUtils.smoothstep(y,-.003,.064);
+          depth=T.MathUtils.lerp(depth,-.019+.061*front,nape*(1-f));
+          pos.push(T.MathUtils.lerp(x,.061*Math.sin(a),nape*(1-f)),y,depth);
+        }else pos.push(x,y,depth);
         const m = j * N + i,
           n = j * N + ((i + 1) % N);
         if (j) idx.push(m - N, n - N, m, m, n - N, n);
@@ -70,8 +86,8 @@ export function createPlayer(number,trim,style={},assets={}) {
     // Duplicate UV seams only after smoothing normals. The same vertices on
     // either side of the silhouette must sample different panels.
     const wrap=g.toNonIndexed(),uv=[];
-    const min=rows[0][0],height=rows[rows.length-1][0]-min;
-    const radius=Math.max(...rows.map(row=>row[1]));
+    const min=part==='head'?-.003:rows[0][0],height=rows[rows.length-1][0]-min;
+    const radius=part==='head'?.092:Math.max(...rows.map(row=>row[1]));
     for(let i=0;i<idx.length;i+=3){
       const rear=idx.slice(i,i+3).reduce((sum,n)=>sum+Math.cos(tau*n/N),0)<0;
       for(const index of idx.slice(i,i+3)){
@@ -93,8 +109,9 @@ export function createPlayer(number,trim,style={},assets={}) {
     [0.26, 0.17, 0.12],
     [0.4, 0.212, 0.143, 0.01],
     [0.467, 0.213, 0.136, 0.01],
-    [0.525, 0.19, 0.107],
-    [0.561, 0.11, 0.088],
+    [0.505, 0.207, 0.121],
+    [0.529, 0.183, 0.109],
+    [0.55, 0.137, 0.095],
     [0.566, 0.076, 0.073],
   ],dressed?'jersey':null);
   // Overlapping waistband bridges the independent hip and torso rotations.
@@ -105,23 +122,52 @@ export function createPlayer(number,trim,style={},assets={}) {
     [0.552, 0.14, 0.098],
     [0.568, 0.08, 0.075],
   ]);
-  form(body, skin, [
-    [0.551, 0.066, 0.062],
-    [0.624, 0.058, 0.058, 0.003],
-    [0.682, 0.057, 0.061, 0.004],
+  if(!figure)form(body, skin, [
+    [.533,.112,.082], [.561,.079,.073], [.579,.071,.066],
+    [.613,.062,.062], [.652,.061,.065], [.681,.066,.071], [.703,.06,.062],
   ]);
-  const head = add(body, new T.Group(), 0, 0.624, 0.026);
-  form(head, skin, [
-    [-0.003, 0.039, 0.045, 0.066],
-    [0.02, 0.067, 0.077, 0.039],
-    [0.067, 0.088, 0.1, 0.016],
-    [0.085, 0.091, 0.105, 0.012],
-    [0.115, 0.094, 0.108, 0.006],
-    [0.163, 0.09, 0.104],
-    [0.203, 0.069, 0.081],
-    [0.223, 0.041, 0.052],
-    [0.23, 0.009, 0.012],
+  const head = add(body, new T.Group(), 0, .619, .019);
+  const jaw=figure?.jaw??.91;
+  // The underside narrows towards the chin. Posterior rows roll into
+  // the neck instead of ending in a horizontal disk below the skull.
+  const skull = form(head, skin, [
+    ...(figure ? [[-.096,.106,.08,-.019],[-.061,.082,.071,-.019],
+      [-.046,.072,.067,-.019],[-.024,.068,.067,-.019],
+      [-.013,.067,.067,-.016],[-.008,.066,.076,-.006]] : []),
+    [-.003,.065,.094,.015],[.006,.061,.096,.016],
+    [.019,.06+.009*jaw,.075,.039],[.034,.063+.014*jaw,.088,.024],
+    [.044,.078,.094,.018],[.053,.081,.099,.013],
+    [.064,.084,.103,.01],[.074,.086,.106,.007],
+    [.083,.087,.108,.005],[.095,.089,.111,.002],
+    [.106,.09,.111,.001],[.116,.091,.11,.001],
+    [.126,.092,.109,.002],[.137,.092,.108,.002],
+    [.15,.091,.106,.001],[.167,.088,.102],
+    [.184,.082,.095],[.2,.072,.083],
+    [.213,.057,.067],[.223,.039,.045],[.229,.02,.025],[.23,.004,.006],
   ],figure?'head':null);
+  // Skin the throat between the collar and the head. Only the neck
+  // vertices need updating, even when body mass changes head scale.
+  const neck=[],inverse=new T.Matrix4(),point=V();
+  if(figure){
+    const {position,normal}=skull.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const rest=V().fromBufferAttribute(position,i);
+      if(rest.y>=.006)continue;
+      neck.push({i,rest,n:V().fromBufferAttribute(normal,i),weight:1-T.MathUtils.smoothstep(rest.y,-.061,.006)});
+    }
+  }
+  function flexNeck(){
+    if(!neck.length)return;
+    head.updateMatrix();inverse.copy(head.matrix).invert();
+    const {position,normal}=skull.geometry.attributes;
+    for(const {i,rest,n,weight} of neck){
+      point.copy(rest).add(head.position).applyMatrix4(inverse).lerp(rest,1-weight);
+      position.setXYZ(i,point.x,point.y,point.z);
+      point.copy(n).transformDirection(inverse).lerp(n,1-weight).normalize();
+      normal.setXYZ(i,point.x,point.y,point.z);
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  }
   if(!figure){
     if(style.hairstyle!=='male_bald'){
       oval(head, hair, 0, 0.175, -0.012, 0.101, 0.072, 0.118);
@@ -161,7 +207,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     if(['short_beard','full_beard','goatee'].includes(style.facial_hair))
       oval(head,hair,0,.017,.066,.059,.03,.044);
   }
-  for(const s of [-1,1])oval(head,skin,s*.091,.086,-.002,.016,.03,.021);
+  for(const s of [-1,1])oval(head,skin,s*.088,.092,-.002,.013,.028,.018);
   if(style.hairstyle?.startsWith('female_')){
     const pony=style.hairstyle==='female_ponytail';
     oval(head,hair,0,.116,-.059,.098,.105,.068);
@@ -294,8 +340,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       [-.28,.031,.034,0],[-.216,.034,.038,0],[-.105,.048,.054,0],
       [-.062,.05,.053,0],[-.025,.045,.048,.18],[0,.044,.047,.5],
       [.025,.044,.046,.82],[.07,.048,.052,1],[.153,.062,.071,1],
-      [.23,.063,.068,1],[.295,.077,.079,1],[.335,.076,.078,1],
-      [.368,.058,.06,1],[.383,.031,.036,1],[.388,.009,.012,1],
+      [.23,.061,.068,1],[.283,.07,.078,1],[.324,.071,.079,1],
+      [.35,.064,.071,1],[.369,.048,.052,1],[.381,.026,.033,1],[.384,.009,.012,1],
     ]);
     const side=s<0?'right':'left';
     if(accessories.includes('elbow_'+side))oval(fore,cloth,0,0,0,.053,.074,.057);
@@ -356,7 +402,7 @@ export function createPlayer(number,trim,style={},assets={}) {
   function pose({
     time,
     stride = 0,
-    walking = 0,
+    walking = 0, lateral=0, longitudinal=1, push=0,
     reach = 0,
     bend = 0,
     ball,
@@ -369,21 +415,23 @@ export function createPlayer(number,trim,style={},assets={}) {
   }) {
     const cycle = tau * stride,
       breath = Math.sin(time * 3);
-    const lean=.035+.04*reach+.12*run+.06*dip+.89*bend+.016*beat+.16*transfer+.1*contest;
-    const hip=.977-.115*dip-.043*reach-.405*bend-.027*walking
-      -.018*walking*Math.cos(2*cycle)-.016*beat+.004*breath-.05*run
+    const lean=.055+.11*reach+.19*run+.085*contest+.06*dip+.89*bend+.016*beat+.16*transfer+.1*contest;
+    const hip=.965-.11*dip-.065*reach-.386*bend-.034*walking
+      -.025*walking*Math.cos(2*cycle)-.023*beat+.004*breath-.034*run
       -.105*transfer-.062*contest;
     body.position.set(
-      0.024 * walking * Math.sin(cycle) + side*.026*reach,
+      0.032*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
-      -.043*reach-.168*bend,
+      -.052*reach-.168*bend-.046*run,
     );
     body.rotation.set(
       lean,
-      -0.17 * walking * Math.cos(cycle) - side*.06*reach,
-      0,
+      -.19*walking*Math.cos(cycle)*longitudinal-side*.095*reach+.17*lateral*walking,
+      -.054*walking*Math.sin(cycle)-.055*lateral*walking,
       "YXZ",
     );
+    head.rotation.y=-body.rotation.y*.8;
+    head.rotation.z=-body.rotation.z*.65;
     head.rotation.x = -lean * 0.75 + 0.04 * reach + 0.28 * bend - 0.33 * gather;
     for (const { s, thigh, shin, shoe, arm, fore, hand } of limbs) {
       const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
@@ -398,12 +446,14 @@ export function createPlayer(number,trim,style={},assets={}) {
       const runningZ=step<.32?.34-step*2.15:-.35*Math.cos(recovery*Math.PI);
       const lift=Math.sin(recovery*Math.PI);
       const highKnee=(s<0?1:0)*drive;
-      const split=(s===leg?1:-1)*transfer;
+      const split=leg?(s===leg?1:-1)*transfer:0;
+      const travel=T.MathUtils.lerp(offset,runningZ,run)*walking;
+      const shuffle=Math.abs(lateral)*walking;
       const foot = V(
-        s*(.127+.047*reach-.041*walking+.095*transfer+.066*contest),
+        s*(.127+.047*reach-.041*walking+.095*transfer+.066*contest+.092*shuffle)+travel*lateral*.49,
         .095+walking*T.MathUtils.lerp(.112*swing,lift*(.29+.126*Math.cos(recovery*Math.PI)),run)
           +.34*highKnee+.093*Math.max(0,split),
-        T.MathUtils.lerp(offset,runningZ,run)*walking+s*.055*reach
+        travel*longitudinal+s*(.055*reach+.07*shuffle)
           +.255*split+.23*highKnee-.16*drive*(s>0?1:0)
       );
       const base = V(s * 0.092, hip, body.position.z);
@@ -411,15 +461,15 @@ export function createPlayer(number,trim,style={},assets={}) {
         solve(thigh, shin, base, foot, V(0.21 * s, 0, 1), 0.46, 0.46),
       );
       shoe.rotation.set(walking*((1-run)*.38*swing+run*lift*.83)+.39*highKnee, 0.135 * s, 0);
-      const shoulder = V(s * 0.206, 0.496, 0)
+      const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
         .add(body.position);
       const target=shoulder.clone().add(V(
-        s*(.064+.03*walking),-.584+.032*walking+.243*run,
-        .059-offset*.91*walking+.152*run));
+        s*(.097+.02*walking),-.565+.064*walking+.235*run+.074*reach,
+        .115-travel*longitudinal*1.14+.155*run));
       const control=s===side?reach:0;
       if(control){
-        target.lerp(V(ball.x, Math.max(ball.y+.142,.982-.085*beat-.78*bend-.45*transfer),ball.z-.066),control);
+        target.lerp(V(ball.x, Math.max(ball.y+.142,.99-.28*beat-.72*bend-.48*transfer-.12*run),ball.z-.066),control);
       }else{
         target.lerp(V(s*.438,hip+.314,.389),shield*reach);
         target.lerp(V(s*.36,hip+.24,.34+.21*contest),contest);
@@ -436,6 +486,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         grip.lerp(wrist, extend);
         target.lerp(grip, gather);
       }
+      if(push)target.lerp(V(s*.135,1.29,.62),push);
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       hand.position.copy(
         solve(
@@ -449,7 +500,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         ),
       );
       hand.rotation.x =
-        T.MathUtils.lerp(1.38-.9*run-.92*shield-.85*contest,.08+.26*beat,control);
+        T.MathUtils.lerp(1.31-.86*run-.92*shield-.85*contest-.65*push,.03+.58*beat,control);
       hand.rotation.x = T.MathUtils.lerp(
         hand.rotation.x,
         -0.77 + follow * (s < 0 ? 1.76 : 0.59),
