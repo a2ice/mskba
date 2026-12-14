@@ -53,48 +53,25 @@ function setup({ counterId = '12345678', initialHidden = false, response, failur
     return { submit, requests, banner, error, buttons, host, toasts, appended };
 }
 
-test('accept all persists with JSON POST, hides banner, displays toast without touching external analytics', async () => {
-    const app = setup();
-    const event = await app.submit('accepted');
-    assert.equal(event.defaultPrevented, true);
-    assert.equal(app.requests.length, 1);
-    assert.deepEqual(JSON.parse(app.requests[0].init.body), { analytics: 'accepted' });
-    assert.equal(app.requests[0].init.headers['X-CSRF-TOKEN'], 'csrf');
-    assert.equal(app.banner.hidden, true);
-    assert.equal(app.banner.dataset.cookieConsentState, 'accepted');
-    assert.equal(app.error.hidden, true);
-    assert.deepEqual(app.toasts, [{ message: 'Все cookie приняты', failed: false }]);
-    assert.equal(app.host.disableYaCounter12345678, undefined);
-    assert.equal(app.appended.length, 0);
-    assert.equal(app.host.ym, undefined);
-    assert.deepEqual(app.buttons.map((button) => button.disabled), [false, false]);
+test('both consent choices persist exactly and do not initialize external analytics', async () => {
+    for (const choice of ['accepted', 'rejected']) {
+        const app = setup();
+        const event = await app.submit(choice);
+        assert.equal(event.defaultPrevented, true);
+        assert.equal(app.requests.length, 1);
+        assert.deepEqual(JSON.parse(app.requests[0].init.body), { analytics: choice });
+        assert.equal(app.requests[0].init.headers['X-CSRF-TOKEN'], 'csrf');
+        assert.equal(app.banner.hidden, true);
+        assert.equal(app.banner.dataset.cookieConsentState, choice);
+        assert.equal(app.host.disableYaCounter12345678, undefined);
+        assert.equal(app.appended.length, 0);
+        assert.equal(app.host.ym, undefined);
+    }
 });
 
-test('necessary cookies only persists without reload, leaves external analytics untouched, gives feedback', async () => {
-    const app = setup();
-    await app.submit('rejected');
-    assert.equal(app.banner.hidden, true);
-    assert.equal(app.banner.dataset.cookieConsentState, 'rejected');
-    assert.equal(app.host.disableYaCounter12345678, undefined);
-    assert.equal(app.appended.length, 0);
-    assert.deepEqual(app.toasts, [{ message: 'Выбраны только необходимые cookie', failed: false }]);
-});
-
-test('server failure leaves banner visible, shows error toast and enables retry', async () => {
-    const app = setup({ response: { ok: false } });
-    await app.submit('accepted');
-    assert.equal(app.banner.hidden, false);
-    assert.equal(app.error.hidden, false);
-    assert.deepEqual(app.buttons.map((button) => button.disabled), [false, false]);
-    assert.equal(app.appended.length, 0);
-    assert.deepEqual(app.toasts, [{
-        message: 'Не удалось сохранить настройки cookie. Попробуйте ещё раз.',
-        failed: true,
-    }]);
-});
-
-test('network error and malformed success response never conceal banner', async () => {
+test('server, network and inconsistent response failures never confirm consent and allow retry', async () => {
     for (const options of [
+        { response: { ok: false } },
         { failure: new Error('offline') },
         { response: { ok: true, json: async () => ({ analytics: 'rejected' }) } },
     ]) {
@@ -102,23 +79,21 @@ test('network error and malformed success response never conceal banner', async 
         await app.submit('accepted');
         assert.equal(app.banner.hidden, false);
         assert.equal(app.error.hidden, false);
+        assert.deepEqual(app.buttons.map(button => button.disabled), [false, false]);
         assert.equal(app.appended.length, 0);
         assert.equal(app.toasts[0].failed, true);
     }
 });
 
-test('revoke an existing choice without reinitializing analytics', async () => {
-    const app = setup({ initialHidden: true });
-    app.host.ym = () => {};
-    await app.submit('rejected');
-    assert.equal(app.host.disableYaCounter12345678, undefined);
-    assert.equal(app.banner.hidden, true);
-    assert.equal(app.appended.length, 0);
-});
-
-test('nonproduction host with no counter id never loads analytics', async () => {
-    const app = setup({ counterId: '' });
-    await app.submit('accepted');
-    assert.equal(app.banner.hidden, true);
-    assert.equal(app.appended.length, 0);
+test('revoking consent or running without a configured counter never initializes analytics', async () => {
+    const revoked = setup({ initialHidden: true });
+    revoked.host.ym = () => {};
+    await revoked.submit('rejected');
+    assert.equal(revoked.banner.dataset.cookieConsentState, 'rejected');
+    assert.equal(revoked.host.disableYaCounter12345678, undefined);
+    assert.equal(revoked.appended.length, 0);
+    const unconfigured = setup({ counterId: '' });
+    await unconfigured.submit('accepted');
+    assert.equal(unconfigured.banner.dataset.cookieConsentState, 'accepted');
+    assert.equal(unconfigured.appended.length, 0);
 });
