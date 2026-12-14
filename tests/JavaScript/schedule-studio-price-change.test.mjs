@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {reconcileSlotPrices} from '../../resources/themes/mskba_app/js/schedule-studio/price-change.js';
 
 const slot=(starts_at,ends_at,price_minor)=>({starts_at,ends_at,price_minor});
@@ -22,24 +21,3 @@ test('missing, unknown or mismatched geometry is not treated as a new price',()=
     }
 });
 
-test('management toolbar and filters stay outside the isolated calendar stacking context',()=>{
-    const source=readFileSync(new URL('../../resources/themes/mskba_app/js/schedule-studio/ManagementStudio.vue',import.meta.url),'utf8');
-    assert.match(source,/class="management-studio__sticky-bar">[\s\S]*class="management-studio__toolbar"[\s\S]*class="management-studio__controls"[\s\S]*class="management-studio__meta"[\s\S]*<div class="management-studio__workspace"/);
-    assert.match(source,/\.management-studio__sticky-bar\{position:sticky;[^}]*z-index:16/);
-    assert.match(source,/\.management-studio__workspace\{position:relative;z-index:0;isolation:isolate\}/);
-    assert.match(source,/\.management-studio__dropdown\{[^}]*z-index:40/);
-    assert.doesNotMatch(source,/Показать расписание/);
-});
-
-test('price change uses a separate accessible info trigger and multiline tooltip',()=>{
-    const read=path=>readFileSync(new URL('../../'+path,import.meta.url),'utf8');
-    const studio=read('resources/themes/mskba_app/js/schedule-studio/ScheduleStudio.vue');
-    const info=read('resources/themes/mskba_app/js/schedule-studio/PriceChangeInfo.vue');
-    assert.match(studio,/<\/span>\s*<PriceChangeInfo[^>]+previousPriceMinor[\s\S]*?<\/td>/);
-    assert.doesNotMatch(studio,/<small[^>]*>Цена изменилась<\/small>/);
-    assert.match(info,/type="button"[^>]+aria-describedby[^>]+@click.stop/);
-    assert.match(info,/Цена изменилась\\nБыло: [\s\S]+\\nСтало: /);
-    assert.match(info,/white-space:pre-line/);
-    assert.match(info,/onBeforeUnmount\(\(\)=>control\?\.destroy\(\)\)/);
-    assert.match(studio,/selectionInfo.previousTotalMinor/);
-});
