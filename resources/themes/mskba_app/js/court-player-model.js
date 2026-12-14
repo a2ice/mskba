@@ -5,6 +5,9 @@ import {wrapTexture} from './court-appearance.js';
 const V = (...xyz) => new T.Vector3(...xyz),
   up = V(0, 1, 0),
   tau = Math.PI * 2;
+// Distances in unscaled model metres, phase in full left/right cycles.
+export const strideLength = run => 1.34 + .82 * run;
+export const supportPhase = .35;
 export function createPlayer(number,trim,style={},assets={}) {
   const {figure,kit,outfitFigure}=assets;
   const skin=figure?.skin||({porcelain:'#f3d4c2',light:'#e6b494',warm:'#bc7956',tan:'#ae6740',brown:'#86462e',deep:'#512b21'}[style.skin_tone]||'#9c5336');
@@ -471,7 +474,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     time,spectator=null,passSignal=0,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
-    reach = 0, fakePush=0, showSide=1, behindPush=0, catchPose=0, twoHand=0, runningJump=0,
+    reach = 0, fakePush=0, showSide=1, behindPush=0, catchPose=0, twoHand=0, runningJump=0, jumpLoad=0, airborne=0,
     bend = 0,
     ball,
     beat = 0,
@@ -487,23 +490,25 @@ export function createPlayer(number,trim,style={},assets={}) {
     const standing=spectator?.standing??0,wallLean=spectator?.wallLean??0;
     const sit=spectator?.sit??0,rest=spectator?.rest??0,filming=spectator?.phone??0,talk=spectator?.talk??0;
     const running=run*walking*Math.max(0,longitudinal)*(1-sit)*(1-Math.max(contest,transfer,bend,dunkMotion,spin));
-    const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*.131+sit*(.13+.83*rest)-wallLean*.075;
-    const pelvicYaw=.065*running*Math.sin(cycle);
-    const shoulderYaw=-.075*running*Math.sin(cycle);
+    const lean=(.012+.084*reach+.15*contest+.06*dip+.91*bend+.016*beat+.16*transfer)*(1-running)*(1-sit)+running*(.175+.045*reach)+sit*(.13+.83*rest)-wallLean*.075;
+    // At right foot contact the right hip leads and the right shoulder trails.
+    const twist=running*Math.cos(cycle+.42);
+    const pelvicYaw=-.105*twist;
+    const shoulderYaw=.182*twist*(1-.38*reach);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
     const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
-      -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.051*run
-      -.114*transfer-.095*contest-.100*spin+.018*running*(.5-.5*Math.cos(2*cycle)),(spectator?.hip??.64),sit);
+      -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.042*run*walking
+      -.114*transfer-.095*contest-.100*spin-.024*running*Math.cos(2*(cycle-.91)),(spectator?.hip??.64),sit);
     body.position.set(
       -.021*walking*Math.sin(cycle)+side*.028*reach+.032*lateral*walking,
       hip,
-      -.052*reach*(1-running)-.168*bend+.075*running-wallLean*.075,
+      -.052*reach*(1-running)-.168*bend+.025*running-wallLean*.075,
     );
     body.rotation.set(
       lean,
       shoulderYaw+.105*walking*(1-running)*Math.cos(cycle)*longitudinal-side*.095*reach*(1-running)+.17*lateral*walking,
-      -.023*walking*(1-running)*Math.sin(cycle)-.055*lateral*walking,
+      -.023*walking*Math.sin(cycle)-.036*twist-.055*lateral*walking,
       "YXZ",
     );
     head.rotation.y=-body.rotation.y*.8;
@@ -541,11 +546,11 @@ export function createPlayer(number,trim,style={},assets={}) {
     }
 
     for (const { s, thigh, shin, shoe, arm, fore, hand, fingers, thumb } of limbs) {
-      const step = (stride + (s < 0 ? 0.5 : 0)) % 1;
+      const step = (stride + (s < 0 ? 1.5 : 1)) % 1;
       // Constant speed during support matches the distance-driven stride.
       // Swing returns the foot along a smooth heel-to-toe arc.
-      const support=.54-.16*run;
-      const halfStep=(1.34+.82*run)*support/2;
+      const support=T.MathUtils.lerp(.54,supportPhase,run);
+      const halfStep=strideLength(run)*support/2;
       const recovery=T.MathUtils.clamp((step-support)/(1-support),0,1);
       const offset=step<support?halfStep*(1-2*step/support):-halfStep*Math.cos(recovery*Math.PI);
       const lift=Math.sin(recovery*Math.PI);
@@ -560,18 +565,21 @@ export function createPlayer(number,trim,style={},assets={}) {
         travel*longitudinal+s*(.055*reach+.07*shuffle)
           +.255*split+.23*highKnee-.16*Math.max(drive,runningJump)*(s>0?1:0)
       );
-      // Contact, toe-off, folded recovery, then forefoot landing.
-      // Support occupies 40% of the cycle, leaving two aerial intervals.
-      const supportEnd=.40;
+      // The planted foot cancels root travel until toe-off.
       const smoothKey=(t,keys)=>{
         for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){
           const a=keys[i-1],b=keys[i],u=T.MathUtils.smoothstep(t,a[0],b[0]);return T.MathUtils.lerp(a[1],b[1],u);
         }return keys.at(-1)[1];
       };
-      const rz=step<supportEnd?.15-1.75*step:smoothKey(step,[[.40,-.55],[.53,-.34],[.69,.06],[.81,.34],[1,.15]]);
-      const footPitch=smoothKey(step,[[0,-.045],[.15,0],[.28,.07],[.40,.90],[.55,1.1],[.72,-.12],[.90,-.16],[1,-.045]]);
-      const ry=step<supportEnd?.094*Math.cos(footPitch)+.21*Math.max(0,Math.sin(footPitch)):smoothKey(step,[[.40,.223],[.55,.59],[.69,.57],[.84,.30],[1,.094]]);
+      const toeOff=.285-strideLength(1)*supportPhase;
+      const rz=step<supportPhase?.285-strideLength(1)*step:
+        smoothKey(step,[[supportPhase,toeOff],[.44,-.55],[.62,-.23],[.81,.27],[.92,.36],[1,.285]]);
+      const footPitch=smoothKey(step,[[0,-.08],[.1,0],[.22,.04],[supportPhase,.82],[.49,1.15],[.73,.14],[.9,-.21],[1,-.08]]);
+      const ry=step<supportPhase?.095*Math.cos(footPitch)+.21*Math.max(0,Math.sin(footPitch)):
+        smoothKey(step,[[supportPhase,.218],[.5,.465],[.64,.405],[.82,.225],[1,.095]]);
       foot.lerp(V(s*.095,ry,rz),running);
+      foot.y+=.075*airborne;
+      foot.z-=(.095+.035*s)*airborne;
       if(dunkHop)foot.lerp(V(s*.13,.095+.21*dunkHop,-.16*dunkHop),dunkHop);
       if(dunk&&dunkMotion&&!dunkHop){const lead=s===dunkLeg;foot.lerp(V(s*.105,.095+(lead?.30:.12)*dunkMotion,lead?.23:-.20),dunkMotion*.85);}
       if(spin){
@@ -591,31 +599,29 @@ export function createPlayer(number,trim,style={},assets={}) {
         solve(thigh, shin, base, foot, V(s*(.055+.12*contest),0,1), 0.46, 0.46),
       );
       shoe.rotation.set(walking*lift*((.52+.46*run)*Math.cos(recovery*Math.PI)+.28*run)+.39*highKnee, s*(.075-.046*walking), 0);
-      shoe.rotation.x=T.MathUtils.lerp(shoe.rotation.x,footPitch,running);shoe.rotation.y*=1-running;
+      shoe.rotation.x=T.MathUtils.lerp(shoe.rotation.x,footPitch,running)+.38*airborne;shoe.rotation.y*=1-running;
       const knee=shin.position.clone();
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
         .add(body.position);
-      // Running arms swing from the shoulder opposite the legs. Build
-      // the elbow and wrist from a bent-arm chain instead of pushing both
-      // wrists forward with a constant offset. The backward elbow passes
-      // behind the torso and the opposite hand comes up near the ribs.
-      // High knee and same-side rear elbow are synchronized. The
-      // opposite arm pumps forward in the sagittal plane, at 90°.
-      const swing=Math.cos(tau*(step-.19))*longitudinal;
-      const armAngle=-.31+.39*swing;
+      // Opposite arm leads the high knee. Open the elbow on the backswing
+      // and bring the wrist slightly inward on the return.
+      const swing=-Math.cos(tau*step+.36)*longitudinal;
       const forwardPump=(1+swing)/2;
-      const elbowAngle=armAngle+T.MathUtils.lerp(1.48,2.16,forwardPump); // 85–124 degrees of flexion
-      const upper=V(0,-.33*Math.cos(armAngle),.33*Math.sin(armAngle));
-      const lower=V(0,-.28*Math.cos(elbowAngle),.28*Math.sin(elbowAngle));
+      const armAngle=-.245+.79*swing;
+      const elbowAngle=armAngle+1.04+.61*forwardPump;
+      const spread=.24+.13*(1-forwardPump)+.15*reach+.18*shuffle;
+      const upper=V(s*spread,-Math.cos(armAngle),Math.sin(armAngle)).setLength(.33);
+      const lower=V(s*(.09-.38*forwardPump+.12*reach),-Math.cos(elbowAngle),Math.sin(elbowAngle)).setLength(.28);
       const runTarget=shoulder.clone().add(upper).add(lower);
-      const runElbow=shoulder.clone().add(upper);
       const target=shoulder.clone().add(V(
         s*(.075+.013*walking),-.598+.045*walking+.042*reach,
         .025-travel*longitudinal*.78));
-      const armRun=run*walking*(1-sit)*(1-spin);
+      const armRun=run*walking*(1-sit)*(1-spin)*(1-contest);
       target.lerp(runTarget,armRun);
-      const runningPole=runElbow.clone().sub(shoulder);
+      const runningPole=upper;
+      if(jumpLoad)target.lerp(shoulder.clone().add(V(s*.17,-.44,-.32)),jumpLoad);
+      if(airborne)target.lerp(shoulder.clone().add(V(s*.22,.24-.12*s*runningJump,.385)),airborne);
       const control=s===side?reach:0;
       if(control){
         target.lerp(V(ball.x, Math.max(ball.y+.142,.99-.28*beat-.72*bend-.48*transfer-.12*run),ball.z-.066),control);
@@ -636,7 +642,7 @@ export function createPlayer(number,trim,style={},assets={}) {
           ball.y - (guide ? 0.055 : 0.143),
           ball.z - 0.078,
         );
-        const wrist = guide ? V(.22,1.81-.44*drive,.37) :
+        const wrist = guide ? V(.22+.12*follow,1.81-.44*drive-.35*follow,.37-.09*follow) :
           V(-.065,2.071+(dunk?.035:0),.249+.035*drive);
         grip.lerp(wrist, extend);
         target.lerp(grip, gather);

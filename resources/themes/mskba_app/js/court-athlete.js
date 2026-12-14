@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {loadAppearance} from './court-appearance.js';
-import {createPlayer} from './court-player-model.js';
+import {createPlayer,strideLength,supportPhase} from './court-player-model.js';
 
 const V=(...xyz)=>new THREE.Vector3(...xyz);
 const up=V(0,1,0), hand=V(-.424,1.05,.398);
@@ -9,6 +9,8 @@ const smooth=t=>THREE.MathUtils.smoothstep(t,0,1);
 const angle=v=>Math.atan2(v.x,v.z);
 const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
 const releaseTime=.66;
+const releaseLift=.19;
+const shotHalfFlight=Math.sqrt(releaseLift/4.905);
 // Ball centre clearance above the hoop; one shared geometry for all dunk styles.
 export const dunkReach=2.21, dunkForward=.40, dunkClearance=.18, maxDunkLift=1.05;
 export function dunkLiftFor(rimHeight,playerHeight){
@@ -88,7 +90,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     function face(vector){heading=angle(vector);turn=guard=0;}
     function release(){
         if(finish===2){const point=V();carry(point,false,0);return point;}
-        return V(0,finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:.19),.32).applyAxisAngle(up,heading).add(feet);
+        return V(0,finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:releaseLift),.32).applyAxisAngle(up,heading).add(feet);
     }
     function walk(vector,metres,dt){
         const speed=dt>0?metres/dt:0;
@@ -100,7 +102,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         course.copy(vector);
         heading=wrap(heading+THREE.MathUtils.clamp(wrap(angle(vector)-heading),-12*dt,12*dt));
         feet.addScaledVector(vector,metres);
-        stride=(stride+metres/((1.34+run*.82)*height))%1;
+        stride=(stride+metres/(strideLength(run)*width))%1;
     }
     function stopAtBall(pos,dir,distance){
         direction.subVectors(pos,feet).setY(0);
@@ -201,11 +203,12 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const behindPush=behindPass>0?Math.sin(Math.PI*behindPass/.42):0;
         if(shot>=0){
             gather=smooth((shot-.05)/.28)*(1-smooth((shot-1.04)/.44));
-            extend=smooth((shot-.42)/.24);
+            extend=smooth((shot-.47)/.19);
             follow=smooth((shot-.63)/.13);
             dip=Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.06)/.44,0,1))**2+
-                .48*Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.88)/.22,0,1))**2;
-            jump=.19*Math.max(0,1-((shot-.69)/.22)**2);
+                .78*Math.sin(Math.PI*THREE.MathUtils.clamp((shot-releaseTime-shotHalfFlight)/.24,0,1))**2;
+            // The rendered ball and launch solver share the same apex.
+            jump=Math.max(0,releaseLift-4.905*(shot-releaseTime)**2);
             if(finish){
                 drive=Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.14)/.82,0,1));
                 gather=smooth(shot/.23)*(1-smooth((shot-.7)/.34));
@@ -229,11 +232,16 @@ export function createAthlete(parent,id,accent,request=()=>{}){
                 grip.lerp(V(0,1.78,.42),smooth((actualShot-dunkRelease)/.19));
             }else grip.lerp(V(0,2.035,.32),smooth((shot-(finish ? .32 : .52))/(finish ? .245 : .14)));
         }
-        if(windup>0)dip+=THREE.MathUtils.lerp(1.35,.48,runningJump)*Math.sin(Math.PI*windup/windupDuration)**2;
-        if(landing>0)dip+=THREE.MathUtils.lerp(.95,.50,runningJump)*Math.sin(Math.PI*landing/landingDuration)**2;
-        if(flight>0)dip+=.20*Math.sin(Math.PI*flight/duration);
+        const jumpLoad=windup>0?Math.sin(Math.PI*windup/windupDuration)**2:0;
+        const airborne=finish||shot>=0?0:THREE.MathUtils.clamp(lift/(4.905*duration*duration/4),0,1);
+        dip+=THREE.MathUtils.lerp(1.35,.48,runningJump)*jumpLoad;
+        if(landing>0)dip+=THREE.MathUtils.lerp(1.12,.64,runningJump)*Math.sin(Math.PI*landing/landingDuration)**2;
         if(quickRelease||lift>0||flight>0||windup>0||landing>0)jump=lift;
-        else if(shot<0){const t=stride%.5;const air=THREE.MathUtils.clamp((t-.38)/.12,0,1);jump+=run*gait*.068*Math.sin(Math.PI*air)**2;}
+        else if(shot<0){
+            const t=(stride+1)%.5;
+            const air=THREE.MathUtils.clamp((t-supportPhase)/(.5-supportPhase),0,1);
+            jump+=run*gait*.032*4*air*(1-air);
+        }
         const catchPose=catchTime>0?smooth(catchTime/.20):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
         const twoHand=held&&!dribbling&&shot<0&&(windup>0||flight>0||landing>0)?1:0;
         if(twoHand)grip.lerp(V(0,1.35,.43),twoHand);
@@ -251,7 +259,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,passSignal:!held&&!dribbling&&shot<0?passSignal:0,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,behindPush,blocking,walking:finish===2?dunkSteps:gait*(1-.85*spin)*(flight>0?0:1),runningJump:flight>0?runningJump*Math.sin(Math.PI*flight/duration):0,stride:finish===2?dunkStride:stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run:finish===2?dunkSteps*.58:run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,dunkHand,dunkGather,dunkLeg,dunkHop:finish===2&&dunkStyle==="hop"?Math.sin(Math.PI*THREE.MathUtils.clamp((actualShot-dunkTakeoff())/(2*dunkAir()),0,1)):0,dunkMotion:finish===2?smooth((actualShot-dunkTakeoff())/.17)*(1-smooth((actualShot-dunkRelease-.12)/.2)):0,dunkFollow:finish===2?smooth((actualShot-dunkRelease)/.16):0,contest};
+        return {time,jumpLoad,airborne,passSignal:!held&&!dribbling&&shot<0?passSignal:0,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,behindPush,blocking,walking:finish===2?dunkSteps:gait*(1-.85*spin)*(flight>0?0:1),runningJump:runningJump*airborne,stride:finish===2?dunkStride:stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run:finish===2?dunkSteps*.58:run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,dunkHand,dunkGather,dunkLeg,dunkHop:finish===2&&dunkStyle==="hop"?Math.sin(Math.PI*THREE.MathUtils.clamp((actualShot-dunkTakeoff())/(2*dunkAir()),0,1)):0,dunkMotion:finish===2?smooth((actualShot-dunkTakeoff())/.17)*(1-smooth((actualShot-dunkRelease-.12)/.2)):0,dunkFollow:finish===2?smooth((actualShot-dunkRelease)/.16):0,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
