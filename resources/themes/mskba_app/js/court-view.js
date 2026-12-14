@@ -327,6 +327,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         if(primaryPress||charge||player.locked||player.performingFeint)return;
         primaryPress={id:e.pointerId,ball:player.carrying,used:false};
         if(!player.carrying){
+            if(player.nearDoor){primaryPress.used=true;fire('defend');return;}
             defenseTimer=setTimeout(()=>{
                 if(primaryPress?.id===e.pointerId&&!primaryPress.used&&!player?.carrying){
                     primaryPress.used=true;fire('steal');
@@ -530,12 +531,12 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             if(!player.carrying||player.locked)cancel();
             else timing();
         }
-        const icon=player.carrying?'◎':'✋';
+        const icon=player.nearDoor?'🚪':player.carrying?'◎':'✋';
         if(primary.textContent!==icon){
             primary.textContent=icon;
-            primary.setAttribute('aria-label',player.carrying?'Бросок; назад + бросок — стэпбэк':'Тап — блок; удерживать — отбор');
+            primary.setAttribute('aria-label',player.nearDoor?'Открыть или закрыть дверь':player.carrying?'Бросок; назад + бросок — стэпбэк':'Тап — блок; удерживать — отбор');
         }
-        primary.disabled=!player.carrying&&!opponent;
+        primary.disabled=!player.carrying&&!opponent&&!player.nearDoor;
         topAction.textContent=!player.carrying&&!player.underBasket&&passEnabled?'✋':'↑';
         topAction.setAttribute('aria-label',topAction.textContent==='✋'?'Запросить пас (удерживать)':'Прыжок / подбор');
         spinAction.disabled=crossAction.disabled=!player.carrying;

@@ -24,22 +24,26 @@ export function crossStroke(x,y,dx,dy,ms){
 
 export function runningFinish(feet,rings,course,dir,length,ms){
     if(ms>285||length<24)return null;
-    const ring=rings.find(({center})=>{
-        const to=center.clone().sub(feet).setY(0);
-        return to.length()<=2.85&&to.normalize().dot(course)>.24&&to.dot(dir)>.63;
-    });
-    if(!ring)return null;
-    const delta=ring.center.clone().sub(feet).setY(0);
-    const along=delta.dot(dir),error=delta.addScaledVector(dir,-along).length();
-    const dunk=length>=48&&along>=.66&&along<2.10&&error<.21;
-    // The jumper stops short of the cylinder, facing its centre. Only the
-    // hands and ball cross above the rim; the torso remains outside.
-    if(dunk){
+    for(const ring of rings){
         const approach=ring.center.clone().sub(feet).setY(0);
-        const travel=approach.length()-dunkForward;
-        return {kind:2,dir:approach.normalize(),travel,ring,from:feet.clone()};
+        const distance=approach.length();
+        if(distance<1||distance>5)continue;
+        approach.normalize();
+        if(approach.dot(course)<=.24||approach.dot(dir)<=.63)continue;
+        const dunk=length>=48&&distance>=1&&distance<=3&&approach.dot(dir)>.92;
+        const inside=ring.scoring?.inside??(ring.center.x<0?1:-1);
+        const wing=(feet.z-ring.center.z)*inside;
+        const bank=Math.abs(wing)>distance*Math.sin(Math.PI/12)+1e-8;
+        return {kind:dunk?2:1,dir:approach,travel:Math.max(0,distance-(dunk?dunkForward:1.24)),
+            distance,ring,from:feet.clone(),bank,hand:wing>0?1:-1};
     }
-    return {kind:1,dir,travel:MathUtils.clamp(along-.9,0,1.22),ring,from:feet.clone()};
+    return null;
+}
+
+// Decide once per attack, not every frame as the runner crosses five metres.
+function finishDrive(player,plan,dir,distance){
+    plan.dunk??=Math.random()<.55;
+    return distance<=(plan.dunk?3:4.7)&&distance>.68&&player.finishAtRim(dir,plan.dunk);
 }
 
 // Movement uses a swept circle so fast players cannot tunnel through another body.
@@ -800,7 +804,7 @@ export function createDuel(players,request){
                 if(kind!=='drive'&&close&&clock.attack>.7&&(!clock.cooldown||spec.elite)&&Math.random()<dt*(spec.elite?5:2)&&p.stepBack?.(dir)){
                     clock.attack=0;clock.plan=null;clock.cooldown=1.2;continue;
                 }
-                if(kind==='drive'&&distance<1.92&&distance>.68&&p.finishAtRim(dir,Math.random()<.70)){clock.attack=0;clock.plan=null;continue;}
+                if(kind==='drive'&&finishDrive(p,clock.plan,dir,distance)){clock.attack=0;clock.plan=null;continue;}
                 if((kind!=='drive'&&p.feet.distanceTo(goal)<.45&&clock.attack>(spec.elite?.28:.55)&&(!spec.elite||room(ground(p.feet),rivals)>1.25))||clock.attack>7){
                     p.guard(null);if(p.jump())clock.shot=dir;else p.shoot(dir,0);
                     clock.attack=0;clock.plan=null;continue;
@@ -874,7 +878,7 @@ export function createDuel(players,request){
                 const ring=bot.basket();if(!ring)return true;
                 const to=ground(ring.center).sub(bot.feet),distance=to.length(),dir=to.normalize();
                 if(!choice||typeof choice!=='object'||(choice.replan-=dt)<=0){choice=eliteAttack(bot,ring,[],[human]);choice.replan=.42;}
-                if(attack>.28&&choice.kind==='drive'&&distance<1.92&&distance>.68&&bot.finishAtRim(dir,true)){
+                if(attack>.28&&choice.kind==='drive'&&finishDrive(bot,choice,dir,distance)){
                     bot.guard(null);choice=null;attack=0;
                 }else if((choice.kind!=='drive'&&bot.feet.distanceTo(choice.goal)<.45&&attack>.28)||attack>7){
                     startJumpShot(dir);choice=null;attack=0;
@@ -896,7 +900,7 @@ export function createDuel(players,request){
             const wantsFinish=choice>=.60;
             const wantsThree=choice>=.30&&choice<.60;
             const range=wantsFinish?1.1:wantsThree?(ring.scoring?.threePointRadius??6.75)+.65:3.8;
-            if(attack>.45&&wantsFinish&&distance<1.92&&distance>.68&&bot.finishAtRim(dir,choice>.73)){
+            if(attack>.45&&wantsFinish&&distance<=(choice>.73?3:4.7)&&distance>.68&&bot.finishAtRim(dir,choice>.73)){
                 bot.guard(null);choice=null;attack=0;
             }else if((!wantsFinish&&attack>.85&&Math.abs(distance-range)<.55)||attack>7){
                 startJumpShot(dir);choice=null;attack=0;
@@ -964,7 +968,7 @@ export function createDuel(players,request){
             if(!choice)choice={kind:chooseAttack()};
             if(!choice.goal)choice.goal=attackGoal(bot,ring,choice.kind);
             if(choice.kind!=='drive'&&human.feet.distanceTo(bot.feet)<1.25&&attack>.7&&Math.random()<dt*(spec.elite?5:2)&&bot.stepBack?.(dir)){attack=0;choice=null;return true;}
-            if(choice.kind==='drive'&&distance<1.92&&distance>.68&&bot.finishAtRim(dir,Math.random()<.70)){attack=0;choice=null;return true;}
+            if(choice.kind==='drive'&&finishDrive(bot,choice,dir,distance)){attack=0;choice=null;return true;}
             if((choice.kind!=='drive'&&bot.feet.distanceTo(choice.goal)<.45&&attack>(spec.elite?.28:.55)&&(!spec.elite||room(ground(bot.feet),[human])>1.25))||attack>7){
                 startJumpShot(dir);attack=0;choice=null;
             }else bot.guard(choice.goal,ring.center,spec.speed);

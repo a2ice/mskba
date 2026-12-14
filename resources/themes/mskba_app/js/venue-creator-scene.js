@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mountDoor} from './court-door.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { materials } from './court-materials.js';
@@ -58,7 +59,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
  };
  const swayNet=(index,velocity,earned,kind)=>{
   const hoop=hoopNets[index];if(!hoop||reduce)return;
-  hoop.age=0;hoop.dx=THREE.MathUtils.clamp(velocity.x*.034,-.22,.22);hoop.dz=THREE.MathUtils.clamp(velocity.z*.034,-.22,.22);
+  hoop.age=0;hoop.fall=Math.abs(velocity.y);hoop.dx=THREE.MathUtils.clamp(velocity.x*.034,-.22,.22);hoop.dz=THREE.MathUtils.clamp(velocity.z*.034,-.22,.22);
   hoop.power=THREE.MathUtils.clamp(Math.abs(velocity.y)/6,.7,1.45);
   if(kind==='dunk')impactHoop(index,9,'dunk',velocity);
   else impactHoop(index,Math.abs(velocity.y)*.28,'rim',velocity);
@@ -82,6 +83,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    const a=hoop.angle,rotation=a*hoop.inside;
    const c=Math.cos(rotation),s=Math.sin(rotation);
    // Ring centre moves along the hinge arc, not vertically through its mounting.
+   hoop.mount.rotation.z=rotation;
    hoop.ring.position.set(hoop.pivot+(hoop.x-hoop.pivot)*c,3.05+(hoop.x-hoop.pivot)*s,0);
    hoop.ring.quaternion.copy(hoop.base).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),rotation));
    if(hoop.mesh){
@@ -95,10 +97,12 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
       const x=rest[j]-hoop.x,z=rest[j+2];
       const wave=Math.sin(t*(hoop.chain?22:17)-weight*1.6)*decay*hoop.power;
       const burst=Math.sin(Math.PI*THREE.MathUtils.clamp((t-weight*.08)/.25,0,1));
-      const flare=(.105*burst+.085*wave)*weight*(hoop.chain?.55:1);
-      const px=rest[j]+weight*hoop.dx*wave+x/.16*flare;
-      const py=rest[j+1]-weight*(.145*burst+.07*wave)*(hoop.chain?.55:1);
-      const pz=z+weight*hoop.dz*wave+z/.16*flare;
+      const radius=Math.hypot(x,z)||.001,depth=(hoop.fall||0)*t+4.905*t*t;
+      const contact=Math.exp(-(((depth-weight*.37)/.17)**2));
+      const flare=(Math.max(0,.154-radius)*contact+.019*burst+.008*wave)*weight;
+      const px=rest[j]+weight*hoop.dx*wave*.35+x/radius*flare;
+      const py=rest[j+1]-weight*(.073*burst+.04*wave)*(hoop.chain?.55:1);
+      const pz=z+weight*hoop.dz*wave*.35+z/radius*flare;
       attr.setXYZ(i,hoop.pivot+(px-hoop.pivot)*c-(py-3.05)*s,3.05+(px-hoop.pivot)*s+(py-3.05)*c,pz);
      }
      attr.needsUpdate=true;
@@ -309,6 +313,12 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    for(const object of model.children.slice(colliderStart))if(object.geometry?.type==='BoxGeometry'&&object.name!=='backboard-target')object.userData.ballCollider=true;
    const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.025,10,40),orange);ring.userData.ballRim=true;ring.userData.ballScoring={freeThrowX:ft,keyHalfWidth:keyW/2,threePointRadius:radius,inside};ring.rotation.x=Math.PI/2;ring.position.set(hoopX,3.05,0);ring.castShadow=true;model.add(ring);
    const hoop={ring,base:ring.quaternion.clone(),x:hoopX,pivot:hoopX-inside*.36,inside,angle:0,v:0,load:0,active:false,dirty:false,mesh:null,age:null,dx:0,dz:0,power:1};
+   addBox(model,.045,.20,.26,hoop.pivot,3.10,0,orange).name='rim-plate';
+   const bracket=new THREE.Group();bracket.name='rim-bracket';
+   bracket.position.set(hoop.pivot,3.05,0);model.add(bracket);
+   addBox(bracket,.145,.045,.13,inside*.072,0,0,orange);
+   for(const side of [-1,1])bar(bracket,[0,.12,side*.091],[inside*.144,0,side*.048],.027,orange);
+   hoop.mount=bracket;
    hoopNets.push(hoop);
    if(net){
     const chain=cfg.netType==='metal';
@@ -320,7 +330,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
      for(let i=0;i<12;i++){
       const a=i*Math.PI/6,radial=new THREE.Vector3(Math.cos(a),0,Math.sin(a)),tangent=new THREE.Vector3(-Math.sin(a),0,Math.cos(a));
       for(let j=0;j<5;j++){
-       const y=3.012-j*.074,r=.222-j*.014;
+       const y=3.012-j*.074,r=.222-j*.032;
        const axis=j%2?radial:tangent;
        const point=t=>[hoopX+radial.x*r+axis.x*.024*Math.cos(t),y+.041*Math.sin(t),radial.z*r+axis.z*.024*Math.cos(t)];
        for(let k=0;k<12;k++){
@@ -330,7 +340,19 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
        }
       }
      }
-    }else{for(let i=0;i<16;i++){const a=i*Math.PI/8,b=a+Math.PI/8;for(const q of [-1,1]){p.push(hoopX+Math.cos(a)*.23,3.05,Math.sin(a)*.23,hoopX+Math.cos(a+q*Math.PI/8)*.16,2.68,Math.sin(a+q*Math.PI/8)*.16);}p.push(hoopX+Math.cos(a)*.16,2.68,Math.sin(a)*.16,hoopX+Math.cos(b)*.16,2.68,Math.sin(b)*.16);}}
+    }else{
+     const point=(i,j)=>{
+      const a=i*Math.PI/8,t=j/6,r=.23-.144*(1-(1-t)**1.55);
+      return [hoopX+Math.cos(a)*r,3.05-.37*t,Math.sin(a)*r];
+     };
+     for(let i=0;i<16;i++){
+      for(let j=0;j<6;j++){
+       const start=i+.5*(j%2);
+       for(const q of [-.5,.5])p.push(...point(start,j),...point(start+q,j+1));
+      }
+      p.push(...point(i,6),...point(i+1,6));
+     }
+    }
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     if(chain)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     const mesh=new THREE.LineSegments(geo,nmat);geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
@@ -358,10 +380,11 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   }
   // Position along the available span, from left to right as viewed from inside.
   const entranceFor=(wallId,len,height,sign)=>{
-   if(cfg.entrance?.wall!==wallId)return null;
-   const width=Math.min(Math.max(.1,len-.2),Math.max(.1,cfg.entrance.width||1.2));
-   const h=Math.min(height,Math.max(.1,cfg.entrance.height||2.1));
-   const p=Math.max(0,Math.min(100,Number(cfg.entrance.position)||0))/100;
+   const entry=cfg.entrance?.wall?cfg.entrance:indoor?{wall:'long_2',position:10}:null;
+   if(entry?.wall!==wallId)return null;
+   const width=Math.min(Math.max(.1,len-.2),Math.max(.1,entry.width||1.2));
+   const h=Math.min(height,Math.max(.1,entry.height||2.1));
+   const p=Math.max(0,Math.min(100,Number(entry.position)||0))/100;
    const cx=-sign*(p-.5)*Math.max(0,len-width-.2);
    return {left:cx-width/2,right:cx+width/2,height:h};
   };
@@ -473,6 +496,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     }
     if(cfg.wallPads)for(let a=-len/2+.6;a<len/2-.3;a+=1.2){if(!opening||a+.575<=opening.left||a-.575>=opening.right)addBox(group,1.15,1.65,.24,a,.9,-sign*.10,mat(0x426b91));}
     group.traverse(o=>{if(o.geometry?.type==='BoxGeometry')o.userData.ballCollider=true;});
+    if(opening)mountDoor(group,sign,addBox,metal,{bottomMat,topMat,split});
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
   } else if(fence){
@@ -497,6 +521,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));group.add(new THREE.LineSegments(geo,meshMat));
     for(let u=-len/2;u<len/2+.01;u+=Math.max(1,len/4))if(!opening||u+.04<=opening.left||u-.04>=opening.right)addBox(group,.08,2.7,.08,u,1.35,0,metal);
     if(opening)for(const u of [opening.left-.04,opening.right+.04])addBox(group,.08,2.7,.08,u,1.35,0,metal);
+    if(opening)mountDoor(group,sign,addBox,metal,{meshMat});
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
   }
@@ -505,6 +530,17 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    const wood=mat(0x9f7753,.65);
    const position=cfg.benchPosition||'long';
    const seat=(cx,cz,length,short)=>{
+    const side=(short?'end_':'long_')+((short?cx:cz)>0?'1':'2');
+    const opening=walls.find(w=>w.group.name===side)?.group.userData.entrance;
+    if(opening){
+     const u=short?-cz:cx,lo=u-length/2,hi=u+length/2;
+     if(hi>opening.left-.449&&lo<opening.right+.449){
+      for(const [a,b] of [[lo,opening.left-.45],[opening.right+.45,hi]]){
+       if(b-a>.72)seat(short?cx:(a+b)/2,short?-(a+b)/2:cz,b-a,short);
+      }
+      return;
+     }
+    }
     const colliderStart=model.children.length;
     const mesh=addBox(model,short?.42:length,.12,short?length:.42,cx,.49,cz,wood);
     mesh.name='bench-seat';mesh.userData.orientation=short?'short':'long';

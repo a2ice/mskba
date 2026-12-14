@@ -494,7 +494,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     extend = 0,
     dip = 0,
     follow = 0,
-    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, dunk = false, dunkHand=0, dunkGather=0, dunkLeg=-1, dunkHop=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
+    run = 0, shield = 0, side = -1, transfer = 0, leg = 0, drive = 0, spin = 0, spinSide = 0, steps=0, approach=0, groundTravel=0, scoop=false, air=0, dunk = false, dunkHand=0, dunkGather=0, dunkLeg=-1, dunkHop=0, dunkMotion=0, dunkFollow=0, contest = 0, blocking = 0,
   }) {
     bend=Math.max(bend,spectator?.pickupBend??0);
     const cycle = tau * stride,
@@ -592,6 +592,19 @@ export function createPlayer(number,trim,style={},assets={}) {
       foot.lerp(V(s*.095,ry,rz),running);
       foot.y+=.075*airborne;
       foot.z-=(.095+.035*s)*airborne;
+      // In local coordinates -X is the right side. Hold a planted foot
+      // still in world space while the pelvis passes over it.
+      if(steps){
+        const right=s<0;
+        const swing=right?T.MathUtils.clamp(approach/.29,0,1):T.MathUtils.clamp((approach-.41)/.36,0,1);
+        const push=right?T.MathUtils.smoothstep(approach,.53,.98):0;
+        const plant=right?.42:.89;
+        const z=T.MathUtils.clamp((plant-approach)*groundTravel,-.37,.37);
+        const from=right?-.23:T.MathUtils.clamp((.14-approach)*groundTravel,-.32,.25);
+        const strideZ=T.MathUtils.lerp(from,z,T.MathUtils.smoothstep(swing,0,1));
+        foot.lerp(V(s*.105,.095+.19*Math.sin(Math.PI*swing)+.23*push,
+          T.MathUtils.lerp(strideZ,.16,push)),steps);
+      }
       if(dunkHop)foot.lerp(V(s*.13,.095+.21*dunkHop,-.16*dunkHop),dunkHop);
       if(dunk&&dunkMotion&&!dunkHop){const lead=s===dunkLeg;foot.lerp(V(s*.105,.095+(lead?.30:.12)*dunkMotion,lead?.23:-.20),dunkMotion*.85);}
       if(spin){
@@ -612,6 +625,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       );
       shoe.rotation.set(walking*lift*((.52+.46*run)*Math.cos(recovery*Math.PI)+.28*run)+.39*highKnee, s*(.075-.046*walking), 0);
       shoe.rotation.x=T.MathUtils.lerp(shoe.rotation.x,footPitch,running)+.38*airborne;shoe.rotation.y*=1-running;
+      if(steps)shoe.rotation.x*=1-steps;
+      if(air>0)shoe.rotation.x+=.38*Math.sin(Math.PI*air/2);
       const knee=shin.position.clone();
       const shoulder = V(s*(.176+.012*gather),.475+.016*gather+.02*blocking,.014+.04*gather)
         .applyQuaternion(body.quaternion)
@@ -662,7 +677,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const dunkArm=dunk&&dunkMotion>0&&(dunkHand===0||s===dunkHand);
       if(dunk&&dunkMotion){
         if(dunkArm){
-          const wrist=V(ball.x+s*(dunkHand===0?.095:.035),ball.y-.185,ball.z-.09);
+          const wrist=V(ball.x+s*(dunkHand===0?.095:.035),ball.y-(scoop?.13:.185),ball.z-(scoop?.125:.09));
           wrist.y-=.03*dunkFollow;
           target.lerp(wrist,dunkMotion);
         }else{
@@ -752,7 +767,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       if(dunkArm){
         // Fingers point up along the ball before the release, then flex
         // down with the follow-through instead of bending the wrist backwards.
-        const palm=new T.Quaternion().setFromEuler(new T.Euler(-1.04+1.65*dunkFollow,-s*.18,0));
+        const palm=new T.Quaternion().setFromEuler(new T.Euler(scoop?-.45-.62*dunkFollow:-1.04+1.65*dunkFollow,-s*.18,scoop?s*Math.PI:0));
         hand.quaternion.slerp(palm,dunkMotion);
       }
       const defend=new T.Quaternion().setFromEuler(new T.Euler(
