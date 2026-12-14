@@ -66,7 +66,14 @@ export function measureFigure(image) {
         Math.abs(rgb(c)[0]-rgb(c)[2])<Math.abs(rgb(skin)[0]-rgb(skin)[2])*.46);
     const hair=contrast(crown)?crown:contrast(temple)?temple:null;
     const fringe=!!hair&&!contrast(crown);
-    const jaw=Math.max(.78,Math.min(1.09,(line(neck*.81)?.size||face.size)/face.size));
+    // Average adjacent silhouette rows so one stray pixel cannot widen the jaw.
+    const spanAt=t=>{
+        const values=[-.018,0,.018].map(d=>line(neck*(t+d))?.size).filter(Boolean).sort((a,b)=>a-b);
+        return (values[Math.floor(values.length/2)]||face.size)/face.size;
+    };
+    const jaw=Math.max(.68,Math.min(1.06,spanAt(.79)));
+    const chin=Math.max(.53,Math.min(.91,spanAt(.87)));
+    const temples=Math.max(.88,Math.min(1.08,spanAt(.39)));
     const cloth=sample(center,.32,20);
     const sole=line(.961);
     const shoes=sole?sample(sole.left+size*.032,.961,15):null;
@@ -79,7 +86,7 @@ export function measureFigure(image) {
         const foot=line(.965);
         if(foot)regions['shoe'+side]=[(side<0?foot.left:foot.right)-side*.046*size,.047*size,.91,.996];
     }
-    return {skin,hair,fringe,eye,jaw,cloth,shoes,draw(ctx,part){
+    return {skin,hair,fringe,eye,jaw,chin,temples,cloth,shoes,draw(ctx,part){
         const region=regions[part];
         if(!region)return;
         const [x,r,a,b]=region;
@@ -108,22 +115,26 @@ export function wrapTexture(part,base,figure,kit,hair) {
         }else if(part==='head'){
             // Continuous scalp on both UV panels, feathered down to the nape.
             if(figure.hair){
-                const shade=layer.createLinearGradient(0,0,0,h);
-                const start=figure.fringe?.13:0;
-                shade.addColorStop(0,figure.fringe?'transparent':hair);
-                shade.addColorStop(start+.12,hair);
-                shade.addColorStop(rear?.54:.32,hair);
-                shade.addColorStop(rear?.81:.51,'transparent');
-                layer.fillStyle=shade;layer.fillRect(0,0,w,h);
+                // Match both panels at the ears. Lower only the back hairline.
+                for(let x=0;x<w;x++){
+                    const centre=1-(2*(x+.5)/w-1)**2;
+                    const edge=.43+(rear?.25:-.17)*centre;
+                    const shade=layer.createLinearGradient(0,0,0,h);
+                    if(figure.fringe){shade.addColorStop(0,'transparent');shade.addColorStop(.21,hair);}
+                    else shade.addColorStop(0,hair);
+                    shade.addColorStop(edge-.045,hair);
+                    shade.addColorStop(edge+.12,'transparent');
+                    layer.fillStyle=shade;layer.fillRect(x,0,1,h);
+                }
             }
             if(!rear){
                 const face=surface(w,h);
                 figure.draw(face,part);
-                face.save();face.scale(w,h);
-                const mask=face.createRadialGradient(.5,.48,.25,.5,.48,.56);
+                face.save();face.translate(.5*w,.49*h);face.scale(.49*w,.515*h);
+                const mask=face.createRadialGradient(0,0,.59,0,0,1);
                 mask.addColorStop(0,'black');mask.addColorStop(.97,'transparent');
                 face.globalCompositeOperation='destination-in';
-                face.fillStyle=mask;face.fillRect(0,0,1,1);face.restore();
+                face.fillStyle=mask;face.fillRect(-2,-2,4,4);face.restore();
                 layer.drawImage(face.canvas,0,0);
             }
             dest.drawImage(layer.canvas,rear?w:0,0);

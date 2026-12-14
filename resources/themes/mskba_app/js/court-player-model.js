@@ -53,9 +53,13 @@ export function createPlayer(number,trim,style={},assets={}) {
     for (let [j, [y, w, d, z = 0]] of rows.entries()) {
       for (let i = 0; i < N; i++) {
         const a = (tau * i) / N;
-        const x=w*Math.sin(a);
+        const temple=part==='head'?1+((figure.temples??1)-1)*.65*Math.exp(-(((y-.14)/.047)**2)):1;
+        const x=w*temple*Math.sin(a);
         const front=Math.cos(a);
         let depth=z+d*front;
+        if(part==='head'&&front<0){
+          depth-=.012*front*front*Math.exp(-(((y-.117)/.065)**2));
+        }
         if(part==='head'&&front>0){
           const eye=.23-.233*figure.eye;
           const bump=(u,v,s,t)=>Math.exp(-(((Math.abs(x)-u)/s)**2)-(((y-v)/t)**2));
@@ -96,7 +100,8 @@ export function createPlayer(number,trim,style={},assets={}) {
     for(let i=0;i<idx.length;i+=3){
       const rear=idx.slice(i,i+3).reduce((sum,n)=>sum+Math.cos(tau*n/N),0)<0;
       for(const index of idx.slice(i,i+3)){
-        const x=pos[index*3]/radius;
+        // Keep the temple inside its own UV panel even on a wide skull.
+        const x=part==='head'?T.MathUtils.clamp(pos[index*3]/radius,-1,1):pos[index*3]/radius;
         uv.push((rear? .75 : .25)+(rear?-1:1)*x*.248,(pos[index*3+1]-min)/height);
       }
     }
@@ -138,9 +143,16 @@ export function createPlayer(number,trim,style={},assets={}) {
   const skull = form(head, skin, [
     ...(figure ? [[-.096,.106,.08,-.019],[-.061,.082,.071,-.019],
       [-.046,.072,.067,-.019],[-.024,.068,.067,-.019],
-      [-.013,.067,.067,-.016],[-.008,.066,.076,-.006]] : []),
-    [-.003,.065,.094,.015],[.006,.061,.096,.016],
-    [.019,.06+.009*jaw,.075,.039],[.034,.063+.014*jaw,.088,.024],
+      [-.013,.064,.067,-.016],[-.008,.063,.071,-.011],
+      [-.005,.062,.078,-.004]] : []),
+    ...(figure ? [
+      [-.003,.045+.021*(figure.chin??.7),.088,.006],
+      [.006,.043+.024*(figure.chin??.7),.095,.013],
+      [.019,.042+.031*jaw,.087,.026],[.034,.046+.035*jaw,.093,.019],
+    ] : [
+      [-.003,.065,.094,.015],[.006,.061,.096,.016],
+      [.019,.06+.009*jaw,.075,.039],[.034,.063+.014*jaw,.088,.024],
+    ]),
     [.044,.078,.094,.018],[.053,.081,.099,.013],
     [.064,.084,.103,.01],[.074,.086,.106,.007],
     [.083,.087,.108,.005],[.095,.089,.111,.002],
