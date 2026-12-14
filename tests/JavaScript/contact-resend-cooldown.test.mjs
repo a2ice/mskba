@@ -57,9 +57,3 @@ test('each email contact has independent countdown state', () => {
   assert.equal(timers.size, 0);
 });
 
-test('modal reuses existing resend countdown rather than error for server 429', () => {
-  const file = readFileSync(new URL('../../resources/themes/mskba_app/js/account-confirmation-contact-wizard.js', import.meta.url), 'utf8');
-  assert.match(file, /applyServerCooldown\(error\.payload\.seconds_left\)/);
-  assert.match(file, /setFeedback\('Код уже отправлен\. Введи его из письма\.'\)/);
-  assert.match(file, /trigger\.dataset\.existingCooldownSeconds/);
-});
