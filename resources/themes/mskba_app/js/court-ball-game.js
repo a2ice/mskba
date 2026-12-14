@@ -3,7 +3,7 @@ import {createCourtBench,benchTravel} from './court-bench.js';
 import {createContact,createDuel,crossStroke,runningFinish} from './court-duel.js';
 import {createAthlete,catchInReach,dunkLiftFor,maxDunkLift,dunkForward} from './court-athlete.js';
 import * as THREE from 'three';
-import {assistedVelocity,dribbleSpeed,intendedTarget,shotProfile,attemptProfile} from './court-game-rules.js';
+import {passSpeed,assistedVelocity,dribbleSpeed,intendedTarget,shotProfile,attemptProfile} from './court-game-rules.js';
 import {createCourtPlayerPanel} from './court-game-players.js';
 import {createCourtLive} from './court-game-live.js';
 import {createBallPlayback} from './court-game-playback.js';
@@ -387,7 +387,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
     function pass(dir,strength=.5,distance=null,elevation=null,bounce=false,behind=false){
         alleyTarget=null;
         if(seatState||retreat||alley||!controllable||(!held&&!dribbling)||athlete.busy||aim)return;
-        const speed=bounce&&distance!=null?THREE.MathUtils.clamp((distance-.42)/.76,3.8,12):5.5+10*strength;
+        const speed=bounce&&distance!=null?THREE.MathUtils.clamp((distance-.42)/.76,3.8,12):passSpeed(strength);
         const time=distance==null ? .32+.54*strength : THREE.MathUtils.clamp((distance-.42)/speed,.15,1.25);
         athlete.face(dir);athlete.pushPass(behind);
         pos.copy(feet).addScaledVector(dir,behind?-.16:.42).setY(athlete.height*(behind?.54:.68)+athlete.lift);
@@ -905,11 +905,21 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
                 const travel=bodyTravel(momentum,moveSpeed*seconds*athlete.jumpMotion);
                 constrain(feet.addScaledVector(momentum,travel));
             }
+            if(athlete.callingPass){
+                const all=peers();
+                const source=all.find(p=>p.carrying&&!p.spareBall)
+                    ??all.find(p=>p.airborne&&!p.spareBall)
+                    ??all.find(p=>!p.parked&&!p.spareBall);
+                if(source)athlete.facePassHand(source.ball);
+            }
             athlete.tick(seconds);
             if(pendingShot&&!athlete.preparing)launch();
             if(alley?.started&&!athlete.preparing){if(!pendingShot&&!held)drive=null;alley=null;}
 
-            if(picking&&!athlete.picking){passing=false;held=true;toggleDribble();}
+            if(picking&&!athlete.picking){
+                passing=dribbling=false;held=true;dribbleTime=0;
+                target.setAttribute('aria-label','Мяч в руках. Потяните игрока для броска, коснитесь для ведения');
+            }
             if(isBot()&&!alley&&!retreat&&!openingKick){if(flying)athlete.resumeRun();steerBot(seconds);}
             const canWalk=!athlete.jumping&&!aim&&!athlete.busy&&!contact.stagger&&!contact.waiting;
             let travel=canWalk?Math.min(moveLeft,moveSpeed*seconds):0;
@@ -1284,7 +1294,7 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,onScore
         restore(){this.park(false);retrieve();},
         take(point,controlled){
             this.park(false);moveLeft=0;vel.set(0,0,0);idleTime=0;
-            if(controlled){held=true;toggleDribble();}
+            if(controlled){held=true;dribbling=false;athlete.carry(pos,false,0);}
             else pos.copy(point);
         },
         knock(impulse){
@@ -1543,7 +1553,7 @@ export function createCourtBalls(options) {
             const behind=type==='behindPass';
             if(actor.spareBall)actor.pass(dir,strength,null,pitch,false,behind);
             else if(duel.checking)duel.sendCheck(actor);
-            else if(!behind&&!gameState&&duel.tryLob(actor,dir)){}
+            else if(!behind&&!gameState&&pitch==null&&duel.tryLob(actor,dir)){}
             else actor.pass(dir,strength,null,pitch,false,behind);
             return;
         }
@@ -1677,7 +1687,7 @@ export function createCourtBalls(options) {
         panel?.setLive(state,expanded);
     }
     if(options.courtId){
-        view=createCourtView(options,action,()=>duel.activeBots().sort((a,b)=>a.feet.distanceToSquared(controlled?.feet??players[0].feet)-b.feet.distanceToSquared(controlled?.feet??players[0].feet))[0]??null,()=>controller?.botMenu());
+        view=createCourtView(options,action,()=>duel.activeBots().sort((a,b)=>a.feet.distanceToSquared(controlled?.feet??players[0].feet)-b.feet.distanceToSquared(controlled?.feet??players[0].feet))[0]??null,()=>controller?.botMenu(),players);
         controller=createCourtLive({...options,bot,duel,viewer:options.players?.[0]??null,balls,setLive,photos:()=>bench.photos,benchRoster:()=>bench.roster,benchCanPass:()=>!!controlled?.carrying&&!duel.checking,restingFrames:()=>bench.frames(),setHosted,receiveControl});
         setLive(null);
     }

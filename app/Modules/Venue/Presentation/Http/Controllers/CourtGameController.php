@@ -107,7 +107,7 @@ final class CourtGameController
             'ball.quickRelease' => 'sometimes|boolean',
             'ball.defense' => 'sometimes|array|list|size:2',
             'ball.defense.*' => 'numeric|between:0,1',
-            'ball.gesture' => 'sometimes|array|list|size:3',
+            'ball.gesture' => 'sometimes|array|list|min:3|max:4',
             'ball.gesture.*' => 'numeric|between:-1,1',
             'ball.motion' => 'sometimes|array|list|size:10',
             'ball.motion.*' => 'numeric|between:-100,100',

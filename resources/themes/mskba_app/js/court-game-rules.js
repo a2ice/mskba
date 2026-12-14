@@ -1,4 +1,14 @@
 // Local game rules; the same calculation can later be shared with a session authority.
+export const passSpeed=strength=>5.5+10*strength;
+
+// Low trajectory through the aim point. If it is out of range, use the
+// shallowest launch reaching the maximum height at that distance.
+export function passElevation(distance,rise,strength,gravity=9.81){
+    const v2=passSpeed(strength)**2;
+    const discriminant=v2*v2-gravity*(gravity*distance*distance+2*rise*v2);
+    return Math.atan2(v2-Math.sqrt(Math.max(0,discriminant)),gravity*distance);
+}
+
 export function shotProfile(origin,ring,scoring,length,skills,quality=null) {
     const forward=(origin.x-ring.x)*scoring.inside;
     const distance=forward>=0?Math.hypot(forward,origin.z-ring.z):Math.abs(origin.z-ring.z);

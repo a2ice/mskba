@@ -483,7 +483,7 @@ export function createPlayer(number,trim,style={},assets={}) {
   flashMark.material=new T.MeshBasicMaterial({color:0xffffff,toneMapped:false});
   phone.visible=false;flashMark.visible=false;
   function pose({
-    time,spectator=null,passSignal=0,
+    time,spectator=null,passSignal=0,pickupGrip=0,
     stride = 0,
     walking = 0, lateral=0, longitudinal=1, push=0,
     reach = 0, fakePush=0, showSide=1, behindPush=0, catchPose=0, twoHand=0, runningJump=0, jumpLoad=0, airborne=0,
@@ -509,7 +509,7 @@ export function createPlayer(number,trim,style={},assets={}) {
     const shoulderYaw=.182*twist*(1-.38*reach);
     // At rest the ankles sit 9.5 cm above the floor. Leave a small knee
     // bend, then lower the pelvis only under load or during weight transfer.
-    const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-.423*bend-.043*walking
+    const hip=T.MathUtils.lerp(1.011-.115*dip-.044*reach-(.423+.106*pickupGrip)*bend-.043*walking
       -.026*walking*(1-run)*Math.cos(2*cycle)-.016*beat+.0015*breath-.042*run*walking
       -.114*transfer-.095*contest-.100*spin-.024*running*Math.cos(2*(cycle-.91)),(spectator?.hip??.64),sit);
     body.position.set(
@@ -634,7 +634,7 @@ export function createPlayer(number,trim,style={},assets={}) {
       const runningPole=upper;
       if(jumpLoad)target.lerp(shoulder.clone().add(V(s*.17,-.44,-.32)),jumpLoad);
       if(airborne)target.lerp(shoulder.clone().add(V(s*.22,.24-.12*s*runningJump,.385)),airborne);
-      const control=s===side?reach:0;
+      const control=s===side?reach*(1-twoHand):0;
       if(control){
         target.lerp(V(ball.x, Math.max(ball.y+.142,.99-.28*beat-.72*bend-.48*transfer-.12*run),ball.z-.066),control);
       }else{
@@ -673,12 +673,15 @@ export function createPlayer(number,trim,style={},assets={}) {
       if(fakePush)target.lerp(V(ball.x+s*.105,ball.y-.075,ball.z-.055),fakePush);
       if(behindPush&&s===side)target.lerp(V(s*.43,hip+.13,-.25),behindPush);
       const receive=Math.max(catchPose,twoHand,dunkGather);
-      if(receive)target.lerp(V(ball.x+s*.145,ball.y-.075,Math.max(.24,ball.z-.065)),receive);
+      if(receive){
+        const low=T.MathUtils.clamp((.84-ball.y)/.68,0,1);
+        target.lerp(V(ball.x+s*.139,ball.y-.054+.142*low,ball.z-.075),receive);
+      }
       if(blocking)target.lerp(V(s*.22,2.13,.25),blocking);
       // One open hand above the shoulder; keep the other arm in its gait.
       // Receiving, jumping and defensive actions retain priority.
-      const call=s===-1?passSignal*(1-Math.max(receive,blocking,gather,sit)):0;
-      if(call)target.lerp(shoulder.clone().add(V(-.19,.53,.12)),call);
+      const call=Math.max(0,s*passSignal)*(1-Math.max(receive,blocking,gather,sit));
+      if(call)target.lerp(shoulder.clone().add(V(s*.19,.53,.12)),call);
       const posing=s===1&&photoGesture?photoWeight*(1-Math.max(reach,gather,blocking,transfer)):0;
       const restWeight=sit*rest*(1-filming)*(1-posing);
       const swipe=s>0?scroll*.025*Math.sin(time*5.8):0;
@@ -718,7 +721,7 @@ export function createPlayer(number,trim,style={},assets={}) {
           fore,
           shoulder,
           target,
-          filming>.15?V(s*.85,-1,.10):restWeight>.01?elbowRest.clone().sub(shoulder):nudge>.01?V(-.5,-1,0):call>.01?V(-.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
+          filming>.15?V(s*.85,-1,.10):restWeight>.01?elbowRest.clone().sub(shoulder):nudge>.01?V(-.5,-1,0):call>.01?V(s*.85,-.38,.22):dunkArm?V(s*.65,-.7,.45):receive?V(s*.85,-.65,.32):
               V(s*.36,-.48-.48*gather,-1+1.55*gather).lerp(runningPole,armRun*(1-Math.max(control,gather,contest,shield*reach))),
           0.33,
           0.28,
@@ -758,7 +761,8 @@ export function createPlayer(number,trim,style={},assets={}) {
       // Fingers follow the forearm toward the ball; palms face each other.
       if(receive){
         const fingersUp=ball.clone().sub(hand.position);
-        fingersUp.x+=s*.09;fingersUp.y+=.16;
+        fingersUp.x+=s*.09;
+        fingersUp.y+=T.MathUtils.lerp(-.09,.10,T.MathUtils.smoothstep(ball.y,.25,.95));
         const z=fingersUp.normalize(),x=V(s,0,0).cross(z).normalize();
         if(x.lengthSq()>.001){
           const y=z.clone().cross(x);
@@ -767,7 +771,7 @@ export function createPlayer(number,trim,style={},assets={}) {
         }
       }
       if(call){
-        const fingersUp=V(-.13,1,.16).normalize();
+        const fingersUp=V(s*.13,1,.16).normalize();
         const palm=new T.Quaternion().setFromUnitVectors(V(0,0,1),fingersUp);
         hand.quaternion.slerp(palm,call);
       }

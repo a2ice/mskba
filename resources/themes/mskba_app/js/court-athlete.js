@@ -5,6 +5,7 @@ import {createPlayer,strideLength,supportPhase} from './court-player-model.js';
 const V=(...xyz)=>new THREE.Vector3(...xyz);
 const up=V(0,1,0), hand=V(-.424,1.05,.398);
 const radius=Math.hypot(hand.x,hand.z);
+const chest=V(0,1.26,.43);
 const smooth=t=>THREE.MathUtils.smoothstep(t,0,1);
 const angle=v=>Math.atan2(v.x,v.z);
 const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
@@ -38,7 +39,7 @@ export function catchInReach(point,velocity,feet,heading,height,lift=0,jumping=f
 export function createAthlete(parent,id,accent,request=()=>{}){
     const feet=V(), grip=V(), offset=V(), direction=V();
     const course=V();
-    let push=0,showPass=0,showSide=1,behindPass=0,catching=false,catchTime=0,passWanted=false,passSignal=0;
+    let push=0,showPass=0,showSide=1,behindPass=0,catching=false,catchTime=0,passWanted=false,passSignal=0,callSide=-1;
     const catchTarget=V(0,1.95,.40);
     const amplitude=()=>.93-.14*run-.16*shield;
     const tempo=()=>.86+.25*gait+.18*run+.16*shield;
@@ -114,8 +115,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     function collect(pos,maxReach=radius+.015){
         direction.subVectors(pos,feet).setY(0);
         if(direction.length()>maxReach)return false;
-        // Put the right hand over the stationary ball before lifting it.
-        side=-1;heading=wrap(angle(direction)-angle(hand));
+        // Face the ground ball so both shoulders are equally far from it.
+        side=-1;if(direction.lengthSq()>.0001)heading=angle(direction);
         pickupOffset.copy(direction).applyAxisAngle(up,-heading);
         pickup=0;
         return true;
@@ -129,8 +130,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             lift=4.905*flight*(duration-flight);
             if(!flight){landing=landingDuration;blockingJump=false;catching=false;}
         }else landing=Math.max(0,landing-dt);
-        passSignal+=(Number(passWanted)-passSignal)*(1-Math.exp(-dt*18));
-        if(!passWanted&&passSignal<.001)passSignal=0;
+        passSignal+=((passWanted?callSide:0)-passSignal)*(1-Math.exp(-dt*18));
+        if(!passWanted&&Math.abs(passSignal)<.001)passSignal=0;
         push=Math.max(0,push-dt);showPass=Math.max(0,showPass-dt);behindPass=Math.max(0,behindPass-dt);catchTime=Math.max(0,catchTime-dt);
         block=Math.max(0,block-dt);
         guard=Math.max(0,guard-dt);
@@ -156,13 +157,14 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         const lateral=course.x*Math.cos(axis)-course.z*Math.sin(axis);
         const longitudinal=course.z*Math.cos(axis)+course.x*Math.sin(axis);
         let gather=0,extend=0,follow=0,dip=0,jump=0;
-        grip.copy(hand);grip.x=Math.abs(hand.x)*side;
+        grip.copy(chest);
+        if(dribbling)grip.set(Math.abs(hand.x)*side,hand.y,hand.z);
         let transfer=0,leg=0,drive=0,controlSide=side;
         if(pickup>=0){
             const raise=smooth((pickup-.66)/.66);
             grip.x=THREE.MathUtils.lerp(pickupOffset.x,grip.x,raise);
             grip.z=THREE.MathUtils.lerp(pickupOffset.z,grip.z,raise);
-            grip.y=.12+.93*raise;
+            grip.y=THREE.MathUtils.lerp(.12,chest.y,raise);
         }
         if(dribbling){
             const phase=(clock/.48+.5)%1;
@@ -242,13 +244,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             const air=THREE.MathUtils.clamp((t-supportPhase)/(.5-supportPhase),0,1);
             jump+=run*gait*.032*4*air*(1-air);
         }
-        const catchPose=catchTime>0?smooth(catchTime/.20):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
-        const twoHand=held&&!dribbling&&shot<0&&(windup>0||flight>0||landing>0)?1:0;
-        if(twoHand)grip.lerp(V(0,1.35,.43),twoHand);
-        if(catchPose&&shot<0){
-            if(held)grip.lerp(catchTarget,catchPose);
-            else grip.copy(catchTarget);
-        }
+        const catchPose=shot>=0?0:catchTime>0?smooth(catchTime/.32):catching?(windup>0?smooth(1-windup/windupDuration):flight>0?1:0):0;
+        const pickupGrip=pickup<0?0:smooth(pickup/.58);
+        const twoHand=pickup>=0?pickupGrip:held&&!dribbling&&!trick&&!finish?(1-gather)*(1-fakePush):0;
+        if(twoHand&&flight>0&&shot<0)grip.y+=.09*airborne;
+        if(catchPose)grip.lerp(catchTarget,held?catchPose:1);
         const dunkGather=finish===2&&held&&dunkStyle!=='alley'?smooth(actualShot/.11)*(1-smooth((actualShot-dunkTakeoff())/.17)):0;
         const dunkSteps=finish===2&&dunkStyle==='two-step'&&actualShot<dunkTakeoff()?smooth(actualShot/.055)*(1-smooth((actualShot-dunkTakeoff()+.06)/.06)):0;
         const dunkStride=finish===2?THREE.MathUtils.clamp(actualShot/Math.max(.1,dunkTakeoff()),0,1):0;
@@ -259,7 +259,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         else grip.y*=height;
         grip.x/=width;grip.z/=width;grip.y/=height;
         if(dribbling)grip.y-=jump/height;
-        return {time,jumpLoad,airborne,passSignal:!held&&!dribbling&&shot<0?passSignal:0,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,behindPush,blocking,walking:finish===2?dunkSteps:gait*(1-.85*spin)*(flight>0?0:1),runningJump:runningJump*airborne,stride:finish===2?dunkStride:stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run:finish===2?dunkSteps*.58:run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,dunkHand,dunkGather,dunkLeg,dunkHop:finish===2&&dunkStyle==="hop"?Math.sin(Math.PI*THREE.MathUtils.clamp((actualShot-dunkTakeoff())/(2*dunkAir()),0,1)):0,dunkMotion:finish===2?smooth((actualShot-dunkTakeoff())/.17)*(1-smooth((actualShot-dunkRelease-.12)/.2)):0,dunkFollow:finish===2?smooth((actualShot-dunkRelease)/.16):0,contest};
+        return {time,jumpLoad,airborne,pickupGrip,passSignal:!held&&!dribbling&&pickup<0&&shot<0?passSignal:0,catchPose,twoHand,lateral,longitudinal,push:Math.sin(Math.PI*push/.36),fakePush,showSide,behindPush,blocking,walking:finish===2?dunkSteps:gait*(1-.85*spin)*(flight>0?0:1),runningJump:runningJump*airborne,stride:finish===2?dunkStride:stride,reach,bend,ball:grip,beat,gather,extend,dip,follow,jump,run:finish===2?dunkSteps*.58:run,shield,side:controlSide,transfer,leg,drive,spin,spinSide,dunk:finish===2,dunkHand,dunkGather,dunkLeg,dunkHop:finish===2&&dunkStyle==="hop"?Math.sin(Math.PI*THREE.MathUtils.clamp((actualShot-dunkTakeoff())/(2*dunkAir()),0,1)):0,dunkMotion:finish===2?smooth((actualShot-dunkTakeoff())/.17)*(1-smooth((actualShot-dunkRelease-.12)/.2)):0,dunkFollow:finish===2?smooth((actualShot-dunkRelease)/.16):0,contest};
     }
     function carry(pos,dribbling,clock){
         const {jump}=poseParams(dribbling,true,clock);
@@ -303,10 +303,11 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         heading=from[2]+wrap(to[2]-from[2])*t;
         stride=from[3]+((to[3]-from[3]+1.5)%1-.5)*t;
         gait=blend(4);
-        pickup=from[5]<0||to[5]<0?from[5]:blend(5);pickupOffset.copy(hand).setY(0);
+        pickup=from[5]<0||to[5]<0?from[5]:blend(5);pickupOffset.set(0,0,radius);
         shot=from[6]<0||to[6]<0?from[6]:blend(6);
         block=Number(a.defense?.[0]||0);
         [showPass,showSide,behindPass]=a.gesture??[0,1,0];
+        passSignal=THREE.MathUtils.lerp(a.gesture?.[3]??0,b.gesture?.[3]??0,t);
         if(b.gesture&&a.gesture){showPass=THREE.MathUtils.lerp(showPass,b.gesture[0],t);behindPass=THREE.MathUtils.lerp(behindPass,b.gesture[2],t);}
         const m=a.motion?.map(Number)??[0,0,0,-1,0,0,0,0];
         [run,shield,turn,side,trick,phase,finish,contest]=m;
@@ -355,12 +356,22 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get loading(){return !!loading;},
         get receiving(){return catchTime>.12;},
         get callingPass(){return passWanted;},
+        facePassHand(point){
+            const yaw=headingNow();
+            const lateral=(point.x-feet.x)*Math.cos(yaw)-(point.z-feet.z)*Math.sin(yaw);
+            // Keep the previous hand near the centre line to avoid flicker.
+            if(Math.abs(lateral)>.06)callSide=Math.sign(lateral);
+        },
         signalPass(value){if(passWanted!==!!value){passWanted=!!value;request();}},
         resumeRun(){if(!finish&&shot>=.88){shot=-1;quickRelease=false;}},
         get height(){return height*1.85;},
         eyes(value){firstPerson=value;},
         pushPass(behind=false){push=behind?0:.36;behindPass=behind?.42:0;trick=phase=showPass=0;},
-        gesture(){return [showPass,showSide,behindPass].map(n=>Math.round(n*1000)/1000);},
+        gesture(){
+            const values=[showPass,showSide,behindPass];
+            if(passSignal)values.push(passSignal);
+            return values.map(n=>Math.round(n*1000)/1000);
+        },
         fakePass(side){showSide=side;showPass=.48;},
         get passFake(){return showPass>0?showSide:0;},
         get bounceHeight(){return amplitude()*height;},
@@ -394,8 +405,8 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         },
         receiveCatch(point){
             catchTarget.copy(point).sub(feet).applyAxisAngle(up,-headingNow());
-            catchTarget.y=(catchTarget.y-lift)/height;
-            catching=false;catchTime=.38;
+            catchTarget.y=.12+(catchTarget.y-lift-.12)/height;
+            catching=passWanted=false;passSignal=0;catchTime=.32;
         },
         get flightRemaining(){return flight;},
         get jumpMotion(){return windup>0||flight>0?1:landing>0?THREE.MathUtils.lerp(.75,1,landing/landingDuration):0;},
@@ -425,5 +436,5 @@ export function createAthlete(parent,id,accent,request=()=>{}){
         get shotTime(){return shot;},
         get dunkStyle(){return finish===2?dunkStyle:null;},get dunkHand(){return dunkHand;},
         get preparing(){return shot>=0&&shot<(finish===2?dunkRelease:finish ? .57 : releaseTime);},
-        get busy(){return pickup>=0||shot>=0;},get moving(){return passSignal>0||passWanted||catchTime>0||push>0||behindPass>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
+        get busy(){return pickup>=0||shot>=0;},get moving(){return Math.abs(passSignal)>0||passWanted||catchTime>0||push>0||behindPass>0||showPass>0||windup>0||flight>0||landing>0||block>0||gait>0||run>0||guard>0||turn!==0||!!trick;}};
 }
