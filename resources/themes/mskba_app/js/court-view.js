@@ -571,7 +571,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
             pos.y=player.height-.12;
             pos.addScaledVector(dir,.09);
         }
-        pos.y+=player.lift-(player.seatDrop??0);
+        pos.y+=player.lift*(mode===1?.36:1)-(player.seatDrop??0);
         lens.lookAt(pos.clone().add(dir).setY(pos.y+Math.tan(pitch)));
         lens.updateMatrixWorld();
         return lens;
