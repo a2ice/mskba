@@ -9,6 +9,8 @@ const smooth=t=>THREE.MathUtils.smoothstep(t,0,1);
 const angle=v=>Math.atan2(v.x,v.z);
 const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t));
 const releaseTime=.66;
+const releaseLift=.19;
+const shotHalfFlight=Math.sqrt(releaseLift/4.905);
 // Ball centre clearance above the hoop; one shared geometry for all dunk styles.
 export const dunkReach=2.21, dunkForward=.40, dunkClearance=.18, maxDunkLift=1.05;
 export function dunkLiftFor(rimHeight,playerHeight){
@@ -88,7 +90,7 @@ export function createAthlete(parent,id,accent,request=()=>{}){
     function face(vector){heading=angle(vector);turn=guard=0;}
     function release(){
         if(finish===2){const point=V();carry(point,false,0);return point;}
-        return V(0,finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:.19),.32).applyAxisAngle(up,heading).add(feet);
+        return V(0,finish===1?2.035*height+.635:2.035*height+(quickRelease?lift:releaseLift),.32).applyAxisAngle(up,heading).add(feet);
     }
     function walk(vector,metres,dt){
         const speed=dt>0?metres/dt:0;
@@ -204,9 +206,9 @@ export function createAthlete(parent,id,accent,request=()=>{}){
             extend=smooth((shot-.47)/.19);
             follow=smooth((shot-.63)/.13);
             dip=Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.06)/.44,0,1))**2+
-                .78*Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.91)/.24,0,1))**2;
-            // Ballistic rise, release just before the apex, absorb after contact.
-            jump=4.905*Math.max(0,(shot-.47)*(.91-shot));
+                .78*Math.sin(Math.PI*THREE.MathUtils.clamp((shot-releaseTime-shotHalfFlight)/.24,0,1))**2;
+            // The rendered ball and launch solver share the same apex.
+            jump=Math.max(0,releaseLift-4.905*(shot-releaseTime)**2);
             if(finish){
                 drive=Math.sin(Math.PI*THREE.MathUtils.clamp((shot-.14)/.82,0,1));
                 gather=smooth(shot/.23)*(1-smooth((shot-.7)/.34));
