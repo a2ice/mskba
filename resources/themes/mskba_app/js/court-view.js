@@ -1,4 +1,36 @@
-import {PerspectiveCamera, Vector3, MathUtils} from 'three';
+import {PerspectiveCamera, Vector3, MathUtils, Raycaster} from 'three';
+import {passElevation} from './court-game-rules.js';
+
+// The reticle chooses a ray. Nearby bodies provide depth only, never a
+// replacement direction. Otherwise aim at the first floor contact.
+export function aimPass(camera,cursor,player,players,strength,behind=false){
+    const caster=new Raycaster();
+    caster.setFromCamera(cursor??{x:0,y:0},camera);
+    const {origin,direction}=caster.ray;
+    const flat=direction.x**2+direction.z**2;
+    let depth=Infinity;
+    for(const other of players){
+        if(!other.visible||other.id===player.id)continue;
+        const delta=other.feet.clone().sub(origin);
+        const t=(delta.x*direction.x+delta.z*direction.z)/Math.max(flat,1e-6);
+        if(t<=0||t>=depth)continue;
+        const y=origin.y+t*direction.y-other.lift;
+        if(y>=.12&&y<=other.height+.45&&Math.hypot(delta.x-t*direction.x,delta.z-t*direction.z)<.65)depth=t;
+    }
+    if(!Number.isFinite(depth)){
+        const floor=direction.y<-.01?(.12-origin.y)/direction.y:Infinity;
+        depth=Math.min(floor,origin.distanceTo(player.feet)+12);
+    }
+    const offset=caster.ray.at(depth,new Vector3()).sub(player.feet);
+    const rise=offset.y-player.height*(behind?.54:.68)-player.lift;
+    offset.y=0;
+    const range=offset.length();
+    const lateral=behind?player.side*.47:0;
+    const along=Math.sqrt(Math.max(0,range*range-lateral*lateral));
+    const dir=range>.5?offset.normalize():direction.clone().setY(0).normalize();
+    if(behind)dir.applyAxisAngle(new Vector3(0,1,0),-Math.atan2(lateral,along));
+    return {dir,elevation:passElevation(Math.max(.12,along-(behind?-.16:.42)),rise,strength)};
+}
 
 const directions={ArrowUp:'forward',ArrowDown:'back',ArrowLeft:'left',ArrowRight:'right',
     KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right'};
@@ -31,7 +63,7 @@ function loadBindings(){
 const forward=yaw=>new Vector3(Math.sin(yaw),0,Math.cos(yaw));
 
 // The original orthographic camera stays untouched, including its orbit pivot.
-export function createCourtView({stage,root,orbit,request,camera},action,getBot,botMenu){
+export function createCourtView({stage,root,orbit,request,camera},action,getBot,botMenu,players=[]){
     const lens=new PerspectiveCamera(66,1,.045,160),canvas=orbit.domElement;
     const abort=new AbortController(),keys=new Set(),contacts=new Map();
     const listen=(el,type,fn)=>el.addEventListener(type,fn,{signal:abort.signal});
@@ -169,10 +201,9 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         clearTimeout(defenseTimer);clearTimeout(passTimer);
         defenseTimer=passTimer=null;primaryPress=lowerPress=topPress=null;
     }
-    function aimPass(type){
+    function sendMobilePass(type,strength,aim){
         if(!player?.carrying||player.locked||player.performingFeint||!enabled)return;
-        const {dir,elevation}=aimAtCursor(true);
-        action(type,dir,elevation,null,.48);request();
+        action(type,aim.dir,aim.elevation,null,strength);request();
     }
     function pressButton(b,fn){
         listen(b,'pointerdown',e=>{if(e.button!==0||!enabled||!mode||!player)return;e.preventDefault();b.setPointerCapture(e.pointerId);fn(e);request();});
@@ -201,26 +232,35 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         player.feint((player.side<0?1:-1)*kind);request();
     });
     pressButton(passAction,e=>{
-        if(lowerPress)return;
+        if(lowerPress||charge||player.locked||player.performingFeint)return;
         const ball=player.carrying;
         const second=ball&&passTimer!==null;
         if(second){clearTimeout(passTimer);passTimer=null;}
         lowerPress={id:e.pointerId,x:e.clientX,ball,second,fake:false};
         if(!ball)setPassInput(e.pointerId,true);
+        else if(!second){
+            charge={id:e.pointerId,start:performance.now(),mobilePass:true};
+            meter.dataset.kind='pass';meter.hidden=false;timing();
+        }
     });
     listen(passAction,'pointermove',e=>{
         if(lowerPress?.id!==e.pointerId||!lowerPress.ball||lowerPress.fake)return;
         const dx=e.clientX-lowerPress.x;
-        if(Math.abs(dx)>=20){lowerPress.fake=true;fire('fakePass',dx<0?1:-1);}
+        if(Math.abs(dx)>=20){lowerPress.fake=true;if(charge?.id===e.pointerId)cancel();fire('fakePass',dx<0?1:-1);}
     });
     finishButton(passAction,(e,commit)=>{
         const start=lowerPress;if(start?.id!==e.pointerId)return;lowerPress=null;
         setPassInput(e.pointerId,false);
-        if(!commit||!start.ball||start.fake||!player?.carrying)return;
-        const dx=e.clientX-start.x;
-        if(Math.abs(dx)>=20){fire('fakePass',dx<0?1:-1);return;}
-        if(start.second){aimPass('behindPass');return;}
-        passTimer=setTimeout(()=>{passTimer=null;aimPass('pass');},250);
+        const charging=charge?.id===e.pointerId&&charge.mobilePass;
+        const elapsed=charging?performance.now()-charge.start:0;
+        const strength=elapsed<180 ? .48 : power();
+        if(charging)cancel();
+        if(!commit||!start.ball||start.fake||!player?.carrying||(!charging&&!start.second))return;
+        if(Math.abs(e.clientX-start.x)>=20){fire('fakePass',e.clientX<start.x?1:-1);return;}
+        const aim=aimPass(lens,null,player,players,strength,start.second);
+        if(start.second){sendMobilePass('behindPass',strength,aim);return;}
+        if(elapsed>=180){sendMobilePass('pass',strength,aim);return;}
+        passTimer=setTimeout(()=>{passTimer=null;sendMobilePass('pass',strength,aim);},250);
     });
     const shotKeys=new Set();let combo=false;
     const tricks={KeyZ:-1,KeyX:2,KeyC:1,KeyV:3,KeyB:4};
@@ -231,11 +271,8 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
         const ahead=mode?forward(yaw):forward(player.heading);
         const cam=mode?lens:camera;
         const ring=player.basket(mode?ahead:null);
-        const target=pass?getBot()?.feet:ring?.center;
-        if(pass&&mode&&!inspection){
-            const ray=cam.getWorldDirection(new Vector3());
-            return {dir:ray.clone().setY(0).normalize(),elevation:Math.asin(ray.y),error:0};
-        }
+        if(pass&&cam)return aimPass(cam,cursor,player,players,power());
+        const target=ring?.center;
         if(inspection||!cursor||!cam)return {dir:ahead,elevation:mode?pitch:pass?null:0,error:0};
         const point=new Vector3(cursor.x,cursor.y,0).unproject(cam);
         const ray=mode?point.clone().sub(cam.position).normalize():cam.getWorldDirection(new Vector3());
@@ -271,7 +308,7 @@ export function createCourtView({stage,root,orbit,request,camera},action,getBot,
     }
     function timing(cursorError){
         const elapsed=(performance.now()-charge.start)/1000;
-        player.gather(charge.id==='AltLeft'?Math.min(.29,elapsed):elapsed);
+        player.gather(charge.id==='AltLeft'||charge.mobilePass?0:elapsed);
         marker.style.left=Math.min(100,elapsed*80)+'%';
         // Green window 550–700 ms. Holding longer never fires automatically.
         const precision=MathUtils.clamp(Math.min(elapsed/.55,(1.25-elapsed)/.55),0,1);
