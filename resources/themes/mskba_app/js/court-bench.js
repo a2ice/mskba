@@ -141,7 +141,7 @@ export function createCourtBench(scene,request){
     }
     function collisionBoxes(){return footprints;}
     function nearSeat(player){
-        if(!player||player.carrying||player.locked||player.jumping)return null;
+        if(!player||player.onBench||player.carrying||player.locked||player.jumping)return null;
         const occupied=new Set([...actors.values()].map(a=>a.seat));
         return seats.filter(s=>!occupied.has(s)&&s!==humanSeat&&s.point.distanceTo(player.feet)<1.22&&player.feet.clone().sub(s.point).dot(s.inward)>.28)
             .sort((a,b)=>a.point.distanceToSquared(player.feet)-b.point.distanceToSquared(player.feet))[0]??null;
@@ -150,6 +150,20 @@ export function createCourtBench(scene,request){
         const seat=nearSeat(player);
         if(!seat)return null;
         humanSeat=seat;request();return seat;
+    }
+    function reserveJump(player,dir){
+        if(humanSeat)return null;
+        const occupied=new Set([...actors.values()].map(a=>a.seat));
+        let best=Infinity;
+        for(const seat of seats){
+            if(occupied.has(seat)||seat.inward.dot(dir)>-.56)continue;
+            const delta=seat.point.clone().sub(player.feet);
+            const along=delta.dot(dir);
+            if(along<.28||along>2.45)continue;
+            const miss=delta.addScaledVector(dir,-along).length();
+            if(miss<.48&&miss<best){best=miss;humanSeat=seat;}
+        }
+        return humanSeat;
     }
     function releaseSeat(){humanSeat=null;request();}
     function setAction(a,kind,time){
@@ -503,7 +517,7 @@ export function createCourtBench(scene,request){
         }
         return true;
     }
-    return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,releaseSeat,collisionBoxes,
+    return {rebuild,send,remove,clear,update,receive,returnPlayer,nearSeat,reserveSeat,reserveJump,releaseSeat,collisionBoxes,
         frames(){return [...actors.values()].map(a=>({
             id:a.id,number:a.model.number,athlete:a.model.snapshot(),motion:[...a.model.motion(),0,0],
             pose:[a.sit,(a.seat.top+.10)/(a.model.height/1.85),a.seat.wall&&!a.seat.hoop&&bounds?.indoor&&a.phase==='wall'?1:0,a.phone,a.headYaw,a.phoneYaw,a.phonePitch,a.rest,a.scroll??0,a.talk,a.headDown??0].map(n=>Math.round((n||0)*1000)/1000),

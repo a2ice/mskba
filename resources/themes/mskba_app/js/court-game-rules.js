@@ -99,6 +99,26 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
     return best;
 }
 
+// A single roll controls the intended finish. Scoring still requires the
+// physical ball to cross the rim and a bank requires actual board contact.
+export function layupFlight(origin,drive,random=Math.random,gravity=9.81){
+    const {center,scoring:{inside}}=drive.ring;
+    const roll=random(),success=roll<.9;
+    const sign=Math.sign(drive.from.z-center.z)||1;
+    const target=center.clone();
+    const bank=drive.bank?{x:center.x,y:center.y,z:center.z,inside,success,missSide:sign}:null;
+    if(bank){
+        target.x-=inside*.26; // board face minus the ball radius
+        target.y+=.43;
+        target.z+=sign*.135;
+    }else if(!success)target.z+=sign*.54;
+    const velocity=target.sub(origin);
+    const range=Math.hypot(velocity.x,velocity.z);
+    const time=Math.max(bank?.55:.49,Math.sqrt(2*(Math.max(0,velocity.y)+range*(bank?.86:1.62))/gravity));
+    velocity.y+=gravity*time*time/2;
+    return {velocity:velocity.divideScalar(time),bank,roll,success};
+}
+
 export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin,quality=null){
     const target=intendedTarget(origin,velocity,rings,gravity);
     if(!target){report({qualified:false,reason:'off_target'});return velocity;}
