@@ -116,10 +116,14 @@ jobs:
           RBAC_MIGRATION=database/migrations/2026_10_17_133000_create_manager_specializations_and_role_profiles.php
           test -f "$RBAC_MIGRATION"
           mv "$RBAC_MIGRATION" /tmp/rbac-ci-upgrade.php
+          VENUE_ADMIN_MIGRATION=database/migrations/2026_12_15_090000_add_venue_admin_specialization.php
+          # This data migration requires the RBAC tables; apply it during the upgrade.
+          mv "$VENUE_ADMIN_MIGRATION" /tmp/rbac-ci-venue-admin.php
           php artisan migrate:fresh --force --no-interaction
           php tests/Integration/StaffRbacPostgresUpgrade.php seed | tee /tmp/rbac-seed.log
           grep -Fxq 'Pre-RBAC PostgreSQL fixtures created.' /tmp/rbac-seed.log
           mv /tmp/rbac-ci-upgrade.php "$RBAC_MIGRATION"
+          mv /tmp/rbac-ci-venue-admin.php "$VENUE_ADMIN_MIGRATION"
       - name: Verify upgrade check fails before migration
         shell: bash
         run: |
