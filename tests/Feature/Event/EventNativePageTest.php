@@ -292,7 +292,7 @@ final class EventNativePageTest extends TestCase
         $this->get($url)->assertOk()
             ->assertSee('Для бронирования необходимо иметь подтверждённый контакт')
             ->assertSee('Продолжить подтверждение')
-            ->assertSee($start->locale('ru')->translatedFormat('j F Y · H:i').'–20:30')
+            ->assertSee($start->locale('ru')->translatedFormat('j F Y года · H:i').'–20:30')
             ->assertDontSee('Посмотреть занятость');
         foreach (['events.booking.quote', 'events.booking.store'] as $route) {
             $this->post(route($route, $event->routeIdentifier()), [

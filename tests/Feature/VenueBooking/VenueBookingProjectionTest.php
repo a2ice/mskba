@@ -125,7 +125,7 @@ final class VenueBookingProjectionTest extends TestCase
         $this->actingAs($superadmin)
             ->get(route('account.venue-bookings.inbox'))
             ->assertOk()
-            ->assertSee('27.08.2026 10:00–11:00 (1 ч)');
+            ->assertSee("27\u{00A0}авг.\u{00A0}2026\u{00A0}10:00–11:00 · 60 мин");
     }
 
     private function booking(Venue $venue, User $user, Actor $actor, VenueBookingStatusEnum $status, ?CarbonImmutable $startsAt = null): VenueBooking

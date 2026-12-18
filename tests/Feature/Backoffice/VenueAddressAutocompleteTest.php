@@ -132,7 +132,7 @@ final class VenueAddressAutocompleteTest extends TestCase
             $venue->load('location.address', 'media'),
             app(AddressDisplayFormatter::class),
         );
-        $this->assertSame('Тушинская улица, 16А', $public->toArray(Request::create('/'))['address']);
+        $this->assertSame('Москва, Тушинская улица, 16А', $public->toArray(Request::create('/'))['address']);
         $this->assertSame('125362, Россия, Москва, Тушинская улица, 16А',
             $venue->location->address->full_address);
 
