@@ -44,7 +44,7 @@ final class EntityBannerAccess
                 $entity instanceof LeagueSeason => SeasonResource::canEdit($entity),
                 $entity instanceof Team => TeamResource::canEdit($entity),
                 $entity instanceof Tournament => TournamentResource::canEdit($entity),
-                $entity instanceof Venue => VenueResource::canEdit($entity),
+                $entity instanceof Venue => VenueResource::canEdit($entity) && VenueResource::canManageBanner(),
                 $entity instanceof Profile => BackofficeUserResource::canEdit($entity->user),
                 default => false,
             };

@@ -45,7 +45,7 @@
                     @include('theme::components.personal-note-mount', ['noteType' => 'venue_booking', 'noteId' => $noteIds[$booking['booking_id']] ?? 0, 'noteTitle' => $booking['venue']['name'] ?? 'Бронирование', 'noteMode' => 'card'])
                     <span class="app-rental-inbox__status" data-status="{{ $booking['status'] ?? '' }}">{{ $booking['status_label'] ?? 'Заявка' }}</span>
                 </div>
-                <p class="app-rental-inbox__date">{{ $startsAt->format('d.m.Y H:i') }}–{{ $endsAt->format('H:i') }} · {{ $durationMinutes }} мин</p>
+                <p class="app-rental-inbox__date">{{ \App\Support\PublicDate::label($startsAt, ' H:i') }}–{{ $endsAt->format('H:i') }} · {{ $durationMinutes }} мин</p>
                 @if($ownerInbox && isset($booking['requester']['name']))
                     <p class="app-rental-inbox__muted">Заявитель: {{ $booking['requester']['name'] }}</p>
                 @endif

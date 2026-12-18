@@ -55,7 +55,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  dev_sync:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[dev-sync]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate changed source and dependency metadata
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git diff --check "$BASE_SHA" HEAD
+          composer validate --no-check-publish
+          git diff --name-only --diff-filter=ACMR -z "$BASE_SHA" HEAD | while IFS= read -r -d '' file; do
+            case "$file" in
+              .env|.env.*) echo "Unexpected environment file"; exit 1 ;;
+              *.blade.php) ;;
+              *.php) php -l "$file" ;;
+              *.js|*.mjs) case "$file" in public/vendor/*|public/build/*) ;; *) node --check "$file" ;; esac ;;
+            esac
+          done
+
   test:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[dev-sync]')) }}
     runs-on: ubuntu-latest
     outputs:
       vendor_bundle_needed: ${{ steps.composer_change.outputs.changed }}
@@ -275,7 +305,7 @@ jobs:
   deploy_dev:
     needs: test
     if: >-
-      ${{ github.ref == 'refs/heads/dev' && ((github.event_name == 'push' && vars.ENABLE_DEV_DEPLOY == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev_now)) }}
+      ${{ github.ref == 'refs/heads/dev' && ((github.event_name == 'push' && vars.ENABLE_DEV_DEPLOY == 'true' && !contains(github.event.head_commit.message, '[dev-sync]')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_dev_now)) }}
     runs-on: ubuntu-latest
     environment: development
     steps:

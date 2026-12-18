@@ -85,9 +85,9 @@
                     <span>{{ $event->status->label() }}</span>
                 </div>
                 <h2><a href="{{ $eventUrl }}">{{ $event->title }}</a></h2>
-                <p><time datetime="{{ $event->starts_at->toIso8601String() }}">{{ $starts->format('d.m.Y · H:i') }}</time></p>
+                <p><time datetime="{{ $event->starts_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($starts, ' · H:i') }}</time></p>
                 @if($event->venue)
-                    <p>{{ $event->venue->name }}@if($event->venue->raw_address) · {{ $event->venue->raw_address }}@endif</p>
+                    <p>{{ $event->venue->name }}@if($event->venue->raw_address || $event->venue->location?->address) · {{ app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($event->venue) }}@endif</p>
                 @endif
                 <p>Участники: {{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : '' }}</p>
                 @if($event->games->isNotEmpty())

@@ -336,7 +336,7 @@ final class EventController extends Controller
             '%s «%s» — %s%s. Участники, место проведения и актуальная информация на MSKBA.',
             $item->type->label(),
             $item->title,
-            $item->starts_at?->timezone((string) config('app.timezone', 'Europe/Moscow'))->format('d.m.Y H:i') ?? 'Дата пока не определена',
+            \App\Support\PublicDate::label($item->starts_at?->timezone((string) config('app.timezone', 'Europe/Moscow')), ' H:i') ?? 'Дата пока не определена',
             $item->venue ? ' на площадке «'.$item->venue->name.'»' : '',
         );
         $seoDescription = $item->description ?: $generatedDescription;

@@ -77,6 +77,7 @@ final class UpdatePlayerProfileRequest extends FormRequest
             ],
             'height_cm' => ['nullable', 'integer', 'between:150,220'],
             'weight_kg' => ['nullable', 'integer', 'between:40,140'],
+            'jump_cm' => ['sometimes', 'integer', 'between:30,200'],
             'body_type' => ['nullable', Rule::enum(PlayerBodyTypeEnum::class)],
             'positions' => ['nullable', 'array', 'max:5'],
             'positions.*' => ['required', 'distinct', Rule::enum(PlayerPositionEnum::class)],
@@ -87,7 +88,8 @@ final class UpdatePlayerProfileRequest extends FormRequest
             ],
             'comment' => ['nullable', 'string', 'max:1000'],
             'self_assessment' => ['nullable', 'array:'.implode(',', array_keys(PlayerSelfAssessment::SKILLS))],
-            'character' => ['nullable', 'array:skin_tone,hairstyle,hair_color,facial_hair,uniform_kit,shoes,attributes,chest_volume,adiposity'],
+            'character' => ['nullable', 'array:skin_tone,hairstyle,hair_color,facial_hair,uniform_kit,shoes,attributes,chest_volume,adiposity,'.implode(',', array_keys(PlayerCharacterAppearanceOptions::COURT_WARDROBE))],
+            ...PlayerCharacterAppearanceOptions::courtWardrobeRules('character.'),
             'character.skin_tone' => ['sometimes', Rule::in(PlayerCharacterAppearanceOptions::SKIN_TONES)],
             'character.hairstyle' => ['sometimes', Rule::in($allowedHairstyles)],
             'character.hair_color' => ['sometimes', Rule::in(PlayerCharacterAppearanceOptions::HAIR_COLORS)],
@@ -168,6 +170,9 @@ final class UpdatePlayerProfileRequest extends FormRequest
     public function profileDataForSection(): array
     {
         $data = $this->profileData();
+        if ($this->section() === 'physical' && $this->has('jump_cm')) {
+            $data['jump_cm'] = $this->integer('jump_cm');
+        }
 
         // A disabled protected field is absent from the request. Never erase it
         // when the remaining fields of the physical/game section are saved.
@@ -178,7 +183,7 @@ final class UpdatePlayerProfileRequest extends FormRequest
         }
 
         return match ($this->section()) {
-            'physical' => array_intersect_key($data, array_flip(['height_cm', 'weight_kg', 'body_type'])),
+            'physical' => array_intersect_key($data, array_flip(['height_cm', 'weight_kg', 'jump_cm', 'body_type'])),
             'game' => array_intersect_key($data, array_flip(['experience_started_year', 'comment'])),
             default => $data,
         };
@@ -228,6 +233,7 @@ final class UpdatePlayerProfileRequest extends FormRequest
             'facial_hair' => $profileGender === 'female'
                 ? 'none'
                 : (string) $character['facial_hair'],
+            ...PlayerCharacterAppearanceOptions::courtWardrobe($character),
             'uniform_kit' => (string) $character['uniform_kit'],
             'shoes' => (string) ($character['shoes'] ?? 'white'),
             // No checked accessories means clear the previous selection.

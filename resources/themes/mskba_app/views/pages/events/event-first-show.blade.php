@@ -5,7 +5,7 @@
     use App\Modules\Event\Domain\Enums\EventStatusEnum;
     $timezone = config('app.timezone');
     $venue = $event->venue;
-    $address = $venue->location?->address?->full_address ?: $venue->raw_address;
+    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue);
     $booking = $event->sourceBooking ?? $event->booking;
     $court = $event->court;
     $bookingCourtLabel = $booking?->court?->name ?? 'Любой зал';
@@ -95,7 +95,7 @@
             @if($finished)<p class="muted" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }}</p>@endif
             @if($event->starts_at)
                 <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;position:relative;width:100%" data-event-date-row>
-                    <strong>{{ $event->starts_at->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y · H:i') }}–{{ $event->ends_at?->setTimezone($timezone)->format('H:i') }}</strong>
+                    <strong>{{ $event->starts_at->setTimezone($timezone)->locale('ru')->translatedFormat('j F Y года · H:i') }}–{{ $event->ends_at?->setTimezone($timezone)->format('H:i') }}</strong>
                     @include('components.event-preliminary-time-comment', ['timeCommentEvent' => $event])
                 </div>
                 @include('components.event-participation-price', ['pricingEvent' => $event])
@@ -156,7 +156,7 @@
                 <header class="app-venue-block__header"><h2>Аренда</h2></header>
             @if($booking)
                 <div class="app-event-rental-card">
-                <button type="button" class="app-venue-activity" data-event-dialog-open="event-booking" aria-haspopup="dialog"><span class="app-venue-activity__meta"><span>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('H:i') }}</span><span class="badge" @if($rentalReview) style="visibility:hidden" aria-hidden="true" @endif data-event-rental-status="{{ $booking->status->value }}">{{ $rentalStatusLabel }}</span></span><strong class="app-venue-activity__title">{{ $bookingCourtLabel }}</strong><span class="app-venue-activity__description">{{ $venue->name }}</span>
+                <button type="button" class="app-venue-activity" data-event-dialog-open="event-booking" aria-haspopup="dialog"><span class="app-venue-activity__meta"><span>{{ \App\Support\PublicDate::label($booking->starts_at?->setTimezone($timezone), ' H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('H:i') }}</span><span class="badge" @if($rentalReview) style="visibility:hidden" aria-hidden="true" @endif data-event-rental-status="{{ $booking->status->value }}">{{ $rentalStatusLabel }}</span></span><strong class="app-venue-activity__title">{{ $bookingCourtLabel }}</strong><span class="app-venue-activity__description">{{ $venue->name }}</span>
                     @if($rentalPayment)<span class="app-event-rental-payment" data-event-rental-payment="{{ $rentalPayment['state'] }}"><span>Оплата</span><strong>{{ $rentalPayment['label'] }}</strong></span>@endif
                 </button>
                     @if($rentalReview)
@@ -166,7 +166,7 @@
                                 <strong>История рассмотрения</strong>
                                 <ol class="app-event-rental-review__timeline">
                                     @foreach($rentalReview as $entry)
-                                        <li><span>{{ $entry['label'] }}</span><time datetime="{{ $entry['at']->toIso8601String() }}">{{ $entry['at']->setTimezone($timezone)->format('d.m.Y H:i') }}</time></li>
+                                        <li><span>{{ $entry['label'] }}</span><time datetime="{{ $entry['at']->toIso8601String() }}">{{ \App\Support\PublicDate::label($entry['at']->setTimezone($timezone), ' H:i') }}</time></li>
                                     @endforeach
                                 </ol>
                                 @if($booking->status->value === 'requested')
@@ -295,10 +295,10 @@
     <div class="mskba-modal__body mskba-scroll app-event-panel"><p><strong>Бронирование:</strong> <span class="badge">{{ $rentalStatusLabel }}</span></p>
         @if($rentalPayment)
             <p data-event-rental-payment="{{ $rentalPayment['state'] }}"><strong>Оплата:</strong> {{ $rentalPayment['label'] }}</p>
-            @if($rentalPayment['due_at'])<p class="muted">Оплатить до {{ $rentalPayment['due_at']->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
+            @if($rentalPayment['due_at'])<p class="muted">Оплатить до {{ \App\Support\PublicDate::label($rentalPayment['due_at']->setTimezone($timezone), ' H:i') }}</p>@endif
         @endif
         <p>{{ $venue->name }} · {{ $bookingCourtLabel }}</p><p>{{ $address }}</p>@unless($externalRental)<p>Организатор аренды: {{ $rentalCreatorName }}</p>@endunless
-        <p>{{ $booking->starts_at?->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $booking->ends_at?->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
+        <p>{{ \App\Support\PublicDate::label($booking->starts_at?->setTimezone($timezone), ' H:i') }}–{{ \App\Support\PublicDate::label($booking->ends_at?->setTimezone($timezone), ' H:i') }}</p>
         @if($booking->scope)<p>{{ $booking->scope->label() }}</p>@endif
     </div>
     @if($owner && $event->sourceBooking?->public_id)<footer class="mskba-modal__footer"><a class="button secondary" href="{{ route('account.venue-bookings.show', $event->sourceBooking) }}">Перейти к заявке</a></footer>@endif

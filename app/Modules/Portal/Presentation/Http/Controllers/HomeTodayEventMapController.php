@@ -66,7 +66,7 @@ final class HomeTodayEventMapController extends Controller
                     'ends_at' => $event->ends_at->setTimezone($timezone)->format('H:i'),
                     'venue_id' => $venue->id,
                     'venue_name' => $venue->name,
-                    'address' => $venue->raw_address ?: $address->full_address,
+                    'address' => app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue),
                     'latitude' => (float) $address->latitude,
                     'longitude' => (float) $address->longitude,
                     'image_url' => $photo?->publicUrl(),

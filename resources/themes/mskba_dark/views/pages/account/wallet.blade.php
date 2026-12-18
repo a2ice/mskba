@@ -244,7 +244,7 @@
                                         : ($operation['totalDeltaMinor'] < 0 ? 'account-wallet__amount--negative' : '');
                                 @endphp
                                 <tr>
-                                    <td>{{ $operation['completedAt']?->format('d.m.Y H:i') ?? '—' }}</td>
+                                    <td>{{ \App\Support\PublicDate::label($operation['completedAt'], ' H:i') ?? '—' }}</td>
                                     <td>
                                         <strong>{{ $operation['label'] }}</strong>
                                         @if($operation['description'])

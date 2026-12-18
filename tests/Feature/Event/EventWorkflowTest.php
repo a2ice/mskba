@@ -438,6 +438,7 @@ final class EventWorkflowTest extends TestCase
             'name' => 'Арбатская свободная площадка',
             'raw_address' => 'Россия, Москва, улица Арбат, 10',
         ]);
+        $available->location->address->update(['city' => 'Москва', 'street' => 'улица Арбат', 'building' => '10', 'full_address' => 'Москва, улица Арбат, 10']);
         [$occupied] = $this->availableVenue(['name' => 'Арбатская занятая площадка']);
 
         $this->actingAs($organizer)

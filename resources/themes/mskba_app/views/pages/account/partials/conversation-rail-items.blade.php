@@ -43,7 +43,7 @@
         </span>
         <span class="app-messages__rail-excerpt">{{ \Illuminate\Support\Str::limit($conversation['preview'], 72) }}</span>
         @if ($conversation['date'])
-            <time datetime="{{ $conversation['date']->toIso8601String() }}">{{ $conversation['date']->format('d.m H:i') }}</time>
+            <time datetime="{{ $conversation['date']->toIso8601String() }}">{{ \App\Support\PublicDate::label($conversation['date'], ' H:i', true) }}</time>
         @endif
     </a>
 @endforeach

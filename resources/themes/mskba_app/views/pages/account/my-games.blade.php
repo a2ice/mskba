@@ -42,7 +42,7 @@
                                     </div>
                                     <h4><a href="{{ route('events.show', $event->routeIdentifier()) }}">{{ $event->title }}</a></h4>
                                     <div class="app-my-games__meta">
-                                        <span>{{ $event->starts_at?->timezone(config('app.timezone', 'Europe/Moscow'))->format('d.m.Y H:i') ?? 'Дата не указана' }}</span>
+                                        <span>{{ \App\Support\PublicDate::label($event->starts_at?->timezone(config('app.timezone', 'Europe/Moscow')), ' H:i') ?? 'Дата не указана' }}</span>
                                         @if($event->venue)<span>{{ $event->venue->name }}</span>@endif
                                     </div>
                                     <a class="button secondary account-collection__action" href="{{ route('events.show', $event->routeIdentifier()) }}">Открыть мероприятие</a>

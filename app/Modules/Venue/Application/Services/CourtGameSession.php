@@ -175,10 +175,10 @@ final class CourtGameSession
             abort_if(collect($state['players'])->contains('userId', $guest->id), 409);
             $taken = array_column($state['players'], 'ballId');
             $teamSlots = collect($state['activity']['slots'] ?? [])
-                ->filter(fn ($slot) => $slot['actor'] && empty($slot['rest']) && $slot['frame']['ballId'] > 1 && $slot['frame']['ballId'] <= 6)
+                ->filter(fn ($slot) => $slot['actor'] && empty($slot['rest']) && $slot['frame']['ballId'] > 1 && $slot['frame']['ballId'] !== 7 && $slot['frame']['ballId'] <= 17)
                 ->map(fn ($slot) => $slot['frame']['ballId'])->all();
             $team = in_array($state['mode'], ['activity','hosted'], true) && ($state['activity']['mode'] ?? null) === 'team' && !empty($state['activity']['match']);
-            $available = array_values(array_diff(array_intersect([2,5,3,4,6], $teamSlots), $taken));
+            $available = array_values(array_diff(array_intersect([2,5,3,4,6,8,9,10,11,12,13,14,15,16,17], $teamSlots), $taken));
             if ($team && !empty($state['activity']['match']['size']) && ! $state['activity']['match']['started'] && ! $state['activity']['match']['opening']) {
                 abort_if(count($teamSlots) !== $state['activity']['match']['size'] * 2 - 1,409,'Сначала собери полный состав.');
             }

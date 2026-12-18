@@ -139,7 +139,7 @@ if (root) {
             const separator = document.createElement('div');
             separator.className = 'app-messages__day';
             separator.dataset.chatDay = day;
-            separator.textContent = formatter.format(new Date(`${day}T12:00:00Z`));
+            separator.textContent = formatter.format(new Date(`${day}T12:00:00Z`)).replace(/г[.]$/,'года');
             separator.setAttribute('role', 'separator');
             separator.setAttribute('aria-label', separator.textContent);
             entry.before(separator);

@@ -13,7 +13,7 @@
                 <li class="team-join-thread__message">
                     <div class="team-join-thread__meta">
                         <strong>{{ $displayName }}</strong>
-                        <time datetime="{{ $message->created_at?->toIso8601String() }}">{{ $message->created_at?->format('d.m.Y H:i') }}</time>
+                        <time datetime="{{ $message->created_at?->toIso8601String() }}">{{ \App\Support\PublicDate::label($message->created_at, ' H:i') }}</time>
                     </div>
                     <p>{{ $message->body }}</p>
                 </li>

@@ -38,7 +38,7 @@
             'values' => [
                 'Имя' => $profile?->first_name,
                 'Фамилия' => $profile?->last_name,
-                'Дата рождения' => $profile?->birth_date?->format('d.m.Y'),
+                'Дата рождения' => \App\Support\PublicDate::label($profile?->birth_date),
                 'Пол' => $profile?->gender?->label(),
                 'Основной контакт' => $primaryVerifiedContact
                     ? $primaryVerifiedContact->type->label().': '.$primaryVerifiedContact->displayValue() : null,

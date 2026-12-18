@@ -26,7 +26,7 @@
         $oldOptions = old('options', ['', '']);
         $venueEditorOptions = $optionVenues->map(fn ($venue) => [
             'id' => $venue->id,
-            'label' => $venue->name.' — '.$venue->raw_address,
+            'label' => $venue->name.' — '.app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format($venue->raw_address),
         ])->values();
         $selectedFixedVenueId = old('fixed_venue_id');
         $selectedFixedVenue = $selectedFixedVenueId
@@ -286,7 +286,7 @@
                             <label class="coordination-checkbox">
                                 <input class="coordination-checkbox__input" type="checkbox" name="candidate_venue_ids[]" value="{{ $venue->id }}" @checked(in_array((string) $venue->id, array_map('strval', old('candidate_venue_ids', [])), true))>
                                 <span class="coordination-checkbox__control" aria-hidden="true"></span>
-                                <span class="coordination-checkbox__label">{{ $venue->name }} — {{ $venue->raw_address }}</span>
+                                <span class="coordination-checkbox__label">{{ $venue->name }} — {{ app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format($venue->raw_address) }}</span>
                             </label>
                         @endforeach
                     </div>
@@ -346,7 +346,7 @@
                                 @checked(in_array((string) $venue->id, array_map('strval', old('venue_options', [])), true))
                             >
                             <span class="coordination-checkbox__control" aria-hidden="true"></span>
-                            <span class="coordination-checkbox__label">{{ $venue->name }} — {{ $venue->raw_address }}</span>
+                            <span class="coordination-checkbox__label">{{ $venue->name }} — {{ app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format($venue->raw_address) }}</span>
                         </label>
                     @endforeach
                 </div>

@@ -23,7 +23,7 @@
                     <h2 class="h5">{{ $booking['venue']['name'] }}</h2>
                     <span class="badge">{{ $booking['status_label'] }}</span>
                 </div>
-                <p>{{ $startsAt->format('d.m.Y H:i') }}–{{ $endsAt->format('H:i') }} ({{ implode(' ', $durationParts) }})</p>
+                <p>{{ \App\Support\PublicDate::label($startsAt, ' H:i') }}–{{ $endsAt->format('H:i') }} ({{ implode(' ', $durationParts) }})</p>
                 <p class="text-muted">Версия {{ $booking['version'] }}</p>
                 <a class="btn btn--primary btn--sm" href="{{ route('account.venue-bookings.show', $booking['booking_id']) }}">Открыть заявку</a>
             </div></article>

@@ -74,7 +74,7 @@
                     @if($tournament->format)<span>{{ $tournament->format->label() }}</span>@endif
                 </div>
                 <h2><a href="{{ $url }}">{{ $tournament->title }}</a></h2>
-                <p>{{ $tournament->starts_on->format('d.m.Y') }}@if($tournament->ends_on) — {{ $tournament->ends_on->format('d.m.Y') }}@endif</p>
+                <p>{{ \App\Support\PublicDate::label($tournament->starts_on) }}@if($tournament->ends_on) — {{ \App\Support\PublicDate::label($tournament->ends_on) }}@endif</p>
                 @if($tournament->defaultVenue)<p>{{ $tournament->defaultVenue->name }}</p>@endif
                 @if($tournament->recruitment_mode)<p>{{ $tournament->recruitment_mode->label() }}</p>@endif
                 @if($tournament->short_description)<p class="app-category__description">{{ $tournament->short_description }}</p>@endif

@@ -35,8 +35,8 @@ final class CourtGameShotProgressTest extends TestCase
         $misses = array_map(fn () => $attempt('three', false), range(1, 10));
         $this->postJson($url, ['attempts' => $misses])->assertOk()->assertJsonPath('skills.three', 5);
         $this->postJson($url, ['attempts' => [$attempt('three', true, 700), $attempt('mid', true), $attempt('freeThrow', false)]])
-            ->assertOk()->assertJsonPath('skills.three', 5.136)->assertJsonPath('skills.mid', 5.1)
-            ->assertJsonPath('skills.freeThrow', 4.99);
+            ->assertOk()->assertJsonPath('skills.three', 5.136)->assertJsonPath('skills.mid', 5.09)
+            ->assertJsonPath('skills.freeThrow', 5);
         $this->postJson($url, ['attempts' => [$attempt('three', false, 700)]])
             ->assertOk()->assertJsonPath('skills.three', 5.129);
         $this->postJson($url, ['attempts' => [$attempt('mid', true, 700)]])->assertStatus(422);
@@ -46,6 +46,6 @@ final class CourtGameShotProgressTest extends TestCase
 
         DB::table('virtual_court_shot_progress')->where('user_id', $user->id)->update(['mid' => 9990, 'free_throw' => 5]);
         $this->postJson($url, ['attempts' => [$attempt('mid', true), $attempt('freeThrow', false)]])
-            ->assertOk()->assertJsonPath('skills.mid', 10)->assertJsonPath('skills.freeThrow', 0);
+            ->assertOk()->assertJsonPath('skills.mid', 9.99)->assertJsonPath('skills.freeThrow', 0.005);
     }
 }

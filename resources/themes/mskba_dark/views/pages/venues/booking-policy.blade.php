@@ -36,7 +36,7 @@
     @endif
         <x-flash-banner />
         @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
-        @if($policy)<p class="text-muted mb-3">Активная версия: №{{ $policy->version }}, опубликована {{ $policy->published_at->format('d.m.Y H:i') }}. Сохранение создаст новую версию.</p>@endif
+        @if($policy)<p class="text-muted mb-3">Активная версия: №{{ $policy->version }}, опубликована {{ \App\Support\PublicDate::label($policy->published_at, ' H:i') }}. Сохранение создаст новую версию.</p>@endif
 
         <form method="POST" action="{{ route('account.venues.booking-policy.update', $venue) }}" class="card venue-booking-policy-form"><div class="card-body">
             @csrf @method('PUT')
@@ -102,7 +102,7 @@
                 </label></div>
             </div>
             @if($policy?->hold_verified_at)
-                <p class="text-muted">Последняя проверка: {{ $policy->hold_verified_at->format('d.m.Y H:i') }}</p>
+                <p class="text-muted">Последняя проверка: {{ \App\Support\PublicDate::label($policy->hold_verified_at, ' H:i') }}</p>
             @endif
             <p><a href="{{ route('account.venues.invoice-templates.index', $venue->id) }}">Шаблоны счетов аренды</a></p>
             <button class="btn btn--primary btn--sm" type="submit">Опубликовать новую версию</button>

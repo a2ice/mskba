@@ -8,7 +8,7 @@
         <h1 class="section-title mb-4">{{ $title }}</h1>
         <x-flash-banner />
         @if(session('error'))<div class="alert alert-danger">{{ session('error') }}</div>@endif
-        <div class="alert alert-warning"><strong>Ответ не продлевает hold.</strong> Сбор автоматически закроется не позже {{ $round->deadline_at->format('d.m.Y H:i') }}.</div>
+        <div class="alert alert-warning"><strong>Ответ не продлевает hold.</strong> Сбор автоматически закроется не позже {{ \App\Support\PublicDate::label($round->deadline_at, ' H:i') }}.</div>
 
         <div class="card mb-4"><div class="card-body">
             <p><strong>Статус:</strong> {{ $round->status->label() }}</p>

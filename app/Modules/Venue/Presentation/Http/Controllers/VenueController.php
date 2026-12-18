@@ -859,7 +859,7 @@ class VenueController extends Controller
                     'id' => $moderationRequest->id,
                     'status' => $moderationRequest->status->value,
                     'status_label' => $moderationRequest->status->label(),
-                    'submitted_at' => $moderationRequest->submitted_at?->format('d.m.Y H:i'),
+                    'submitted_at' => \App\Support\PublicDate::label($moderationRequest->submitted_at, ' H:i'),
                     'messages' => $moderationRequest->messages
                         ->sortByDesc('id')
                         ->map(fn ($message): array => [
@@ -869,7 +869,7 @@ class VenueController extends Controller
                                 ?? $message->sender?->user?->email
                                 ?? 'гость',
                             'message' => $message->message,
-                            'created_at' => $message->created_at?->format('d.m.Y H:i'),
+                            'created_at' => \App\Support\PublicDate::label($message->created_at, ' H:i'),
                         ])
                         ->values()
                         ->all(),

@@ -8,6 +8,6 @@
         <p class="app-messages__bubble-body">{{ $transition->reason }}</p>
     @endif
     <time class="app-messages__timestamp" datetime="{{ $transition->created_at?->toIso8601String() }}">
-        {{ $transition->created_at?->format('d.m.Y H:i') }}
+        {{ \App\Support\PublicDate::label($transition->created_at, ' H:i') }}
     </time>
 </article>

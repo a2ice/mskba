@@ -41,7 +41,7 @@
                 </li>
                 <li class="list-unstyled mb-2">
                     Назначена:
-                    <span class="fw-bold">{{ $participationRole->assigned_at?->format('d.m.Y H:i') ?? 'не указано' }}</span>
+                    <span class="fw-bold">{{ \App\Support\PublicDate::label($participationRole->assigned_at, ' H:i') ?? 'не указано' }}</span>
                 </li>
                 <li class="list-unstyled mb-2">
                     Источник:
@@ -50,7 +50,7 @@
                 @if($participationRole->expires_at)
                     <li class="list-unstyled mb-2">
                         Действует до:
-                        <span class="fw-bold">{{ $participationRole->expires_at->format('d.m.Y H:i') }}</span>
+                        <span class="fw-bold">{{ \App\Support\PublicDate::label($participationRole->expires_at, ' H:i') }}</span>
                     </li>
                 @endif
                 @if($participationRole->comment)
@@ -121,7 +121,7 @@
                             @endforeach
                         </div>
                         <p class="account-player-objective__updated">
-                            Обновлено {{ $objectiveAssessment->calculated_at?->format('d.m.Y H:i') }}
+                            Обновлено {{ \App\Support\PublicDate::label($objectiveAssessment->calculated_at, ' H:i') }}
                         </p>
                     @else
                         <div class="account-player-objective__empty">

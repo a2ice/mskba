@@ -102,6 +102,10 @@ final class VenueBackofficeEditor
             && app(BackofficePermissionManager::class)->allows($actor, Permission::BACKOFFICE_ACCESS)
             && app(BackofficePermissionManager::class)->allows($actor, Permission::BACKOFFICE_VENUE_MANAGE), 403);
 
+        // Hidden controls are not an authorization boundary.
+        abort_if((array_key_exists('banner_display_mode', $data) || array_key_exists('banner_overlay_color', $data))
+            && ! VenueResource::canManageBanner(), 403);
+
         $this->validateSchedule($data);
         $name = trim((string) ($data['name'] ?? ''));
         $alias = trim((string) ($data['alias'] ?? ''));

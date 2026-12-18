@@ -20,12 +20,12 @@
                 <p>{{ $selectedRental['court_name'] }} · {{ $selectedRental['date_label'] }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($selectedRental['scope'])->label() }}</p>
                 @if($selectedRental['changes_event'])<p>Выбранный интервал аренды отличается от текущих условий мероприятия.</p>@endif
             @else
-                <p>{{ $event->court?->name ?? 'Зал' }} · {{ $event->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $event->ends_at->setTimezone($timezone)->format('H:i') }}</p>
+                <p>{{ $event->court?->name ?? 'Зал' }} · {{ \App\Support\PublicDate::label($event->starts_at->setTimezone($timezone), ' H:i') }}–{{ $event->ends_at->setTimezone($timezone)->format('H:i') }}</p>
             @endif
             <p>Итоговая стоимость аренды с тарифами и комиссиями:</p>
             <h3>{{ $amount }} {{ $currency }}</h3>
             @if($quote)
-                <p>Расчёт действителен до {{ $quote->validUntil->setTimezone($timezone)->format('d.m.Y H:i') }}. Это ещё не бронь; время может быть занято до подачи заявки.</p>
+                <p>Расчёт действителен до {{ \App\Support\PublicDate::label($quote->validUntil->setTimezone($timezone), ' H:i') }}. Это ещё не бронь; время может быть занято до подачи заявки.</p>
             @else
                 <p>Бесплатная аренда. Доступность времени будет повторно проверена при подтверждении.</p>
             @endif

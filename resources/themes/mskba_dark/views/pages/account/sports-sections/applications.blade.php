@@ -91,7 +91,7 @@
                 <article class="sports-section-application-card">
                     <div class="sports-section-editor__person">
                         <strong>{{ $name }}</strong>
-                        <span class="text-muted">{{ $application->status->label() }} · {{ $application->created_at->format('d.m.Y H:i') }}</span>
+                        <span class="text-muted">{{ $application->status->label() }} · {{ \App\Support\PublicDate::label($application->created_at, ' H:i') }}</span>
                         @if($application->review_reason)<small>{{ $application->review_reason }}</small>@endif
                     </div>
                     @if($application->status === \App\Modules\SportsSection\Domain\Enums\SportsSectionJoinRequestStatusEnum::PENDING)

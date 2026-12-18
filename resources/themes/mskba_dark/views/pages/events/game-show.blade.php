@@ -168,7 +168,7 @@
                         @forelse($audienceReport['viewers'] as $viewer)
                             <article class="game-audience-report__viewer">
                                 <div><strong>{{ $viewer['name'] }}</strong><small>Сеансов: {{ $viewer['sessions'] }}</small></div>
-                                <div><span>{{ $viewer['first_seen_at']->timezone(config('app.timezone'))->format('d.m.Y H:i') }} — {{ $viewer['last_seen_at']->timezone(config('app.timezone'))->format('d.m.Y H:i') }}</span><strong>{{ floor($viewer['watched_seconds'] / 60) }} мин {{ $viewer['watched_seconds'] % 60 }} сек</strong></div>
+                                <div><span>{{ \App\Support\PublicDate::label($viewer['first_seen_at']->timezone(config('app.timezone')), ' H:i') }} — {{ \App\Support\PublicDate::label($viewer['last_seen_at']->timezone(config('app.timezone')), ' H:i') }}</span><strong>{{ floor($viewer['watched_seconds'] / 60) }} мин {{ $viewer['watched_seconds'] % 60 }} сек</strong></div>
                             </article>
                         @empty
                             <p class="game-audience-report__empty">Авторизованные зрители пока не зафиксированы.</p>

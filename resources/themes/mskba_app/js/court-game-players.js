@@ -1,5 +1,6 @@
 import {createShotProgress} from './court-game-shot-progress.js';
-const labels={three:'Трёхочковые',mid:'Средние',freeThrow:'Штрафные',speed:'Скорость'};
+import {createLocalShotProgress} from './court-local-progress.js';
+const labels={three:'Трёхочковые',mid:'Средние',speed:'Скорость',jump:'Прыжок, см'};
 function element(tag,className,text){
     const node=document.createElement(tag);node.className=className;
     if(text!=null)node.textContent=text;
@@ -17,12 +18,13 @@ function avatar(player){
 }
 
 // Holds only local game-session data. No player profile writes, no camera state.
-export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,changeKit=null){
+export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,changeKit=null,{localExperiment=false}={}){
     let resetKit=()=>{};
     const cards=new Map(),assignments=new Map(),snapshots=new Map();
     const overridden=new Set(),controls=new Map();
     let progressStatus=null;
-    const progress=courtId&&players[0]?.id?createShotProgress(courtId,players[0].skills,values=>{
+    const progressFactory=localExperiment?(id,initial,onSkills,onStatus)=>createLocalShotProgress(id,players[0].id,initial,onSkills,onStatus):createShotProgress;
+    const progress=courtId&&players[0]?.id?progressFactory(courtId,players[0].skills,values=>{
         const current=snapshots.get(players[0].id);
         for(const key of ['three','mid','freeThrow']){
             if(overridden.has(key)||values[key]==null)continue;
@@ -86,7 +88,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
     for(const player of players.slice(0,3)){
         const id=player.id;
         if(cards.has(id))continue;
-        const skills={...player.skills};snapshots.set(id,skills);
+        const skills={...player.skills,jump:player.build?.jump??85};snapshots.set(id,skills);
         const card=element('section','app-court-player-card');
         const header=element('div','app-court-player-header');
         const title=element('strong','app-court-player-name',player.name||'Игрок');
@@ -98,6 +100,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
             const value=element('output','app-court-player-value',skills[key]??'—');
             if(player.canOverride){
                 const range=document.createElement('input');range.type='range';range.min='0';range.max='10';range.step='.001';
+                if(key==='jump'){range.min=30;range.max=200;range.step=1;}
                 range.value=skills[key]??5;range.setAttribute('aria-label',label);
                 if(skills[key]==null)range.title='Нет данных. Изменение действует только в этой игре.';
                 if(player.id===players[0]?.id)controls.set(key,{input:range,value});
@@ -108,7 +111,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
                 });
                 field.append(caption,range,value);
             }else{
-                const meter=document.createElement('meter');meter.min=0;meter.max=10;meter.value=skills[key]??0;
+                const meter=document.createElement('meter');meter.min=0;meter.max=key==='jump'?200:10;meter.value=skills[key]??0;
                 meter.hidden=skills[key]==null;meter.setAttribute('aria-label',label);
                 if(player.id===players[0]?.id)controls.set(key,{input:meter,value});
                 field.append(caption,meter,value);
@@ -169,6 +172,7 @@ export function createCourtPlayerPanel(stage,players,balls,request,courtId=null,
     // Default only once; releasing or changing the ball is an explicit choice.
     if(cards.has(players[0]?.id)&&balls.length)assignments.set(players[0].id,0);
     render();
+    progress?.initialize?.();
     return {
         select:index=>{if(valid(index))active=index;},
         skills:index=>{

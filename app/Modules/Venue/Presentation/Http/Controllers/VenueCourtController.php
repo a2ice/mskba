@@ -186,6 +186,11 @@ final class VenueCourtController extends Controller
             $request->merge(['amenity_ids' => $visualRow['amenity_ids'] ?? []]);
             if ($request->boolean('save_visual_configuration')) {
                 $visualAttributes = \App\Modules\Venue\Application\Services\VenueCourtVisualConfiguration::attributes($visualRow, 0);
+                foreach ($visualAttributes['visual_settings']['passages'] ?? [] as $index => $passage) {
+                    if ($passage['type'] === 'passage' && ! $venueModel->courts()->where('id', '!=', $courtModel->id)->whereKey($passage['target_court_id'])->exists()) {
+                        throw ValidationException::withMessages(['initial_courts.0.visual_settings.passages.'.$index.'.target_court_id' => 'Можно выбрать только другой зал этой площадки.']);
+                    }
+                }
                 foreach ([
                     'banner_image' => ['court_banner', ($visualAttributes['visual_settings']['banner']['mode'] ?? null) === 'image'],
                     'center_logo_image' => ['court_center_logo', (bool) ($visualAttributes['visual_settings']['center_logo']['enabled'] ?? false)],

@@ -14,7 +14,7 @@
                     <article class="app-messages__bubble app-messages__bubble--system">
                         <strong>Игра отменена</strong>
                         @if($game->cancellation_reason)<p>Причина: {{ $game->cancellation_reason }}</p>@endif
-                        <time datetime="{{ $game->cancelled_at->toIso8601String() }}">{{ $game->cancelled_at->format('d.m.Y H:i') }}</time>
+                        <time datetime="{{ $game->cancelled_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($game->cancelled_at, ' H:i') }}</time>
                     </article>
                 @endif
                 @foreach($entries as $entry)
@@ -28,7 +28,7 @@
                             <div class="app-messages__bubble-head"><strong>{{ $item->id === $invitations->first()?->id ? 'Приглашение на игру' : 'Повторное приглашение' }}</strong></div>
                             <p>{{ $game?->title ?: 'Игра' }} · {{ ($context->team?->name ?? 'Команда') }}</p>
                             @if($game?->format)<p>{{ $game->formatLabel() }}</p>@endif
-                            @if($event?->starts_at)<p>{{ $event->starts_at->timezone('Europe/Moscow')->format('d.m.Y H:i') }} (МСК)</p>@endif
+                            @if($event?->starts_at)<p>{{ \App\Support\PublicDate::label($event->starts_at->timezone('Europe/Moscow'), ' H:i') }} (МСК)</p>@endif
                             @if($event?->venue)<p>{{ $event->venue->name }}</p>@endif
                             @if($event)<a href="{{ route('events.show', $event->routeIdentifier()) }}{{ $game->trashed() ? '' : '#planned-game-'.$game->id }}">Перейти к мероприятию</a>@endif
                             <p><strong>{{ app(\App\Modules\Event\Application\Services\GameInvitationConversation::class)->statusLabel($item->status->value) }}</strong></p>
@@ -50,7 +50,7 @@
                                 @endif
                                 @if(count($notified))<p>Оповещено игроков: {{ count($notified) }}</p>@endif
                             @endif
-                            <time class="app-messages__timestamp" datetime="{{ $item->created_at->toIso8601String() }}">{{ $item->created_at->format('d.m.Y H:i') }}</time>
+                            <time class="app-messages__timestamp" datetime="{{ $item->created_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($item->created_at, ' H:i') }}</time>
                         </article>
                     @endif
                 @endforeach

@@ -18,6 +18,13 @@ final class CourtGameSessionTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['court-game.network_enabled' => true, 'court-game.local_experiment' => false]);
+    }
+
+
     public function test_invitation_capacity_and_ball_ownership_are_enforced_by_server(): void
     {
         config(['cache.stores.redis' => ['driver' => 'array']]);

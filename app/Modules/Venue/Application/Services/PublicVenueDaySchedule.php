@@ -470,7 +470,7 @@ final readonly class PublicVenueDaySchedule
                 ];
                 if ($isPublicEvent) {
                     if ($publicLocationCards === null && $venue->isPubliclyVisible() && $court->isPublished()) {
-                        $address = $venue->location?->address?->full_address ?: $venue->raw_address;
+                        $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue);
                         $venuePhoto = $venue->representativePhoto();
                         $courtPhoto = $court->media->where('collection', 'gallery')->sortBy('sort_order')->first();
                         $publicLocationCards = [
@@ -739,7 +739,7 @@ final readonly class PublicVenueDaySchedule
                     VenueScheduleDayOccupancy::metricKind($snapshot->provider)),
             ],
             'occupancy_evidence_required' => $evidenceRequired,
-            'last_updated_at' => $snapshot?->observed_at?->setTimezone(config('app.timezone'))->format('d.m.Y H:i:s'),
+            'last_updated_at' => \App\Support\PublicDate::label($snapshot?->observed_at?->setTimezone(config('app.timezone')), ' H:i:s'),
             'refresh_interval_seconds' => FindSportOnDemandRefresh::REFRESH_AFTER_SECONDS,
             'display_cache_seconds' => $displayCacheSeconds,
             'refresh_state' => $refresh['state'],

@@ -41,6 +41,7 @@ class VenueShowPageTest extends TestCase
         config(['integrations.yandex.api_key' => null]);
 
         $location = Location::factory()->create();
+        $location->address->update(['city' => 'Москва', 'street' => 'Тушинская улица', 'building' => '16А', 'full_address' => 'Москва, Тушинская улица, 16А']);
         $line = MetroLine::factory()->create([
             'name' => 'Серпуховско-Тимирязевская линия',
             'color' => '#9ca0a8',

@@ -111,7 +111,11 @@ final class VenueCourtPublicContextTest extends TestCase
         $this->assertEquals(1.2, $config['entrance']['width']);
         $this->assertSame(75, $config['entrance']['position']);
         $response->assertSee('data-public-scene-expand', false)
-            ->assertSee('data-court-game-id="'.$court->id.'"', false);
+            ->assertSee('data-public-scene-static', false)
+            ->assertDontSee('data-court-game-id=', false)
+            ->assertSee(route('venues.courts.3d', [$venue->routeIdentifier(), $court->routeIdentifier()]));
+        $this->get(route('venues.courts.3d', [$venue->routeIdentifier(), $court->routeIdentifier()]))
+            ->assertOk()->assertSee('data-court-game-id="'.$court->id.'"', false);
         $this->get(route('venues.show', $venue->routeIdentifier()))->assertOk()
             ->assertSee('data-public-scene-static', false)
             ->assertDontSee('data-court-game-id=', false)

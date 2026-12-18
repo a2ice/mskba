@@ -264,11 +264,7 @@ final class ShowVenueHandler
                 'exceptions' => $exceptions,
                 'bookingEnabled' => $publicSchedule->bookingEnabled($venue, $court),
                 'calendarMaxDate' => $publicSchedule->maximumDisplayDate($venue, $court)->toDateString(),
-                'scenePreview' => $courtIdentifier !== null ? null : \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
-                    $court,
-                    $this->courtPayload($court, $parentHoops)['hoopsCount'],
-                    $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
-                ),
+                'scenePreview' => null, // Only selectedCourt owns the overview geometry.
             ];
         }
         $openingState = $this->openingState($venue, $scheduleContextCourt, $importedExceptionDates[$scheduleContextCourt?->id] ?? []);
@@ -297,6 +293,18 @@ final class ShowVenueHandler
             ['id' => 'posts', 'label' => 'Посты', 'isAvailable' => false],
             ['id' => 'reviews', 'label' => 'Отзывы', 'isAvailable' => $reviews !== []],
         ];
+
+        $scenePreview = \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
+            $selectedCourt,
+            $this->courtPayload($selectedCourt, $parentHoops)['hoopsCount'],
+            $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
+        );
+        if ($scenePreview !== null) {
+            $sceneSchedule = collect($courtSchedules)->firstWhere('id', $selectedCourt->id);
+            $scenePreview['config'] = \App\Modules\Venue\Application\Services\Court3dPage::withOpeningHours(
+                $scenePreview['config'], $sceneSchedule['weeklyHours'] ?? [],
+            );
+        }
 
         return new VenueDetailsDTO(
             id: $venue->id,
@@ -346,11 +354,7 @@ final class ShowVenueHandler
             courtSchedules: $courtSchedules,
             isCourtPage: $courtIdentifier !== null,
             selectedCourt: $this->courtPayload($selectedCourt, $parentHoops) + [
-                'scenePreview' => $courtIdentifier === null ? null : \App\Modules\Venue\Application\Services\VenueCourtPublicScene::forCourt(
-                    $selectedCourt,
-                    $this->courtPayload($selectedCourt, $parentHoops)['hoopsCount'],
-                    $courts->count() <= 1 ? ($venue->characteristics?->marking_condition ?? $venue->characteristics?->first_hoop_marking)?->value : null,
-                ),
+                'scenePreview' => $scenePreview,
                 // Legacy conditions belong to the venue, not to individual courts.
                 // They are unambiguous only for a venue with one court.
                 'hoopsCondition' => $courts->count() <= 1 ? $venue->characteristics?->hoops_condition : null,
@@ -428,12 +432,8 @@ final class ShowVenueHandler
 
     private function displayAddress(?Address $address, ?string $rawAddress): string
     {
-        if (trim((string) $rawAddress) !== '') {
-            return $this->addressFormatter->format($rawAddress) ?? '';
-        }
-
         return $this->addressFormatter->format(
-            $address?->full_address,
+            $address?->full_address ?: $rawAddress,
             $address?->city,
             $address?->street,
             $address?->building,

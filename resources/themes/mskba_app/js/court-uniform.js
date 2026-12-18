@@ -35,7 +35,7 @@ async function artwork(props, view) {
     }
 }
 
-export async function courtUniform(url, signal, numberOverride=null) {
+export async function courtUniform(url, signal, numberOverride=null,numberMode='auto') {
     const response = await fetch(url, {signal, headers:{Accept:'application/json'}});
     if (!response.ok) return null;
     const {design, team, player_number} = await response.json();
@@ -48,7 +48,8 @@ export async function courtUniform(url, signal, numberOverride=null) {
     props.secondary = design.secondary_color || '';
     props.number = numberOverride ?? (team ? player_number : design.jersey_number);
     props.numberEnabled = numberOverride != null || (design.number_enabled && props.number != null);
+    props.hideCourtJerseyNumber = numberMode==='hide' || numberMode==='show';
     props.logo = await inlineLogo(design.logo_url, signal).catch(()=>'');
     const [front, back] = await Promise.all(['front','rear'].map(view=>artwork(props,view)));
-    return {front, back, primary:props.primary, trim:props.secondary || props.primary, numberEnabled:!!props.numberEnabled, number:props.number};
+    return {front, back, primary:props.primary, trim:props.secondary || props.primary, numberEnabled:!!props.numberEnabled&&!props.hideCourtJerseyNumber, number:props.number};
 }

@@ -32,8 +32,8 @@
                 <div class="personal-note-related-row"><a class="app-league-item" href="{{ route('leagues.seasons.show', [$league->alias, $season->id]) }}">
                     <span><strong>{{ $season->name }}</strong>
                         <small>
-                            {{ $season->starts_on?->format('d.m.Y') ?: 'Начало не указано' }}
-                            @if ($season->ends_on) — {{ $season->ends_on->format('d.m.Y') }} @endif
+                            {{ \App\Support\PublicDate::label($season->starts_on) ?: 'Начало не указано' }}
+                            @if ($season->ends_on) — {{ \App\Support\PublicDate::label($season->ends_on) }} @endif
                             · Команд: {{ $season->teams_count }}
                         </small>
                     </span>
@@ -64,7 +64,7 @@
             @forelse ($league->tournaments as $tournament)
                 <a class="app-league-item" href="{{ route('tournaments.show', $tournament->routeIdentifier()) }}">
                     <span><strong>{{ $tournament->title }}</strong>
-                        <small>{{ $tournament->starts_on?->format('d.m.Y') ?: 'Дата уточняется' }}</small>
+                        <small>{{ \App\Support\PublicDate::label($tournament->starts_on) ?: 'Дата уточняется' }}</small>
                     </span>
                 </a>
             @empty

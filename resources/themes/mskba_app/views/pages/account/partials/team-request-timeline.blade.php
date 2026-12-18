@@ -3,7 +3,7 @@
         <article class="app-messages__bubble app-messages__bubble--system" data-conversation-event="{{ $entry['key'] }}">
             <div class="app-messages__bubble-head"><strong>{{ $entry['heading'] }}</strong></div>
             <p class="app-messages__bubble-body">{{ $entry['body'] }}</p>
-            <time class="app-messages__timestamp" datetime="{{ $entry['created_at']?->toIso8601String() }}">{{ $entry['created_at']?->format('d.m.Y H:i') }}</time>
+            <time class="app-messages__timestamp" datetime="{{ $entry['created_at']?->toIso8601String() }}">{{ \App\Support\PublicDate::label($entry['created_at'], ' H:i') }}</time>
         </article>
     @else
         @php($speaker = $entry['sender'])
@@ -21,7 +21,7 @@
                 @endif
             </div>
             <p class="app-messages__bubble-body">{{ $entry['body'] }}</p>
-            <time class="app-messages__timestamp" datetime="{{ $entry['created_at']?->toIso8601String() }}">{{ $entry['created_at']?->format('d.m.Y H:i') }}</time>
+            <time class="app-messages__timestamp" datetime="{{ $entry['created_at']?->toIso8601String() }}">{{ \App\Support\PublicDate::label($entry['created_at'], ' H:i') }}</time>
         </article>
     @endif
 @endforeach

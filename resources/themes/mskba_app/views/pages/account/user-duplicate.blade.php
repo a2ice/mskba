@@ -31,7 +31,7 @@
                             <span>
                                 <strong>{{ $candidate->getFilamentName() ?: ('Аккаунт #'.$candidate->id) }} · #{{ $candidate->id }}</strong>
                                 <small>{{ $candidate->username }} @if($candidate->id === auth()->id()) · Текущий аккаунт @endif</small>
-                                <small>Создан {{ $candidate->created_at?->format('d.m.Y') }} · {{ $candidate->telegramAccount ? 'Telegram привязан' : 'Telegram не привязан' }}</small>
+                                <small>Создан {{ \App\Support\PublicDate::label($candidate->created_at) }} · {{ $candidate->telegramAccount ? 'Telegram привязан' : 'Telegram не привязан' }}</small>
                                 <strong>Заполненность: {{ $summary['percent'] }}%</strong>
                                 <progress max="100" value="{{ $summary['percent'] }}" aria-label="Заполненность аккаунта {{ $candidate->id }}">{{ $summary['percent'] }}%</progress>
                                 <small>Виды подтверждённых контактов: {{ $summary['contacts'] }} · Роли: {{ $summary['roles'] }}</small>

@@ -18,7 +18,7 @@
                 <h2>{{ $offer->title }} · {{ $offer->status }}</h2>
                 <p>Код: <strong>{{ $offer->code_ciphertext }}</strong></p>
                 <p>Скидка: {{ $offer->discount_type === 'percent' ? $offer->discount_value.'%' : number_format($offer->discount_value / 100, 2, ',', ' ').' '.$offer->currency }}</p>
-                <p>С {{ $offer->valid_from->timezone($venueTimezone)->format('d.m.Y H:i') }} до {{ $offer->valid_until?->timezone($venueTimezone)->format('d.m.Y H:i') ?? 'бессрочно' }}</p>
+                <p>С {{ \App\Support\PublicDate::label($offer->valid_from->timezone($venueTimezone), ' H:i') }} до {{ \App\Support\PublicDate::label($offer->valid_until?->timezone($venueTimezone), ' H:i') ?? 'бессрочно' }}</p>
                 <div class="account-contracts-workspace__actions">
                     @foreach(['publish' => 'Опубликовать', 'pause' => 'Приостановить', 'revoke' => 'Отозвать'] as $action => $label)
                         @if(($action === 'publish' && in_array($offer->status, ['draft', 'paused'], true))

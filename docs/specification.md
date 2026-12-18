@@ -243,6 +243,8 @@ Backend не доверяет данным Telegram-пользователя с 
 
 [Виртуальная игра в 3D-зале](specification/virtual-court-game.md) — тренировочная физика, сессионные характеристики, приглашения, Reverb и границы текущего сетевого прототипа.
 
+[Энергопотребление 3D-зала, №671](mskba_app/tasks/671/description.md) — пакеты 07–16, [продолжение между сессиями](mskba_app/tasks/671/handoff.md).
+
 [#1171](https://github.com/a2ice/mskba/issues/1171): общий рейтинг карточки из `withAvg` по опубликованным VenueReview, nullable float с округлением до 1 знака в VenueListItemDTO. `ListVenuesHandler` поддерживает name_asc/name_desc, new/old, rating_asc/rating_desc, distance/distance_desc; NULL в конце рейтинга/удалённости. Порядок применяется до порций lazy scroll. Опубликовано использует существующий created_at (дата первой публикации в модели не хранится). Не менять прежний default name_asc. Публичный preview/map API возвращает рейтинг; прямой агрегат не зависит от кеша поиска. [Контракт](mskba_app/tasks/1171-venue-card-rating-sort/description.md).
 
 [#1126](https://github.com/a2ice/mskba/issues/1126): `VenueCatalogDistancePreference` хранит стабильные координаты в сессии отдельно для текущей canonical identity или гостя; в URL передаётся только `sort=distance` или `sort=distance_desc`, `users.venue_distance_sort_prompt_answered` хранит факт выбора, не координаты. CSRF-защищённый POST `venues.distance-location` валидирует координаты и записывает ответ; `ListVenuesHandler` сортирует через `VenueProximityService` до пагинации и без ограничения радиуса. При отсутствии сессионных координат действует алфавитный порядок. SEO-критерии не меняются, выдача с координатами private/no-store. `venue-catalog-distance-on-demand.js` запрашивает координаты только по клику на доступный всегда пункт; общий `venue-catalog-nearby.js` передаёт ручной выбор отдельному callback, не меняя фильтр радиуса. Новая подтверждённая точка перезаписывает сессионную; прежний автоматический сценарий отключён атрибутом data-auto-prompt. [Описание сценария и проверок](mskba_app/tasks/1126-venue-distance-sort/description.md).
@@ -1288,12 +1290,14 @@ Production compose добавлен отдельно и содержит `phpfpm
 
 Контрольные точки main/dev: [точное сравнение конечных деревьев, функциональный SHA-256 и подтверждённые деплои](tasks/340/description.md). Не определять соответствие по количеству коммитов; отдельно проверять служебные различия и фактический checkout.
 
-- Старт задачи выполняется только из чистой ветки `main`.
-- Для задачи создается отдельная ветка в стиле conventional commit: `type/NNN`.
-- Примеры: `feature/123`, `fix/124`, `docs/125`, `refactor/126`.
-- После выполнения и проверки задача коммитится в своей ветке.
-- Затем запрашивается подтверждение на merge в `main`.
-- После merge задача отмечается выполненной в `docs/tasks.md` уже из `main`.
+С 14.12.2026 основной процесс — [DEV First](specification/agent-rules.md#globalrule5---dev-first-и-контролируемый-релиз).
+
+- VDS DEV: `/var/www/mskba-dev-next`, ветка dev; быстрые итерации через SSH/RDC, локальная сборка и приёмка без PR/CI на каждый шаг.
+- После приёмки — отдельная рабочая ветка (`feature/123`, `fix/124`, `docs/125`), коммит только принятого пакета, PR в dev и штатный CI.
+- Согласованный релиз — проверенный dev в main, CI, автодеплой и проверка фактического checkout. VDS Production: `/var/www/mskba`, ветка main.
+- Автодеплой DEV использует `git fetch origin dev` и `git reset --hard "$VERIFIED_SHA"` с защитой tracked drift вне public/build; Production — `git fetch origin main`, `git reset --hard origin/main`, `git clean -fd`. Не обходить защиту и не править production напрямую.
+- GitHub остаётся источником истины; Fast Deploy с повторным использованием проверенных артефактов — отдельная оптимизация, не замена CI и не реализованный общий режим.
+- После релиза обновить статус задачи в документации. Если SSH недоступен, использовать согласованную изолированную ветку вместо прямой правки main.
 
 ## Проверки качества
 

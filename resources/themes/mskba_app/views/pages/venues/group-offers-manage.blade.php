@@ -38,8 +38,8 @@
 @if($offer->description)<p>{{ $offer->description }}</p>@endif
 <p>Код: <strong><code>{{ $offer->code_ciphertext }}</code></strong></p>
 <p>Скидка: @if($offer->discount_type === 'percent') {{ $offer->discount_value }}% @else {{ number_format($offer->discount_value / 100,2,',',' ') }} {{ $offer->currency }} @endif</p>
-<p class="muted">С {{ $offer->valid_from->timezone($venueTimezone)->format('d.m.Y H:i') }}
-@if($offer->valid_until) до {{ $offer->valid_until->timezone($venueTimezone)->format('d.m.Y H:i') }} @else · бессрочно @endif</p>
+<p class="muted">С {{ \App\Support\PublicDate::label($offer->valid_from->timezone($venueTimezone), ' H:i') }}
+@if($offer->valid_until) до {{ \App\Support\PublicDate::label($offer->valid_until->timezone($venueTimezone), ' H:i') }} @else · бессрочно @endif</p>
 @include('theme::pages.venues.partials.group-offer-actions')
 </article>
 @empty

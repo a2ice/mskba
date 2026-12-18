@@ -17,3 +17,38 @@
     <input type="range" min="0" max="100" step="1" name="{{ $prefix }}[entrance][position_percent]" value="{{ $entrance['position_percent'] ?? 50 }}">
     <small>Если смотреть на выбранную сторону изнутри площадки.</small>
 </label>
+
+<label class="venue-r5-check" data-entrance-option>
+    <input type="hidden" name="{{ $prefix }}[entrance][has_door]" value="0">
+    <input type="checkbox" name="{{ $prefix }}[entrance][has_door]" value="1" @checked($entrance['has_door'] ?? true)>
+    <span>Дверное полотно</span>
+</label>
+<label data-entrance-option>Цвет двери
+    <span class="select-control"><select data-door-color-mode>
+        <option value="inherit" @selected(empty($entrance['door_color']))>Как сейчас (авто)</option>
+        <option value="custom" @selected(!empty($entrance['door_color']))>Свой цвет</option>
+    </select></span>
+</label>
+<label class="venue-r5-color" data-door-color>Цвет полотна
+    <input type="color" name="{{ $prefix }}[entrance][door_color]" value="{{ $entrance['door_color'] ?? '#9da9ad' }}">
+</label>
+<label data-entrance-option>Табличка на двери
+    <select name="{{ $prefix }}[entrance][sign_mode]">
+        @foreach(['none'=>'Нет','icon'=>'Иконка','text'=>'Текст','both'=>'Иконка и текст','hours'=>'График работы зала'] as $mode=>$label)
+            <option value="{{ $mode }}" @selected(($entrance['sign_mode'] ?? 'none') === $mode)>{{ $label }}</option>
+        @endforeach
+    </select>
+</label>
+<label data-door-sign-icon>Иконка
+    <select name="{{ $prefix }}[entrance][sign_icon]">
+        @foreach(['entrance'=>'Вход','exit'=>'Выход','passage'=>'Проход','men'=>'Мужская','women'=>'Женская','locker'=>'Раздевалка','toilet'=>'Туалет','storage'=>'Подсобка','schedule'=>'Расписание','info'=>'Информация'] as $icon=>$label)
+            <option value="{{ $icon }}" @selected(($entrance['sign_icon'] ?? 'info') === $icon)>{{ $label }}</option>
+        @endforeach
+    </select>
+</label>
+<label class="venue-r5-wide" data-door-sign-text>Текст таблички
+    <textarea name="{{ $prefix }}[entrance][sign_text]" maxlength="500" rows="3">{{ $entrance['sign_text'] ?? '' }}</textarea>
+</label>
+<label data-door-sign-font>Размер шрифта
+    <input type="number" min="12" max="72" step="1" name="{{ $prefix }}[entrance][sign_font_size]" value="{{ $entrance['sign_font_size'] ?? 28 }}">
+</label>

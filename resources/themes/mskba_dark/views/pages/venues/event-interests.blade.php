@@ -37,7 +37,7 @@
             </div>
             <p class="mt-2 mb-2">
                 {{ $interest->court?->name ?? 'Зал не указан' }} ·
-                {{ $interest->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }} –
+                {{ \App\Support\PublicDate::label($interest->starts_at->setTimezone($timezone), ' H:i') }} –
                 {{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
                 · версия {{ $interest->revision }}
             </p>

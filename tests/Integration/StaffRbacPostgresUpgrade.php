@@ -100,7 +100,8 @@ $assert(DB::table('user_operational_permissions')->where('user_id', $regular->id
 $assert(DB::table('user_operational_permissions')->where('user_id', $moderator->id)->where('permission', 'event.create')->where('is_allowed', true)->exists(), 'snapshot lost for moderator');
 $assert(DB::table('user_operational_permissions')->where('user_id', $editor->id)->where('permission', 'content.manage')->where('is_allowed', false)->exists(), 'snapshot lost for editor');
 $assert(DB::table('manager_specialization_user')->count() === 3, 'assignment count mismatch');
-$assert(DB::table('manager_specializations')->count() === 3, 'preset count mismatch');
+$assert(DB::table('manager_specializations')->count() === 4, 'preset count mismatch');
+$assert(DB::table('manager_specializations')->where('code', 'venue_admin')->where('is_system', true)->exists(), 'venue admin preset missing');
 $assert(DB::table('system_role_permission_profiles')->count() === 4, 'system role profiles missing');
 $constraint = DB::selectOne("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'users'::regclass AND conname = 'users_system_role_check'");
 $assert($constraint !== null && str_contains($constraint->definition, 'manager'), 'PostgreSQL CHECK lacks manager');

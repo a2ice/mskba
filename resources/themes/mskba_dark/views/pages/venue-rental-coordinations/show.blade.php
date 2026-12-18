@@ -17,7 +17,7 @@
 
         <div class="card mb-4"><div class="card-body">
             <p><strong>Площадка:</strong> <a href="{{ route('venues.show', $coordination->venue->alias) }}">{{ $coordination->venue->name }}</a></p>
-            <p><strong>Время:</strong> {{ $coordination->starts_at->format('d.m.Y H:i') }}–{{ $coordination->ends_at->format('d.m.Y H:i') }}</p>
+            <p><strong>Время:</strong> {{ \App\Support\PublicDate::label($coordination->starts_at, ' H:i') }}–{{ \App\Support\PublicDate::label($coordination->ends_at, ' H:i') }}</p>
             <p><strong>Статус:</strong> {{ $coordination->status->label() }}</p>
             @if($coordination->description)<p>{{ $coordination->description }}</p>@endif
 

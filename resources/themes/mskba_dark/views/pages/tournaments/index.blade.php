@@ -10,7 +10,7 @@
         ->filter(fn ($tournament) => $tournament->defaultVenue?->location?->address?->latitude !== null && $tournament->defaultVenue?->location?->address?->longitude !== null)
         ->map(function ($tournament) {
             $venue = $tournament->defaultVenue;
-            $address = $venue->raw_address ?: $venue->location?->address?->full_address;
+            $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue);
 
             return [
                 'latitude' => (float) $venue->location->address->latitude,
@@ -20,7 +20,7 @@
                 'tournament' => [
                     'title' => $tournament->title,
                     'phase' => $tournament->status->label(),
-                    'dates' => $tournament->starts_on->format('d.m.Y').($tournament->ends_on ? ' — '.$tournament->ends_on->format('d.m.Y') : ''),
+                    'dates' => \App\Support\PublicDate::label($tournament->starts_on).($tournament->ends_on ? ' — '.\App\Support\PublicDate::label($tournament->ends_on) : ''),
                     'url' => route('tournaments.show', $tournament->routeIdentifier()),
                 ],
             ];

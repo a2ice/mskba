@@ -1,3 +1,4 @@
+import {shortDate} from '../public-date.js';
 import {createApp,h,shallowReactive} from 'vue';
 import ScheduleStudio from './ScheduleStudio.vue';
 import {loadPublicDays} from './public-projection.js';
@@ -31,7 +32,7 @@ export function mountQuoteCalendar(root,{court,start,duration,scope,onApply,onUn
         const stale=currentDay()?.stale||currentDay()?.refreshState==='failed'
             ||[...(currentDay()?.slots.values()??[])].some(slot=>slot.stale);
         status.textContent=state.loading?'Загружаем расписание…':selection?
-            state.activeDate.split('-').reverse().join('.')+' · '+clock(state.selected[0])+'–'+clock(state.selected.at(-1)+state.step)+' · '+selection.duration+' мин'+(selection.inquiry?' · Требуется уточнение':' · Стоимость рассчитывается отдельно'):
+            shortDate(state.activeDate)+' · '+clock(state.selected[0])+'–'+clock(state.selected.at(-1)+state.step)+' · '+selection.duration+' мин'+(selection.inquiry?' · Требуется уточнение':' · Стоимость рассчитывается отдельно'):
             stale?'Актуальность части расписания не подтверждена. Обновите расписание или выберите другое время.':
             state.errors.size?'Часть расписания недоступна. Можно выбрать загруженный день или повторить загрузку.':fixedDuration!==null?'Выберите начало свободного диапазона на '+fixedDuration+' мин.':'Выберите непрерывные интервалы. Минимум '+(currentDay()?.minimum??'—')+' мин.';
         retry.hidden=false;retry.disabled=state.loading;

@@ -154,7 +154,7 @@ final class VenuePricingRuleController extends Controller
                 'commissions' => $commission,
                 'currency' => $policy->currency,
                 'court_name' => $court->name,
-                'starts_at' => $localStart->format('d.m.Y H:i'),
+                'starts_at' => \App\Support\PublicDate::label($localStart, ' H:i'),
                 'duration_minutes' => $duration,
             ]);
     }

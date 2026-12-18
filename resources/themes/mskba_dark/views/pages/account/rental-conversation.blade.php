@@ -21,7 +21,7 @@
             <strong>{{ $message['is_own'] ? 'Вы' : 'Участник диалога' }}</strong>
             <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ $message['body'] }}</p>
             @if($message['attachment'] ?? null)<a href="{{ $message['attachment']['url'] }}" download>{{ $message['attachment']['name'] }}</a>@endif
-            <small>{{ \Illuminate\Support\Carbon::parse($message['created_at'])->setTimezone(config('app.timezone'))->format('d.m H:i') }}</small>
+            <small>{{ \App\Support\PublicDate::label(\Illuminate\Support\Carbon::parse($message['created_at'])->setTimezone(config('app.timezone')), ' H:i', true) }}</small>
         </div>
     @empty
         <p>Сообщений пока нет.</p>

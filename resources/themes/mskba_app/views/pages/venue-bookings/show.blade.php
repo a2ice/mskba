@@ -47,7 +47,7 @@
         </div>
         @if($statusReason)<p class="app-rental-inbox__notice">Причина: {{ $statusReason }}</p>@endif
         <dl class="app-rental-inbox__facts">
-            <div><dt>Дата</dt><dd>{{ $startLocal->format('d.m.Y') }}</dd></div>
+            <div><dt>Дата</dt><dd>{{ \App\Support\PublicDate::label($startLocal) }}</dd></div>
             <div><dt>Время</dt><dd>{{ $startLocal->format('H:i') }}–{{ $endLocal->format('H:i') }}</dd></div>
             <div><dt>Длительность</dt><dd>{{ $durationMinutes }} мин</dd></div>
             <div><dt>Область аренды</dt><dd>{{ $booking->scope?->label() ?? 'Весь зал' }}</dd></div>
@@ -56,7 +56,7 @@
             @endunless
             <div><dt>Стоимость</dt><dd>@if($special = data_get($booking->quote_snapshot, 'pricing.personal_discount'))<del>{{ $money->format($special['original_amount_minor'], $currency) }}</del> <span title="{{ $special['reason'] }}" tabindex="0">{{ $special['title'] }}</span> @endif<strong>{{ $money->format($amountMinor, $currency) }} {{ $money->currencyLabel($currency) }}</strong></dd></div>
             @if($booking->hold_expires_at)
-                <div><dt>Подтвердить бронь до (холд)</dt><dd>{{ $booking->hold_expires_at->setTimezone($timezone)->format('d.m.Y H:i') }}</dd></div>
+                <div><dt>Подтвердить бронь до (холд)</dt><dd>{{ \App\Support\PublicDate::label($booking->hold_expires_at->setTimezone($timezone), ' H:i') }}</dd></div>
             @endif
             <div><dt>Версия заявки</dt><dd>{{ $booking->optimistic_version }}</dd></div>
         </dl>
@@ -119,7 +119,7 @@
         <section class="panel app-rental-inbox__summary" aria-labelledby="external-hold-title">
             <h2 id="external-hold-title">Удержание на стороне площадки</h2>
             @if($booking->externalHold)
-                <p>{{ $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED ? 'Ранее подтверждённый внешний холд' : 'Подтверждённый внешний холд' }}: {{ $booking->externalHold->method }} · до {{ $booking->externalHold->expires_at->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки).</p>
+                <p>{{ $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED ? 'Ранее подтверждённый внешний холд' : 'Подтверждённый внешний холд' }}: {{ $booking->externalHold->method }} · до {{ \App\Support\PublicDate::label($booking->externalHold->expires_at->setTimezone($timezone), ' H:i') }} (время площадки).</p>
                 @if($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
                     <p>Это история удержания; аренда уже подтверждена, срок холда больше не является дедлайном бронирования.</p>
                 @endif
@@ -156,7 +156,7 @@
             <h2 id="invoice-chain-title">Счета и расчёты</h2>
             <p><strong>Срок удержания слота и сроки финансовых расчётов — разные вещи.</strong> Плановая дата внутреннего счёта не продлевает удержание и не разрешает подтверждение брони после его окончания.</p>
             @if($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD && $booking->effective_protection_until)
-                <p><strong>Подтвердить бронирование необходимо до {{ $booking->effective_protection_until->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки).</strong> До этого момента все обязательные счета должны быть оплачены или переведены в разрешённую постоплату. После истечения холда бронь подтвердить нельзя.</p>
+                <p><strong>Подтвердить бронирование необходимо до {{ \App\Support\PublicDate::label($booking->effective_protection_until->setTimezone($timezone), ' H:i') }} (время площадки).</strong> До этого момента все обязательные счета должны быть оплачены или переведены в разрешённую постоплату. После истечения холда бронь подтвердить нельзя.</p>
             @elseif($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
                 <p><strong>Бронирование подтверждено.</strong> Срок удержания больше не ограничивает погашение уже согласованной постоплаты; задолженность сохраняется до фактического расчёта.</p>
             @endif
@@ -222,7 +222,7 @@
                         <strong>{{ $money->format($invoice->amount_minor, $invoice->currency) }} {{ $money->currencyLabel($invoice->currency) }}</strong>
                     </p>
                     @if($invoice->due_at)
-                        <p>{{ $invoice->kind === 'buyer' ? 'Срок оплаты покупателем (в пределах холда)' : 'Плановый срок взаиморасчёта (не продлевает холд)' }}: {{ $invoice->due_at->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки)</p>
+                        <p>{{ $invoice->kind === 'buyer' ? 'Срок оплаты покупателем (в пределах холда)' : 'Плановый срок взаиморасчёта (не продлевает холд)' }}: {{ \App\Support\PublicDate::label($invoice->due_at->setTimezone($timezone), ' H:i') }} (время площадки)</p>
                     @endif
                     @if($invoice->status === 'postpay')
                         <p><strong>Открытая задолженность.</strong> Постоплата согласована, но средства ещё не получены. После подтверждения аренды погасить этот долг можно отдельно.</p>
@@ -314,7 +314,7 @@
                 @php $payment = $booking->paymentAttempt; @endphp
                 <p>{{ $money->format($payment->amount_minor, $payment->currency) }} {{ $money->currencyLabel($payment->currency) }} · {{ $payment->method }}</p>
                 <p>{{ $payment->payment_instructions }}</p>
-                <p class="app-rental-inbox__muted">Срок оплаты: {{ $payment->window_expires_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
+                <p class="app-rental-inbox__muted">Срок оплаты: {{ \App\Support\PublicDate::label($payment->window_expires_at->setTimezone($timezone), ' H:i') }}</p>
                 @if($isRequester && $payment->status === \App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState::WINDOW_OPEN)
                     <form method="POST" enctype="multipart/form-data" action="{{ route('account.venue-bookings.payment.claim', [$booking, $payment]) }}" class="app-rental-inbox__fields">
                         @csrf
@@ -353,7 +353,7 @@
                         data-message-public-id="{{ $message->public_id }}">
                         <div class="app-rental-inbox__entry-head">
                             <strong>{{ $message->authorActor->user?->username ?? 'Система' }}</strong>
-                            <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->setTimezone($timezone)->format('d.m.Y H:i') }}</time>
+                            <time datetime="{{ $message->created_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($message->created_at->setTimezone($timezone), ' H:i') }}</time>
                         </div>
                         <p>{{ $message->body }}</p>
                         @if($message->type === 'invoice')

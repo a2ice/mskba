@@ -26,6 +26,7 @@ export default defineConfig({
                 'resources/themes/mskba_streetball/js/app.js',
                 'resources/themes/mskba_app/css/app.css',
                 'resources/themes/mskba_app/js/app.js',
+                'resources/themes/mskba_app/js/court-app.js',
                 'resources/themes/mskba_app/js/telegram-bootstrap.js',
                 'resources/themes/mskba_app/js/venue-creator.js',
                 'resources/js/ui-studio/unified-header.js',

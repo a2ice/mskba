@@ -217,9 +217,6 @@
                         ];
                     @endphp
                     <div class="app-venue-court-summary">
-                    @if($court['scenePreview'] ?? null)
-                        @include('venues.partials.public-court-scene', ['preview' => $court['scenePreview'], 'gameCourtId' => $court['id']])
-                    @endif
                     <dl class="app-venue-court-properties">
                         @foreach($properties as [$icon, $label, $value])
                             @if($value !== null && $value !== '')
@@ -334,6 +331,17 @@
                             <span class="badge">{{ $amenity->name }}</span>
                         @endforeach
                     </div>
+                @endif
+                @if($venue->selectedCourt['scenePreview'] ?? null)
+                    @include('venues.partials.public-court-scene', [
+                        'preview' => $venue->selectedCourt['scenePreview'],
+                        'staticScene' => true,
+                        'rotatingScene' => true,
+                    ])
+                    @include('venues.partials.court-3d-link', [
+                        'court3dUrl' => route('venues.courts.3d', [$venue->routeIdentifier(), $venue->selectedCourt['routeIdentifier']]),
+                        'legacyGameLink' => true,
+                    ])
                 @endif
             </section>
             @if(!$venue->isCourtPage && $venueUpcomingEvents->isNotEmpty())

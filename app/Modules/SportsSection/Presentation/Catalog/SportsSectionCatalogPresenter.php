@@ -52,7 +52,7 @@ final class SportsSectionCatalogPresenter
             'venue' => $venue === null ? null : [
                 'id' => $venue->id,
                 'name' => $venue->name,
-                'address' => $venue->raw_address ?: $address?->full_address,
+                'address' => app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue),
                 'latitude' => $address?->latitude,
                 'longitude' => $address?->longitude,
             ],

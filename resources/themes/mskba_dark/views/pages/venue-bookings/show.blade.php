@@ -36,7 +36,7 @@
                     @endif
                     <p><strong>Статус:</strong> {{ $booking->status->label() }}</p>
                     @if($statusReason)<p class="venue-booking-status-reason"><strong>Причина:</strong> {{ $statusReason }}</p>@endif
-                    <p>{{ $booking->starts_at->format('d.m.Y H:i') }}–{{ $booking->ends_at->format('d.m.Y H:i') }}</p>
+                    <p>{{ \App\Support\PublicDate::label($booking->starts_at, ' H:i') }}–{{ \App\Support\PublicDate::label($booking->ends_at, ' H:i') }}</p>
                 </div>
                 @if(!$isRequester)
                     <div class="venue-booking-applicant">
@@ -59,9 +59,9 @@
                     </div>
                 @endif
             </div>
-            @if($booking->hold_expires_at)<p>Подтвердить бронь до (холд): {{ $booking->hold_expires_at->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки)</p>@endif
-            @if($booking->effective_protection_until)<p>Крайний срок подтверждения брони: {{ $booking->effective_protection_until->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки)</p>@endif
-            <p class="text-muted">Серверное время: {{ now()->format('d.m.Y H:i:s') }}</p>
+            @if($booking->hold_expires_at)<p>Подтвердить бронь до (холд): {{ \App\Support\PublicDate::label($booking->hold_expires_at->setTimezone($timezone), ' H:i') }} (время площадки)</p>@endif
+            @if($booking->effective_protection_until)<p>Крайний срок подтверждения брони: {{ \App\Support\PublicDate::label($booking->effective_protection_until->setTimezone($timezone), ' H:i') }} (время площадки)</p>@endif
+            <p class="text-muted">Серверное время: {{ \App\Support\PublicDate::label(now(), ' H:i:s') }}</p>
             <p class="text-muted">Версия состояния: {{ $booking->optimistic_version }}</p>
 
             <div class="venue-booking-actions">
@@ -190,7 +190,7 @@
                 $pendingExtension = $booking->extensionRequests->first(fn($extension) => $extension->status === \App\Modules\VenueBooking\Domain\Enums\VenueBookingExtensionStatus::PENDING);
             @endphp
             @if($isRequester && $extensionAllowed && !$pendingExtension && $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD && $booking->effective_protection_until?->isFuture())
-                <p class="text-muted">Можно запросить срок не позднее {{ $booking->hold_expires_at->addMinutes($extensionLimit)->format('d.m.Y H:i') }}.</p>
+                <p class="text-muted">Можно запросить срок не позднее {{ \App\Support\PublicDate::label($booking->hold_expires_at->addMinutes($extensionLimit), ' H:i') }}.</p>
                 <form method="POST" action="{{ route('account.venue-bookings.extensions.store', $booking) }}" class="row g-3 mb-4">
                     @csrf
                     <div class="col-md-4"><label class="form-label">Новый срок</label><input class="form-control" type="datetime-local" name="requested_until" min="{{ $booking->effective_protection_until->format('Y-m-d\TH:i') }}" max="{{ $booking->hold_expires_at->addMinutes($extensionLimit)->format('Y-m-d\TH:i') }}" required></div>
@@ -200,7 +200,7 @@
             @endif
             @forelse($booking->extensionRequests as $extension)
                 <div class="border-top pt-3 mb-3">
-                    <p><strong>{{ $extension->status->label() }}</strong>: {{ $extension->previous_deadline_at->format('d.m.Y H:i') }} → {{ $extension->requested_until->format('d.m.Y H:i') }}</p>
+                    <p><strong>{{ $extension->status->label() }}</strong>: {{ \App\Support\PublicDate::label($extension->previous_deadline_at, ' H:i') }} → {{ \App\Support\PublicDate::label($extension->requested_until, ' H:i') }}</p>
                     <p>{{ $extension->reason }}</p>
                     @if($extension->decision_reason)<p class="text-muted">Комментарий: {{ $extension->decision_reason }}</p>@endif
                     @if($extension->status === \App\Modules\VenueBooking\Domain\Enums\VenueBookingExtensionStatus::PENDING)
@@ -224,7 +224,7 @@
         <section class="card mb-4" aria-labelledby="external-hold-title">
             <h2 id="external-hold-title">Удержание на стороне площадки</h2>
             @if($booking->externalHold)
-                <p>{{ $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED ? 'Ранее подтверждённый внешний холд' : 'Подтверждённый внешний холд' }}: {{ $booking->externalHold->method }} · до {{ $booking->externalHold->expires_at->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки).</p>
+                <p>{{ $booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED ? 'Ранее подтверждённый внешний холд' : 'Подтверждённый внешний холд' }}: {{ $booking->externalHold->method }} · до {{ \App\Support\PublicDate::label($booking->externalHold->expires_at->setTimezone($timezone), ' H:i') }} (время площадки).</p>
                 @if($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
                     <p>Это история удержания; аренда уже подтверждена, срок холда больше не является дедлайном бронирования.</p>
                 @endif
@@ -261,7 +261,7 @@
             <h2 id="invoice-chain-title">Счета и расчёты</h2>
             <p><strong>Срок удержания слота и сроки финансовых расчётов — разные вещи.</strong> Плановая дата внутреннего счёта не продлевает удержание и не разрешает подтверждение брони после его окончания.</p>
             @if($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::HELD && $booking->effective_protection_until)
-                <p><strong>Подтвердить бронирование необходимо до {{ $booking->effective_protection_until->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки).</strong> До этого момента все обязательные счета должны быть оплачены или переведены в разрешённую постоплату. После истечения холда бронь подтвердить нельзя.</p>
+                <p><strong>Подтвердить бронирование необходимо до {{ \App\Support\PublicDate::label($booking->effective_protection_until->setTimezone($timezone), ' H:i') }} (время площадки).</strong> До этого момента все обязательные счета должны быть оплачены или переведены в разрешённую постоплату. После истечения холда бронь подтвердить нельзя.</p>
             @elseif($booking->status === \App\Modules\Event\Domain\Enums\VenueBookingStatusEnum::CONFIRMED)
                 <p><strong>Бронирование подтверждено.</strong> Срок удержания больше не ограничивает погашение уже согласованной постоплаты; задолженность сохраняется до фактического расчёта.</p>
             @endif
@@ -327,7 +327,7 @@
                         <strong>{{ $money->format($invoice->amount_minor, $invoice->currency) }} {{ $money->currencyLabel($invoice->currency) }}</strong>
                     </p>
                     @if($invoice->due_at)
-                        <p>{{ $invoice->kind === 'buyer' ? 'Срок оплаты покупателем (в пределах холда)' : 'Плановый срок взаиморасчёта (не продлевает холд)' }}: {{ $invoice->due_at->setTimezone($timezone)->format('d.m.Y H:i') }} (время площадки)</p>
+                        <p>{{ $invoice->kind === 'buyer' ? 'Срок оплаты покупателем (в пределах холда)' : 'Плановый срок взаиморасчёта (не продлевает холд)' }}: {{ \App\Support\PublicDate::label($invoice->due_at->setTimezone($timezone), ' H:i') }} (время площадки)</p>
                     @endif
                     @if($invoice->status === 'postpay')
                         <p><strong>Открытая задолженность.</strong> Постоплата согласована, но средства ещё не получены. После подтверждения аренды погасить этот долг можно отдельно.</p>
@@ -419,7 +419,7 @@
                     <p>{{ number_format($payment->amount_minor / 100, 2, ',', ' ') }} {{ app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class)->currencyLabel($payment->currency) }}, способ: {{ $payment->method }}</p>
                     <p class="text-muted">Источник: {{ $payment->provider }}@if($payment->provider_reference), reference ***{{ substr($payment->provider_reference, -4) }}@endif</p>
                     <p>{{ $payment->payment_instructions }}</p>
-                    <p class="text-muted">Оплатить и сообщить до {{ $payment->window_expires_at->format('d.m.Y H:i') }}. Заявление об оплате само по себе не подтверждает бронь.</p>
+                    <p class="text-muted">Оплатить и сообщить до {{ \App\Support\PublicDate::label($payment->window_expires_at, ' H:i') }}. Заявление об оплате само по себе не подтверждает бронь.</p>
                     @if($isRequester && $payment->status === \App\Modules\VenueBooking\Domain\Enums\VenueBookingPaymentState::WINDOW_OPEN && now()->lessThan($payment->window_expires_at))
                         <form method="POST" enctype="multipart/form-data" action="{{ route('account.venue-bookings.payment.claim', [$booking, $payment]) }}" class="row g-3">
                             @csrf
@@ -509,7 +509,7 @@
                         <article class="venue-booking-message" data-message-id="{{ $message->id }}" data-message-public-id="{{ $message->public_id }}">
                             <div class="venue-booking-message__header">
                                 <strong>{{ $message->authorActor->user?->username ?? 'Система' }}</strong>
-                                <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->format('d.m.Y H:i') }}</time>
+                                <time datetime="{{ $message->created_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($message->created_at, ' H:i') }}</time>
                             </div>
                             <p>{{ $message->body }}</p>
                             @if($message->type === 'invoice')
@@ -545,7 +545,7 @@
             <h2 class="h4">История</h2>
             <ul>
                 @foreach($booking->transitions as $transition)
-                    <li>{{ $transition->created_at->format('d.m.Y H:i') }} — {{ $transition->to_status->label() }}@if($transition->reason): {{ $transition->reason }}@endif</li>
+                    <li>{{ \App\Support\PublicDate::label($transition->created_at, ' H:i') }} — {{ $transition->to_status->label() }}@if($transition->reason): {{ $transition->reason }}@endif</li>
                 @endforeach
             </ul>
         </div></div>

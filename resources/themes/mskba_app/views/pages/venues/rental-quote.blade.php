@@ -179,8 +179,8 @@
             <h2 id="rental-quote-result-heading">Стоимость аренды</h2>
             <p class="app-rental-pricing__summary">
                 <strong>{{ $court->publicName() }}</strong> ·
-                {{ $quoteStartsLocal->format('d.m.Y H:i') }}–{{ $quoteStartsLocal->isSameDay($quoteEndsLocal)
-                    ? $quoteEndsLocal->format('H:i') : $quoteEndsLocal->format('d.m.Y H:i') }}
+                {{ \App\Support\PublicDate::label($quoteStartsLocal, ' H:i') }}–{{ $quoteStartsLocal->isSameDay($quoteEndsLocal)
+                    ? $quoteEndsLocal->format('H:i') : \App\Support\PublicDate::label($quoteEndsLocal, ' H:i') }}
             </p>
             <p class="app-rental-pricing__availability-message" data-rental-live-message aria-live="polite" hidden></p>
             <div class="app-rental-pricing__confirm">

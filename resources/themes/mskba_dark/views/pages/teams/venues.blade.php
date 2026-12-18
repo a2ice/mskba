@@ -39,7 +39,7 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                     <div>
                         <strong><a href="{{ route('venues.show', $relation->venue->routeIdentifier()) }}">{{ $relation->venue->name }}</a></strong>
-                        <p class="form-hint mb-0">{{ $relation->venue->raw_address ?: 'Адрес не указан' }} · {{ $relation->relation_type->label() }}</p>
+                        <p class="form-hint mb-0">{{ app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($relation->venue) ?: 'Адрес не указан' }} · {{ $relation->relation_type->label() }}</p>
                     </div>
                     @if($relation->relation_type === \App\Modules\Team\Domain\Enums\TeamVenueRelationTypeEnum::DESIRED)
                         <form method="POST" action="{{ route('teams.venues.destroy', [$team->routeIdentifier(), $relation->id]) }}" onsubmit="return confirm('Удалить площадку из желаемых?')">

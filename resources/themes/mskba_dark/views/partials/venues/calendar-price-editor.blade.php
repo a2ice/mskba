@@ -15,7 +15,7 @@
                 @foreach($calendarPrices as $calendarPrice)
                     <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
                         <div>
-                            <strong>{{ $calendarPrice->date->format('d.m.Y') }}, {{ substr((string) $calendarPrice->starts_at, 0, 5) }}</strong>
+                            <strong>{{ \App\Support\PublicDate::label($calendarPrice->date) }}, {{ substr((string) $calendarPrice->starts_at, 0, 5) }}</strong>
                             <span class="text-muted">
                                 · Весь зал: {{ $calendarPrice->whole_price_per_step_minor === null ? 'Наследуется' : $amounts->format($calendarPrice->whole_price_per_step_minor, $calendarCurrency) }}
                                 · Половина: {{ $calendarPrice->half_price_per_step_minor === null ? 'Наследуется' : $amounts->format($calendarPrice->half_price_per_step_minor, $calendarCurrency) }}
@@ -23,7 +23,7 @@
                         </div>
                         <form method="POST" action="{{ str_replace('__PRICE__', (string) $calendarPrice->id, $calendarDeleteUrl) }}">
                             @csrf @method('DELETE')
-                            <button type="submit" class="btn btn--danger btn--sm" aria-label="Удалить цену {{ $calendarPrice->date->format('d.m.Y') }} {{ substr((string) $calendarPrice->starts_at, 0, 5) }}">Удалить</button>
+                            <button type="submit" class="btn btn--danger btn--sm" aria-label="Удалить цену {{ \App\Support\PublicDate::label($calendarPrice->date) }} {{ substr((string) $calendarPrice->starts_at, 0, 5) }}">Удалить</button>
                         </form>
                     </div>
                 @endforeach

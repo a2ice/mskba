@@ -25,7 +25,7 @@
             <p>Это альтернативные пожелания одного мероприятия. Нужно согласовать один вариант, прежде чем оформлять бронь.</p>
             <ol>
                 @foreach($event->proposed_time_options as $option)
-                    <li>{{ \Carbon\CarbonImmutable::parse($option['starts_at'], $timezone)->format('d.m.Y H:i') }} · {{ $option['duration_minutes'] }} мин.</li>
+                    <li>{{ \App\Support\PublicDate::label(\Carbon\CarbonImmutable::parse($option['starts_at'], $timezone), ' H:i') }} · {{ $option['duration_minutes'] }} мин.</li>
                 @endforeach
             </ol>
         </section>
@@ -33,7 +33,7 @@
         <section class="panel">
             <h2>{{ $interest->venue->name }}</h2>
             <p>{{ $interest->court?->name ?? 'Зал' }} ·
-                {{ $interest->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
+                {{ \App\Support\PublicDate::label($interest->starts_at->setTimezone($timezone), ' H:i') }}–{{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
                 · версия {{ $interest->revision }}</p>
             <p><strong>Предзаявка ничего не резервирует и никого не обязывает.</strong>
                 Площадка может быть занята до оформления настоящей брони.</p>
@@ -118,7 +118,7 @@
                 @forelse($messages as $message)
                     <article data-interest-message-id="{{ $message->id }}">
                         <small>{{ $message->type === 'system' ? 'Событие' : ($message->authorActor?->user?->username ?? 'Пользователь') }}
-                            · {{ $message->created_at->format('d.m.Y H:i') }}</small>
+                            · {{ \App\Support\PublicDate::label($message->created_at, ' H:i') }}</small>
                         <p>{{ $message->body }}</p>
                     </article>
                 @empty

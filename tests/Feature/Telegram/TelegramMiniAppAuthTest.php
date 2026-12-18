@@ -434,6 +434,7 @@ class TelegramMiniAppAuthTest extends TestCase
 
         $metro = MetroStation::factory()->create(['name' => 'Арбатская']);
         $location = Location::factory()->create();
+        $location->address->update(['city' => 'Москва', 'street' => 'Арбат', 'building' => '10', 'full_address' => 'Москва, Арбат, 10']);
         $location->metroStations()->attach($metro->id);
 
         Venue::factory()->create([

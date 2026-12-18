@@ -21,7 +21,7 @@ final class VenueCourtPublicController extends Controller
         ShowVenueHandler $showVenue,
         CurrentActorResolver $actors,
         PageSeoResolver $pageSeo,
-    ): Response|RedirectResponse {
+    ): Response|RedirectResponse|\Illuminate\Http\JsonResponse {
         try {
             $details = $showVenue->handle(
                 $venue,
@@ -30,10 +30,39 @@ final class VenueCourtPublicController extends Controller
                 $court,
             );
         } catch (\Exception $exception) {
+            if ($request->routeIs('venues.courts.3d')) abort(404);
             return ThemeResolver::page('venues.show', ['error' => [
                 'message' => $exception->getMessage(),
                 'code' => $exception->getCode(),
             ]]);
+        }
+
+        if ($request->routeIs('venues.courts.3d')) {
+            abort_unless(app(ThemeResolver::class)->active() === 'mskba_app', 404);
+            $courtData = $details->selectedCourt;
+            $preview = $courtData['scenePreview'] ?? null;
+            abort_unless($preview, 404);
+            if ($request->boolean('court_statistic')) {
+                $courtModel = \App\Modules\Venue\Domain\Models\VenueCourt::query()->published()
+                    ->where('venue_id',$details->id)->findOrFail($courtData['id']);
+                return response()->json(\App\Modules\Venue\Application\Services\CourtStatisticContent::forCourt($courtModel,$request->user()))
+                    ->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex');
+            }
+
+            $schedule = collect($details->courtSchedules)->firstWhere('id', $courtData['id']);
+            $preview['config'] = \App\Modules\Venue\Application\Services\Court3dPage::withOpeningHours($preview['config'], $schedule['weeklyHours'] ?? []);
+            $canonical = route('venues.courts.3d', [$details->routeIdentifier(), $courtData['routeIdentifier']]);
+            $returnUrl = route('venues.courts.show', [$details->routeIdentifier(), $courtData['routeIdentifier']]);
+            $seo = \App\Modules\Venue\Application\Services\Court3dPage::seo($details->name, $courtData, $preview, $details->amenities, $details->address?->display ?: $details->rawAddress);
+            $response = ThemeResolver::page('venues.court-3d', [
+                'venue' => $details, 'court' => $courtData, 'preview' => $preview, 'returnUrl' => $returnUrl,
+                'canonicalUrl' => $canonical, 'metaTitle' => $seo['title'], 'metaDescription' => $seo['description'], 'overviewText' => $seo['text'],
+                'metaImage' => $details->featuredMedia[0]['url'] ?? null,
+                'metaRobots' => 'noindex, follow',
+                'structuredData' => ['@context'=>'https://schema.org','@type'=>'WebPage','name'=>$seo['title'],'description'=>$seo['description'],'url'=>$canonical,'inLanguage'=>'ru'],
+            ]);
+            // Viewer data and invitation tokens are private. Versioned JS and images retain browser caching.
+            return $response->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer')->header('X-Robots-Tag', 'noindex, follow');
         }
 
         if ($request->boolean('venue_events_fragment')) {

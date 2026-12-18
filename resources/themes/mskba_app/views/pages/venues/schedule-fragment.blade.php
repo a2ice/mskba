@@ -32,7 +32,7 @@
                                 </div>
                             </div>
                         @endif
-                        <div @class(['app-venue-schedule__layout', 'has-scene' => !empty($scheduleGroup['scenePreview'])])>
+                        <div class="app-venue-schedule__layout">
                             <div class="app-venue-schedule__content">
                         @if(!($scheduleGroup['bookingEnabled'] ?? false))
                             @include('venues.partials.informational-hours', ['scheduleGroup' => $scheduleGroup])
@@ -95,9 +95,6 @@
                             <p class="muted">Расписание для этого зала пока не установлено.</p>
                         @endif
                             </div>
-                            @if(!empty($scheduleGroup['scenePreview']))
-                                @include('venues.partials.public-court-scene', ['preview' => $scheduleGroup['scenePreview'], 'staticScene' => true])
-                            @endif
                         </div>
                     </div>
                 @endforeach

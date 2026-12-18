@@ -22,8 +22,8 @@
             @endif
             <dl class="app-group-rentals__details">
                 <div><dt>Площадка</dt><dd><a href="{{ route('venues.show', $coordination->venue->routeIdentifier()) }}">{{ $coordination->venue->name }}</a></dd></div>
-                <div><dt>Начало</dt><dd>{{ $coordination->starts_at->timezone($venueTimezone)->format('d.m.Y H:i') }}</dd></div>
-                <div><dt>Окончание</dt><dd>{{ $coordination->ends_at->timezone($venueTimezone)->format('d.m.Y H:i') }}</dd></div>
+                <div><dt>Начало</dt><dd>{{ \App\Support\PublicDate::label($coordination->starts_at->timezone($venueTimezone), ' H:i') }}</dd></div>
+                <div><dt>Окончание</dt><dd>{{ \App\Support\PublicDate::label($coordination->ends_at->timezone($venueTimezone), ' H:i') }}</dd></div>
                 <div><dt>Зона</dt><dd>{{ $coordination->scope->label() }}</dd></div>
                 <div><dt>Статус</dt><dd>{{ $coordination->status->label() }}</dd></div>
             </dl>

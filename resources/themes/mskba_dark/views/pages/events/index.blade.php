@@ -18,7 +18,7 @@
         ->map(function ($event) {
             $timezone = $event->venue->schedule?->timezone ?: config('app.timezone');
             $startsAt = $event->starts_at->setTimezone($timezone);
-            $address = $event->venue->raw_address ?: $event->venue->location?->address?->full_address;
+            $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($event->venue);
 
             return [
                 'latitude' => (float) $event->venue->location->address->latitude,
@@ -28,7 +28,7 @@
                 'event' => [
                     'title' => $event->title,
                     'type' => $event->type->label(),
-                    'starts_at' => $startsAt->format('d.m.Y · H:i'),
+                    'starts_at' => \App\Support\PublicDate::label($startsAt, ' · H:i'),
                     'url' => route('events.show', $event->routeIdentifier()),
                 ],
             ];

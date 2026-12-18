@@ -20,7 +20,7 @@
             <article class="panel app-rental-inbox__entry">
                 <div class="app-rental-inbox__entry-head"><h2>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</h2>
                 @include('theme::components.personal-note-mount', ['noteType' => 'venue_pre_request', 'noteId' => $pre->id, 'noteTitle' => $pre->venue->name, 'noteMode' => 'card'])</div>
-                <p>{{ $pre->status->label() }} · {{ $pre->starts_at->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }} · {{ $pre->requester->username }}</p>
+                <p>{{ $pre->status->label() }} · {{ \App\Support\PublicDate::label($pre->starts_at->setTimezone(config('app.timezone')), ' H:i') }} · {{ $pre->requester->username }}</p>
                 <a class="button primary" href="{{ route('account.venue-pre-requests.show', $pre) }}">Переписка и предложения</a>
                 @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $pre, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
                     <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>

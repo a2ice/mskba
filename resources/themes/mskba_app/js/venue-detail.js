@@ -1,3 +1,6 @@
+import {isCourtGameHash} from './court-game-url.js';
+import './court-public-scenes.js';
+import {syncReturnedCourtProgress} from './court-local-progress.js';
 import { reconcileSlotPrices } from './schedule-studio/price-change.js';
 import {sectionActivationLine,visibleContentBottom,activeSectionAt,isDocumentEnd} from '../../../js/components/section-scrollspy.js';
 import { displayClock } from './venue-time-label.js';
@@ -1598,198 +1601,6 @@ function mountVenueDayBooking(dayBookingDialog, {previewOnly = false} = {}) {
 }
 
 
-// Public read-only models: load Three.js only near the visible scene.
-const publicCourtScenes=new Map();
-const gameHash='#game';
-function gameSceneRoot(){
-    for(const [root,state] of publicCourtScenes)if(state.dialog?.open&&state.hashManaged)return root;
-    return document.querySelector('[data-public-court-scene]:not([data-public-scene-static])')
-        || null;
-}
-function setGameHash(open){
-    if(open && location.hash!==gameHash)history.replaceState(history.state,'',location.pathname+location.search+gameHash);
-    else if(!open && location.hash===gameHash)history.replaceState(history.state,'',location.pathname+location.search);
-}
-function syncGameHash(){
-    if(location.hash===gameHash){
-        const root=gameSceneRoot();
-        if(root)publicCourtScenes.get(root)?.load();
-    }else{
-        for(const state of publicCourtScenes.values())if(state.dialog?.open && state.hashManaged)state.dialog.close();
-    }
-}
-function initPublicCourtScenes(){
- for(const [root,state] of publicCourtScenes){
-    if(!root.isConnected || (state.scope && !state.scope.isConnected)){
-        state.observer.disconnect();
-        if(state.dialog?.open){state.removing=true;state.dialog.close();}
-        state.scene?.dispose();
-        publicCourtScenes.delete(root);
-    }
- }
- document.querySelectorAll('[data-public-court-scene]').forEach(root=>{
-    if(publicCourtScenes.has(root))return;
-    const state={scope:root.closest('[data-venue-schedule-court]')};
-    const load=()=>{
-        if(state.open){if(location.hash===gameHash && root===gameSceneRoot())state.open();return;}
-        if(state.loading)return;
-        state.loading=true;
-        observer.disconnect();
-        const config=JSON.parse(root.querySelector('[data-court-scene-config]').textContent);
-        import('./venue-creator-scene.js').then(({mountCourtScene})=>{
-            if(!root.isConnected || !publicCourtScenes.has(root))return;
-            const scene=mountCourtScene(root,()=>config,()=>!root.hasAttribute('data-public-scene-static'),{compact:true,play:root.hasAttribute('data-court-game-id'),courtId:root.dataset.courtGameId||null,players:JSON.parse(root.querySelector('[data-court-game-players]')?.textContent||'[]')});
-            state.scene=scene;
-            if(!scene){root.hidden=true;return;}
-            scene.setView(1);
-            const expand=root.querySelector('[data-public-scene-expand]');
-            if(!expand)return;
-            expand.hidden=false;
-            const dialog=document.createElement('dialog');
-            state.dialog=dialog;
-            dialog.className='app-venue-court-scene-dialog';
-            dialog.setAttribute('aria-label','3D-модель игровой зоны');
-            const anchor=document.createComment('public court scene');
-            const icon=expand.innerHTML;
-            const playable=root.hasAttribute('data-court-game-id');
-            let immersion=null,fullscreenPending=false;
-            const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
-            const requestNative=root.requestFullscreen||root.webkitRequestFullscreen;
-            const exitNative=()=>document.exitFullscreen||document.webkitExitFullscreen;
-            const nativeAvailable=()=>typeof requestNative==='function'&&
-                (document.fullscreenEnabled??document.webkitFullscreenEnabled??true);
-            const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||
-                window.matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
-            const immersiveButton=document.createElement('button');
-            immersiveButton.type='button';
-            immersiveButton.className='app-venue-court-immersive';
-            immersiveButton.hidden=true;
-            const immersiveHelp=document.createElement('div');
-            immersiveHelp.className='app-venue-court-immersive-help';
-            immersiveHelp.hidden=true;
-            immersiveHelp.setAttribute('role','status');
-            immersiveHelp.textContent='Браузер не разрешает скрыть свои панели из игры. В Safari открой меню страницы и выбери «Скрыть панель инструментов». Для возврата коснись края экрана с панелью. Для игры без адресной строки можно добавить сайт на экран «Домой» с опцией «Открыть как веб-приложение».';
-            if(playable)root.append(immersiveButton,immersiveHelp);
-            function updateImmersion(){
-                const active=fullscreenElement()===root;
-                const label=active?'Вернуть панели браузера':nativeAvailable()?'Во весь экран':'Как скрыть панели браузера';
-                immersiveButton.hidden=!playable||!dialog.open||(!active&&standalone());
-                immersiveButton.textContent=active?'↙':'⛶';
-                immersiveButton.title=label;
-                immersiveButton.setAttribute('aria-label',label);
-                immersiveButton.setAttribute('aria-pressed',String(active));
-                if(active)immersiveHelp.hidden=true;
-                scene.request();
-            }
-            function leaveNative(){
-                if(fullscreenElement()!==root)return;
-                try{Promise.resolve(exitNative()?.call(document)).catch(()=>{});}catch{/* Browser already exited. */}
-            }
-            function enterNative(showHelp=false){
-                if(!playable||!dialog.open||fullscreenPending||standalone()||fullscreenElement())return;
-                if(!nativeAvailable()){
-                    if(showHelp)immersiveHelp.hidden=false;
-                    return;
-                }
-                fullscreenPending=true;
-                try{
-                    // Call inside the trusted click, before any asynchronous work.
-                    Promise.resolve(requestNative===root.requestFullscreen?requestNative.call(root,{navigationUI:'hide'}):requestNative.call(root)).then(()=>{
-                        if(!dialog.open)leaveNative();
-                        else updateImmersion();
-                    }).catch(()=>{if(showHelp&&dialog.open)immersiveHelp.hidden=false;})
-                        .finally(()=>{fullscreenPending=false;});
-                }catch{
-                    fullscreenPending=false;
-                    if(showHelp)immersiveHelp.hidden=false;
-                }
-            }
-            immersiveButton.addEventListener('click',()=>{
-                if(fullscreenElement()===root){leaveNative();return;}
-                if(!immersiveHelp.hidden){immersiveHelp.hidden=true;return;}
-                enterNative(true);
-            });
-            const editable=node=>(node instanceof Element?node:node?.parentElement)
-                ?.closest('input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable="false"])');
-            function startImmersion(){
-                if(!playable)return;
-                immersion?.abort();
-                immersion=new AbortController();
-                const signal=immersion.signal;
-                // Do not cancel touchstart/pointerdown: dragging, multitouch,
-                // sliders, controls and scrolling panels must still work.
-                const blockSelection=event=>{
-                    if(!editable(event.target)&&event.cancelable)event.preventDefault();
-                };
-                for(const name of ['contextmenu','selectstart'])
-                    dialog.addEventListener(name,blockSelection,{capture:true,signal});
-                document.addEventListener('selectionchange',()=>{
-                    if(!dialog.open||editable(document.activeElement))return;
-                    const selection=window.getSelection();
-                    if(selection&&!selection.isCollapsed&&selection.rangeCount&&selection.getRangeAt(0).intersectsNode(dialog)&&!editable(selection.anchorNode)&&!editable(selection.focusNode))
-                        selection.removeAllRanges();
-                },{signal});
-                document.addEventListener('fullscreenchange',updateImmersion,{signal});
-                document.addEventListener('webkitfullscreenchange',updateImmersion,{signal});
-                updateImmersion();
-            }
-            function restore(){
-                if(!anchor.parentNode)return;
-                immersion?.abort();immersion=null;
-                immersiveButton.hidden=immersiveHelp.hidden=true;
-                leaveNative();
-                anchor.replaceWith(root);
-                root.classList.remove('is-expanded');
-                expand.innerHTML=icon;
-                expand.setAttribute('aria-label','На весь экран');
-                expand.setAttribute('aria-expanded','false');
-                dialog.remove();
-                scene.request();
-                if(state.hashManaged&&!state.removing)setGameHash(false);
-                state.hashManaged=false;
-                if(!state.removing)expand.focus({preventScroll:true});
-            }
-            dialog.addEventListener('close',restore);
-            function open(fromClick=false){
-                if(dialog.open)return;
-                if(!root.isConnected)return;
-                if([...publicCourtScenes.values()].some(other=>other!==state&&other.dialog?.open))return;
-                const managesHash=root===gameSceneRoot();
-                root.before(anchor);
-                document.body.append(dialog);
-                dialog.append(root);
-                root.classList.add('is-expanded');
-                expand.textContent='×';
-                expand.setAttribute('aria-label','Закрыть полноэкранный просмотр');
-                expand.setAttribute('aria-expanded','true');
-                try{
-                    dialog.showModal();
-                    state.hashManaged=managesHash;
-                    if(state.hashManaged)setGameHash(true);
-                    startImmersion();
-                    if(fromClick&&window.matchMedia('(pointer: coarse)').matches)enterNative();
-                    scene.request();
-                }catch{restore();}
-            }
-            state.open=open;
-            expand.addEventListener('click',()=>{if(dialog.open)dialog.close();else open(true);});
-            if(location.hash===gameHash && root===gameSceneRoot())open();
-        }).catch(()=>{root.hidden=true;}).finally(()=>{state.loading=false;});
-    };
-    state.load=load;
-    const observer=new IntersectionObserver(entries=>{
-        if(entries.some(entry=>entry.isIntersecting))load();
-    },{rootMargin:'160px'});
-    state.observer=observer;
-    publicCourtScenes.set(root,state);
-    observer.observe(root);
- });
- syncGameHash();
-}
-initPublicCourtScenes();
-document.addEventListener('mskba:venue-schedule-replaced',initPublicCourtScenes);
-window.addEventListener('hashchange',syncGameHash);
-
 // Acknowledge the cashback offer per venue, including anonymous visitors.
 const cashbackDialog = document.querySelector('[data-venue-cashback]');
 if (cashbackDialog) {
@@ -1798,7 +1609,7 @@ if (cashbackDialog) {
     try { acknowledged = localStorage.getItem(key) === '1'; } catch { /* storage unavailable */ }
     if (!acknowledged) {
         window.setTimeout(() => {
-            if (location.hash!==gameHash && !document.querySelector('dialog[open]:not([data-venue-inline-calendar])') && !cashbackDialog.open) cashbackDialog.showModal();
+            if (!isCourtGameHash() && !document.querySelector('dialog[open]:not([data-venue-inline-calendar])') && !cashbackDialog.open) cashbackDialog.showModal();
         }, 700);
     }
     // Dismissal is not acknowledgement: the offer may appear on the next visit.
@@ -1817,3 +1628,6 @@ if (cashbackDialog) {
         });
     });
 }
+
+// A local session saves attempts on-device; sync only after returning to the ordinary venue page.
+if(!document.querySelector('[data-court-3d-page]')&&document.querySelector('.app-court-3d-link')&&!isCourtGameHash())void syncReturnedCourtProgress();

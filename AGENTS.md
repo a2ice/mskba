@@ -6,7 +6,7 @@
 
 ## С чего начать
 
-1. Работай из корня репозитория: `/Users/dmitrylosev/Projects/mskbabrandnew/site`.
+1. Основная рабочая среда с 14.12.2026 — VDS DEV (`/var/www/mskba-dev-next`, ветка `dev`) через SSH/RDC по [GlobalRule5 — DEV First](docs/specification/agent-rules.md#globalrule5---dev-first-и-контролируемый-релиз). Локальный корень при альтернативном режиме: `/Users/dmitrylosev/Projects/mskbabrandnew/site`.
 2. Перед изменениями проверь текущую ветку и статус git.
 3. Если работа относится к задаче из `docs/tasks.md`, следуй процессу из `docs/specification/task-workflow.md`.
 4. Перед планированием или реализацией прочитай обязательные правила из `docs/specification/agent-rules.md`, затем найди через оглавления и поиск релевантные разделы:
@@ -30,6 +30,8 @@
 - `docs/specification/{alias}.md` - раскрытия технических тем.
 
 ## Обязательные правила
+
+- Разрабатывать и проверять итерации на DEV; фиксировать принятый пакет в GitHub и релизить через штатный CI/CD. Не редактировать Production напрямую и не запускать CI на каждой промежуточной правке. Подробный порядок — [GlobalRule5](docs/specification/agent-rules.md#globalrule5---dev-first-и-контролируемый-релиз).
 
 - Не дублируй подробные технические правила в `AGENTS.md`; обновляй `docs/specification.md` или его раскрытия.
 - Правила поведения AI-агента, накопленные корректировки и повторяемые case-rules фиксируй в `docs/specification/agent-rules.md`.

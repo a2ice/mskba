@@ -1,7 +1,7 @@
 @php
     $money = static fn (int $minor): string => number_format($minor / 100, 2, ',', ' ').' ₽';
     $date = static fn (?string $value): string => $value
-        ? \Carbon\CarbonImmutable::parse($value)->setTimezone(config('app.timezone', 'Europe/Moscow'))->format('d.m.Y, H:i')
+        ? \App\Support\PublicDate::label(\Carbon\CarbonImmutable::parse($value)->setTimezone(config('app.timezone', 'Europe/Moscow')), ', H:i')
         : '';
     $validLink = static fn ($url): bool => is_string($url) && str_starts_with($url, '/')
         && \App\Modules\Dashboard\Application\Rules\DashboardWidgetLinkRule::isValid($url);

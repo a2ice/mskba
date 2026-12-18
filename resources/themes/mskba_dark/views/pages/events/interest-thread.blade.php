@@ -38,7 +38,7 @@
             <p>Это альтернативные пожелания одного мероприятия. Нужно согласовать один вариант, прежде чем оформлять бронь.</p>
             <ol>
                 @foreach($event->proposed_time_options as $option)
-                    <li>{{ \Carbon\CarbonImmutable::parse($option['starts_at'], $timezone)->format('d.m.Y H:i') }} · {{ $option['duration_minutes'] }} мин.</li>
+                    <li>{{ \App\Support\PublicDate::label(\Carbon\CarbonImmutable::parse($option['starts_at'], $timezone), ' H:i') }} · {{ $option['duration_minutes'] }} мин.</li>
                 @endforeach
             </ol>
         </section>
@@ -46,7 +46,7 @@
     <article class="card mb-3"><div class="card-body">
         <h2 class="h5 mb-2">{{ $interest->venue->name }} · {{ $interest->court?->name ?? 'Зал' }}</h2>
         <p class="mb-2">
-            {{ $interest->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }} —
+            {{ \App\Support\PublicDate::label($interest->starts_at->setTimezone($timezone), ' H:i') }} —
             {{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
             · версия {{ $interest->revision }}
         </p>
@@ -147,7 +147,7 @@
                     <article class="border-bottom py-2" data-interest-message-id="{{ $message->id }}">
                         <small class="text-muted">
                             {{ $message->type === 'system' ? 'Событие' : ($message->authorActor?->user?->username ?? 'Пользователь') }}
-                            · {{ $message->created_at->format('d.m.Y H:i') }}
+                            · {{ \App\Support\PublicDate::label($message->created_at, ' H:i') }}
                         </small>
                         <p class="mb-1">{{ $message->body }}</p>
                     </article>

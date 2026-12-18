@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>MSKBA · Лаборатория движений</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101721;color:#f5f7fb;font:15px system-ui,sans-serif;--mint:#83ebc7}main{max-width:1280px;margin:auto;padding:16px}
+header,.row,label{display:flex;align-items:center;gap:12px}header,label{justify-content:space-between}header{margin-bottom:14px}b{letter-spacing:.08em}small,output{color:var(--mint);font-variant-numeric:tabular-nums}h1{font-size:clamp(20px,3vw,30px);margin:8px 0 0}section,aside{border:1px solid #344354;border-radius:20px;overflow:hidden;background:#182330}
+article{display:grid;grid-template-columns:1fr 280px;gap:16px}#stage{height:clamp(360px,61vh,780px);position:relative;background:#152233}canvas{display:block;width:100%;height:100%;touch-action:none}#badge{position:absolute;top:14px;left:14px;pointer-events:none;background:#0d141eef;padding:10px 14px;border-radius:10px}aside,footer{padding:18px}button,select{background:#263647;color:inherit;border:1px solid #425367;padding:10px 13px;border-radius:10px;font:inherit;cursor:pointer}button:hover,select:hover{border-color:var(--mint)}#play{background:var(--mint);color:#11251f;font-weight:650;min-width:88px}input{accent-color:var(--mint);margin:0}input[type=range]{width:100%;height:32px}input[type=checkbox]{width:18px;height:18px}aside label{margin:14px 0 4px}p{color:#b4c3d3;font-size:13px;line-height:1.55}.row{flex-wrap:wrap;gap:8px}#time{margin-left:auto;font:14px monospace}hr{border:none;border-top:1px solid #344354;margin:18px 0}
+@media(max-width:850px){article{display:block}aside{margin-top:12px}main{padding:10px}footer{padding:10px}#stage{height:48svh;min-height:320px}#time{font-size:12px}button,select{padding:9px}header small{font-size:11px}}
+</style></head>
+<body><main><header><div><b>MSKBA</b><h1>Двойной шаг</h1></div><small>MOTION LAB · 01</small></header>
+<article><section><div id="stage"><canvas></canvas><div id="badge">Загрузка модели…</div></div>
+<footer><input type="range" min="0" max="2000" value="0" id="seek" aria-label="Время движения">
+<div class="row"><button id="play">Пауза</button><button id="prev" aria-label="На кадр назад">−1</button><button id="next" aria-label="На кадр вперёд">+1</button>
+<select id="rate" aria-label="Темп"><option>0.1×</option><option>0.25×</option><option selected>0.5×</option><option>1×</option><option>2×</option></select><output id="time"></output></div></footer></section>
+<aside><b>Ракурс</b><p>Потяни, чтобы повернуть камеру. Масштаб меняется двумя пальцами или колесом.</p><div class="row"><button id="side">Сбоку</button><button id="front">Спереди</button><button id="back">Сзади</button></div>
+<hr><b>Завершение</b><label><select id="style" aria-label="Способ броска"><option value="extended">Снизу с разворотом кисти</option><option value="floater">Бросок сверху</option></select></label><hr><b>Игрок</b>
+<label for="height">Рост <output id="h"></output></label><input id="height" type="range" min="160" max="220" value="185">
+<label for="jump">Прыжок <output id="j"></output></label><input id="jump" type="range" min="30" max="70" value="63">
+<label for="speed">Скорость разбега <output id="v"></output></label><input id="speed" type="range" min="3" max="6" step=".1" value="4.5">
+<hr><label>Скелет<input type="checkbox" id="bones"></label><label>Траектории<input type="checkbox" id="paths" checked></label><p>Бирюзовая линия показывает движение таза, оранжевая — мяча. После выпуска показана расчётная дуга без отскока.</p></aside></article></main>
+<script type="module" src="./main.js"></script></body></html>

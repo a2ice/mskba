@@ -4,10 +4,10 @@
     $title = $campaignState->title();
     $detail = match ($campaignState) {
         AcquisitionCampaignStateEnum::SCHEDULED => $campaign->starts_at
-            ? 'Кампания начнётся '.$campaign->starts_at->format('d.m.Y').' в '.$campaign->starts_at->format('H:i').'.'
+            ? 'Кампания начнётся '.\App\Support\PublicDate::label($campaign->starts_at).' в '.$campaign->starts_at->format('H:i').'.'
             : 'Кампания ещё не началась.',
         AcquisitionCampaignStateEnum::ENDED => $campaign->ends_at
-            ? 'Кампания завершилась '.$campaign->ends_at->format('d.m.Y').' в '.$campaign->ends_at->format('H:i').'.'
+            ? 'Кампания завершилась '.\App\Support\PublicDate::label($campaign->ends_at).' в '.$campaign->ends_at->format('H:i').'.'
             : 'Кампания уже завершена.',
         AcquisitionCampaignStateEnum::INACTIVE => 'Организатор временно отключил эту кампанию.',
         default => '',

@@ -230,7 +230,7 @@
                                 <option value="">Выберите площадку</option>
                                 @foreach($suggestionVenues as $venue)
                                     <option value="{{ $venue->id }}" @selected((string) old('option') === (string) $venue->id)>
-                                        {{ $venue->name }} — {{ $venue->raw_address }}
+                                        {{ $venue->name }} — {{ app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->format($venue->raw_address) }}
                                     </option>
                                 @endforeach
                             </select>

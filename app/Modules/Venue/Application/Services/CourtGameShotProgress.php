@@ -34,7 +34,8 @@ final class CourtGameShotProgress
                     'user_id' => $user->id, 'attempt_id' => $attempt['id'],
                 ]);
                 if (!$inserted) continue;
-                $column = self::COLUMNS[$attempt['kind']];
+                // Older clients can still submit a queued attempt from the stripe.
+                $column = self::COLUMNS[$attempt['kind'] === 'freeThrow' ? 'mid' : $attempt['kind']];
                 // At normal difficulty: +0.100 for a make and -0.010 for a miss.
                 // Harder shots gain more and lose less, using the existing shot cap.
                 $cap = (int) $attempt['cap'];

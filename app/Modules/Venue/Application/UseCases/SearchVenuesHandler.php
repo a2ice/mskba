@@ -93,7 +93,7 @@ final readonly class SearchVenuesHandler
                 requiresBookingApproval: $venue['requires_booking_approval'],
                 shortDescription: $venue['short_description'],
                 rawAddress: $venue['raw_address'],
-                displayAddress: $this->addressFormatter->format($venue['raw_address']),
+                displayAddress: $venue['display_address'] ?? $this->addressFormatter->format($venue['raw_address']),
                 latitude: $venue['latitude'],
                 longitude: $venue['longitude'],
                 metroStations: $venue['metro_stations'],

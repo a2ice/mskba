@@ -13,14 +13,14 @@
                 <tbody>
                     @foreach($calendarPrices as $price)
                         <tr>
-                            <td>{{ $price->date->format('d.m.Y') }}</td>
+                            <td>{{ \App\Support\PublicDate::label($price->date) }}</td>
                             <td>{{ substr((string) $price->starts_at, 0, 5) }}</td>
                             <td>{{ $price->whole_price_per_step_minor === null ? 'Наследуется' : $formatter->format((int) $price->whole_price_per_step_minor, $currency) }}</td>
                             <td>{{ $price->half_price_per_step_minor === null ? 'Наследуется' : $formatter->format((int) $price->half_price_per_step_minor, $currency) }}</td>
                             <td>
                                 <form method="POST" action="{{ str_replace('__PRICE__', (string) $price->id, $calendarDeleteUrl) }}">
                                     @csrf @method('DELETE')
-                                    <button class="button secondary" type="submit" aria-label="Удалить цену {{ $price->date->format('d.m.Y') }} {{ substr((string) $price->starts_at, 0, 5) }}">Удалить</button>
+                                    <button class="button secondary" type="submit" aria-label="Удалить цену {{ \App\Support\PublicDate::label($price->date) }} {{ substr((string) $price->starts_at, 0, 5) }}">Удалить</button>
                                 </form>
                             </td>
                         </tr>

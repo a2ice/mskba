@@ -197,6 +197,7 @@ final class EditVenue extends EditRecord
                 ->icon('heroicon-o-eye')
                 ->url(fn (): string => route('venues.show', ['alias' => $this->getRecord()->routeIdentifier(), 'backoffice_preview' => 1]))
                 ->openUrlInNewTab(),
+            ...\App\Filament\Backoffice\Resources\Venues\Support\VenueConfigurationArchiveActions::make($this->getRecord()),
             DeleteAction::make(),
         ];
     }

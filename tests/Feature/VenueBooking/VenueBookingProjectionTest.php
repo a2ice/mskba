@@ -116,7 +116,7 @@ final class VenueBookingProjectionTest extends TestCase
         ]);
         [$requester, $requesterActor] = $this->userAndActor();
         $venue = $this->venue();
-        $this->booking($venue, $requester, $requesterActor, VenueBookingStatusEnum::REQUESTED);
+        $this->booking($venue, $requester, $requesterActor, VenueBookingStatusEnum::REQUESTED, CarbonImmutable::parse('2026-08-27 10:00:00', 'Europe/Moscow'));
         $this->booking($venue, $requester, $requesterActor, VenueBookingStatusEnum::HELD, CarbonImmutable::now()->addDays(2));
 
         $this->assertSame(1, app(CountActionableVenueBookingRequests::class)->totalFor($superadmin));
@@ -125,7 +125,7 @@ final class VenueBookingProjectionTest extends TestCase
         $this->actingAs($superadmin)
             ->get(route('account.venue-bookings.inbox'))
             ->assertOk()
-            ->assertSee('27.08.2026 10:00–11:00 (1 ч)');
+            ->assertSee("27\u{00A0}авг.\u{00A0}2026\u{00A0}10:00–11:00 · 60 мин");
     }
 
     private function booking(Venue $venue, User $user, Actor $actor, VenueBookingStatusEnum $status, ?CarbonImmutable $startsAt = null): VenueBooking
