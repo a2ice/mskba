@@ -166,7 +166,7 @@
                         <div class="venue-ownership-history__list">
                             @foreach($claimHistory as $claim)
                                 <a href="{{ route('account.venue-ownership.show', $claim) }}" class="venue-ownership-history__item">
-                                    <span>{{ $claim->submitted_at?->format('d.m.Y H:i') ?? 'Не отправлена' }}</span>
+                                    <span>{{ \App\Support\PublicDate::label($claim->submitted_at, ' H:i') ?? 'Не отправлена' }}</span>
                                     <strong>{{ $claim->status->label() }}</strong>
                                     <i class="ti ti-arrow-right"></i>
                                 </a>

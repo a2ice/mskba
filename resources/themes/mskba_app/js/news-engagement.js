@@ -128,7 +128,7 @@ if (root) {
         const detail = node('div','app-venue-review__detail');
         const date = new Date(comment.created_at);
         if (!Number.isNaN(date.getTime())) {
-            const time=node('time','app-news-comment-date',date.toLocaleDateString('ru-RU',{year:'numeric',month:'long',day:'numeric'}));
+            const time=node('time','app-news-comment-date',date.toLocaleDateString('ru-RU',{year:'numeric',month:'long',day:'numeric'}).replace(/г\.$/,'года'));
             time.dateTime=comment.created_at; detail.append(time);
         }
         detail.append(node('p','app-venue-review__body',comment.body));

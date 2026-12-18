@@ -142,7 +142,7 @@
     @foreach($section->trainingSessions as $session)
         @php($sessionPrice = $session->confirmed_price_minor ?? $session->price_override_minor ?? $section->single_session_price_minor)
         <article class="sports-section-session-card">
-            <header class="sports-section-session-card__header"><div><strong>{{ $session->starts_at->format('d.m.Y H:i') }}–{{ $session->ends_at->format('H:i') }}</strong><span class="text-muted">{{ $session->venue?->name ?? 'Место не указано' }}@if($session->venueCourt) · {{ $session->venueCourt->name }}@endif</span></div><span class="sports-section-session-card__status">{{ $session->status->label() }}</span></header>
+            <header class="sports-section-session-card__header"><div><strong>{{ \App\Support\PublicDate::label($session->starts_at, ' H:i') }}–{{ $session->ends_at->format('H:i') }}</strong><span class="text-muted">{{ $session->venue?->name ?? 'Место не указано' }}@if($session->venueCourt) · {{ $session->venueCourt->name }}@endif</span></div><span class="sports-section-session-card__status">{{ $session->status->label() }}</span></header>
             <div class="sports-section-session-card__meta"><span>{{ $session->participants->count() }} участников</span><span>{{ $session->coaches->count() }} тренеров</span><span>{{ $sessionPrice !== null && $sessionPrice > 0 ? number_format($sessionPrice / 100, 0, ',', ' ').' руб.' : 'Бесплатно' }}</span></div>
 
             @if($session->status->value === 'planned')

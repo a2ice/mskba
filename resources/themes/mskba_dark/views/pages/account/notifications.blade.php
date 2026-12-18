@@ -91,7 +91,7 @@ $notificationPresenter = app(\App\Modules\Notification\Presentation\Presenters\U
                                     <i class="ti {{ $typeIcon }}" aria-hidden="true"></i>
                                 </span>
                             </div>
-                            <span class="text-muted fc-link">{{ $notification->created_at->format('d.m.Y H:i') }}</span>
+                            <span class="text-muted fc-link">{{ \App\Support\PublicDate::label($notification->created_at, ' H:i') }}</span>
                         </div>
 
                         <a href="{{ $notificationView['href'] }}" class="account-notification-item__content fc-link">

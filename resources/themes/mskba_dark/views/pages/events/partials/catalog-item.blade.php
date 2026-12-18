@@ -13,7 +13,7 @@
         EventStatusEnum::CANCELLED => 'Отменено',
         default => 'Итог не указан',
     };
-    $address = $event->venue->raw_address ?: $event->venue->location?->address?->full_address;
+    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($event->venue);
     $structuredShortAddress = implode(', ', array_filter([
         $event->venue->location?->address?->street,
         $event->venue->location?->address?->building,
@@ -64,7 +64,7 @@
             @else
                 <p><i class="ti ti-map-pin" aria-hidden="true"></i><span>{{ $event->venue->name }}@if($shortAddress), {{ $shortAddress }}@endif</span></p>
             @endif
-            <p><i class="ti ti-clock" aria-hidden="true"></i><span>{{ $startsAt->format('d.m.Y · H:i') }}–{{ $endsAt->format('H:i') }}</span></p>
+            <p><i class="ti ti-clock" aria-hidden="true"></i><span>{{ \App\Support\PublicDate::label($startsAt, ' · H:i') }}–{{ $endsAt->format('H:i') }}</span></p>
             <p><i class="ti ti-users" aria-hidden="true"></i><span>{{ $event->participants_count }}{{ $event->max_participants ? ' / '.$event->max_participants : ' / ∞' }} участников</span></p>
         </div>
 

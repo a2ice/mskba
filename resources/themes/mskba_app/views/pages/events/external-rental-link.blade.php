@@ -6,7 +6,7 @@
 <section class="container app-account-section__inner" style="padding-block:24px">
     <header class="app-account-section__heading">
         <h1>Привязать мероприятие</h1>
-        <p>{{ $venue->name }} · {{ $court->publicName() }} · {{ $booking->starts_at->setTimezone(config('app.timezone'))->format('d.m.Y H:i') }}–{{ $booking->ends_at->setTimezone(config('app.timezone'))->format('H:i') }} · {{ $booking->scope->label() }}</p>
+        <p>{{ $venue->name }} · {{ $court->publicName() }} · {{ \App\Support\PublicDate::label($booking->starts_at->setTimezone(config('app.timezone')), ' H:i') }}–{{ $booking->ends_at->setTimezone(config('app.timezone'))->format('H:i') }} · {{ $booking->scope->label() }}</p>
         <p>Выберите публичное мероприятие с точно совпадающими местом и временем. Организатор должен подтвердить связь.</p>
     </header>
     @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif

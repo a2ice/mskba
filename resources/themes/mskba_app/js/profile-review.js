@@ -1,3 +1,4 @@
+import {shortDate} from './public-date.js';
 // Drafts in moderation mode are never sent through the direct profile PATCH.
 export function initProfileReview(form) {
     const apply = form.querySelector('[data-profile-change-request-open]')
@@ -24,7 +25,7 @@ export function initProfileReview(form) {
         if (field.input.tagName === 'SELECT') {
             return [...field.input.options].find(option => option.value === raw)?.textContent.trim() || raw;
         }
-        if (field.input.type === 'date') return raw.split('-').reverse().join('.');
+        if (field.input.type === 'date') return shortDate(raw);
         return raw;
     }
     function refresh() {

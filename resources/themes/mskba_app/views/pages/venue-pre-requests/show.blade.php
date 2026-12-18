@@ -17,11 +17,11 @@
         @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
         <section class="panel app-rental-pricing__panel">
             <h2>{{ $pre->status->label() }}</h2>
-            <p>{{ $pre->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $pre->ends_at->setTimezone($timezone)->format('d.m.Y H:i') }} · {{ (int) $pre->starts_at->diffInMinutes($pre->ends_at) }} мин · {{ $pre->scope->label() }}</p>
-            <p>Заявитель: {{ $pre->requester->username }} · {{ $pre->created_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>
+            <p>{{ \App\Support\PublicDate::label($pre->starts_at->setTimezone($timezone), ' H:i') }}–{{ \App\Support\PublicDate::label($pre->ends_at->setTimezone($timezone), ' H:i') }} · {{ (int) $pre->starts_at->diffInMinutes($pre->ends_at) }} мин · {{ $pre->scope->label() }}</p>
+            <p>Заявитель: {{ $pre->requester->username }} · {{ \App\Support\PublicDate::label($pre->created_at->setTimezone($timezone), ' H:i') }}</p>
             <p>Запрос на аренду не удерживает время и не требует оплаты. Для аренды нужно согласовать отдельное предложение.</p>
-            @if($pre->resolved_at)<p>Согласована: {{ $pre->resolved_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
-            @if($pre->withdrawn_at)<p>Отозвана: {{ $pre->withdrawn_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
+            @if($pre->resolved_at)<p>Согласована: {{ \App\Support\PublicDate::label($pre->resolved_at->setTimezone($timezone), ' H:i') }}</p>@endif
+            @if($pre->withdrawn_at)<p>Отозвана: {{ \App\Support\PublicDate::label($pre->withdrawn_at->setTimezone($timezone), ' H:i') }}</p>@endif
             <div class="app-rental-pricing__actions">
                 @if($studioUrl = app(\App\Modules\Venue\Application\Services\ScheduleStudioLink::class)->forRecord(auth()->user(), $pre, actor: app(\App\Modules\Identity\Application\Services\CurrentActorResolver::class)->resolveForRequest(request())))
                     <a class="button secondary" href="{{ $studioUrl }}">В расписании</a>
@@ -42,9 +42,9 @@
             <section class="panel app-rental-pricing__panel">
                 <h2>Предложение №{{ $booking->id }}</h2>
                 <p>{{ $booking->status->label() }} · {{ app(\App\Modules\VenueBooking\Application\Services\MinorAmountParser::class)->format((int) data_get($booking->quote_snapshot, 'pricing.amount_minor'), (string) data_get($booking->quote_snapshot, 'pricing.currency')) }} {{ data_get($booking->quote_snapshot, 'pricing.currency') }}</p>
-                <p>Ответить до {{ $booking->proposal_expires_at->setTimezone($timezone)->format('d.m.Y H:i') }}.</p>
+                <p>Ответить до {{ \App\Support\PublicDate::label($booking->proposal_expires_at->setTimezone($timezone), ' H:i') }}.</p>
                 @if($booking->proposal_accepted_at === null && $booking->proposal_expires_at->isPast())<p>Срок предложения истёк.</p>@endif
-                @if($booking->proposal_accepted_at)<p>Принято: {{ $booking->proposal_accepted_at->setTimezone($timezone)->format('d.m.Y H:i') }}</p>@endif
+                @if($booking->proposal_accepted_at)<p>Принято: {{ \App\Support\PublicDate::label($booking->proposal_accepted_at->setTimezone($timezone), ' H:i') }}</p>@endif
                 <div class="app-rental-pricing__actions">
                     @if($active && $isCustomer && $booking->status->value === 'requested' && $booking->proposal_expires_at->isFuture())
                         @foreach(['accept' => 'Принять предложение', 'decline' => 'Отклонить'] as $decision => $label)
@@ -65,7 +65,7 @@
             @foreach($messages->getCollection()->reverse() as $message)
                 <article>
                     <p><strong>{{ $message->authorActor?->user?->username ?? 'Система' }}</strong>
-                        <time datetime="{{ $message->created_at->toIso8601String() }}">{{ $message->created_at->setTimezone($timezone)->format('d.m.Y H:i') }}</time></p>
+                        <time datetime="{{ $message->created_at->toIso8601String() }}">{{ \App\Support\PublicDate::label($message->created_at->setTimezone($timezone), ' H:i') }}</time></p>
                     <p>{{ $message->body }}</p>
                     @if($message->type === 'rental_info')
                         @php($informationCard = app(\App\Modules\VenueBooking\Application\Services\VenueRentalInformation::class)->card($message, $pre, $actor))

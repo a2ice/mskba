@@ -35,7 +35,7 @@
             <h1>{{ $game->uses_event_planning ? ($game->title ?: $event->title) : $event->title }}</h1>
             <div class="game-qr-join__meta">
                 <span><i class="ti ti-map-pin" aria-hidden="true"></i>{{ $event->venue->name }}</span>
-                <span><i class="ti ti-calendar-event" aria-hidden="true"></i>{{ $event->starts_at?->format('d.m.Y') }}</span>
+                <span><i class="ti ti-calendar-event" aria-hidden="true"></i>{{ \App\Support\PublicDate::label($event->starts_at) }}</span>
                 <span><i class="ti ti-clock" aria-hidden="true"></i>{{ $event->starts_at?->format('H:i') }}</span>
                 <span><i class="ti ti-users-group" aria-hidden="true"></i>{{ $game->format?->label() ?? $game->formatLabel() }} · balanced</span>
                 @if($inProgress)<span class="is-live"><i class="ti ti-point-filled" aria-hidden="true"></i>Игра уже идёт</span>@endif

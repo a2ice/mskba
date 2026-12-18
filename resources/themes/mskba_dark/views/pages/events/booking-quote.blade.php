@@ -28,12 +28,12 @@
             <p>{{ $selectedRental['date_label'] }} · {{ \App\Modules\Event\Domain\Enums\VenueBookingScopeEnum::from($selectedRental['scope'])->label() }}</p>
             @if($selectedRental['changes_event'])<p>Выбранный интервал аренды отличается от текущих условий мероприятия.</p>@endif
         @else
-            <p>{{ $event->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }} –
+            <p>{{ \App\Support\PublicDate::label($event->starts_at->setTimezone($timezone), ' H:i') }} –
                 {{ $event->ends_at->setTimezone($timezone)->format('H:i') }}</p>
         @endif
         <p class="mb-1">Итоговая стоимость аренды с учётом применимых условий и комиссий:</p>
         <strong class="h3">{{ $amount }} {{ $quote === null || $quote->currency === 'RUB' ? '₽' : $quote->currency }}</strong>
-        @if($quote)<p class="text-muted mt-2">Расчёт действует до {{ $quote->validUntil->setTimezone($timezone)->format('d.m.Y H:i') }}.</p>@endif
+        @if($quote)<p class="text-muted mt-2">Расчёт действует до {{ \App\Support\PublicDate::label($quote->validUntil->setTimezone($timezone), ' H:i') }}.</p>@endif
         <form method="POST" action="{{ route('events.booking.store', $event->routeIdentifier()) }}">
             @csrf
             <input type="hidden" name="expected_version" value="{{ $expectedVersion }}">

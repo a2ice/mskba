@@ -26,7 +26,7 @@
                         <div class="app-messages__bubble-head"><strong>{{ $message['is_own'] ? 'Вы' : 'Участник диалога' }}</strong></div>
                         <p class="app-messages__bubble-body">{{ $message['body'] }}</p>
                         @if($message['attachment'] ?? null)<a href="{{ $message['attachment']['url'] }}" download>{{ $message['attachment']['name'] }}</a>@endif
-                        <time class="app-messages__timestamp" datetime="{{ $message['created_at'] }}">{{ \Illuminate\Support\Carbon::parse($message['created_at'])->setTimezone(config('app.timezone'))->format('d.m H:i') }}</time>
+                        <time class="app-messages__timestamp" datetime="{{ $message['created_at'] }}">{{ \App\Support\PublicDate::label(\Illuminate\Support\Carbon::parse($message['created_at'])->setTimezone(config('app.timezone')), ' H:i', true) }}</time>
                     </article>
                 @empty
                     <p class="app-messages__thread-empty">Сообщений пока нет.</p>

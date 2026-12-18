@@ -1,4 +1,4 @@
-<figure class="app-venue-court-scene" data-public-court-scene @if(isset($gameCourtId)) data-court-game-id="{{ $gameCourtId }}" @endif @if($staticScene ?? false) data-public-scene-static @endif>
+<figure class="app-venue-court-scene" data-public-court-scene @if(isset($gameCourtId)) data-court-game-id="{{ $gameCourtId }}" data-court-network-enabled="{{ config('court-game.network_enabled', false) ? 1 : 0 }}" data-court-local-experiment="{{ config('court-game.local_experiment', false) && request()->routeIs('venues.courts.3d') ? 1 : 0 }}" @endif @if($staticScene ?? false) data-public-scene-static @endif @if($rotatingScene ?? false) data-public-scene-rotate @endif>
     <button type="button" class="app-venue-court-scene__expand" data-public-scene-expand aria-label="На весь экран" aria-expanded="false" hidden>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>
     </button>

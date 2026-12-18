@@ -2,7 +2,7 @@
     $mode = $mode ?? 'card';
     $url = route('tournaments.show', $tournament->routeIdentifier());
     $venue = $tournament->defaultVenue;
-    $address = $venue?->raw_address ?: $venue?->location?->address?->full_address;
+    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue);
 @endphp
 
 <article @class(['tournament-category-item', 'tournament-category-item--'.$mode])>
@@ -13,7 +13,7 @@
         </div>
         <h2 class="tournament-category-item__title"><a href="{{ $url }}">{{ $tournament->title }}</a></h2>
         <div class="tournament-category-item__meta">
-            <p><i class="ti ti-calendar-event" aria-hidden="true"></i><span>{{ $tournament->starts_on->format('d.m.Y') }}@if($tournament->ends_on) — {{ $tournament->ends_on->format('d.m.Y') }}@endif</span></p>
+            <p><i class="ti ti-calendar-event" aria-hidden="true"></i><span>{{ \App\Support\PublicDate::label($tournament->starts_on) }}@if($tournament->ends_on) — {{ \App\Support\PublicDate::label($tournament->ends_on) }}@endif</span></p>
             @if($tournament->format)<p><i class="ti ti-ball-basketball" aria-hidden="true"></i><span>{{ $tournament->format->label() }}</span></p>@endif
             @if($tournament->recruitment_mode)<p><i class="ti ti-users-group" aria-hidden="true"></i><span>{{ $tournament->recruitment_mode->label() }}</span></p>@endif
             @if($tournament->enrollment_policy)<p><i class="ti ti-door-enter" aria-hidden="true"></i><span>{{ $tournament->enrollment_policy->label() }}</span></p>@endif

@@ -108,6 +108,15 @@ final class VenueResource extends Resource
     public static function canView(Model $record): bool { return $record instanceof Venue && self::authorized(); }
     public static function canCreate(): bool { return self::authorized(); }
     public static function canEdit(Model $record): bool { return $record instanceof Venue && ! $record->trashed() && self::authorized(); }
+    public static function canManageBanner(): bool
+    {
+        $user = auth('web')->user();
+
+        return $user instanceof User && self::authorized()
+            && app(\App\Modules\Identity\Application\Services\UserOperationalPermissionChecker::class)
+                ->allows($user, Permission::EDIT_VENUE_BANNERS);
+    }
+
     public static function canDelete(Model $record): bool { return self::canEdit($record); }
     public static function canRestore(Model $record): bool { return $record instanceof Venue && $record->trashed() && self::authorized(); }
     public static function canDeleteAny(): bool { return false; }
@@ -346,16 +355,19 @@ final class VenueResource extends Resource
                                 'background' => 'Фиксированный фон на всю страницу',
                             ])
                             ->default('top')->required()->live()
+                            ->visible(fn (): bool => self::canManageBanner())
+                            ->dehydrated(fn (): bool => self::canManageBanner())
                             ->helperText('Настройка относится только к странице этой площадки и не меняет изображения галереи.')
                             ->columnSpanFull(),
                         TextInput::make('banner_overlay_color')
                             ->label('Наложение поверх фонового баннера (CSS)')
                             ->default('rgba(0,0,0,0.5)')
-                            ->visible(fn (Get $get): bool => $get('banner_display_mode') === 'background')
+                            ->visible(fn (Get $get): bool => self::canManageBanner() && $get('banner_display_mode') === 'background')
+                            ->dehydrated(fn (): bool => self::canManageBanner())
                             ->helperText('Без проверки цвета: rgba(0,0,0,0.25), rgba(255,255,255,0.5), #ffffff80, linear-gradient(...).')
                             ->columnSpanFull(),
                         View::make('filament.backoffice.entity-banner')
-                            ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record))
+                            ->visible(fn (?Venue $record): bool => $record !== null && self::canEdit($record) && self::canManageBanner())
                             ->columnSpanFull(),
                     ]),
                 ]),

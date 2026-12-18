@@ -115,7 +115,7 @@ final class EventVenueInterestConversationController extends Controller
                 'own' => $message->author_actor_id === $actor->id,
                 'type' => $message->type,
                 'body' => $message->body,
-                'created_at' => $message->created_at->format('d.m.Y H:i'),
+                'created_at' => \App\Support\PublicDate::label($message->created_at, ' H:i'),
             ])->all(),
             'booking_status' => $thread->event->sourceBooking?->status?->label(),
         ]);

@@ -16,12 +16,20 @@ final class VenueCourtServiceProvider extends RouteServiceProvider
     public function boot(): void
     {
         parent::boot();
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class,
+            [\App\Modules\Venue\Application\Services\CourtVisits::class, 'onLogin']);
 
         $this->routes(function (): void {
             Route::middleware('web')->group(function (): void {
                 Route::get('/venues/{venue}/courts/{court}', VenueCourtPublicController::class)
                     ->name('venues.courts.show');
+                Route::get('/venues/{venue}/courts/{court}/3d', VenueCourtPublicController::class)
+                    ->name('venues.courts.3d');
                 Route::prefix('/court-games/{court}')->whereNumber('court')->group(function (): void {
+                    Route::post('/visits', \App\Modules\Venue\Presentation\Http\Controllers\CourtVisitController::class)
+                        ->block(10, 5)->middleware('throttle:90,1')->name('court-games.visits');
+                    Route::get('/desk', \App\Modules\Venue\Presentation\Http\Controllers\CourtDeskController::class)
+                        ->middleware('throttle:60,1')->name('court-games.desk');
                     Route::get('/', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'show'])->middleware('throttle:600,1')->name('court-games.show');
                     Route::post('/command', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'command'])->middleware('throttle:600,1')->name('court-games.command');
                     Route::post('/shots', [\App\Modules\Venue\Presentation\Http\Controllers\CourtGameController::class, 'shots'])->middleware('throttle:30,1')->name('court-games.shots');

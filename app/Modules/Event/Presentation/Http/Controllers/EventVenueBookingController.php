@@ -118,7 +118,7 @@ final class EventVenueBookingController extends Controller
                 'starts_at' => $startsAt->setTimezone(config('app.timezone'))->format('Y-m-d\\TH:i'),
                 'duration_minutes' => $duration,
                 'scope' => $scope->value,
-                'date_label' => $startsAt->setTimezone(config('app.timezone'))->format('d.m.Y H:i')
+                'date_label' => \App\Support\PublicDate::label($startsAt->setTimezone(config('app.timezone')), ' H:i')
                     .'–'.$startsAt->addMinutes($duration)->setTimezone(config('app.timezone'))->format('H:i'),
                 'changes_event' => $this->selectionChangesEvent($item, $selection),
             ];

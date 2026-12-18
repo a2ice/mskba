@@ -74,6 +74,34 @@ final class PlayerCharacterAppearanceOptions
         'full_beard',
     ];
 
+    // Court-only wardrobe. Does not modify a saved kit or avatar generation.
+    public const COURT_WARDROBE = [
+        'court_color' => ['Цвет формы', ['original'=>'Исходный', 'street_black'=>'Чёрная', 'mskba_light'=>'Светлая', 'city_night'=>'Фиолетовая', 'burgundy'=>'Бордовая', 'teal'=>'Бирюзовая']],
+        'court_top' => ['Верх', ['jersey'=>'Майка', 'regular'=>'Обычная футболка', 'loose'=>'Свободная футболка', 'under'=>'Футболка под майкой']],
+        'court_shirt' => ['Цвет футболки', ['white'=>'Белая', 'black'=>'Чёрная']],
+        'court_number' => ['Номер на майке', ['auto'=>'Как на форме', 'show'=>'С номером', 'hide'=>'Без номера']],
+        'court_shorts' => ['Шорты', ['standard'=>'Обычные', 'long'=>'Удлинённые (+15%)']],
+    ];
+
+    public static function courtWardrobe(array $values): array
+    {
+        $result = [];
+        foreach (self::COURT_WARDROBE as $key => [, $choices]) {
+            $value = $values[$key] ?? null;
+            $result[$key] = is_string($value) && isset($choices[$value]) ? $value : array_key_first($choices);
+        }
+        return $result;
+    }
+
+    public static function courtWardrobeRules(string $prefix = ''): array
+    {
+        $rules = [];
+        foreach (self::COURT_WARDROBE as $key => [, $choices]) {
+            $rules[$prefix.$key] = ['sometimes', 'string', 'in:'.implode(',', array_keys($choices))];
+        }
+        return $rules;
+    }
+
     public const UNIFORM_KITS = [
         'mskba_home',
         'mskba_light',

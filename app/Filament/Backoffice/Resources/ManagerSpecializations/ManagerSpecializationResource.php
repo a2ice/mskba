@@ -53,7 +53,7 @@ final class ManagerSpecializationResource extends Resource
         $profiles = app(StaffPermissionProfiles::class);
         return $schema->components([
             Section::make('Профиль специализации')
-                ->description('Несколько специализаций суммируют разрешения. Права в профиле не могут быть индивидуально отозваны. Изменять профиль может только superadmin.')
+                ->description('Несколько специализаций суммируют разрешения. Отдельные права пользователя можно явно запретить в его профиле. Чтобы снять все наследуемые права специализации, уберите её у пользователя; чтобы отключить шаблон для всех, снимите все разрешения здесь. Изменять шаблон может только superadmin.')
                 ->schema([
                     TextInput::make('name')->label('Название')->required()->maxLength(120),
                     TextInput::make('code')->label('Код')

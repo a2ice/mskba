@@ -79,16 +79,16 @@
             <h2 class="h5 mb-3">История изменений места и времени</h2>
             @foreach($event->venueRevisions->sortByDesc('revision') as $revision)
                 <div class="mb-3">
-                    <small class="text-muted">Ревизия № {{ $revision->revision }} · {{ $revision->created_at->format('d.m.Y H:i') }}</small>
+                    <small class="text-muted">Ревизия № {{ $revision->revision }} · {{ \App\Support\PublicDate::label($revision->created_at, ' H:i') }}</small>
                     <div><del class="text-muted">
                         {{ $revision->previousVenue?->name ?? 'Площадка удалена' }}
                         @if($revision->previousCourt) · {{ $revision->previousCourt->name }} @endif
-                        · {{ $revision->previous_starts_at->setTimezone($eventTimezone)->format('d.m.Y H:i') }}–{{ $revision->previous_ends_at->setTimezone($eventTimezone)->format('H:i') }}
+                        · {{ \App\Support\PublicDate::label($revision->previous_starts_at->setTimezone($eventTimezone), ' H:i') }}–{{ $revision->previous_ends_at->setTimezone($eventTimezone)->format('H:i') }}
                     </del></div>
                     <div><strong>
                         {{ $revision->nextVenue?->name ?? 'Площадка удалена' }}
                         @if($revision->nextCourt) · {{ $revision->nextCourt->name }} @endif
-                        · {{ $revision->next_starts_at->setTimezone($eventTimezone)->format('d.m.Y H:i') }}–{{ $revision->next_ends_at->setTimezone($eventTimezone)->format('H:i') }}
+                        · {{ \App\Support\PublicDate::label($revision->next_starts_at->setTimezone($eventTimezone), ' H:i') }}–{{ $revision->next_ends_at->setTimezone($eventTimezone)->format('H:i') }}
                     </strong></div>
                     @if($revision->reason)<p class="text-muted mb-0">{{ $revision->reason }}</p>@endif
                 </div>

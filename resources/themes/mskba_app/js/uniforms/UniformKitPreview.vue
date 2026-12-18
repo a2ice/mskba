@@ -9,6 +9,7 @@ const props = defineProps({
   view: { type: String, default: 'front' },
   size: { type: String, default: 'M' },
   number: { type: [String, Number], default: '01' },
+  hideCourtJerseyNumber: {type:Boolean,default:false},
   numberEnabled: { type: Boolean, default: true },
   numberColor: { type: String, default: '' },
   numberOutline: { type: Boolean, default: false },
@@ -315,7 +316,7 @@ function moveWithKeys(which, event) {
           </template>
 
           <!-- Two independent jersey positions: front and rear no longer share a transform. -->
-          <g v-if="numberEnabled && (view === 'front' || view === 'rear')"
+          <g v-if="numberEnabled && !hideCourtJerseyNumber && (view === 'front' || view === 'rear')"
             data-editable-piece :data-piece="jerseyPart"
             :transform="'translate(' + jerseyX + ' ' + jerseyY + ') scale(' + jerseyScale + ')'"
             class="mskba-kit-preview__piece"

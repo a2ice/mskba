@@ -23,8 +23,8 @@
             <p class="app-team-card__detail">Лига: <a href="{{ route('leagues.show', $league->alias) }}">{{ $league->name }}</a></p>
             @if ($season->starts_on || $season->ends_on)
                 <p class="app-team-card__detail">
-                    {{ $season->starts_on?->format('d.m.Y') ?: 'Начало не указано' }}
-                    — {{ $season->ends_on?->format('d.m.Y') ?: 'без даты окончания' }}
+                    {{ \App\Support\PublicDate::label($season->starts_on) ?: 'Начало не указано' }}
+                    — {{ \App\Support\PublicDate::label($season->ends_on) ?: 'без даты окончания' }}
                 </p>
             @endif
             @if ($season->description)<p class="app-league-description">{{ $season->description }}</p>@endif
@@ -49,7 +49,7 @@
             @forelse ($season->tournaments as $tournament)
                 <a class="app-league-item" href="{{ route('tournaments.show', $tournament->routeIdentifier()) }}">
                     <span><strong>{{ $tournament->title }}</strong>
-                        <small>{{ $tournament->starts_on?->format('d.m.Y') ?: 'Дата уточняется' }}</small>
+                        <small>{{ \App\Support\PublicDate::label($tournament->starts_on) ?: 'Дата уточняется' }}</small>
                     </span>
                 </a>
             @empty

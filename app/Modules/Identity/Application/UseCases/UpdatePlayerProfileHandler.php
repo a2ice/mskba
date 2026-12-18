@@ -61,6 +61,13 @@ final class UpdatePlayerProfileHandler
                 }
             }
 
+            if (isset($profileData['jump_cm'])) {
+                $extra = $existing?->extra ?? [];
+                $extra['jump_cm'] = $profileData['jump_cm'];
+                unset($profileData['jump_cm']);
+                $profileData['extra'] = $extra;
+            }
+
             $profile = $lockedUser->playerProfile()->updateOrCreate([], $profileData);
 
             if ($characterAppearance !== null) {

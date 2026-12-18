@@ -180,8 +180,8 @@ final class TournamentController extends Controller
                 ->filter(fn (Team $team): bool => $teamAccess->allows($team, $actor, TeamPermissionEnum::MANAGE_TOURNAMENT_PARTICIPATION))
                 ->values();
         }
-        $dateLabel = $item->starts_on->format('d.m.Y')
-            .($item->ends_on ? '–'.$item->ends_on->format('d.m.Y') : '');
+        $dateLabel = \App\Support\PublicDate::label($item->starts_on)
+            .($item->ends_on ? '–'.\App\Support\PublicDate::label($item->ends_on) : '');
         $generatedDescription = sprintf(
             'Турнир «%s»%s. Даты: %s. Участники, матчи, результаты и турнирная таблица на MSKBA.',
             $item->title,

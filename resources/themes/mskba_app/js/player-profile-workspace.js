@@ -17,6 +17,15 @@ if (workspace) {
 
     const preview = workspace.querySelector('[data-player-preview]');
     const form = workspace.querySelector('[data-player-physical-form]');
+    const top = form?.querySelector('[data-court-option="court_top"] select');
+    if (top) {
+        const syncWardrobe = () => {
+            form.querySelector('[data-court-option="court_shirt"]').hidden = top.value === 'jersey';
+            form.querySelector('[data-court-option="court_number"]').hidden = ['loose','regular'].includes(top.value);
+        };
+        top.addEventListener('change', syncWardrobe);
+        syncWardrobe();
+    }
     const height = form?.querySelector('[data-physical-height]');
     const weight = form?.querySelector('[data-physical-weight]');
     const body = form?.querySelector('[data-physical-body-type]');
@@ -241,6 +250,11 @@ if (workspace) {
     }
     const heightOutput = workspace.querySelector('[data-physical-height-value]');
     const weightOutput = workspace.querySelector('[data-physical-weight-value]');
+    const jump = form?.querySelector('[data-physical-jump]');
+    const jumpOutput = workspace.querySelector('[data-physical-jump-value]');
+    jump?.addEventListener('input', () => {
+        if (jumpOutput) jumpOutput.textContent = jump.value + ' см';
+    });
     function onPhysicalInput() {
         if (heightOutput) heightOutput.textContent = height.value + ' см';
         if (weightOutput) weightOutput.textContent = weight.value + ' кг';

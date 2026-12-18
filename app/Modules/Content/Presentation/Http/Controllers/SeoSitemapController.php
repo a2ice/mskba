@@ -18,6 +18,7 @@ use App\Modules\Tournament\Domain\Enums\TournamentStatusEnum;
 use App\Modules\Tournament\Domain\Models\Tournament;
 use App\Modules\Venue\Domain\Enums\VenueStatusEnum;
 use App\Modules\Venue\Domain\Models\Venue;
+use App\Modules\Venue\Domain\Models\VenueCourt;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
@@ -64,6 +65,20 @@ final class SeoSitemapController extends Controller
                 ->select(['id', 'alias', 'updated_at'])
                 ->orderBy('id'),
             fn (Venue $venue): string => route('venues.show', $venue->routeIdentifier()),
+        );
+
+        $this->appendSource(
+            $urls,
+            'courts',
+            VenueCourt::query()->published()
+                ->join('venues', 'venues.id', '=', 'venue_courts.venue_id')
+                ->whereNull('venues.deleted_at')
+                ->where('venues.status', VenueStatusEnum::CONFIRMED->value)
+                ->where('venues.is_published', true)
+                ->whereNull('venues.canonical_venue_id')
+                ->select(['venue_courts.id', 'venue_courts.alias', 'venue_courts.venue_id', 'venue_courts.updated_at', 'venues.alias as venue_alias'])
+                ->orderBy('venue_courts.id'),
+            fn (VenueCourt $court): string => route('venues.courts.show', [$court->venue_id.'-'.$court->venue_alias, $court->routeIdentifier()]),
         );
 
         $this->appendSource(

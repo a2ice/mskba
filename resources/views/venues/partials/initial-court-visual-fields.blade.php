@@ -142,7 +142,25 @@
     <input type="hidden" name="{{ $prefix }}[padding]" value="0">
     <input type="checkbox" name="{{ $prefix }}[padding]" value="1" @checked((bool) ($visual['padding'] ?? true))>
     <span>Защитные накладки</span>
-</label></div>
+</label>
+    @foreach(['long_1'=>'Длинная сторона 1','long_2'=>'Длинная сторона 2'] as $side=>$caption)
+        @php
+            $sideCount = (int) ($visual['side_hoops'][$side]['count'] ?? 0);
+        @endphp
+        <label data-indoor-field>Боковые корзины — {{ $caption }}
+            <select name="{{ $prefix }}[side_hoops][{{ $side }}][count]" data-side-hoop-count="{{ $side }}">
+                @foreach([0=>'Нет',2=>'Две',3=>'Три'] as $num=>$label)
+                    <option value="{{ $num }}" @selected($sideCount === $num)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+        @for($i=0;$i<3;$i++)
+            <label data-side-hoop-position="{{ $side }}" data-hoop-index="{{ $i }}">Корзина {{ $i+1 }} — положение, %
+                <input type="number" step="0.1" min="0" max="100" name="{{ $prefix }}[side_hoops][{{ $side }}][positions][{{ $i }}]" value="{{ $visual['side_hoops'][$side]['positions'][$i] ?? '' }}" placeholder="Автоматически">
+            </label>
+        @endfor
+    @endforeach
+</div>
     </details>
     <details class="venue-r5-settings"><summary>04 · Окружение</summary>
         <div class="venue-r5-grid">
@@ -177,6 +195,7 @@
     @endif
 @endforeach
     @include('venues.partials.initial-court-entrance-fields')
+    @include('venues.partials.initial-court-passages-fields')
 <div class="venue-r5-wide venue-r5-grid" data-bench-position>
     @php
         $legacyBench = $visual['bench_position'] ?? 'long';
@@ -187,6 +206,32 @@
                 : ($legacyBench === 'short_end_'.$end ? 2 : (str_starts_with($legacyBench, 'short_end_'.$end.'_') ? 1 : 0));
         }
     @endphp
+    @php
+        $defaultSeatType = $visual['seat_type'] ?? 'bench';
+        $chair = $defaultSeatType === 'chair';
+    @endphp
+    <label>Тип сидений по умолчанию
+        <select name="{{ $prefix }}[seat_type]">
+            <option value="bench" @selected($defaultSeatType === 'bench')>Скамейки</option>
+            <option value="chair" @selected($chair)>Стулья</option>
+            <option value="roll" @selected($defaultSeatType === 'roll')>Рулоны настила</option>
+        </select>
+    </label>
+    <label>Цвет
+        <select name="{{ $prefix }}[seat_color_mode]">
+            <option value="two" @selected(($visual['seat_color_mode'] ?? 'two') === 'two')>Двойной</option>
+            <option value="single" @selected(($visual['seat_color_mode'] ?? 'two') === 'single')>Одинарный</option>
+        </select>
+    </label>
+    <label>Цвет скамеек и стульев
+        <input type="color" name="{{ $prefix }}[seat_color]" value="{{ $visual['seat_color'] ?? ($chair ? '#171717' : '#9f7753') }}">
+    </label>
+    <label data-seat-frame-color>Цвет конструкции
+        <input type="color" name="{{ $prefix }}[seat_frame_color]" value="{{ $visual['seat_frame_color'] ?? ($chair ? '#171717' : '#b9c0c5') }}">
+    </label>
+    <label>Цвет рулонов настила
+        <input type="color" name="{{ $prefix }}[roll_color]" value="{{ $visual['roll_color'] ?? '#66757c' }}">
+    </label>
     @if(isset($visual['bench_position']))
         <input type="hidden" name="{{ $prefix }}[bench_position]" value="{{ $legacyBench }}">
     @endif
@@ -194,20 +239,64 @@
         @php
             $enabled = $visual['bench_sides'][$side]['enabled'] ?? ($legacySides[$side] > 0);
             $count = $visual['bench_sides'][$side]['count'] ?? max(1, $legacySides[$side]);
+            $sideType = $visual['bench_sides'][$side]['type'] ?? 'inherit';
         @endphp
         <label class="venue-r5-check">
             <input type="hidden" name="{{ $prefix }}[bench_sides][{{ $side }}][enabled]" value="0">
             <input type="checkbox" name="{{ $prefix }}[bench_sides][{{ $side }}][enabled]" value="1" @checked($enabled)>
             <span>{{ $caption }}</span>
         </label>
-        <label>Количество скамеек
+        <label>Тип сидений · {{ $caption }}
+            <select name="{{ $prefix }}[bench_sides][{{ $side }}][type]">
+                <option value="inherit" @selected($sideType === 'inherit')>По умолчанию</option>
+                <option value="bench" @selected($sideType === 'bench')>Скамейки</option>
+                <option value="chair" @selected($sideType === 'chair')>Стулья</option>
+                <option value="roll" @selected($sideType === 'roll')>Рулоны настила</option>
+            </select>
+        </label>
+        <label>Количество групп сидений
             <select name="{{ $prefix }}[bench_sides][{{ $side }}][count]">
                 <option value="1" @selected($count == 1)>Одна</option>
                 <option value="2" @selected($count == 2)>Две</option>
             </select>
         </label>
+        <label data-chair-side="{{ $side }}">Стульев в группе · {{ $caption }}
+            <select name="{{ $prefix }}[bench_sides][{{ $side }}][chair_count]">
+                @foreach(range(1,5) as $quantity)
+                    <option value="{{ $quantity }}" @selected(($visual['bench_sides'][$side]['chair_count'] ?? 3) == $quantity)>{{ $quantity }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label data-chair-side="{{ $side }}">Расстояние между стульями, м
+            <input type="number" min="0.10" max="1" step="0.05" name="{{ $prefix }}[bench_sides][{{ $side }}][chair_spacing]" value="{{ $visual['bench_sides'][$side]['chair_spacing'] ?? 0.20 }}">
+        </label>
     @endforeach
 </div>
+@foreach(['end_1' => 'Торец 1', 'end_2' => 'Торец 2'] as $side => $caption)
+    <label class="venue-r5-check" data-indoor-field>
+        <input type="hidden" name="{{ $prefix }}[protection_nets][{{ $side }}]" value="0">
+        <input type="checkbox" name="{{ $prefix }}[protection_nets][{{ $side }}]" value="1" @checked($visual['protection_nets'][$side] ?? false)>
+        <span>Защитная сетка над сиденьями · {{ $caption }}</span>
+    </label>
+    @php($netSettings = $visual['protection_net_settings'][$side] ?? [])
+    <div class="venue-r5-wide venue-r5-grid" data-net-settings="{{ $side }}">
+        <label>Цвет сетки
+            <input type="color" name="{{ $prefix }}[protection_net_settings][{{ $side }}][color]" value="{{ $netSettings['color'] ?? '#50321f' }}">
+        </label>
+        <label>Нижний край от пола, м
+            <input type="number" min="1.5" max="29" step="0.05" name="{{ $prefix }}[protection_net_settings][{{ $side }}][bottom_meters]" value="{{ $netSettings['bottom_meters'] ?? 2.5 }}">
+        </label>
+        <label>Ширина, % от торца
+            <input type="number" min="10" max="100" step="1" name="{{ $prefix }}[protection_net_settings][{{ $side }}][width_percent]" value="{{ $netSettings['width_percent'] ?? 75 }}">
+        </label>
+        <label>Высота по вертикали, м
+            <input type="number" min="0.5" max="30" step="0.05" name="{{ $prefix }}[protection_net_settings][{{ $side }}][height_meters]" value="{{ $netSettings['height_meters'] ?? '' }}" placeholder="До потолка">
+        </label>
+        <label>Положение слева направо, %
+            <input type="number" min="0" max="100" step="1" name="{{ $prefix }}[protection_net_settings][{{ $side }}][position_percent]" value="{{ $netSettings['position_percent'] ?? 50 }}">
+        </label>
+    </div>
+@endforeach
 </div>
     </details>
     <details class="venue-r5-settings venue-court-entry__equipment"><summary>05 · Дополнительное оснащение</summary>

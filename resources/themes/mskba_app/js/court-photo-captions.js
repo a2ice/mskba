@@ -1,7 +1,9 @@
 // Local, deterministic-in-context photo captions. No network or generated claims.
 const names=['Лёха','Саня','Димон','Серёга','Вован','Паша','Костя','Антон','Макс','Игорь','Артём','Рома','Женя','Витя','Кирилл','Денис','Миша','Гриша','Вадим','Стас','Олег','Юра','Толя','Илья'];
-export function randomBotName(used=[]){
-    const pool=names.filter(n=>!used.includes(n));return pool[Math.floor(Math.random()*pool.length)]??'Игрок';
+const femaleNames=['Аня','Маша','Катя','Лена','Оля','Настя','Даша','Ксюша','Юля','Ира','Соня','Лиза','Вика','Полина','Алина','Кира','Валерия','Света','Наташа','Таня','Рита','Вера','Лера','Нина'];
+export function randomBotName(used=[],gender='male'){
+    const source=gender==='female'?femaleNames:names,pool=source.filter(n=>!used.includes(n));
+    return pool[Math.floor(Math.random()*pool.length)]??(gender==='female'?'Игрокиня':'Игрок');
 }
 export function normalizeBotName(value){return String(value??'').trim().replace(/\s+/g,' ').slice(0,32);}
 export function nameCases(value){

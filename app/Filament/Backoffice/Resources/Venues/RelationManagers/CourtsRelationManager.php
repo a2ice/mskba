@@ -319,6 +319,7 @@ final class CourtsRelationManager extends RelationManager
                     $this->syncNotification($result);
                 }),
         ])->recordActions([
+            ...\App\Filament\Backoffice\Resources\Venues\Support\VenueConfigurationArchiveActions::make($this->getOwnerRecord(), true),
             VenueTariffModal::forCourt($this->getOwnerRecord(), 'unifiedTariffGrid'),
             EditAction::make()
                 ->label('Редактировать')

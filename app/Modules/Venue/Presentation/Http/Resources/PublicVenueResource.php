@@ -64,14 +64,7 @@ final class PublicVenueResource extends JsonResource
             'matched_court' => $selected,
             'court_count' => $venue->courts->count(),
             'short_description' => $venue->short_description,
-            'address' => trim((string) $venue->raw_address) !== ''
-                ? $this->addressFormatter->format($venue->raw_address)
-                : $this->addressFormatter->format(
-                    $address?->full_address,
-                    $address?->city,
-                    $address?->street,
-                    $address?->building,
-                ),
+            'address' => $this->addressFormatter->forVenue($venue),
             'latitude' => $address?->latitude === null ? null : (float) $address->latitude,
             'longitude' => $address?->longitude === null ? null : (float) $address->longitude,
             'image_url' => isset($selected['image_url']) ? url($selected['image_url']) : ($photo === null ? null : url($photo->publicUrl())),

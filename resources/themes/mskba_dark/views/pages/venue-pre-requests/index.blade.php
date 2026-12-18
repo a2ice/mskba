@@ -10,7 +10,7 @@
         @forelse($preRequests as $pre)
             <article class="card card-body mb-3">
                 <h2>{{ $pre->venue->name }} · {{ $pre->court->publicName() }}</h2>
-                <p>{{ $pre->status->label() }} · {{ $pre->starts_at->setTimezone($pre->venue->schedule()->value('timezone') ?: config('app.timezone'))->format('d.m.Y H:i') }} · {{ $pre->requester->username }}</p>
+                <p>{{ $pre->status->label() }} · {{ \App\Support\PublicDate::label($pre->starts_at->setTimezone($pre->venue->schedule()->value('timezone') ?: config('app.timezone')), ' H:i') }} · {{ $pre->requester->username }}</p>
                 <a class="btn btn--primary btn--sm" href="{{ route('account.venue-pre-requests.show', $pre) }}">Переписка и предложения</a>
             </article>
         @empty

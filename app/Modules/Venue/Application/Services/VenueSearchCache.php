@@ -18,7 +18,7 @@ final class VenueSearchCache
         $version = $this->version();
 
         return $this->repository()->remember(
-            "venue-search:index:court-features-v4:v{$version}",
+            "venue-search:index:court-features-v5:v{$version}",
             (int) config('venue_search.index_ttl_seconds', 3600),
             fn (): array => $this->buildDocuments(),
         );
@@ -88,6 +88,7 @@ final class VenueSearchCache
                         'requires_booking_approval' => $venue->requires_booking_approval,
                         'short_description' => $venue->short_description,
                         'raw_address' => $venue->raw_address,
+                        'display_address' => app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue),
                         'city' => mb_strtolower(trim((string) ($address?->cityDirectory?->name ?? $address?->city ?? ''))),
                         'street' => mb_strtolower(trim((string) ($address?->street ?? ''))),
                         'latitude' => $address?->latitude === null ? null : (float) $address->latitude,
@@ -115,7 +116,7 @@ final class VenueSearchCache
         $hash = sha1(json_encode($parameters, JSON_THROW_ON_ERROR));
 
         return $this->repository()->remember(
-            "venue-search:result:court-features-v4:v{$version}:{$hash}",
+            "venue-search:result:court-features-v5:v{$version}:{$hash}",
             (int) config('venue_search.result_ttl_seconds', 60),
             $resolver,
         );

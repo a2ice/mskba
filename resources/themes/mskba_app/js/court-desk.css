@@ -1,0 +1,62 @@
+.court-desk {
+    position:absolute;
+    inset:auto 0 max(12px,env(safe-area-inset-bottom));
+    margin:auto;
+    width:min(94%, 28rem);
+    max-height:min(65vh, 32rem);
+    max-height:min(65dvh, 32rem, 92%);
+    box-sizing:border-box;
+    display:flex;
+    flex-direction:column;
+    color:var(--court-desk-text,#f4f7fc);
+    background:var(--court-desk-bg,#172232);
+    border:1px solid #ffffff3d;
+    border-radius:18px;
+    box-shadow:0 10px 28px #0004;
+    font:400 16px/1.35 system-ui,sans-serif;
+    pointer-events:auto;
+    z-index:40;
+    touch-action:pan-y;
+}
+.court-desk [hidden], .court-desk[hidden]{display:none}
+.court-desk header,.court-desk footer,.court-desk>div{padding:10px 14px}
+.court-desk header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff26}
+.court-desk footer:has([hidden]){display:none}
+.court-desk footer{border-top:1px solid #ffffff26}
+.court-desk>div{min-height:0;overflow:auto;overscroll-behavior:contain}
+.court-desk p{margin:4px 0 10px;overflow-wrap:anywhere}
+.court-desk :is(button,a,input,select){
+    box-sizing:border-box;
+    display:block;
+    width:100%;
+    min-width:0;
+    min-height:44px;
+    padding:10px 12px;
+    border:1px solid #ffffff35;
+    border-radius:11px;
+    font:inherit;
+    white-space:normal;
+    text-align:left;
+    color:inherit;
+    background:#ffffff0b;
+    margin:6px 0;
+    touch-action:manipulation;
+}
+.court-desk :is(button,a){cursor:pointer}
+.court-desk :is(button,a):hover{background:#ffffff18}
+.court-desk :is(select,input){color-scheme:dark;background:#101b29;color:#fff}
+.court-desk a,.court-desk footer button{color:#abd8ff}
+.court-desk header button{width:44px;margin:0;text-align:center;padding:0;font-size:23px}
+.court-desk footer button{margin:0;text-align:center}
+.court-desk form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.court-desk form>*{grid-column:1/-1;min-width:0}
+.court-desk label:has(input:is([type=date],[type=time])){grid-column:auto}
+.court-desk [type=submit]{text-align:center;background:#ccedff;color:#13293f;font-weight:650}
+.court-desk [type=submit]:hover{background:#b3e4ff}
+.court-desk button:disabled{opacity:.6}
+.court-desk section p{font-variant-numeric:tabular-nums}
+
+.court-desk {z-index:45;pointer-events:auto}
+.court-desk .court-statistic-dialog.embedded{display:block;position:static;transform:none;width:auto;margin:0;padding:0;box-shadow:none;border:0;max-height:none}
+.court-desk .court-statistic-header{display:none}
+.court-desk[hidden],.court-desk [hidden]{display:none!important}

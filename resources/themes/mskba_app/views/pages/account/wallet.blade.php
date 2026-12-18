@@ -67,7 +67,7 @@
                         <tbody>
                         @foreach($operations as $operation)
                             <tr>
-                                <td>{{ $operation['completedAt']?->format('d.m.Y H:i') ?? '—' }}</td>
+                                <td>{{ \App\Support\PublicDate::label($operation['completedAt'], ' H:i') ?? '—' }}</td>
                                 <td>{{ $operation['label'] }} @if($operation['description']) <small>{{ $operation['description'] }}</small> @endif</td>
                                 <td>{{ $money($operation['realDeltaMinor']) }}</td>
                                 <td>{{ $money($operation['bonusDeltaMinor']) }}</td>

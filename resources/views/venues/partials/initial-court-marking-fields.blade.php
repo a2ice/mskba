@@ -25,3 +25,8 @@
 <label data-inner-marking-option>Длина, м<input type="number" step=".1" min="1" max="200" name="{{ $prefix }}[inner_marking_length]" value="{{ $visual['inner_marking_length'] ?? 18 }}"></label>
 <label data-inner-marking-option>Ширина, м<input type="number" step=".1" min="1" max="200" name="{{ $prefix }}[inner_marking_width]" value="{{ $visual['inner_marking_width'] ?? 9 }}"></label>
 <label class="venue-r5-color" data-inner-marking-option>Цвет дополнительной разметки<input type="color" name="{{ $prefix }}[inner_marking_color]" value="{{ $visual['inner_marking_color'] ?? '#d63b35' }}"></label>
+
+<label>Время гостя в 3D-зале, мин
+    <input type="number" min="0.5" max="5" step="any" inputmode="decimal"
+           name="{{ $prefix }}[guest_minutes]" value="{{ $visual['guest_minutes'] ?? 1.5 }}">
+</label>

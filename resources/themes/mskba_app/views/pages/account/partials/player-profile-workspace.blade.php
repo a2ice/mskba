@@ -14,13 +14,15 @@
     $character = array_merge(Appearance::defaults($gender), $storedAppearance);
     $tab = old('section', request()->query('tab', 'physical')) === 'game' ? 'game' : 'physical';
     $savedHeight = old('height_cm', $profile?->height_cm);
+    $jumpValue = old('jump_cm', data_get($profile?->extra, 'jump_cm', 85));
     $savedWeight = old('weight_kg', $profile?->weight_kg);
     $heightValue = $savedHeight === null || $savedHeight === '' ? 185 : max(150, min(220, (int) $savedHeight));
     $weightValue = $savedWeight === null || $savedWeight === '' ? 80 : max(40, min(140, (int) $savedWeight));
     $selectedPositions = old('positions', $profile?->positions?->map(fn($entry) => $entry->position->value)->all() ?? []);
     $playerSelf = $profile?->selfAssessment;
     $objective = $user->playerObjectiveAssessment;
-    $chestOptions = ['small' => 'Небольшой', 'medium' => 'Средний', 'large' => 'Большой', 'full' => 'Выраженный'];
+    $chestOptions = ['small'=>'1', 'medium'=>'2', 'large'=>'3'];
+    if (($character['chest_volume'] ?? '') === 'full') $chestOptions['full'] = '3 (сохранённый вариант)';
     $uniformOptions = ['mskba_home' => 'MSKBA домашняя', 'mskba_light' => 'MSKBA светлая', 'street_black' => 'Street black', 'city_night' => 'City night'];
     $shoesOptions = Appearance::shoeLabels();
     $equipmentGroups = [
@@ -191,6 +193,11 @@
                             <input id="player-weight" type="range" name="weight_kg" min="40" max="140" step="1" value="{{ $weightValue }}" data-physical-weight>
                             <span class="app-player-workspace__range-bounds" aria-hidden="true"><span>40 кг</span><span>140 кг</span></span>
                         </label>
+                        <label class="app-player-workspace__field app-player-workspace__range-field" for="player-jump">
+                            <span class="app-player-workspace__range-heading">Прыжок, см <output for="player-jump" data-physical-jump-value>{{ $jumpValue }} см</output></span>
+                            <input id="player-jump" type="range" name="jump_cm" min="30" max="200" step="1" value="{{ $jumpValue }}" data-physical-jump>
+                            <span class="app-player-workspace__range-bounds" aria-hidden="true"><span>30 см</span><span>200 см</span></span>
+                        </label>
                         <label class="app-player-workspace__field">Телосложение
                             <span class="select-control">
                                 <select name="body_type" data-physical-body-type>
@@ -202,7 +209,7 @@
                             </span>
                         </label>
                         @if($gender === 'female')
-                            <label class="app-player-workspace__field">Объём груди
+                            <label class="app-player-workspace__field">Размер груди
                                 <span class="select-control">
                                     <select name="character[chest_volume]">
                                     @foreach($chestOptions as $value=>$label)
@@ -213,6 +220,18 @@
                                 </span>
                             </label>
                         @endif
+                        @foreach(Appearance::COURT_WARDROBE as $key => [$caption, $choices])
+                            <label class="app-player-workspace__field" data-court-option="{{ $key }}">{{ $caption }} в 3D-зале
+                                <span class="select-control">
+                                    <select name="character[{{ $key }}]">
+                                        @foreach($choices as $value => $label)
+                                            <option value="{{ $value }}" @selected(old('character.'.$key, $character[$key] ?? array_key_first($choices)) === $value)>{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                    @include('account.partials.native-select-chevron')
+                                </span>
+                            </label>
+                        @endforeach
                     </div>
 
                     <div class="app-player-workspace__actions">

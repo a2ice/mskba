@@ -27,6 +27,6 @@
         </a>
     @endif
     <time class="app-messages__timestamp" datetime="{{ $message->created_at->toIso8601String() }}">
-        {{ $message->created_at->format('d.m.Y H:i') }}
+        {{ \App\Support\PublicDate::label($message->created_at, ' H:i') }}
     </time>
 </article>

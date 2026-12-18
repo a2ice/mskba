@@ -91,6 +91,12 @@ final class VenueCourtConfigurator
                 'allows_halves' => false,
             ];
 
+            foreach ($attributes['visual_settings']['passages'] ?? [] as $passage) {
+                if ($passage['type'] === 'passage') {
+                    throw ValidationException::withMessages(['initial_courts' => 'Переходы между залами настраиваются после создания площадки.']);
+                }
+            }
+
             // Reconfigure the default primary, so exactly the requested
             // number of courts exists after a successful creation.
             $court = $index === 0

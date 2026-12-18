@@ -49,7 +49,7 @@
                         <div class="venue-ownership-card__meta">
                             <span>Заявитель</span>
                             <strong>{{ $applicantName ?: 'Пользователь MSKBA' }}</strong>
-                            <span>{{ $claim->submitted_at ? 'Отправлена '.$claim->submitted_at->format('d.m.Y H:i') : 'Черновик · не отправлена' }}</span>
+                            <span>{{ $claim->submitted_at ? 'Отправлена '.\App\Support\PublicDate::label($claim->submitted_at, ' H:i') : 'Черновик · не отправлена' }}</span>
                         </div>
                         <h2>Подтверждение полномочий</h2>
                         <p class="venue-ownership-evidence">{!! nl2br(e($claim->evidence)) !!}</p>

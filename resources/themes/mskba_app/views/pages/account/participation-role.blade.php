@@ -31,7 +31,7 @@
                 <h2 id="app-role-details-title">Твоя роль</h2>
                 <dl>
                     <div><dt>Статус</dt><dd>{{ $participationRole->status->label() }}</dd></div>
-                    <div><dt>Назначена</dt><dd>{{ $participationRole->assigned_at?->format('d.m.Y') ?? 'Не указано' }}</dd></div>
+                    <div><dt>Назначена</dt><dd>{{ \App\Support\PublicDate::label($participationRole->assigned_at) ?? 'Не указано' }}</dd></div>
                     <div><dt>Источник</dt><dd>{{ $participationRole->assigner?->label() ?? 'Не указан' }}</dd></div>
                 </dl>
                 <p>Индивидуальные настройки этой роли появятся здесь в следующем этапе разработки.</p>

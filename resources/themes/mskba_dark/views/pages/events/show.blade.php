@@ -121,7 +121,7 @@
             ];
         })
         ->values();
-    $address = preg_replace('/^Россия,\\s*/u', '', $event->venue->location?->address?->full_address ?: $event->venue->raw_address ?: '');
+    $address = preg_replace('/^Россия,\\s*/u', '', app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($event->venue) ?: '');
     $bookingScopeLabel = $event->booking?->scope?->label() ?? $event->planned_booking_scope?->label();
     $locationName = $event->venue->name.($bookingScopeLabel ? ' · '.$bookingScopeLabel : '');
     $coordinates = $event->venue->location?->address;
@@ -251,7 +251,7 @@
                     </div>
                     @if($event->hasEnded())<p class="form-hint" data-event-closure-status>{{ $event->isClosed() ? 'Мероприятие закрыто' : 'Мероприятие уже состоялось' }} <a href="#event-report">Как это было</a></p>@endif
                     <div class="event-hero__meta">
-                        <span style="position:relative"><i class="ti ti-calendar-event" aria-hidden="true"></i>{{ $startsAt->format('d.m.Y') }}<b>·</b>{{ $startsAt->format('H:i') }}–{{ $endsAt->format('H:i') }} @include('components.event-preliminary-time-comment', ['timeCommentEvent' => $event])</span>
+                        <span style="position:relative"><i class="ti ti-calendar-event" aria-hidden="true"></i>{{ \App\Support\PublicDate::label($startsAt) }}<b>·</b>{{ $startsAt->format('H:i') }}–{{ $endsAt->format('H:i') }} @include('components.event-preliminary-time-comment', ['timeCommentEvent' => $event])</span>
                         @if($mapUrl)
                             <button
                                 type="button"
@@ -359,7 +359,7 @@
             <section class="event-card event-details">
                 <h2>Подробности</h2>
                 <dl>
-                    <div><dt><i class="ti ti-calendar-event"></i>Дата и время</dt><dd>{{ $startsAt->format('d.m.Y') }} · {{ $startsAt->format('H:i') }}–{{ $endsAt->format('H:i') }}</dd></div>
+                    <div><dt><i class="ti ti-calendar-event"></i>Дата и время</dt><dd>{{ \App\Support\PublicDate::label($startsAt) }} · {{ $startsAt->format('H:i') }}–{{ $endsAt->format('H:i') }}</dd></div>
                     <div><dt><i class="ti ti-map-pin"></i>Локация</dt><dd><a href="{{ route('venues.show', $event->venue->routeIdentifier()) }}">{{ $locationName }}</a></dd></div>
                     <div><dt><i class="ti ti-building-community"></i>Адрес</dt><dd>{{ $address ?: 'Не указано' }}</dd></div>
                     <div><dt><i class="ti ti-shoe"></i>Покрытие</dt><dd>{{ $surface }}</dd></div>

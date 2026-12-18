@@ -17,8 +17,7 @@
     $targetYearLabel = $targetYear !== null
         ? $targetYear.' г.р.'
         : (($targetYearFrom !== null && $targetYearTo !== null) ? $targetYearFrom.'–'.$targetYearTo.' г.р.' : 'Без ограничения');
-    $venueAddress = $section->primaryVenue?->raw_address
-        ?: $section->primaryVenue?->location?->address?->full_address;
+    $venueAddress = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($section->primaryVenue);
     $pricingLabel = $section->pricing_type->value === 'free'
         ? 'Бесплатно'
         : ($section->single_session_price_minor !== null
@@ -162,7 +161,7 @@
             <p class="sports-section-public__description">{{ $section->description ?: 'Описание секции пока не добавлено.' }}</p>
 
             <div class="sports-section-public__quick-facts">
-                <div><span>Ближайшее занятие</span><strong>{{ $nextSession ? $nextSession->starts_at->timezone(config('app.timezone'))->format('d.m, H:i') : 'Пока не назначено' }}</strong></div>
+                <div><span>Ближайшее занятие</span><strong>{{ $nextSession ? \App\Support\PublicDate::label($nextSession->starts_at->timezone(config('app.timezone')), ', H:i', true) : 'Пока не назначено' }}</strong></div>
                 <div>
                     <span class="sports-section-public__fact-label">Основная площадка <i class="ti ti-info-circle" aria-hidden="true" title="Занятия могут проводиться и на других площадках"></i></span>
                     @if($section->primaryVenue)
@@ -210,7 +209,7 @@
         <div class="sports-section-public__cards">
             @forelse($section->trainingSessions as $session)
                 <article class="sports-section-public__card">
-                    <strong>{{ $session->starts_at->timezone(config('app.timezone'))->format('d.m.Y, H:i') }}–{{ $session->ends_at->timezone(config('app.timezone'))->format('H:i') }}</strong>
+                    <strong>{{ \App\Support\PublicDate::label($session->starts_at->timezone(config('app.timezone')), ', H:i') }}–{{ $session->ends_at->timezone(config('app.timezone'))->format('H:i') }}</strong>
                     <span>{{ $session->venue?->name ?? 'Место уточняется' }}@if($session->venueCourt) · {{ $session->venueCourt->name }}@endif</span>
                     @if($session->event)<a class="btn btn--secondary btn--sm" href="{{ route('events.show', $session->event) }}">Открыть мероприятие</a>@elseif($canContact)<a href="#section-contacts">Уточнить участие</a>@endif
                 </article>

@@ -19,7 +19,7 @@
             <dl class="app-rental-inbox__details">
                 <div><dt>Площадка</dt><dd>{{ $booking->venue->name }}</dd></div>
                 <div><dt>Зал</dt><dd>{{ $booking->court?->publicName() ?? 'Вся площадка' }}</dd></div>
-                <div><dt>Дата и время</dt><dd>{{ $startsAt->format('d.m.Y H:i') }}–{{ $endsAt->format('d.m.Y H:i') }}</dd></div>
+                <div><dt>Дата и время</dt><dd>{{ \App\Support\PublicDate::label($startsAt, ' H:i') }}–{{ \App\Support\PublicDate::label($endsAt, ' H:i') }}</dd></div>
                 <div><dt>Бронирование</dt><dd>{{ $booking->public_id }}</dd></div>
             </dl>
         </section>

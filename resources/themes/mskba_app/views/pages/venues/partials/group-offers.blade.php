@@ -14,8 +14,8 @@
 <strong>{{ number_format($offer->discount_value / 100, 2, ',', ' ') }} {{ $offer->currency }}</strong>
 @endif
 </p>
-<p class="muted">С {{ $offer->valid_from->timezone($venueTimezone)->format('d.m.Y H:i') }}
-@if($offer->valid_until) до {{ $offer->valid_until->timezone($venueTimezone)->format('d.m.Y H:i') }}
+<p class="muted">С {{ \App\Support\PublicDate::label($offer->valid_from->timezone($venueTimezone), ' H:i') }}
+@if($offer->valid_until) до {{ \App\Support\PublicDate::label($offer->valid_until->timezone($venueTimezone), ' H:i') }}
 @else · бессрочно @endif</p>
 @if($offer->minimum_amount_minor !== null)
 <p class="muted">Минимальная стоимость: {{ number_format($offer->minimum_amount_minor / 100, 2, ',', ' ') }} {{ $offer->currency }}</p>

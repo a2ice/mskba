@@ -41,7 +41,8 @@ final class CourtGamePlayerData
             default => 1.0,
         };
 
-        return ['height' => round($scale, 3), 'width' => round(max(0.7, min(1.45, sqrt($weight / 80) * $shape)), 3)];
+        return ['jump' => (int) data_get($profile->extra, 'jump_cm', 85),
+            'weight' => (int) round($weight), 'height' => round($scale, 3), 'width' => round(max(0.7, min(1.45, sqrt($weight / 80) * $shape)), 3)];
     }
 
     /** Only the owner receives the private generation route. Never put it in shared frames. */
@@ -57,21 +58,38 @@ final class CourtGamePlayerData
         $saved = $generation
             ? (array) data_get($snapshot, 'appearance', [])
             : (array) data_get($user->playerProfile?->extra, 'character', []);
-        $result = ['gender' => $gender];
+        $profile = (array) data_get($user->playerProfile?->extra, 'character', []);
+        $saved['chest_volume'] = $profile['chest_volume'] ?? $saved['chest_volume'] ?? 'medium';
+        $result = ['gender' => $gender,...Appearance::courtWardrobe($profile),'chest_volume' => in_array($saved['chest_volume']??null,Appearance::CHEST_VOLUMES,true)?$saved['chest_volume']:'medium'];
         foreach (['skin_tone', 'hairstyle', 'hair_color', 'facial_hair', 'uniform_kit', 'shoes'] as $key) {
             $result[$key] = is_string($saved[$key] ?? null) ? $saved[$key] : $defaults[$key];
         }
         $result['attributes'] = Appearance::normalizeAttributes((array) ($saved['attributes'] ?? []));
         // Use a same-origin URL to the selected, completed generation only.
         // Uploaded face references are input to generation, never a court texture.
+        // The selected generation is immutable: its uniform number, not a
+        // later workshop draft or a random game number, owns the printed digits.
+        $printedNumber = data_get($snapshot, 'uniform.jersey_number');
+        $result['fixedNumber'] = $generation
+            && data_get($snapshot, 'uniform.number_enabled', true)
+            && $printedNumber !== null && preg_match('/^[0-9]{1,3}$/D', (string) $printedNumber)
+            ? str_pad((string) $printedNumber, 2, '0', STR_PAD_LEFT) : null;
         $result['generationId'] = $generation?->public_id;
         $result['image'] = $generation ? route('account.player-character.generations.image', [
             'generation' => $generation->public_id,
         ], false).'?v='.$generation->updated_at?->getTimestamp() : null;
 
-        // A private front reference is used only for the owner's loading
-        // card, never as a 3D texture or in the shared game projection.
-        $front = $avatars->faceReferences($user)['front'] ?? null;
+        // The loading card and local face fitting are private to the owner.
+        $references = $avatars->faceReferences($user);
+        $front = $references['front'] ?? null;
+        // Only the owner measures their reference photos. No photo is used as a texture.
+        $result['faceInputs'] = [];
+        foreach (['front', 'left', 'right'] as $slot) {
+            if (isset($references[$slot]['id'])) {
+                $result['faceInputs'][$slot] = route('account.player-character.face-reference', ['slot' => $slot], false)
+                    .'?v='.$references[$slot]['id'];
+            }
+        }
         $result['loadingPortrait'] = $front
             ? route('account.player-character.face-reference', ['slot' => 'front'], false).'?v='.$front['id']
             : ($user->profile?->avatarUrl() ?: $result['image']);
@@ -117,6 +135,14 @@ final class CourtGamePlayerData
         return [
             'id' => (int) $user->id,
             'name' => $user->nickname ?: $user->username,
+            'teamName' => \App\Modules\Team\Domain\Models\Team::query()
+                ->competitionEligible()
+                ->whereHas('memberships', fn ($query) => $query
+                    ->whereIn('user_id', $user->identityIds())
+                    ->where('invitation_status', \App\Modules\Team\Domain\Enums\TeamInvitationStatusEnum::ACCEPTED->value)
+                    ->withSportRole(\App\Modules\Team\Domain\Enums\TeamMemberTypeEnum::PLAYER)
+                    ->whereHas('contract', fn ($contract) => $contract->where('status', \App\Modules\Contract\Domain\Enums\ContractStatusEnum::ACTIVE->value)))
+                ->orderBy('id')->value('name'),
             'build' => $this->buildFor($user, $user),
             'avatar' => $user->profile?->avatarUrl(),
             'canOverride' => $user->isConfirmed() && app(UserOperationalPermissionChecker::class)

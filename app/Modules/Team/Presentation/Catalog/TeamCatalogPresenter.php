@@ -79,7 +79,7 @@ final class TeamCatalogPresenter
             'confirmed_venues' => $team->venueRelations
                 ->map(function ($relation): array {
                     $venue = $relation->venue;
-                    $address = $venue?->raw_address ?: $venue?->location?->address?->full_address;
+                    $address = app(\App\Modules\Location\Application\Services\AddressDisplayFormatter::class)->forVenue($venue);
 
                     return [
                         'id' => $venue?->id,

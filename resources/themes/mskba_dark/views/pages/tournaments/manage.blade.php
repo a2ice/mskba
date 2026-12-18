@@ -99,7 +99,7 @@
                 <hr>
                 <h3 class="h5">Жизненный цикл открытой лиги</h3>
                 @if($tournament->tournament_closed_at)
-                    <div class="alert alert-info mb-0">Турнир завершён {{ $tournament->tournament_closed_at->format('d.m.Y H:i') }}. Новые команды и матчи больше не принимаются.</div>
+                    <div class="alert alert-info mb-0">Турнир завершён {{ \App\Support\PublicDate::label($tournament->tournament_closed_at, ' H:i') }}. Новые команды и матчи больше не принимаются.</div>
                 @else
                     <p class="form-text">Завершение турнира отдельно от закрытия набора. Перед завершением все уже назначенные игры должны быть завершены или отменены; неназначенные матчи могут остаться несыгранными.</p>
                     <form method="POST" action="{{ route('tournaments.status', $tournament->routeIdentifier()) }}" onsubmit="return confirm('Завершить турнир? После этого нельзя будет принимать команды, добавлять, назначать или переносить матчи.')">@csrf @method('PATCH')<input type="hidden" name="lifecycle_action" value="close_tournament"><button class="btn btn--danger btn--sm" type="submit">Завершить турнир</button></form>

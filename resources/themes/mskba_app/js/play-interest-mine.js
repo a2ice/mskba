@@ -1,3 +1,4 @@
+import {shortDate} from './public-date.js';
 const root = document.querySelector('[data-play-interests]');
 if (root) {
     const outlet = root.querySelector('[data-play-interests-list]');
@@ -242,7 +243,7 @@ if (root) {
             addFact('Каналы', (intent.delivery_channels||['in_app']).map(x=>({in_app:'Личные сообщения',telegram:'Telegram',email:'Email',phone:'Телефон'}[x]||x)).join(', '));
         } else addFact('Условия',summary(intent));
         if(intent.subscription_type!=='venue') addFact('Срок действия',intent.expires_at
-            ? new Date(intent.expires_at).toLocaleDateString('ru-RU')
+            ? shortDate(new Date(intent.expires_at).toLocaleDateString('sv-SE'))
             : 'Бессрочно');
         if(intent.subscription_type!=='venue') {
             addFact('Уведомления об играх',intent.notify_matches?'Включены':'Выключены');

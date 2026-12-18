@@ -81,7 +81,7 @@
                                 <div>
                                     <strong>Запрос №{{ $moderationRequest->id }}</strong>
                                     <time datetime="{{ $moderationRequest->submitted_at?->toIso8601String() }}">
-                                        {{ $moderationRequest->submitted_at?->format('d.m.Y H:i') ?? 'Дата не указана' }}
+                                        {{ \App\Support\PublicDate::label($moderationRequest->submitted_at, ' H:i') ?? 'Дата не указана' }}
                                     </time>
                                 </div>
                                 <span class="venue-moderation-request__status venue-moderation-request__status--{{ $moderationRequest->status->value }}">
@@ -106,7 +106,7 @@
                                             'venue-moderation-message--moderator' => ! $isOwnerMessage,
                                         ])>
                                             <div class="venue-moderation-message__meta">
-                                                {{ $isOwnerMessage ? 'Вы' : 'Модератор' }} ({{ $senderUsername }}) · {{ $message->created_at?->format('d.m.Y H:i') ?? '—' }}
+                                                {{ $isOwnerMessage ? 'Вы' : 'Модератор' }} ({{ $senderUsername }}) · {{ \App\Support\PublicDate::label($message->created_at, ' H:i') ?? '—' }}
                                             </div>
                                             <p>{{ $message->message }}</p>
                                         </div>

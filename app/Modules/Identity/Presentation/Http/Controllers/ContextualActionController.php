@@ -43,6 +43,7 @@ final class ContextualActionController
         $data = $request->validate([
             'client_request_id' => ['nullable', 'uuid'],
             'kind' => ['required', Rule::in([EventContextualAction::RSVP, EventContextualAction::QUESTION])],
+            'court_visit' => ['nullable','uuid','prohibited_unless:kind,event_rsvp'],
             'status' => ['required_if:kind,event_rsvp', 'prohibited_unless:kind,event_rsvp', 'nullable', Rule::in(['confirmed','tentative','left'])],
             'body' => ['required_if:kind,event_question', 'prohibited_unless:kind,event_question', 'nullable', 'string', 'max:200'],
         ]);
@@ -51,6 +52,9 @@ final class ContextualActionController
         abort_if($user !== null && ($user->isBlocked() || $user->trashed() || $user->isAnonymized()), 403);
         $payload = $data['kind'] === EventContextualAction::RSVP ? ['status' => $data['status']] : ['body' => trim($data['body'])];
         $row = $this->intents->stage($request, $data['kind'], $target->id, $payload, $data['client_request_id'] ?? null);
+        if (isset($data['court_visit'])) {
+            $request->session()->put('court_rsvp.'.$row->public_id, $data['court_visit']);
+        }
         $url = route('contextual.show', $row->public_id);
         return $request->expectsJson()
             ? response()->json(['url' => $url], 201)->withHeaders(self::HEADERS)
@@ -179,6 +183,10 @@ final class ContextualActionController
             $row = $this->intents->execute($request, $intent, fn ($row, $user) => $this->events->execute($row, $user));
         } catch (InvalidArgumentException|SocialActionRateLimitException $exception) {
             return redirect()->route('contextual.show', ['intent' => $intent, 'retry' => 1])->with('error', $exception->getMessage());
+        }
+        if ($visit = $request->session()->pull('court_rsvp.'.$row->public_id)) {
+            rescue(fn () => app(\App\Modules\Venue\Application\Services\CourtVisits::class)
+                ->confirmedResponse($request, $visit, $row->target_id, $row->payload['status']));
         }
         $this->welcome->deliver($row, $request->user());
         return redirect()->route('contextual.show', $intent)->withHeaders(self::HEADERS);

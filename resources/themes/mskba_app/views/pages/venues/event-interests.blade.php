@@ -32,7 +32,7 @@
         <article class="panel">
             <h3>{{ $interest->event?->title ?? 'Мероприятие' }}</h3>
             <p>{{ $interest->court?->name ?? 'Зал' }} ·
-                {{ $interest->starts_at->setTimezone($timezone)->format('d.m.Y H:i') }}–{{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
+                {{ \App\Support\PublicDate::label($interest->starts_at->setTimezone($timezone), ' H:i') }}–{{ $interest->ends_at->setTimezone($timezone)->format('H:i') }}
                 · Ревизия {{ $interest->revision }}</p>
             <p>Статус: <strong>{{ $state }}</strong></p>
             @if($interest->event)

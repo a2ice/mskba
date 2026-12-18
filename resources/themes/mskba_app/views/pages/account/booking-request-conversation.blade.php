@@ -45,7 +45,7 @@
             <div class="app-messages__thread-contact">
                 <h2>{{ $isPreRequest ? 'Предзаявка' : 'Бронирование' }} · {{ $venue?->name ?? 'Площадка' }}</h2>
                 <p>
-                    {{ $startsAt?->format('d.m.Y H:i') }}–{{ $endsAt?->format('H:i') }}
+                    {{ \App\Support\PublicDate::label($startsAt, ' H:i') }}–{{ $endsAt?->format('H:i') }}
                     · <span data-rental-status-label>{{ $statusLabel }}</span>
                 </p>
             </div>

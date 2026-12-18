@@ -16,7 +16,7 @@
                 <p class="event-lifecycle-booking-warning">
                     К данному мероприятию привязана бронь:
                     <strong>{{ $linkedBooking->venue?->name ?? $event->venue?->name }}@if($linkedBooking->court) · {{ $linkedBooking->court->name }}@endif,
-                    {{ $linkedBooking->starts_at?->setTimezone($bookingTimezone)->format('d.m.Y H:i') }}–{{ $linkedBooking->ends_at?->setTimezone($bookingTimezone)->format('H:i') }}</strong>.
+                    {{ \App\Support\PublicDate::label($linkedBooking->starts_at?->setTimezone($bookingTimezone), ' H:i') }}–{{ $linkedBooking->ends_at?->setTimezone($bookingTimezone)->format('H:i') }}</strong>.
                     Бронирование не будет отменено при удалении мероприятия.
                 </p>
             @endif

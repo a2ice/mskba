@@ -70,7 +70,7 @@
                         <span class="app-messages__heading">
                             <strong>{{ $conversation['name'] }}</strong>
                             <time datetime="{{ $conversation['date']?->toIso8601String() }}">
-                                {{ $conversation['date']?->format('d.m.Y H:i') }}
+                                {{ \App\Support\PublicDate::label($conversation['date'], ' H:i') }}
                             </time>
                         </span>
                         @if ($conversation['status'])<span class="app-messages__subject">{{ $conversation['status'] }}</span>@endif

@@ -6,6 +6,7 @@
         'ceiling_height_meters' => $model->ceiling_height_meters, 'marking_condition' => $model->marking_condition?->value,
         'visual_settings' => $model->visual_settings, 'amenity_ids' => $model->amenities->pluck('id')->all(),
     ];
+    $passageTargets = $model->venue->courts()->where('id', '!=', $model->id)->orderBy('sort_order')->get();
     $mediaUrls = $model->media()->whereIn('collection', ['court_banner', 'court_center_logo'])->get()->keyBy('collection');
 @endphp
 <label class="check-label">

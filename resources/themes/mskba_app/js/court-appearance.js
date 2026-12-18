@@ -100,7 +100,7 @@ export function measureFigure(image) {
 export function wrapTexture(part,base,figure,kit,hair) {
     const jersey=part==='jersey', shorts=part.startsWith('shorts');
     const outfit=kit&&(jersey||shorts);
-    const w=jersey?384:192,h=jersey?512:shorts?320:part==='head'?256:128;
+    const w=jersey?384:part==='head'?320:192,h=jersey?512:shorts?320:part==='head'?400:128;
     const dest=surface(w*2,h);
     dest.fillStyle=base;dest.fillRect(0,0,2*w,h);
     for(const rear of [false,true]){
@@ -117,8 +117,8 @@ export function wrapTexture(part,base,figure,kit,hair) {
             if(figure.hair){
                 // Match both panels at the ears. Lower only the back hairline.
                 for(let x=0;x<w;x++){
-                    const centre=1-(2*(x+.5)/w-1)**2;
-                    const edge=.43+(rear?.25:-.17)*centre;
+                    const centre=Math.max(0,1-(2*(x+.5)/w-1)**2);
+                    const edge=.39+(rear?.27:-.17)*centre;
                     const shade=layer.createLinearGradient(0,0,0,h);
                     if(figure.fringe){shade.addColorStop(0,'transparent');shade.addColorStop(.21,hair);}
                     else shade.addColorStop(0,hair);
@@ -130,8 +130,10 @@ export function wrapTexture(part,base,figure,kit,hair) {
             if(!rear){
                 const face=surface(w,h);
                 figure.draw(face,part);
-                face.save();face.translate(.5*w,.49*h);face.scale(.49*w,.515*h);
-                const mask=face.createRadialGradient(0,0,.59,0,0,1);
+                // Feather the outer cheeks and jaw into the skin material. The side
+                // silhouette and occiput are geometry, not stretched image pixels.
+                face.save();face.translate(.5*w,.505*h);face.scale(.46*w,.51*h);
+                const mask=face.createRadialGradient(0,0,.49,0,0,1);
                 mask.addColorStop(0,'black');mask.addColorStop(.97,'transparent');
                 face.globalCompositeOperation='destination-in';
                 face.fillStyle=mask;face.fillRect(-2,-2,4,4);face.restore();
@@ -162,10 +164,27 @@ async function photo(url,signal){
     }finally{URL.revokeObjectURL(objectUrl);}
 }
 
-export async function loadAppearance(style,signal){
+// Scope to the local game scene, not browser storage. Only cache explicitly
+// versioned source images; no credentials, failed fetches or unversioned URLs.
+export function createAppearanceCache(limit=6,load=photo){
+    const entries=new Map();
+    return {
+        async photo(url,version,signal){
+            if(!version)return load(url,signal);
+            const key=JSON.stringify([url,version]);
+            if(signal.aborted)return null;
+            if(entries.has(key)){const value=entries.get(key);entries.delete(key);entries.set(key,value);return value;}
+            const value=await load(url,signal);
+            if(value&&!signal.aborted){entries.set(key,value);while(entries.size>limit)entries.delete(entries.keys().next().value);}
+            return value;
+        },
+        clear(){entries.clear();}
+    };
+}
+export async function loadAppearance(style,signal,cache=null){
     const [figure,kit,outfitFigure]=await Promise.all([
-        style.image?photo(style.image,signal).catch(()=>null):null,
-        style.kit?import('./court-uniform.js').then(m=>m.courtUniform(style.kit,signal,style.gameNumber??null)).catch(()=>null):null,
+        style.image?(cache?cache.photo(style.image,style.generationId,signal):photo(style.image,signal)).catch(()=>null):null,
+        style.kit?import('./court-uniform.js').then(m=>m.courtUniform(style.kit,signal,style.fixedNumber??(style.useKitNumber?null:style.gameNumber??null),style.court_number)).catch(()=>null):null,
         style.uniformImage?photo(style.uniformImage,signal).catch(()=>null):null,
     ]);
     return {figure,kit,outfitFigure};

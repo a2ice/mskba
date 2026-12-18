@@ -1,5 +1,17 @@
 // Local game rules; the same calculation can later be shared with a session authority.
-export const passSpeed=strength=>5.5+10*strength;
+// Preserve the chest-pass range; strong passes use a one-handed throw.
+export const passSpeed=strength=>5.5+10*strength+Math.max(0,strength-.70)*22;
+export const longPassStrength=range=>Math.min(1,Math.max(.74,.72+Math.max(0,range-9)*.016));
+// A strong pass is a finite-speed ballistic throw, never a homing ball.
+// Favor the flat branch of the projectile solution. Insufficient force
+// produces a shorter pass, rather than a vertical lob or a teleport.
+export function longPassLaunch(distance,rise,strength,gravity=9.81){
+    const speed=passSpeed(Math.max(.70,Math.min(1,strength))),v2=speed*speed;
+    const d=Math.max(.12,distance);
+    const discriminant=v2*v2-gravity*(gravity*d*d+2*rise*v2);
+    const angle=Math.max(-.55,Math.min(.54,Math.atan2(v2-Math.sqrt(Math.max(0,discriminant)),gravity*d)));
+    return {horizontal:speed*Math.cos(angle),vertical:speed*Math.sin(angle),angle};
+}
 
 // Low trajectory through the aim point. If it is out of range, use the
 // shallowest launch reaching the maximum height at that distance.
@@ -9,18 +21,25 @@ export function passElevation(distance,rise,strength,gravity=9.81){
     return Math.atan2(v2-Math.sqrt(Math.max(0,discriminant)),gravity*distance);
 }
 
+// During live play the free-throw stripe is just paint. Use the same
+// boundary for scoring, accuracy, animation and progress on misses.
+function beyondArc(origin,ringX,z,{inside,threePointRadius,sideHoop,ringZ}){
+    if(sideHoop)return Math.hypot(origin.x-ringX,origin.z-(ringZ??z))>threePointRadius+.0275;
+    const forward=(origin.x-ringX)*inside;
+    const distance=Math.hypot(Math.max(0,forward),origin.z-z);
+    return distance>threePointRadius+.0275;
+}
+export function pointsForShot(origin,ringX,scoring){
+    return beyondArc(origin,ringX,0,scoring)?3:2;
+}
 export function shotProfile(origin,ring,scoring,length,skills,quality=null) {
-    const forward=(origin.x-ring.x)*scoring.inside;
-    const distance=forward>=0?Math.hypot(forward,origin.z-ring.z):Math.abs(origin.z-ring.z);
     const radius=scoring.threePointRadius;
     let key,zone=null,maximum;
-    if(Math.abs(origin.x-scoring.freeThrowX)<=.35&&Math.abs(origin.z-ring.z)<=scoring.keyHalfWidth){
-        key='freeThrow';maximum=.95-.05*Math.min(1,Math.abs(origin.z-ring.z)/scoring.keyHalfWidth);
-    }else if(distance>radius+.0275){
+    if(beyondArc(origin,ring.x,ring.z,scoring)){
         key='three';
         // Four longitudinal bands, mirrored for each basket. Corner threes
         // beside the basket belong to the nearest band, not the opposite half.
-        const x=origin.x*scoring.inside,boundary=scoring.zoneBoundary??length/6;
+        const x=scoring.sideHoop?Math.hypot(origin.x-ring.x,origin.z-ring.z)-length/3:origin.x*scoring.inside,boundary=scoring.zoneBoundary??length/6;
         zone=x<-boundary?1:x<0?2:x<boundary?3:4;
         maximum=[.95,.90,.80,.70][zone-1];
     }else{
@@ -89,7 +108,7 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
             }
         }
         // Actual target is 59 x 45 cm, facing the playing area.
-        if(velocity.x*scoring.inside<0){
+        if(!scoring.sideHoop&&velocity.x*scoring.inside<0){
             const boardX=center.x-scoring.inside*.376;
             const t=(boardX-origin.x)/velocity.x;
             const y=origin.y+velocity.y*t-gravity*t*t/2;
@@ -97,6 +116,30 @@ export function intendedTarget(origin,velocity,rings,gravity=9.81){
         }
     }
     return best;
+}
+
+// Distance behind the rim along the normal of a main or side backboard.
+export function behindRim(point,{center,scoring}){
+    const axis=scoring.sideHoop?'z':'x';
+    return (center[axis]-point[axis])*scoring.inside;
+}
+export function overBoardFlight(origin,ring,stance,length,skills,quality,gravity=9.81,random=Math.random){
+    const {center,scoring}=ring,depth=behindRim(origin,ring);
+    if(depth<=.59)return null;
+    const profile=shotProfile(stance,center,scoring,length,skills,quality);
+    const probability=(profile.probability??.45)*.55,roll=random(),success=roll<probability;
+    const delta=center.clone().sub(origin);
+    if(!success)delta[scoring.sideHoop?'x':'z']+=random()<.5?-.52:.52;
+    // Board centre is 42 cm behind the rim. Cover its 5 cm frame and 12 cm
+    // ball radius at both faces. The parabola is concave between these points.
+    let time=1.55;
+    for(const edge of [.59,.25]){
+        const u=1-edge/depth;
+        const rise=4.13+.12+.06-origin.y-delta.y*u;
+        time=Math.max(time,Math.sqrt(2*Math.max(0,rise)/(gravity*u*(1-u))));
+    }
+    const velocity=delta.divideScalar(time);velocity.y+=gravity*time/2;
+    return {velocity,shot:{...profile,qualified:true,probability,roll,success,target:'over-board'}};
 }
 
 export function assistedVelocity(origin,velocity,rings,length,skills,random=Math.random,gravity=9.81,report=()=>{},stance=origin,quality=null){

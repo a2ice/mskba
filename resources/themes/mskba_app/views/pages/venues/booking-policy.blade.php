@@ -46,7 +46,7 @@
 
     <section class="panel app-rental-pricing__panel" aria-labelledby="venue-policy-heading">
         <h2 id="venue-policy-heading">Базовые условия площадки</h2>
-        @if($policy)<p class="app-rental-pricing__subtle">Версия №{{ $policy->version }} · {{ $policy->published_at?->format('d.m.Y H:i') }}</p>@endif
+        @if($policy)<p class="app-rental-pricing__subtle">Версия №{{ $policy->version }} · {{ \App\Support\PublicDate::label($policy->published_at, ' H:i') }}</p>@endif
         <form class="app-rental-pricing__form" method="POST" action="{{ route('account.venues.booking-policy.update', $venue->id) }}">
             @csrf @method('PUT')
             @foreach([
@@ -123,7 +123,7 @@
                 </label>
             </div>
             @if($policy?->hold_verified_at)
-                <p>Последняя проверка: {{ $policy->hold_verified_at->format('d.m.Y H:i') }} · значение: {{ $policy->hold_duration_minutes }} мин</p>
+                <p>Последняя проверка: {{ \App\Support\PublicDate::label($policy->hold_verified_at, ' H:i') }} · значение: {{ $policy->hold_duration_minutes }} мин</p>
             @endif
             <p><a href="{{ route('account.venues.invoice-templates.index', $venue->id) }}">Шаблоны счетов аренды</a></p>
             <div class="app-rental-pricing__actions"><button class="button primary" type="submit">Опубликовать условия</button></div>

@@ -51,6 +51,52 @@ final class ManagerSpecializationsTest extends TestCase
         $this->assertFalse($checker->allows($manager, Permission::BACKOFFICE_ACCESS));
     }
 
+    public function test_venue_admin_has_configurator_and_banner_access_with_independent_revocation(): void
+    {
+        $super = $this->actor(Role::SUPERADMIN);
+        $manager = $this->actor(Role::MANAGER);
+        $specialization = ManagerSpecialization::query()->where('code', 'venue_admin')->firstOrFail();
+        $assign = app(StaffSpecializationManager::class);
+        $checker = app(UserOperationalPermissionChecker::class);
+        $venue = \App\Modules\Venue\Domain\Models\Venue::factory()->create();
+        $resource = \App\Filament\Backoffice\Resources\Venues\VenueResource::class;
+        $bannerUrl = route('entity-banners.update', ['context' => 'backoffice', 'type' => 'venue', 'id' => $venue->id]);
+        $court = $venue->primaryCourt()->firstOrFail();
+        $visualUrl = route('backoffice.venues.courts.visual.edit', [$venue->routeIdentifier(), $court->routeIdentifier()]);
+
+        $assign->sync($super, $manager, [$specialization->id]);
+        $this->actingAs($manager);
+        foreach ($specialization->permissions as $key) {
+            $this->assertTrue($checker->allows($manager, Permission::from($key)), $key);
+        }
+        $this->assertNotContains(Permission::BACKOFFICE_ACCESS->value, $specialization->permissions);
+        $this->assertFalse($checker->allows($manager, Permission::MANAGE_SYSTEM_ROLES));
+        $this->assertFalse($checker->allows($manager, Permission::WALLET_USER_BALANCE_CREDIT));
+        $this->assertTrue($resource::canEdit($venue));
+        $this->assertTrue($resource::canManageBanner());
+        $this->get($visualUrl)->assertOk();
+        $this->postJson($bannerUrl, [])->assertUnprocessable();
+
+        UserOperationalPermission::query()->create([
+            'user_id' => $manager->id, 'permission' => Permission::EDIT_VENUE_BANNERS, 'is_allowed' => false,
+        ]);
+        $this->assertTrue($resource::canEdit($venue));
+        $this->assertFalse($resource::canManageBanner());
+        $this->postJson($bannerUrl, [])->assertForbidden();
+
+        UserOperationalPermission::query()->create([
+            'user_id' => $manager->id, 'permission' => Permission::BACKOFFICE_ACCESS, 'is_allowed' => false,
+        ]);
+        $this->assertFalse($resource::canEdit($venue));
+        $this->get($visualUrl)->assertForbidden();
+        $this->assertTrue($checker->allows($manager, Permission::EDIT_VENUES));
+
+        $assign->sync($super, $manager, []);
+        $this->assertFalse($checker->allows($manager, Permission::EDIT_VENUES));
+        $this->assertFalse($checker->allows($manager, Permission::BACKOFFICE_VENUE_MANAGE));
+        $this->assertFalse($checker->allows($manager, Permission::BACKOFFICE_VENUE_INTEGRATIONS_MANAGE));
+    }
+
     public function test_multiple_specializations_union_rights(): void
     {
         $super = $this->actor(Role::SUPERADMIN);

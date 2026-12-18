@@ -33,7 +33,7 @@
                 @foreach($claims as $claim)
                     <div class="card mb-3"><div class="card-body">
                         <a href="{{ route('account.venue-ownership-claims.show', $claim) }}">Заявка №{{ $claim->id }}</a>
-                        · {{ $claim->status->label() }} · {{ $claim->submitted_at->format('d.m.Y H:i') }}
+                        · {{ $claim->status->label() }} · {{ \App\Support\PublicDate::label($claim->submitted_at, ' H:i') }}
                     </div></div>
                 @endforeach
             @endif

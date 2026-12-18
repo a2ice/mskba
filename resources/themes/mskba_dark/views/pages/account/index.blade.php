@@ -127,7 +127,7 @@
             </li>
             <li class="list-unstyled mb-2">
                 Дата регистрации:
-                <span class="fw-bold">{{ $user->created_at->format('d.m.Y H:i') }}</span>
+                <span class="fw-bold">{{ \App\Support\PublicDate::label($user->created_at, ' H:i') }}</span>
             </li>
         </ul>
 
