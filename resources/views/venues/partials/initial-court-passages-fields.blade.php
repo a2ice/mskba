@@ -39,6 +39,13 @@
                     <input type="checkbox" name="{{ $passagePrefix }}[has_door]" value="1" @checked($passage['has_door'] ?? true)>
                     <span>Дверное полотно</span>
                 </label>
+                <label data-passage-option>Открывание при входе
+                    <select name="{{ $passagePrefix }}[door_swing]">
+                        @foreach(['auto'=>'Автоматически (как сейчас)','inward'=>'От себя, внутрь зала','outward'=>'На себя, наружу'] as $value=>$label)
+                            <option value="{{ $value }}" @selected(($passage['door_swing'] ?? 'auto') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <label data-passage-color-mode>Цвет двери
                     <span class="select-control"><select data-door-color-mode>
                         <option value="inherit" @selected(empty($passage['door_color']))>Как сейчас (авто)</option>
@@ -76,6 +83,7 @@
                 <label data-passage-font>Размер шрифта
                     <input type="number" min="12" max="72" name="{{ $passagePrefix }}[sign_font_size]" value="{{ $passage['sign_font_size'] ?? 28 }}">
                 </label>
+                @include('venues.partials.initial-court-adjacent-fields', ['adjacent' => $passage['adjacent'] ?? [], 'adjacentPrefix' => $passagePrefix.'[adjacent]', 'adjacentIndoor' => true, 'adjacentPrimary' => false])
             </div>
         </details>
     @endfor

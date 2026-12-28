@@ -23,7 +23,13 @@ export function layoutWallOpenings(sources,len,height,sign){
     return entries.map((e,i)=>{
         const s=e.source,mid=(e.left+e.right)/2;
         const opening={left:e.left,right:e.right,height:Math.min(height,Math.max(.1,Number(s.height)||2.1)),sign:s.sign,hasDoor:s.hasDoor,doorColor:s.doorColor,
-            type:s.type||'exit',primary:!!s.primary,targetUrl:s.targetUrl||null,targetCourtId:s.targetCourtId??null,outward:sign};
+            type:s.type||'exit',primary:!!s.primary,targetUrl:s.targetUrl||null,targetCourtId:s.targetCourtId??null,outward:sign,
+            ...(s.adjacent?{adjacent:s.adjacent}:{}),...(s.doorSwing?{doorSwing:s.doorSwing}:{})};
+        if(['exit','passage'].includes(opening.type)){
+            const left=i?(entries[i-1].right+e.left)/2:-len/2;
+            const right=i+1<entries.length?(e.right+entries[i+1].left)/2:len/2;
+            opening.adjacentWidth=Math.max(e.width,2*Math.min(mid-left,right-mid));
+        }
         if(['locker_men','locker_women','locker_shared','toilet','storage'].includes(opening.type)){
             const left=i?(entries[i-1].right+e.left)/2:-len/2;
             const right=i+1<entries.length?(e.right+entries[i+1].left)/2:len/2;

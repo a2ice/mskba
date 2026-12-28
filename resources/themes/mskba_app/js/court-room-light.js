@@ -6,7 +6,9 @@ export const roomLightDefault=type=>type!=='storage';
 // neither the proxy nor visibility affects collision.
 export function setPortalView(entry,immersive){
     let changed=false;
-    for(const [object,visible] of [[entry.portal,true],[entry.cover,!immersive||!!entry.keepCover],[entry.backdrop,!!immersive]]){
+    const showBackdrop=!!entry.backdrop&&(!!immersive||!!entry.showOverview);
+    const sky=entry.backdrop?.getObjectByName?.('adjacent-street-sky');
+    for(const [object,visible] of [[entry.portal,true],[entry.cover,!showBackdrop&&(!immersive||!!entry.keepCover)],[entry.backdrop,showBackdrop],[sky,!!immersive]]){
         if(object&&object.visible!==visible){object.visible=visible;changed=true;}
     }
     return changed;

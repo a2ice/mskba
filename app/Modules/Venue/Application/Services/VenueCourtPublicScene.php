@@ -43,6 +43,8 @@ final class VenueCourtPublicScene
                 'wall' => $entrance['wall'], 'width' => (float) $entrance['width_meters'] * $factor,
                 'height' => (float) $entrance['height_meters'], 'position' => (int) $entrance['position_percent'],
                 'type' => 'exit', 'hasDoor' => (bool) ($entrance['has_door'] ?? true), 'doorColor' => $entrance['door_color'] ?? null,
+                'adjacent' => CourtAdjacentArea::scene($entrance['adjacent'] ?? null, $indoor),
+                'doorSwing' => $entrance['door_swing'] ?? 'auto',
                 'sign' => ['mode' => $entrance['sign_mode'] ?? 'none', 'icon' => $entrance['sign_icon'] ?? 'info',
                     'text' => $entrance['sign_text'] ?? '', 'fontSize' => (int) ($entrance['sign_font_size'] ?? 28)],
             ];
@@ -62,6 +64,8 @@ final class VenueCourtPublicScene
                     'width' => (float) $passage['width_meters'] * $factor, 'height' => (float) $passage['height_meters'],
                     'position' => (float) $passage['position_percent'], 'hasDoor' => (bool) ($passage['has_door'] ?? true), 'doorColor' => $passage['door_color'] ?? null,
                     'targetUrl' => $target ? $targetUrl($target) : null, 'targetCourtId' => $target?->id,
+                    ...(in_array($passage['type'], ['exit','passage'], true) ? ['adjacent' => CourtAdjacentArea::scene($passage['adjacent'] ?? null, true)] : []),
+                    'doorSwing' => $passage['door_swing'] ?? 'auto',
                     'sign' => ['mode' => $passage['sign_mode'] ?? 'none', 'icon' => $passage['sign_icon'] ?? 'info',
                         'text' => $passage['sign_text'] ?? '', 'fontSize' => (int) ($passage['sign_font_size'] ?? 28)],
                 ];
@@ -76,6 +80,12 @@ final class VenueCourtPublicScene
                         $entranceConfig['type'] = 'passage';
                         $entranceConfig['targetUrl'] = $passage['targetUrl'];
                         $entranceConfig['targetCourtId'] = $passage['targetCourtId'];
+                        if (! isset($entrance['adjacent']) && isset($passage['adjacent'])) {
+                            $entranceConfig['adjacent'] = $passage['adjacent'];
+                        }
+                        if (! isset($entrance['door_swing'])) {
+                            $entranceConfig['doorSwing'] = $passage['doorSwing'] ?? 'auto';
+                        }
                         if (($entranceConfig['sign']['mode'] ?? 'none') === 'none') {
                             $entranceConfig['sign'] = $passage['sign'];
                         }
@@ -109,6 +119,7 @@ final class VenueCourtPublicScene
                         'type' => 'passage', 'hasDoor' => (bool) ($incoming['has_door'] ?? true),
                         'doorColor' => $incoming['door_color'] ?? null,
                         'targetUrl' => $targetUrl($source), 'targetCourtId' => $source->id,
+                        'adjacent' => CourtAdjacentArea::scene(null, true),
                     ];
                     if (! $entranceConfig) {
                         $entranceConfig = $reverse;

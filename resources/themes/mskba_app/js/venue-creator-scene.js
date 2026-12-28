@@ -4,6 +4,7 @@ import {addCourtLeaflets} from './court-leaflets.js';
 import {drawEventBanner} from './court-event-banner.js';
 import {batchCourtBoxes} from './court-graphics.js';
 import {setPortalView,createRoomLighting} from './court-room-light.js';
+import {createAdjacentArea} from './court-adjacent-area.js';
 import {seatTypeFor,rollLength,seatColorFor,createMatRoll,chairLayout} from './court-seating.js';
 import {addProtectionNets} from './court-protection-net.js';
 import {isLockerType,lockerKey,lockerObservable,completeDoorSwing} from './court-lockers.js';
@@ -720,17 +721,13 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
    return layoutWallOpenings(candidates.filter(source=>source.wall===wallId&&source.type!=='none'),len,height,sign);
   };
   const makeEntryBackdrop=(portal,e)=>{
-   if(e.type!=='exit')return null;
-   // Detached from wall bounds: never change the architectural fit.
-   const backdrop=new THREE.Group();backdrop.name='court-entry-corridor';backdrop.userData.room=true;
-   backdrop.position.copy(portal.parent.position);backdrop.rotation.copy(portal.parent.rotation);model.add(backdrop);
-   const dark=new THREE.MeshBasicMaterial({color:0x15181c}),mid=(e.left+e.right)/2,width=e.right-e.left,depth=2.3;
-   const box=(w,h,d,x,y,z)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),dark);mesh.position.set(x,y,e.outward*z);mesh.userData.ballCollider=true;mesh.userData.bodyWall=true;backdrop.add(mesh);};
-   box(width+.30,e.height+.2,.08,mid,e.height/2,depth);
-   for(const side of [-1,1])box(.10,e.height+.12,depth,mid+side*(width/2+.045),e.height/2,depth/2);
-   box(width+.1,.08,depth,mid,-.04,depth/2);box(width+.1,.08,depth,mid,e.height+.03,depth/2);
-   return backdrop;
- };
+    if(!['exit','passage'].includes(e.type))return null;
+    const backdrop=createAdjacentArea(e,e.adjacent,indoor);
+    if(!backdrop)return null;
+    const wall=portal.parent;
+    backdrop.position.copy(wall.position);backdrop.rotation.copy(wall.rotation);model.add(backdrop);
+    return backdrop;
+  };
  const makeRoom=(wall,opening,sign,portal)=>{
    const width=opening.roomWidth,depth=opening.roomDepth,mid=(opening.left+opening.right)/2;
    const height=Math.max(2.45,opening.height+.12);
@@ -932,7 +929,9 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
      const cover=new THREE.Mesh(new THREE.PlaneGeometry(aperture.right-aperture.left,aperture.height),new THREE.MeshBasicMaterial({color:0x15181c,side:THREE.DoubleSide,toneMapped:false}));
      cover.name='court-overview-aperture';cover.position.set((aperture.left+aperture.right)/2,aperture.height/2,sign*.089);group.add(cover);
      if(aperture.roomWidth)makeRoom(group,aperture,sign,portal);
-     const entry={portal,cover,keepCover:aperture.type==='passage'&&!aperture.roomWidth,backdrop:aperture.roomWidth?null:makeEntryBackdrop(portal,aperture)};
+     const backdrop=aperture.roomWidth?null:makeEntryBackdrop(portal,aperture);
+      const entry={portal,cover,keepCover:!aperture.roomWidth&&!backdrop,backdrop,
+       showOverview:!!backdrop?.userData.adjacentOverview};
      portalViews.push(entry);setPortalView(entry,false);
     }
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
@@ -960,6 +959,14 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
     for(let u=-len/2;u<len/2+.01;u+=Math.max(1,len/4))if(!opening||u+.04<=opening.left||u-.04>=opening.right)addBox(group,.08,2.7,.08,u,1.35,0,metal);
     if(opening)for(const u of [opening.left-.04,opening.right+.04])addBox(group,.08,2.7,.08,u,1.35,0,metal);
     addDoor(group,opening,sign,null,null,0,meshMat,metal);
+    if(opening){
+     const backdrop=createAdjacentArea(opening,opening.adjacent,false);
+     if(backdrop){
+      backdrop.position.copy(group.position);backdrop.rotation.copy(group.rotation);model.add(backdrop);
+      const entry={portal:null,cover:null,backdrop,showOverview:!!backdrop.userData.adjacentOverview};
+      portalViews.push(entry);setPortalView(entry,false);
+     }
+    }
     // Outdoor fence gates are real openings in every view.
     walls.push({group,normal:axis==='x'?new THREE.Vector3(sign,0,0):new THREE.Vector3(0,0,sign)});
    }
@@ -1066,7 +1073,10 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
   addCourtLeaflets(informationTable,cfg,bannerTextures);
   model.updateMatrixWorld(true);
   const box=new THREE.Box3();
-  for(const child of model.children)if(!child.userData.room)box.expandByObject(child);
+  for(const child of model.children){
+   if(!child.userData.room)box.expandByObject(child);
+   else if(child.userData.adjacentOverview===true)for(const part of child.children)if(part.name!=='adjacent-street-sky')box.expandByObject(part);
+  }
   bounds=box.getSize(new THREE.Vector3());
   box.getCenter(boundsCenter);
   ballGame?.rebuild(cfg,model);
@@ -1178,7 +1188,7 @@ export function mountCourtScene(root, readConfig, isPinned, {compact=false,play=
      restoreActors=ballGame?.preparePhoto(photoLens)??restoreActors;
      for(const wall of walls)show(wall.group,true);
      show(ceilingGroup,true);for(const room of roomGroups)show(room,true);
-     for(const entry of portalViews){show(entry.portal,true);show(entry.cover,!!entry.keepCover);show(entry.backdrop,true);}
+     for(const entry of portalViews){show(entry.portal,true);show(entry.cover,!entry.backdrop&&!!entry.keepCover);show(entry.backdrop,true);show(entry.backdrop?.getObjectByName('adjacent-street-sky'),true);}
      scene.traverse(o=>{if(o.userData.gameOverlay)show(o,false);});
      scene.background=readConfig().indoor?photoIndoorSky:photoOutdoorSky;
      renderer.setRenderTarget(photoTarget);renderer.setScissorTest(false);
