@@ -10,6 +10,7 @@ import {createIndependentPractice} from './court-independent-practice.js';
 import {aimRoomLight,nearRoomLight} from './court-room-light.js';
 import {allocateLockerGuests,lockerLabel,openAway} from './court-lockers.js';
 import {doorStep,pushDistance,closeByPush} from './court-door-motion.js';
+import {arrivalEntryPlan,arrivalDoorReady,requestArrivalDoor} from './court-arrival-entry.mjs';
 import {createCourtVisibility,quietTrainingArea} from './court-visibility.js';
 import {FORCED_REST_TARGET,recoverEnergy} from './court-recovery.js';
 import {isCourtGameActive,courtGameHash,courtViewFromHash} from './court-game-url.js';
@@ -568,11 +569,40 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,visibil
         const a=arrival,arrivalDoor=a.portal?.group,arrivalLeaf=a.portal?.leaf;
         if(a.human&&!entryReady())return;
         if(a.wait>0){a.wait-=dt;return;}
+        // The player begins the existing entry cut-scene outside the portal.
+        // Pull first, then approach. Push after two ordinary walking steps.
+        if(a.human&&a.entry&&(a.phase==='entry-open'||a.phase==='entry-approach')){
+            const d=arrivalLeaf?.userData.doorLeaf;
+            if(a.phase==='entry-open'){
+                requestArrivalDoor(d,a.entry,openAway);
+                if(!arrivalDoorReady(d)){athlete.walk(new THREE.Vector3(),0,dt);athlete.tick(dt);return;}
+                a.opened=true;a.phase='entry-approach';
+            }
+            const delta=a.approach.clone().sub(feet).setY(0),distance=delta.length();
+            if(distance<.08){
+                a.phase='door';a.reopen=0;
+                // Existing door phase manages obstruction and entrance walk.
+                if(d&&!d.target)requestArrivalDoor(d,a.entry,openAway);
+                return;
+            }
+            // On the push approach release the handle on the second step;
+            // staticTravel and doorBlocked still own all collision checks.
+            if(!a.entry.pull&&distance<.30&&d&&!d.target){requestArrivalDoor(d,a.entry,openAway);a.opened=true;}
+            if(a.entry.pull&&!arrivalDoorReady(d)){
+                requestArrivalDoor(d,a.entry,openAway);athlete.walk(new THREE.Vector3(),0,dt);athlete.tick(dt);return;
+            }
+            const dir=delta.normalize(),travel=ambientTravel(dir,Math.min(distance,dt*1.7));
+            athlete.walk(dir,travel,dt);athlete.tick(dt);return;
+        }
         if(a.phase==='door'){
             const d=arrivalLeaf?.userData.doorLeaf;
             if(d&&!d.target){
                 a.reopen+=dt;
-                if(a.reopen>=(a.opened?2.7:0)){openAway(d,arrivalDoor.worldToLocal(feet.clone()).z);a.reopen=0;a.opened=true;}
+                if(a.reopen>=(a.opened?2.7:0)){
+                     if(a.human&&a.entry)requestArrivalDoor(d,a.entry,openAway);
+                     else openAway(d,arrivalDoor.worldToLocal(feet.clone()).z);
+                     a.reopen=0;a.opened=true;
+                 }
                 athlete.walk(new THREE.Vector3(),0,dt);return;
             }
             if(d&&(!d.open||d.progress<.995)){a.opened=true;return;}
@@ -2325,12 +2355,14 @@ export function createCourtBall({stage,scene,camera,orbit,request,reduce,visibil
             const e=door.userData.entrance,sign=e.outward,midpoint=(e.left+e.right)/2;
             const portal=passages.find(p=>p.group===door);
             if(!portal)return false;
-            const start=door.localToWorld(new THREE.Vector3(midpoint,0,sign*1.35));
+            const entry=arrivalEntryPlan(e,portal.leaf?.userData.doorLeaf,athlete.physicalWidth);
+            const start=door.localToWorld(new THREE.Vector3(entry.stageX,0,sign*entry.startDepth));
+            const approach=door.localToWorld(new THREE.Vector3(entry.stageX,0,sign*entry.thresholdDepth));
             const inside=door.localToWorld(new THREE.Vector3(midpoint,0,-sign*.85));
             const goal=door.localToWorld(new THREE.Vector3(midpoint,0,-sign*Math.min(4.65,(door.name.startsWith('end_')?cfg.L:cfg.W)*.35)));
             player.stop();stopAmbient();feet.copy(start).setY(0);
             athlete.orient(inside.clone().sub(start).setY(0).normalize());
-            arrival={human:true,phase:'door',wait:.45,reopen:0,inside,goal,portal};
+            arrival={human:true,phase:entry.firstPhase,wait:.45,reopen:0,inside,goal,portal,entry,approach};
             request();return true;
         },
         roomAim,

@@ -122,6 +122,26 @@ function mountVenueCreator(root) {
     }
     if(studio) root.addEventListener('venue-creator:inspect',e=>{if(typeof e.detail==='function')e.detail(scene?.inspect());});
     const geometrySignature = cfg => JSON.stringify(Object.fromEntries(Object.entries(cfg).filter(([key])=>!colorKeys.includes(key))));
+    const readAdjacent=(host,indoor=true)=>{
+        if(!host)return null;
+        const read=(key,fallback)=>host.querySelector('[name$="['+key+']"]:not([type=hidden])')?.value||fallback;
+        const checked=key=>!!host.querySelector('input[type=checkbox][name$="['+key+']"]')?.checked;
+        return {mode:read('mode',indoor?'room':'outdoor'),showOverview:checked('show_overview'),
+            fence:checked('fence_enabled'),fenceOffset:Number(read('fence_offset_meters',4)),
+            fenceHeight:Number(read('fence_height_meters',2.5)),fencePosition:read('fence_position','front')};
+    };
+    const syncAdjacent=(host,enabled)=>{
+        if(!host)return;
+        host.hidden=!enabled;
+        for(const field of host.querySelectorAll('input,select,textarea'))field.disabled=!enabled;
+        const mode=host.querySelector('[data-adjacent-mode]')?.value;
+        const fence=!!host.querySelector('[data-adjacent-fence]')?.checked;
+        for(const [selector,visible] of [['[data-adjacent-overview]',enabled&&mode!=='none'],
+            ['[data-adjacent-outdoor]',enabled&&mode==='outdoor'],
+            ['[data-adjacent-fence-option]',enabled&&mode==='outdoor'&&fence]]){
+            for(const section of host.querySelectorAll(selector)){section.hidden=!visible;for(const field of section.querySelectorAll('input,select'))field.disabled=!visible;}
+        }
+    };
     function syncVisual(entry) {
         const indoor = courtField('environment',entry)?.value === 'indoor';
         const half = courtField('hoops_count',entry)?.value === '1';
@@ -293,11 +313,13 @@ function mountVenueCreator(root) {
             for(const [selector,enabled] of [['[data-passage-option]',active],['[data-passage-target]',active&&type==='passage'],['[data-passage-icon]',active&&['icon','both'].includes(sign)],['[data-passage-text]',active&&['text','both'].includes(sign)],['[data-passage-font]',active&&['text','both','hours'].includes(sign)],['[data-passage-color-mode]',active&&!!slot.querySelector('input[type=checkbox][name$="[has_door]"]')?.checked],['[data-passage-color]',active&&!!slot.querySelector('input[type=checkbox][name$="[has_door]"]')?.checked&&slot.querySelector('[data-door-color-mode]')?.value==='custom']]){
                 for(const host of slot.querySelectorAll(selector)){host.hidden=!enabled;for(const field of host.querySelectorAll('input,select,textarea'))field.disabled=!enabled;}
             }
+            syncAdjacent(slot.querySelector('[data-adjacent-area]'),active&&['exit','passage'].includes(type));
         }
         const entranceAvailable=indoor||amenity('fence',entry);
         conditional('[data-entrance-toggle]',entranceAvailable);
         const entranceEnabled=entranceAvailable&&!!entry.querySelector('[data-entrance-enabled]')?.checked;
         conditional('[data-entrance-option]',entranceEnabled);
+        syncAdjacent(entry.querySelector('[data-adjacent-primary]'),entranceEnabled);
         const entranceDoor=entranceEnabled&&!!entry.querySelector('input[type=checkbox][name$="[entrance][has_door]"]')?.checked;
         const entranceColor=entry.querySelector('[name$="[entrance][door_color]"]');
         const entranceColorMode=entry.querySelector('[data-door-color]')?.previousElementSibling?.querySelector('[data-door-color-mode]');
@@ -369,6 +391,8 @@ function mountVenueCreator(root) {
                 height:Number(nestedValue(entry,'[entrance][height_meters]',2.1))||2.1,
                 position:Number(nestedValue(entry,'[entrance][position_percent]',50)),
                 type:'exit',hasDoor:!!entry.querySelector('input[type=checkbox][name$="[entrance][has_door]"]')?.checked,
+                adjacent:readAdjacent(entry.querySelector('[data-adjacent-primary]'),indoor),
+                doorSwing:nestedValue(entry,'[entrance][door_swing]','auto'),
                 doorColor:entry.querySelector('[name$="[entrance][door_color]"]:not(:disabled)')?.value||null,
                 sign:{mode:nestedValue(entry,'[entrance][sign_mode]','none'),icon:nestedValue(entry,'[entrance][sign_icon]','info'),
                     text:nestedValue(entry,'[entrance][sign_text]',''),fontSize:Number(nestedValue(entry,'[entrance][sign_font_size]',28))}
@@ -377,6 +401,8 @@ function mountVenueCreator(root) {
                 const read=(key,fallback)=>slot.querySelector('[name$="['+key+']"]:not([type=hidden])')?.value||fallback;
                 return {type:read('type','none'),wall:read('wall','long_1'),width:Number(read('width_meters',1.2))*factor,height:Number(read('height_meters',2.1)),
                     position:Number(read('position_percent',50)),hasDoor:!!slot.querySelector('input[type=checkbox][name$="[has_door]"]')?.checked,
+                    adjacent:['exit','passage'].includes(read('type','none'))?readAdjacent(slot.querySelector('[data-adjacent-area]'),true):null,
+                    doorSwing:read('door_swing','auto'),
                     doorColor:slot.querySelector('[name$="[door_color]"]:not(:disabled)')?.value||null,
                     sign:{mode:read('sign_mode','none'),icon:read('sign_icon','info'),text:read('sign_text',''),fontSize:Number(read('sign_font_size',28))}};
             }).filter(p=>p.type!=='none'):[],

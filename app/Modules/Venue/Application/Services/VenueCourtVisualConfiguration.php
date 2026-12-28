@@ -131,7 +131,9 @@ final class VenueCourtVisualConfiguration
 
         $entrance = $prefix.'visual_settings.entrance';
         $entranceEnabled = 'required_if:'.$entrance.'.enabled,1,true';
-        $rules[$entrance] = ['nullable', 'array:enabled,wall,width_meters,height_meters,position_percent,has_door,door_color,sign_mode,sign_icon,sign_text,sign_font_size'];
+        $rules[$entrance] = ['nullable', 'array:enabled,wall,width_meters,height_meters,position_percent,has_door,door_color,sign_mode,sign_icon,sign_text,sign_font_size,adjacent,door_swing'];
+        $rules += CourtAdjacentArea::rules($entrance.'.adjacent');
+        $rules[$entrance.'.door_swing'] = ['nullable', Rule::in(['auto','inward','outward'])];
         $rules[$entrance.'.enabled'] = ['required_with:'.$entrance, 'boolean'];
         $rules[$entrance.'.wall'] = ['nullable', $entranceEnabled, Rule::in(self::WALLS)];
         $rules[$entrance.'.width_meters'] = ['nullable', $entranceEnabled, 'numeric', 'between:0.5,6'];
@@ -148,7 +150,9 @@ final class VenueCourtVisualConfiguration
         $passages = $prefix.'visual_settings.passages';
         $rules[$passages] = ['nullable', 'array', 'max:8'];
         $key = $passages.'.*';
-        $rules[$key] = ['array:type,wall,width_meters,height_meters,position_percent,has_door,door_color,target_court_id,sign_mode,sign_icon,sign_text,sign_font_size'];
+        $rules[$key] = ['array:type,wall,width_meters,height_meters,position_percent,has_door,door_color,target_court_id,sign_mode,sign_icon,sign_text,sign_font_size,adjacent,door_swing'];
+        $rules += CourtAdjacentArea::rules($key.'.adjacent');
+        $rules[$key.'.door_swing'] = ['nullable', Rule::in(['auto','inward','outward'])];
         $rules[$key.'.type'] = ['required', Rule::in(['none','exit','passage','locker_men','locker_women','locker_shared','toilet','storage'])];
         $rules[$key.'.wall'] = ['nullable', Rule::in(self::WALLS)];
         $rules[$key.'.width_meters'] = ['nullable', 'numeric', 'between:0.5,6'];
@@ -356,6 +360,8 @@ final class VenueCourtVisualConfiguration
                 'sign_icon' => $entrance['sign_icon'] ?? 'info',
                 'sign_text' => $entrance['sign_text'] ?? '',
                 'sign_font_size' => (int) ($entrance['sign_font_size'] ?? 28),
+                ...(!empty($entrance['door_swing']) && $entrance['door_swing'] !== 'auto' ? ['door_swing' => $entrance['door_swing']] : []),
+                ...(($adjacent = CourtAdjacentArea::attributes($entrance['adjacent'] ?? null, ($row['environment'] ?? null) !== 'outdoor')) !== null ? ['adjacent' => $adjacent] : []),
             ];
         }
 
@@ -385,6 +391,8 @@ final class VenueCourtVisualConfiguration
                     'target_court_id' => $passage['type'] === 'passage' ? (int) $passage['target_court_id'] : null,
                     'sign_mode' => $passage['sign_mode'] ?? 'none', 'sign_icon' => $passage['sign_icon'] ?? 'info',
                     'sign_text' => $passage['sign_text'] ?? '', 'sign_font_size' => (int) ($passage['sign_font_size'] ?? 28),
+                    ...(!empty($passage['door_swing']) && $passage['door_swing'] !== 'auto' ? ['door_swing' => $passage['door_swing']] : []),
+                    ...(in_array($passage['type'], ['exit','passage'], true) && ($adjacent = CourtAdjacentArea::attributes($passage['adjacent'] ?? null, true)) !== null ? ['adjacent' => $adjacent] : []),
                 ];
             }
             if ($passages === []) unset($visual['passages']); else $visual['passages'] = $passages;
